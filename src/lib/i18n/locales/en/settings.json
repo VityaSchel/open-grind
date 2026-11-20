@@ -194,11 +194,11 @@
 		"mode": {
 			"addon": {
 				"title": "FCM service add-on",
-				"description": "Includes Google’s proprietary Firebase library and needs Google Play services or microG."
+				"description": "Receive Grindr notifications instantly through Firebase. Needs Google Play services or microG."
 			},
 			"relay": {
 				"title": "{{host}} + UnifiedPush",
-				"description": "Needs a UnifiedPush distributor app, such as ntfy, to receive push notifications instantly."
+				"description": "Free, secure, private service by Open Grind. Needs a UnifiedPush app, such as ntfy."
 			},
 			"slow": {
 				"title": "Slow Mode",

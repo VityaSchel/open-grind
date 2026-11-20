@@ -77,9 +77,9 @@ const { reconcileNotifications } =
 	await import("#lib/push/notifications.svelte.ts");
 
 const ADDON_DESCRIPTION =
-	"Includes Google’s proprietary Firebase library and needs Google Play services or microG.";
+	"Receive Grindr notifications instantly through Firebase. Needs Google Play services or microG.";
 const RELAY_DESCRIPTION =
-	"Needs a UnifiedPush distributor app, such as ntfy, to receive push notifications instantly.";
+	"Free, secure, private service by Open Grind. Needs a UnifiedPush app, such as ntfy.";
 const SLOW_DESCRIPTION =
 	"Poll for new notifications periodically in the background using Android’s native scheduler.";
 
