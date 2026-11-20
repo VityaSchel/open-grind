@@ -7,14 +7,21 @@ use base64::Engine;
 use relay_protocol::{Credential, RelayKey};
 use serde_json::json;
 
+use super::PushClient;
+#[cfg(feature = "e2e-root")]
+use crate::config::CustomAnchors;
+use crate::config::{Anchors, ServerConfig};
 use crate::error::{
 	Conflict, PushError, RequestFault, Transient, VerificationFailure,
 };
 use crate::test_support::{
-	allow_list, claims, custom_client, header, mint, official_client, pki,
-	rsa_key, signed_list, Answer, Attesting, Claims, Identity, MockServer,
-	Seen, DIGEST, NEXT_DIGEST, OTHER_SEED, RELAY_KEY, VAPID_KEY,
+	allow_list, claims, custom_anchors, custom_client, header, mint,
+	official_client, pki, rsa_key, signed_list, Answer, Attesting, Claims,
+	Identity, MockServer, Seen, DIGEST, NEXT_DIGEST, OTHER_SEED, RELAY_KEY,
+	VAPID_KEY,
 };
+#[cfg(feature = "e2e-root")]
+use crate::test_support::{bundled_roots_official_client, local_ca};
 use crate::wire::{
 	Confirm, Confirmation, Destination, Record, Registration, Subscription,
 	Update,
@@ -628,4 +635,78 @@ async fn a_custom_server_without_a_trusted_certificate_is_transient() {
 		Err(Transient::Tls.into())
 	);
 	assert!(server.paths().is_empty());
+}
+
+async fn emulator_server() -> (MockServer, String) {
+	let attesting = Attesting::default();
+	let server = MockServer::start(
+		vec![Identity::emulator_host()],
+		Arc::new(move |seen, spki| {
+			attesting.answer(seen, spki).unwrap_or_else(|| api(seen))
+		}),
+	)
+	.await;
+	let url = format!("https://127.0.0.1:{}", server.port);
+	(server, url)
+}
+
+fn bundled_roots_custom_client(url: &str) -> PushClient {
+	PushClient::new(&ServerConfig {
+		url,
+		anchors: Anchors::Custom(custom_anchors(RELAY_KEY, VAPID_KEY)),
+	})
+	.unwrap()
+}
+
+#[cfg(not(feature = "e2e-root"))]
+#[tokio::test]
+async fn a_custom_server_from_a_local_ca_is_refused_without_e2e_root() {
+	let (server, url) = emulator_server().await;
+	assert_eq!(
+		bundled_roots_custom_client(&url).keys().await,
+		Err(Transient::Tls.into())
+	);
+	assert!(server.paths().is_empty());
+}
+
+#[cfg(feature = "e2e-root")]
+fn extra_root_custom_client(url: &str, extra_root: &[u8]) -> PushClient {
+	PushClient::new(&ServerConfig {
+		url,
+		anchors: Anchors::Custom(CustomAnchors {
+			extra_root: Some(extra_root),
+			..custom_anchors(RELAY_KEY, VAPID_KEY)
+		}),
+	})
+	.unwrap()
+}
+
+#[cfg(feature = "e2e-root")]
+#[tokio::test]
+async fn e2e_root_lets_a_custom_client_reach_an_ip_san_server_from_a_local_ca()
+{
+	let (server, url) = emulator_server().await;
+	let (root, _) = local_ca();
+	for extra_root in [root.to_der().unwrap(), root.to_pem().unwrap()] {
+		let client = extra_root_custom_client(&url, &extra_root);
+		assert_eq!(client.keys().await.unwrap().relay_key.hex(), RELAY_KEY);
+		client.enroll(&subscription()).await.unwrap();
+	}
+	assert!(bundled_roots_custom_client(&url).keys().await.is_err());
+	assert_eq!(
+		server.paths(),
+		["/v1/keys", "/v1/keys", "/v1/enroll"].repeat(2)
+	);
+}
+
+#[cfg(feature = "e2e-root")]
+#[tokio::test]
+async fn the_official_path_never_trusts_the_e2e_root() {
+	let (server, url) = emulator_server().await;
+	let (root, _) = local_ca();
+	let custom = extra_root_custom_client(&url, &root.to_der().unwrap());
+	assert!(custom.keys().await.is_ok());
+	let official = bundled_roots_official_client(&url, &[DIGEST]);
+	assert_eq!(official.keys().await, Err(Transient::Tls.into()));
+	assert_eq!(server.paths(), ["/v1/keys"]);
 }

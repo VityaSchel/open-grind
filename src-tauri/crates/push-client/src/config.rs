@@ -1,11 +1,13 @@
 use std::sync::{Mutex, PoisonError};
 
+use boring2::x509::X509;
 use http::uri::{Scheme, Uri};
 use relay_protocol::RelayKey;
 use release_signature::PublicKey;
 
 use crate::allow_list::AllowList;
 use crate::keys::{ServerKeys, VapidKey};
+use crate::transport::web_pki_roots;
 
 #[derive(Debug, Clone, Copy)]
 pub struct ServerConfig<'a> {
@@ -37,6 +39,8 @@ pub struct AllowListSnapshot<'a> {
 pub struct CustomAnchors<'a> {
 	pub relay_key: &'a str,
 	pub vapid_key: &'a str,
+	#[cfg(feature = "e2e-root")]
+	pub extra_root: Option<&'a [u8]>,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -48,6 +52,8 @@ pub enum ConfigError {
 	ProjectId,
 	RelayKey,
 	VapidKey,
+	#[cfg(feature = "e2e-root")]
+	ExtraRoot,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -121,6 +127,30 @@ impl Trust {
 			})),
 		}
 	}
+}
+
+#[cfg(not(feature = "e2e-root"))]
+pub(crate) fn trusted_roots(_: &Anchors<'_>) -> Result<Vec<X509>, ConfigError> {
+	Ok(web_pki_roots())
+}
+
+#[cfg(feature = "e2e-root")]
+pub(crate) fn trusted_roots(
+	anchors: &Anchors<'_>,
+) -> Result<Vec<X509>, ConfigError> {
+	let mut roots = web_pki_roots();
+	if let Anchors::Custom(CustomAnchors {
+		extra_root: Some(root),
+		..
+	}) = anchors
+	{
+		roots.push(
+			X509::from_der(root)
+				.or_else(|_| X509::from_pem(root))
+				.map_err(|_| ConfigError::ExtraRoot)?,
+		);
+	}
+	Ok(roots)
 }
 
 fn official_trust(anchors: &OfficialAnchors<'_>) -> Result<Trust, ConfigError> {

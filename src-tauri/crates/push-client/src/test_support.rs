@@ -79,7 +79,8 @@ pub(crate) struct Issue<'a> {
 	pub issuer: Option<(&'a X509, &'a PKey<Private>)>,
 	pub authority: bool,
 	pub valid: (i64, i64),
-	pub dns: Option<&'a str>,
+	pub dns: &'a [&'a str],
+	pub ips: &'a [&'a str],
 }
 
 impl<'a> Issue<'a> {
@@ -90,7 +91,8 @@ impl<'a> Issue<'a> {
 			issuer: None,
 			authority: false,
 			valid: (now() - DAY, now() + 365 * DAY),
-			dns: None,
+			dns: &[],
+			ips: &[],
 		}
 	}
 }
@@ -143,9 +145,15 @@ pub(crate) fn issue(spec: Issue<'_>) -> X509 {
 			.append_extension(BasicConstraints::new().build().unwrap())
 			.unwrap();
 	}
-	if let Some(dns) = spec.dns {
-		let san = SubjectAlternativeName::new()
-			.dns(dns)
+	if !spec.dns.is_empty() || !spec.ips.is_empty() {
+		let mut san = SubjectAlternativeName::new();
+		for dns in spec.dns {
+			san.dns(dns);
+		}
+		for ip in spec.ips {
+			san.ip(ip);
+		}
+		let san = san
 			.build(
 				&builder.x509v3_context(issuer.map(|issuer| &**issuer), None),
 			)
@@ -410,8 +418,19 @@ impl Identity {
 		let key = ec_key();
 		let certificate = issue(Issue {
 			issuer: Some((root, root_key)),
-			dns: Some("localhost"),
+			dns: &["localhost"],
 			..Issue::new("localhost", &key)
+		});
+		Identity { key, certificate }
+	}
+
+	pub(crate) fn emulator_host() -> Identity {
+		let (root, root_key) = local_ca();
+		let key = ec_key();
+		let certificate = issue(Issue {
+			issuer: Some((root, root_key)),
+			ips: &["10.0.2.2", "127.0.0.1"],
+			..Issue::new("fcm-relay e2e", &key)
 		});
 		Identity { key, certificate }
 	}
@@ -436,16 +455,26 @@ impl Identity {
 	}
 }
 
-pub(crate) fn web_root() -> (&'static X509, &'static PKey<Private>) {
-	static ROOT: OnceLock<(X509, PKey<Private>)> = OnceLock::new();
-	let (root, key) = ROOT.get_or_init(|| {
-		let key = ec_key();
-		let root = issue(Issue {
-			authority: true,
-			..Issue::new("Test Web Root", &key)
-		});
-		(root, key)
+type Authority = (X509, PKey<Private>);
+
+fn authority(subject: &str) -> Authority {
+	let key = ec_key();
+	let root = issue(Issue {
+		authority: true,
+		..Issue::new(subject, &key)
 	});
+	(root, key)
+}
+
+pub(crate) fn web_root() -> (&'static X509, &'static PKey<Private>) {
+	static ROOT: OnceLock<Authority> = OnceLock::new();
+	let (root, key) = ROOT.get_or_init(|| authority("Test Web Root"));
+	(root, key)
+}
+
+pub(crate) fn local_ca() -> (&'static X509, &'static PKey<Private>) {
+	static ROOT: OnceLock<Authority> = OnceLock::new();
+	let (root, key) = ROOT.get_or_init(|| authority("Test Emulator CA"));
 	(root, key)
 }
 
@@ -601,7 +630,10 @@ impl Attesting {
 	}
 }
 
-pub(crate) fn official_client(url: &str, bootstrap: &[&str]) -> PushClient {
+pub(crate) fn bundled_roots_official_client(
+	url: &str,
+	bootstrap: &[&str],
+) -> PushClient {
 	let root = hex(&root_sha256());
 	let release = release_key(&RELEASE_SEED);
 	PushClient::new(&ServerConfig {
@@ -617,16 +649,29 @@ pub(crate) fn official_client(url: &str, bootstrap: &[&str]) -> PushClient {
 		}),
 	})
 	.unwrap()
-	.trusting(vec![web_root().0.clone()])
+}
+
+pub(crate) fn official_client(url: &str, bootstrap: &[&str]) -> PushClient {
+	bundled_roots_official_client(url, bootstrap)
+		.trusting(vec![web_root().0.clone()])
+}
+
+pub(crate) fn custom_anchors<'a>(
+	relay_key: &'a str,
+	vapid_key: &'a str,
+) -> CustomAnchors<'a> {
+	CustomAnchors {
+		relay_key,
+		vapid_key,
+		#[cfg(feature = "e2e-root")]
+		extra_root: None,
+	}
 }
 
 pub(crate) fn custom_client(url: &str) -> PushClient {
 	PushClient::new(&ServerConfig {
 		url,
-		anchors: Anchors::Custom(CustomAnchors {
-			relay_key: RELAY_KEY,
-			vapid_key: VAPID_KEY,
-		}),
+		anchors: Anchors::Custom(custom_anchors(RELAY_KEY, VAPID_KEY)),
 	})
 	.unwrap()
 	.trusting(vec![web_root().0.clone()])

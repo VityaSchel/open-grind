@@ -1,10 +1,14 @@
+#[cfg(feature = "e2e-root")]
+use super::CustomAnchors;
 use super::{
-	AllowListSnapshot, Anchors, ConfigError, CustomAnchors, Endpoint,
-	OfficialAnchors, ServerConfig, Trust,
+	AllowListSnapshot, Anchors, ConfigError, Endpoint, OfficialAnchors,
+	ServerConfig, Trust,
 };
+#[cfg(feature = "e2e-root")]
+use crate::test_support::local_ca;
 use crate::test_support::{
-	hex, release_key, root_sha256, DIGEST, PROJECT, RELAY_KEY, RELEASE_SEED,
-	VAPID_KEY,
+	custom_anchors, hex, release_key, root_sha256, DIGEST, PROJECT, RELAY_KEY,
+	RELEASE_SEED, VAPID_KEY,
 };
 use crate::PushClient;
 
@@ -30,10 +34,7 @@ fn valid<'a>(root: &'a str, release: &'a str) -> OfficialAnchors<'a> {
 fn custom(relay_key: &str, vapid_key: &str) -> Result<PushClient, ConfigError> {
 	PushClient::new(&ServerConfig {
 		url: "https://relay.example.org",
-		anchors: Anchors::Custom(CustomAnchors {
-			relay_key,
-			vapid_key,
-		}),
+		anchors: Anchors::Custom(custom_anchors(relay_key, vapid_key)),
 	})
 }
 
@@ -133,10 +134,7 @@ fn each_malformed_official_anchor_is_named() {
 #[test]
 fn custom_anchors_parse_into_the_expected_key_set() {
 	let Ok(Trust::Custom(keys)) =
-		Trust::parse(&Anchors::Custom(CustomAnchors {
-			relay_key: RELAY_KEY,
-			vapid_key: VAPID_KEY,
-		}))
+		Trust::parse(&Anchors::Custom(custom_anchors(RELAY_KEY, VAPID_KEY)))
 	else {
 		panic!("custom anchors did not parse");
 	};
@@ -154,11 +152,30 @@ fn malformed_custom_keys_are_named() {
 fn a_malformed_url_is_named() {
 	let error = PushClient::new(&ServerConfig {
 		url: "http://relay.example.org",
-		anchors: Anchors::Custom(CustomAnchors {
-			relay_key: RELAY_KEY,
-			vapid_key: VAPID_KEY,
-		}),
+		anchors: Anchors::Custom(custom_anchors(RELAY_KEY, VAPID_KEY)),
 	})
 	.err();
 	assert_eq!(error, Some(ConfigError::Url));
+}
+
+#[cfg(feature = "e2e-root")]
+#[test]
+fn an_extra_root_must_be_a_der_or_pem_certificate() {
+	let built_with = |extra_root: &[u8]| {
+		PushClient::new(&ServerConfig {
+			url: "https://10.0.2.2:8443",
+			anchors: Anchors::Custom(CustomAnchors {
+				extra_root: Some(extra_root),
+				..custom_anchors(RELAY_KEY, VAPID_KEY)
+			}),
+		})
+		.map(|_| ())
+	};
+	let (root, _) = local_ca();
+	assert_eq!(built_with(&root.to_der().unwrap()), Ok(()));
+	assert_eq!(built_with(&root.to_pem().unwrap()), Ok(()));
+	assert_eq!(
+		built_with(b"-----BEGIN CERTIFICATE-----\nnot a certificate\n"),
+		Err(ConfigError::ExtraRoot)
+	);
 }
