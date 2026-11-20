@@ -1,13 +1,7 @@
 use std::fmt;
 
-use boring2::sha::Sha256;
-
 use crate::hex;
 use crate::p256::{self, POINT_SIZE};
-
-const CODE_DOMAIN: &[u8] = b"fcm-relay verification v1";
-const CODE_MODULUS: u64 = 1_000_000;
-const CODE_DIGITS: usize = 6;
 
 #[derive(Clone, PartialEq, Eq, Hash)]
 pub struct RelayKey {
@@ -35,27 +29,6 @@ impl RelayKey {
 
 	pub fn hex(&self) -> String {
 		hex::encode(&self.uncompressed)
-	}
-
-	pub fn verification_code(&self) -> String {
-		let code = self.code();
-		format!("{:03}-{:03}", code / 1000, code % 1000)
-	}
-
-	pub fn matches_code(&self, digits: &str) -> bool {
-		digits.len() == CODE_DIGITS
-			&& digits.bytes().all(|digit| digit.is_ascii_digit())
-			&& digits.parse::<u64>().ok() == Some(self.code())
-	}
-
-	fn code(&self) -> u64 {
-		let mut digest = Sha256::new();
-		digest.update(CODE_DOMAIN);
-		digest.update(&self.uncompressed);
-		let digest = digest.finish();
-		let mut leading = [0u8; 8];
-		leading.copy_from_slice(&digest[..8]);
-		u64::from_be_bytes(leading) % CODE_MODULUS
 	}
 }
 

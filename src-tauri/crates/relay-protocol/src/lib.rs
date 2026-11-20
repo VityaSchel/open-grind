@@ -1,4 +1,3 @@
-mod config;
 mod envelope;
 mod hex;
 mod ledger;
@@ -13,10 +12,10 @@ mod seen;
 mod test_support;
 mod web_push;
 
-pub use config::{config_json, endpoint_digest};
 pub use envelope::SignedEnvelope;
 pub use ledger::{
-	Edit, Ledger, OrphanedTokens, RelayBreak, RelayCommitment, Store,
+	Edit, Enrollment, Ledger, OrphanedTokens, RelayBreak, RelayCommitment,
+	Store,
 };
 pub use message::{is_registrable_token, RelayMessage};
 pub use payload::{
@@ -27,6 +26,4 @@ pub use registrar::{Registrar, RelayAnswer, RelayOutcome, TokenRegistry};
 pub use relay_key::RelayKey;
 pub use resync_ts::{clamped_resync_ts, RESYNC_SKEW_SECONDS};
 pub use seen::{seen_remember, Seen, SEEN_CAPACITY};
-pub use web_push::{
-	generate_keys, open_aes128gcm, OpenError, UaKeys, VapidKeyPair,
-};
+pub use web_push::{generate_keys, open_aes128gcm, OpenError, UaKeys};

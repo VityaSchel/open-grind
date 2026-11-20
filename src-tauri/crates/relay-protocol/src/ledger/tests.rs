@@ -1,12 +1,20 @@
 use std::collections::BTreeMap;
 
-use super::RelayBreak;
+use super::{Edit, Enrollment, RelayBreak, RelayCommitment};
 use crate::relay_key::RelayKey;
 use crate::resync_ts::RESYNC_SKEW_SECONDS;
 use crate::test_support::{
-	set, text, Pairing, PairingBench, Stored, DAY, NOW, OTHER_PROFILE, PROFILE,
-	REFERENCE_PUBLIC, SMALL_PUBLIC,
+	set, text, Pairing, PairingBench, Stored, AUTH_SECRET, DAY, DEVICE_TOKEN,
+	NOW, OTHER_PROFILE, P256DH, PROFILE, REFERENCE_PUBLIC, SMALL_PUBLIC,
 };
+
+fn enrolled() -> Enrollment {
+	Enrollment {
+		to: DEVICE_TOKEN.to_owned(),
+		p256dh: P256DH.to_owned(),
+		auth: AUTH_SECRET.to_owned(),
+	}
+}
 
 #[test]
 fn a_break_meant_for_a_superseded_instance_leaves_the_new_pairing_working() {
@@ -234,7 +242,9 @@ fn a_commit_stores_the_pairing_under_the_names_existing_installs_read() {
 			("profile_id".to_owned(), text(PROFILE)),
 			("fcm_token".to_owned(), text("id:t0")),
 			("pending_delete".to_owned(), Stored::Strings(set(&[]))),
-			("endpoint_digest".to_owned(), text("digest-relay-a")),
+			("to".to_owned(), text(DEVICE_TOKEN)),
+			("p256dh".to_owned(), text(P256DH)),
+			("auth".to_owned(), text(AUTH_SECRET)),
 			(
 				"last_resync_ts".to_owned(),
 				Stored::Long(NOW + RESYNC_SKEW_SECONDS)
@@ -259,9 +269,63 @@ fn a_pairing_needs_both_an_instance_and_a_valid_relay_key() {
 	});
 	assert!(ledger.paired());
 	assert_eq!(ledger.relay_key(), RelayKey::from_hex(SMALL_PUBLIC));
-	assert_eq!(ledger.endpoint_digest().as_deref(), Some("digest-relay-a"));
 	assert_eq!(ledger.profile_id().as_deref(), Some(PROFILE));
 	assert_eq!(ledger.instance().as_deref(), Some("relay-a"));
+}
+
+#[test]
+fn a_commit_stores_the_enrolled_triple_and_it_reads_back() {
+	let bench = PairingBench::new();
+	assert_eq!(bench.ledger.enrollment(), None);
+	bench.pair_instance("relay-a");
+	assert_eq!(bench.ledger.enrollment(), Some(enrolled()));
+}
+
+#[test]
+fn an_enrollment_reads_back_only_while_all_three_values_are_stored() {
+	for missing in ["to", "p256dh", "auth"] {
+		let bench = PairingBench::new();
+		bench.pair_instance("relay-a");
+		bench.store().values.borrow_mut().remove(missing);
+		assert_eq!(bench.ledger.enrollment(), None, "{missing}");
+	}
+}
+
+#[test]
+fn forgetting_the_pairing_clears_the_enrolled_triple() {
+	let bench = PairingBench::new();
+	bench.pair_instance("relay-a");
+	bench.ledger.forget();
+	assert_eq!(bench.ledger.enrollment(), None);
+	for key in ["to", "p256dh", "auth"] {
+		assert!(!bench.values().contains_key(key), "{key}");
+	}
+}
+
+#[test]
+fn debug_output_never_shows_the_auth_secret() {
+	let commitment = RelayCommitment {
+		instance: "relay-a".to_owned(),
+		relay_key_hex: REFERENCE_PUBLIC.to_owned(),
+		profile_id: PROFILE.to_owned(),
+		fcm_token: "id:t1".to_owned(),
+		to: DEVICE_TOKEN.to_owned(),
+		p256dh: P256DH.to_owned(),
+		auth: AUTH_SECRET.to_owned(),
+		resync_ts: NOW,
+	};
+	let shown = [
+		format!("{commitment:?}"),
+		format!("{:?}", enrolled()),
+		format!("{:?}", Edit::put_string("auth", AUTH_SECRET)),
+	];
+	for shown in shown {
+		assert!(!shown.contains(AUTH_SECRET), "{shown}");
+	}
+	assert!(format!("{commitment:?}").contains(DEVICE_TOKEN));
+	assert!(format!("{:?}", enrolled()).contains(P256DH));
+	assert!(format!("{:?}", Edit::put_string("to", DEVICE_TOKEN))
+		.contains(DEVICE_TOKEN));
 }
 
 #[test]

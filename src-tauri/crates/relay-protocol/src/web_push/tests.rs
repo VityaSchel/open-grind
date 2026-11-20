@@ -6,12 +6,11 @@ use boring2::symm::{encrypt_aead, Cipher};
 
 use super::{
 	expand, generate_keys, hmac, open_aes128gcm, OpenError, UaKeys,
-	VapidKeyPair, CONTENT_KEY_INFO, KEY_INFO, NONCE_INFO,
+	CONTENT_KEY_INFO, KEY_INFO, NONCE_INFO,
 };
-use crate::envelope::SignedEnvelope;
 use crate::p256;
 use crate::relay_key::RelayKey;
-use crate::test_support::{private_key, raw_signature, PUSH_JSON};
+use crate::test_support::private_key;
 
 const RFC_PLAINTEXT: &str =
 	"V2hlbiBJIGdyb3cgdXAsIEkgd2FudCB0byBiZSBhIHdhdGVybWVsb24";
@@ -310,51 +309,4 @@ fn debug_output_shows_the_public_key_and_never_the_secrets() {
 	assert!(shown.contains(RFC_UA_PUBLIC));
 	assert!(!shown.contains(RFC_UA_PRIVATE));
 	assert!(!shown.contains(RFC_AUTH));
-	let vapid = VapidKeyPair::generate().unwrap();
-	assert!(!format!("{vapid:?}").contains(&vapid.private_key));
-}
-
-#[test]
-fn the_vapid_public_key_is_an_87_character_unpadded_base64url_point_on_the_curve(
-) {
-	for _ in 0..16 {
-		let pair = VapidKeyPair::generate().unwrap();
-		assert_eq!(pair.public_key.len(), 87);
-		let point = decode(&pair.public_key);
-		assert_eq!(point.len(), 65);
-		assert_eq!(point[0], 0x04);
-		assert!(RelayKey::from_bytes(&point).is_some());
-	}
-}
-
-#[test]
-fn the_vapid_private_key_is_a_43_character_unpadded_base64url_32_byte_scalar() {
-	for _ in 0..16 {
-		let pair = VapidKeyPair::generate().unwrap();
-		assert_eq!(pair.private_key.len(), 43);
-		assert_eq!(decode(&pair.private_key).len(), 32);
-	}
-}
-
-#[test]
-fn the_vapid_private_scalar_belongs_to_the_public_point() {
-	for _ in 0..8 {
-		let pair = VapidKeyPair::generate().unwrap();
-		let key = private_key(&decode(&pair.private_key));
-		let signature = raw_signature(PUSH_JSON.as_bytes(), &key);
-		let plaintext = [PUSH_JSON.as_bytes(), &signature].concat();
-		let relay_key =
-			RelayKey::from_bytes(&decode(&pair.public_key)).unwrap();
-		assert!(SignedEnvelope::split(&plaintext)
-			.unwrap()
-			.verify(&relay_key));
-	}
-}
-
-#[test]
-fn every_generated_vapid_pair_is_new() {
-	let first = VapidKeyPair::generate().unwrap();
-	let second = VapidKeyPair::generate().unwrap();
-	assert_ne!(first.private_key, second.private_key);
-	assert_ne!(first.public_key, second.public_key);
 }

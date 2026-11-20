@@ -11,59 +11,6 @@ fn hash_of(key: &RelayKey) -> u64 {
 }
 
 #[test]
-fn the_reference_key_shows_658_591_although_its_digest_prefix_exceeds_i64_max()
-{
-	assert_eq!(reference_key().verification_code(), "658-591");
-}
-
-#[test]
-fn a_code_below_one_thousand_keeps_its_leading_zeros() {
-	assert_eq!(small_key().verification_code(), "000-766");
-}
-
-#[test]
-fn the_code_is_written_with_ascii_digits_and_one_hyphen() {
-	for key in [reference_key(), small_key()] {
-		let code = key.verification_code();
-		assert_eq!(code.len(), 7);
-		assert!(code.bytes().enumerate().all(|(index, byte)| if index == 3 {
-			byte == b'-'
-		} else {
-			byte.is_ascii_digit()
-		}));
-	}
-}
-
-#[test]
-fn the_typed_code_matches_only_the_six_digits_of_this_keys_code() {
-	assert!(reference_key().matches_code("658591"));
-	assert!(small_key().matches_code("000766"));
-	assert!(!reference_key().matches_code("658592"));
-	assert!(!reference_key().matches_code("000766"));
-	assert!(!small_key().matches_code("658591"));
-}
-
-#[test]
-fn anything_other_than_exactly_six_ascii_digits_never_matches() {
-	let attempts = [
-		"",
-		"766",
-		"00766",
-		"0000766",
-		"000-766",
-		" 000766",
-		"000766 ",
-		"+00766",
-		"-00766",
-		"٠٠٠٧٦٦",
-		"０００７６６",
-	];
-	for typed in attempts {
-		assert!(!small_key().matches_code(typed), "{typed}");
-	}
-}
-
-#[test]
 fn hex_is_the_130_lowercase_characters_of_the_uncompressed_point() {
 	let key = RelayKey::from_hex(&REFERENCE_PUBLIC.to_uppercase()).unwrap();
 	assert_eq!(key.hex(), REFERENCE_PUBLIC);

@@ -173,30 +173,6 @@ pub fn open_aes128gcm(
 	Ok(padded)
 }
 
-pub struct VapidKeyPair {
-	pub public_key: String,
-	pub private_key: String,
-}
-
-impl VapidKeyPair {
-	pub fn generate() -> Option<VapidKeyPair> {
-		let (private_key, public_key) = generate_pair()?;
-		Some(VapidKeyPair {
-			public_key: URL_SAFE_NO_PAD.encode(public_key),
-			private_key: URL_SAFE_NO_PAD.encode(*private_key),
-		})
-	}
-}
-
-impl fmt::Debug for VapidKeyPair {
-	fn fmt(&self, formatter: &mut fmt::Formatter<'_>) -> fmt::Result {
-		formatter
-			.debug_struct("VapidKeyPair")
-			.field("public_key", &self.public_key)
-			.finish_non_exhaustive()
-	}
-}
-
 fn generate_pair() -> Option<(Zeroizing<[u8; FIELD_SIZE]>, [u8; POINT_SIZE])> {
 	let group = p256::group()?;
 	let key = EcKey::generate(&group).ok()?;

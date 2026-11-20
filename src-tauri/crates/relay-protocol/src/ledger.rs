@@ -1,4 +1,5 @@
 use std::collections::BTreeSet;
+use std::fmt;
 use std::sync::{Mutex, MutexGuard, PoisonError};
 
 use crate::relay_key::RelayKey;
@@ -12,7 +13,9 @@ const FCM_TOKEN: &str = "fcm_token";
 const DELETED_TOKEN: &str = "deleted_token";
 const REGISTERED: &str = "registered";
 const PENDING_DELETE: &str = "pending_delete";
-const ENDPOINT_DIGEST: &str = "endpoint_digest";
+const TO: &str = "to";
+const P256DH: &str = "p256dh";
+const AUTH: &str = "auth";
 const LAST_RESYNC_TS: &str = "last_resync_ts";
 const SEEN: &str = "seen";
 const BROKEN: &str = "broken";
@@ -38,7 +41,7 @@ pub trait Store {
 	fn edit(&self, edits: Vec<Edit>);
 }
 
-#[derive(Debug, Clone, PartialEq, Eq)]
+#[derive(Clone, PartialEq, Eq)]
 pub enum Edit {
 	PutString {
 		key: String,
@@ -86,6 +89,35 @@ impl Edit {
 	}
 }
 
+impl fmt::Debug for Edit {
+	fn fmt(&self, formatter: &mut fmt::Formatter<'_>) -> fmt::Result {
+		match self {
+			Edit::PutString { key, value } => {
+				let mut shown = formatter.debug_struct("PutString");
+				shown.field("key", key);
+				if key == AUTH {
+					shown.finish_non_exhaustive()
+				} else {
+					shown.field("value", value).finish()
+				}
+			}
+			Edit::PutLong { key, value } => formatter
+				.debug_struct("PutLong")
+				.field("key", key)
+				.field("value", value)
+				.finish(),
+			Edit::PutStrings { key, values } => formatter
+				.debug_struct("PutStrings")
+				.field("key", key)
+				.field("values", values)
+				.finish(),
+			Edit::Remove { key } => {
+				formatter.debug_struct("Remove").field("key", key).finish()
+			}
+		}
+	}
+}
+
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
 pub enum RelayBreak {
 	EndpointChanged,
@@ -121,14 +153,48 @@ impl RelayBreak {
 	}
 }
 
-#[derive(Debug, Clone, PartialEq, Eq)]
+#[derive(Clone, PartialEq, Eq)]
 pub struct RelayCommitment {
 	pub instance: String,
 	pub relay_key_hex: String,
 	pub profile_id: String,
 	pub fcm_token: String,
-	pub endpoint_digest: String,
+	pub to: String,
+	pub p256dh: String,
+	pub auth: String,
 	pub resync_ts: i64,
+}
+
+impl fmt::Debug for RelayCommitment {
+	fn fmt(&self, formatter: &mut fmt::Formatter<'_>) -> fmt::Result {
+		formatter
+			.debug_struct("RelayCommitment")
+			.field("instance", &self.instance)
+			.field("relay_key_hex", &self.relay_key_hex)
+			.field("profile_id", &self.profile_id)
+			.field("fcm_token", &self.fcm_token)
+			.field("to", &self.to)
+			.field("p256dh", &self.p256dh)
+			.field("resync_ts", &self.resync_ts)
+			.finish_non_exhaustive()
+	}
+}
+
+#[derive(Clone, PartialEq, Eq)]
+pub struct Enrollment {
+	pub to: String,
+	pub p256dh: String,
+	pub auth: String,
+}
+
+impl fmt::Debug for Enrollment {
+	fn fmt(&self, formatter: &mut fmt::Formatter<'_>) -> fmt::Result {
+		formatter
+			.debug_struct("Enrollment")
+			.field("to", &self.to)
+			.field("p256dh", &self.p256dh)
+			.finish_non_exhaustive()
+	}
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -193,9 +259,13 @@ impl<S: Store> Ledger<S> {
 		self.store.string(FCM_TOKEN)
 	}
 
-	pub fn endpoint_digest(&self) -> Option<String> {
+	pub fn enrollment(&self) -> Option<Enrollment> {
 		let _guard = self.guard();
-		self.store.string(ENDPOINT_DIGEST)
+		Some(Enrollment {
+			to: self.store.string(TO)?,
+			p256dh: self.store.string(P256DH)?,
+			auth: self.store.string(AUTH)?,
+		})
 	}
 
 	pub fn registered(&self) -> BTreeSet<String> {
@@ -253,7 +323,9 @@ impl<S: Store> Ledger<S> {
 			Edit::remove(DELETED_TOKEN),
 			Edit::remove(REGISTERED),
 			Edit::put_strings(PENDING_DELETE, retired),
-			Edit::put_string(ENDPOINT_DIGEST, &commitment.endpoint_digest),
+			Edit::put_string(TO, &commitment.to),
+			Edit::put_string(P256DH, &commitment.p256dh),
+			Edit::put_string(AUTH, &commitment.auth),
 			Edit::put_long(LAST_RESYNC_TS, resync_ts),
 			Edit::remove(SEEN),
 			Edit::remove(BROKEN),

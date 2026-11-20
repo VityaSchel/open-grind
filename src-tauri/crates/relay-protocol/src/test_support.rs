@@ -165,6 +165,15 @@ pub(crate) const NOW: i64 = 1_793_000_000;
 pub(crate) const DAY: i64 = 86_400;
 pub(crate) const PROFILE: &str = "1001";
 pub(crate) const OTHER_PROFILE: &str = "2002";
+pub(crate) const DEVICE_TOKEN: &str = concat!(
+	"5f2c9a0e4b7d1c3e8a6f0b2d4c6e8a0f",
+	"1b3d5f7a9c2e4a6c8e0b2d4f6a8c0e1d",
+);
+pub(crate) const P256DH: &str = concat!(
+	"BCVxsr7N_eNgVRqvHtD0zTZsEc6-VV-JvLexhqUzORcxaOzi6-",
+	"AYWXvTBHm4bjyPjs7Vd8pZGH6SRpkNtoIAiw4",
+);
+pub(crate) const AUTH_SECRET: &str = "BTBZMqHH6r4Tts7J_aSIgg";
 
 type Answer = Box<dyn Fn(&str) -> RelayAnswer>;
 
@@ -279,7 +288,9 @@ impl PairingBench {
 			relay_key_hex: pairing.key.to_owned(),
 			profile_id: pairing.profile_id.to_owned(),
 			fcm_token: pairing.token.to_owned(),
-			endpoint_digest: format!("digest-{}", pairing.instance),
+			to: DEVICE_TOKEN.to_owned(),
+			p256dh: P256DH.to_owned(),
+			auth: AUTH_SECRET.to_owned(),
 			resync_ts: pairing.ts,
 		})
 	}
