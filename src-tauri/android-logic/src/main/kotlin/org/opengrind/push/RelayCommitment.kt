@@ -6,7 +6,7 @@ class RelayCommitment(
 	val instance: String,
 	val relayKeyHex: String,
 	val profileId: String,
-	val fcmToken: String,
+	val fcmToken: String?,
 	val enrollment: RelayEnrollment,
 	val resyncTs: Long,
 )

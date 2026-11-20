@@ -37,6 +37,7 @@ export const token: PushToken = {
 
 export const push = {
 	addonReady: vi.fn(settled),
+	cancelRelaySetup: vi.fn(settled),
 	enableRelay: vi.fn(settled),
 	currentFastSource: vi.fn<typeof PushApi.currentFastSource>(),
 	currentMode: vi.fn<typeof PushApi.currentMode>(),

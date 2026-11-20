@@ -98,6 +98,12 @@ struct SourceResponse {
 	source: Option<FastSource>,
 }
 
+#[derive(Serialize)]
+#[serde(rename_all = "camelCase")]
+struct EnableRelayRequest {
+	profile_id: String,
+}
+
 #[derive(Deserialize)]
 struct AvailableResponse {
 	available: bool,
@@ -196,8 +202,11 @@ pub async fn play_services(app: &AppHandle) -> Result<bool, PushError> {
 		.map(|response| response.available)
 }
 
-pub async fn relay_enable(_app: &AppHandle) -> Result<(), PushError> {
-	Err(PushError::UnsupportedPlatform)
+pub async fn relay_enable(
+	app: &AppHandle,
+	profile_id: String,
+) -> Result<(), PushError> {
+	run(app, "enableRelay", EnableRelayRequest { profile_id }).await
 }
 
 pub async fn relay_register(app: &AppHandle) -> Result<(), PushError> {

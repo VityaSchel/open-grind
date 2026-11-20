@@ -26,6 +26,7 @@ use tauri::AppHandle;
 
 use crate::error::AppError;
 use crate::push_server::{links, PushServerLinks, PUSH_SERVER};
+use crate::state::AppState;
 
 const MINT_ATTEMPTS: usize = 3;
 const MINT_RETRY: Duration = Duration::from_secs(2);
@@ -232,8 +233,12 @@ pub fn push_server() -> PushServerLinks {
 }
 
 #[tauri::command]
-pub async fn push_relay_enable(app: AppHandle) -> Result<(), AppError> {
-	Ok(backend::relay_enable(&app).await?)
+pub async fn push_relay_enable(
+	app: AppHandle,
+	state: tauri::State<'_, AppState>,
+) -> Result<(), AppError> {
+	let profile_id = signed_in_profile(state.client()?)?;
+	Ok(backend::relay_enable(&app, profile_id).await?)
 }
 
 #[tauri::command]
@@ -332,6 +337,18 @@ pub fn push_watch(
 	on_event: tauri::ipc::Channel<PushSignal>,
 ) -> Result<(), AppError> {
 	Ok(backend::watch(&app, on_event)?)
+}
+
+fn signed_in_profile(
+	client: &grindr::GrindrClient,
+) -> Result<String, AppError> {
+	let profile_id = client
+		.session_receiver()
+		.borrow()
+		.as_ref()
+		.and_then(|session| session.credentials.profile_id.clone())
+		.filter(|profile_id| !profile_id.is_empty());
+	profile_id.ok_or(AppError::NotSignedIn)
 }
 
 fn split_token(token: String) -> Result<PushToken, PushError> {

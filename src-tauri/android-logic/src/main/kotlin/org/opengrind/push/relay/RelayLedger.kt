@@ -56,12 +56,12 @@ class RelayLedger(
 	fun commit(commitment: RelayCommitment): String? {
 		synchronized(lock) {
 			val previous = store.string(INSTANCE)
-			val retired = everyToken() - commitment.fcmToken
+			val retired = everyToken() - setOfNotNull(commitment.fcmToken)
 			store.edit {
 				putString(INSTANCE, commitment.instance)
 				putString(RELAY_KEY, commitment.relayKeyHex)
 				putString(PROFILE_ID, commitment.profileId)
-				putString(FCM_TOKEN, commitment.fcmToken)
+				if (commitment.fcmToken == null) remove(FCM_TOKEN) else putString(FCM_TOKEN, commitment.fcmToken)
 				remove(DELETED_TOKEN)
 				remove(REGISTERED)
 				putStrings(PENDING_DELETE, retired)
@@ -145,10 +145,11 @@ class RelayLedger(
 
 	fun forget(): Boolean {
 		synchronized(lock) {
-			val pairingKeys = store.keys - ORPHAN_KEYS
-			if (pairingKeys.isEmpty()) return ORPHANED_TOKENS in store
+			val pairingKeys = store.keys - KEPT_KEYS
+			if (pairingKeys.isEmpty()) return orphansPending()
 			val profileId = store.string(PROFILE_ID)
 			val undeleted = everyToken()
+			val enrolled = enrollment()?.record
 			store.edit {
 				pairingKeys.forEach { key -> remove(key) }
 				if (profileId != null && undeleted.isNotEmpty()) {
@@ -157,8 +158,31 @@ class RelayLedger(
 					putString(ORPHANED_PROFILE, profileId)
 					putStrings(ORPHANED_TOKENS, earlier + undeleted)
 				}
+				if (enrolled != null) putStrings(ORPHANED_RECORDS, store.strings(ORPHANED_RECORDS) + entryOf(enrolled))
 			}
-			return ORPHANED_TOKENS in store
+			return orphansPending()
+		}
+	}
+
+	fun orphansPending(): Boolean = synchronized(lock) { ORPHANED_TOKENS in store || ORPHANED_RECORDS in store }
+
+	fun queueUnenroll(record: RelayRecord) {
+		synchronized(lock) {
+			val queued = store.strings(ORPHANED_RECORDS)
+			if (entryOf(record) in queued) return
+			store.edit { putStrings(ORPHANED_RECORDS, queued + entryOf(record)) }
+		}
+	}
+
+	fun orphanedRecords(): Set<RelayRecord> =
+		synchronized(lock) { store.strings(ORPHANED_RECORDS).mapNotNull(::recordOf).toSet() }
+
+	fun recordUnenrolled(record: RelayRecord) {
+		synchronized(lock) {
+			val queued = store.strings(ORPHANED_RECORDS)
+			if (entryOf(record) !in queued) return
+			val left = queued - entryOf(record)
+			store.edit { if (left.isEmpty()) remove(ORPHANED_RECORDS) else putStrings(ORPHANED_RECORDS, left) }
 		}
 	}
 
@@ -200,6 +224,13 @@ class RelayLedger(
 		}
 	}
 
+	private fun entryOf(record: RelayRecord): String = "${record.p256dh}$RECORD_SEPARATOR${record.auth}"
+
+	private fun recordOf(entry: String): RelayRecord? {
+		val (p256dh, auth) = entry.split(RECORD_SEPARATOR).takeIf { it.size == 2 } ?: return null
+		return RelayRecord(p256dh, auth)
+	}
+
 	private companion object {
 		const val INSTANCE = "instance"
 		const val RELAY_KEY = "relay_key"
@@ -217,8 +248,11 @@ class RelayLedger(
 		const val SETUP_INSTANCE = "setup_instance"
 		const val ORPHANED_TOKENS = "orphaned_tokens"
 		const val ORPHANED_PROFILE = "orphaned_profile"
+		const val ORPHANED_RECORDS = "orphaned_records"
 		val ORPHAN_KEYS = setOf(ORPHANED_TOKENS, ORPHANED_PROFILE)
+		val KEPT_KEYS = ORPHAN_KEYS + ORPHANED_RECORDS
 		const val SEEN_SEPARATOR = ","
+		const val RECORD_SEPARATOR = ":"
 		const val FIRST_INSTANCE = "relay-a"
 		const val SECOND_INSTANCE = "relay-b"
 	}

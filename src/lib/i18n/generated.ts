@@ -1347,7 +1347,12 @@ export interface Messages {
 	"updates.push.errors.enableFailed": undefined;
 	"updates.push.errors.enableFastModeFailed": undefined;
 	"updates.push.errors.relayActionRequired": undefined;
+	"updates.push.errors.relayDestinationFull": undefined;
+	"updates.push.errors.relayDestinationRejected": undefined;
+	"updates.push.errors.relayEnrollmentExists": undefined;
 	"updates.push.errors.relayNoDistributor": undefined;
+	"updates.push.errors.relayServerUnavailable": undefined;
+	"updates.push.errors.relayServerUnverified": undefined;
 	"updates.push.errors.relayStopped": undefined;
 	"updates.push.errors.relayStoppedAction": undefined;
 	"updates.push.errors.switchToSlowModeFailed": undefined;

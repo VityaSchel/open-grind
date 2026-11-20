@@ -1,0 +1,108 @@
+package org.opengrind.push.relay
+
+interface EnrollmentWaits {
+	val cancelled: Boolean
+
+	fun nowMs(): Long
+
+	fun pause(ms: Long): Boolean
+
+	fun proof(timeoutMs: Long): RelayProof?
+}
+
+sealed interface Enrolled {
+	class Ready(val fcmToken: String?, val proofTs: Long) : Enrolled
+
+	class Failed(val outcome: ServerOutcome, val confirmed: Boolean) : Enrolled
+
+	data object ProofMissing : Enrolled
+
+	class Cancelled(val confirmed: Boolean) : Enrolled
+}
+
+val Enrolled.leavesRecord: Boolean
+	get() = when (this) {
+		is Enrolled.Cancelled -> confirmed
+		is Enrolled.Failed -> confirmed && outcome !in UNREACHABLE_RECORD
+		is Enrolled.Ready, Enrolled.ProofMissing -> false
+	}
+
+private val UNREACHABLE_RECORD = setOf(
+	ServerOutcome.Unverified,
+	ServerOutcome.Gone,
+	ServerOutcome.CredentialRejected,
+)
+
+class RelayEnroller(private val server: PushServerCalls, private val waits: EnrollmentWaits) {
+	fun enroll(enrollment: RelayEnrollment): Enrolled = proven({ server.enroll(enrollment) }) { proof ->
+		val reply = retrying(window = CONFIRM_WINDOW_MS) { server.confirm(enrollment, proof.code) }
+			?: return@proven Enrolled.Cancelled(confirmed = false)
+		if (reply.outcome != ServerOutcome.Done) return@proven Enrolled.Failed(reply.outcome, confirmed = false)
+		when (reply.state) {
+			RecordState.Ready -> reply.fcmToken?.let { Enrolled.Ready(it, proof.ts) } ?: polled(enrollment, proof)
+			RecordState.Registering, null -> polled(enrollment, proof)
+			RecordState.Rejected -> Enrolled.Failed(ServerOutcome.Refused, confirmed = true)
+		}
+	}
+
+	fun move(current: RelayEnrollment, next: RelayEnrollment): Enrolled =
+		proven({ server.update(current, next) }) { proof ->
+			val reply = retrying(window = CONFIRM_WINDOW_MS) { server.confirm(next, proof.code) }
+				?: return@proven Enrolled.Cancelled(confirmed = false)
+			if (reply.outcome == ServerOutcome.Done) {
+				Enrolled.Ready(reply.fcmToken, proof.ts)
+			} else {
+				Enrolled.Failed(reply.outcome, confirmed = false)
+			}
+		}
+
+	private fun proven(send: () -> ServerReply, then: (RelayProof) -> Enrolled): Enrolled {
+		val sent = retrying(window = SEND_WINDOW_MS, call = send) ?: return Enrolled.Cancelled(confirmed = false)
+		if (sent.outcome != ServerOutcome.Done) return Enrolled.Failed(sent.outcome, confirmed = false)
+		val proof = waits.proof(PROOF_WAIT_MS)
+		return when {
+			waits.cancelled -> Enrolled.Cancelled(confirmed = false)
+			proof == null -> Enrolled.ProofMissing
+			else -> then(proof)
+		}
+	}
+
+	private fun polled(enrollment: RelayEnrollment, proof: RelayProof): Enrolled {
+		for (delay in LOOKUP_DELAYS_MS) {
+			if (!waits.pause(delay)) return Enrolled.Cancelled(confirmed = true)
+			val reply = server.lookup(enrollment.record)
+			when (reply.outcome) {
+				ServerOutcome.Done -> when (reply.state) {
+					RecordState.Ready -> reply.fcmToken?.let { return Enrolled.Ready(it, proof.ts) }
+					RecordState.Rejected -> return Enrolled.Failed(ServerOutcome.Refused, confirmed = true)
+					RecordState.Registering, null -> Unit
+				}
+				is ServerOutcome.Retry -> Unit
+				else -> return Enrolled.Failed(reply.outcome, confirmed = true)
+			}
+		}
+		return Enrolled.Ready(fcmToken = null, proofTs = proof.ts)
+	}
+
+	private fun retrying(window: Long, call: () -> ServerReply): ServerReply? {
+		val deadline = waits.nowMs() + window
+		var backoff = FIRST_BACKOFF_MS
+		while (true) {
+			val reply = call()
+			val retry = reply.outcome as? ServerOutcome.Retry ?: return reply
+			val wait = retry.afterMs ?: backoff
+			backoff = minOf(backoff * 2, MAX_BACKOFF_MS)
+			if (waits.nowMs() + wait > deadline) return reply
+			if (!waits.pause(wait)) return null
+		}
+	}
+
+	companion object {
+		const val SEND_WINDOW_MS = 120_000L
+		const val CONFIRM_WINDOW_MS = 60_000L
+		const val PROOF_WAIT_MS = 60_000L
+		const val FIRST_BACKOFF_MS = 2_000L
+		const val MAX_BACKOFF_MS = 16_000L
+		val LOOKUP_DELAYS_MS = listOf(2_000L, 4_000L, 8_000L, 16_000L, 32_000L)
+	}
+}

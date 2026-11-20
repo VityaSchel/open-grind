@@ -4,7 +4,7 @@ import { toast } from "svelte-sonner";
 
 import { showErrorToast } from "#lib/api/error-toast.ts";
 import { registerPushToken } from "#lib/api/settings/account.ts";
-import { t } from "#lib/i18n/index.ts";
+import { type PlainMessageKey, t } from "#lib/i18n/index.ts";
 import { openExternalLink } from "#lib/platform/link-opener.ts";
 import {
 	addonFlow,
@@ -18,6 +18,7 @@ import { pushFailures } from "./error-copy";
 import { explainedPushError } from "./explained-error";
 import {
 	addonReady,
+	cancelRelaySetup,
 	currentFastSource,
 	deletePushToken,
 	enableRelay,
@@ -57,9 +58,23 @@ const SILENT_ENDS: ReadonlySet<PushErrorReason> = new Set<PushErrorReason>([
 	"relayDistributorUnavailable",
 ]);
 
+const RELAY_HINTS: ReadonlyMap<PushErrorReason, PlainMessageKey> = new Map<
+	PushErrorReason,
+	PlainMessageKey
+>([
+	["relayNoDistributor", pushFailures.relayNoDistributor],
+	["relayActionRequired", pushFailures.relayActionRequired],
+	["relayServerUnavailable", pushFailures.relayServerUnavailable],
+	["relayServerUnverified", pushFailures.relayServerUnverified],
+	["relayDestinationRejected", pushFailures.relayDestinationRejected],
+	["relayDestinationFull", pushFailures.relayDestinationFull],
+	["relayEnrollmentExists", pushFailures.relayEnrollmentExists],
+]);
+
 let addonAttempts = 0;
 let addonAttempt: number | null = null;
 let stopWatchingAddonInstall: (() => void) | null = null;
+let relaySetupCancelled = false;
 
 export async function selectDelivery(option: DeliveryOption): Promise<void> {
 	if (busy() || !notificationSettings.enabled || currentDelivery() === option)
@@ -145,8 +160,12 @@ export async function agreeToRelay(): Promise<void> {
 }
 
 export function dismissRelayConsent(): void {
-	if (notificationState.enabling === "relay") return;
 	notificationState.relayConsentOpen = false;
+	if (notificationState.enabling !== "relay") return;
+	relaySetupCancelled = true;
+	void cancelRelaySetup().catch((error: unknown) => {
+		console.error("Failed to cancel the push server setup", error);
+	});
 }
 
 function setUpRelayAgain(): void {
@@ -232,12 +251,15 @@ async function chooseRelay(): Promise<void> {
 
 async function turnOnRelay({ setUp }: { setUp: boolean }): Promise<boolean> {
 	notificationState.enabling = "relay";
+	relaySetupCancelled = false;
 	try {
 		const retiresAddon =
 			(await readFastSource()) === "addon" &&
 			notificationState.mode === "fast";
 		if (setUp) await enableRelay();
+		if (relaySetupCancelled) return await abandonRelaySetup();
 		await registerRelay();
+		if (relaySetupCancelled) return await abandonRelaySetup();
 		await setFastSource("relay");
 		notificationState.fastSource = "relay";
 		await setMode("fast");
@@ -253,18 +275,21 @@ async function turnOnRelay({ setUp }: { setUp: boolean }): Promise<boolean> {
 	}
 }
 
+async function abandonRelaySetup(): Promise<false> {
+	await retireRelay();
+	return false;
+}
+
 function reportRelayFailure(error: unknown): void {
 	const reason = pushErrorReason(error);
 	if (reason !== null && SILENT_ENDS.has(reason)) return;
-	if (reason === "relayNoDistributor")
-		toast.error(t(pushFailures.relayNoDistributor));
-	else if (reason === "relayActionRequired")
-		toast.error(t(pushFailures.relayActionRequired));
-	else
+	const hint = reason === null ? undefined : RELAY_HINTS.get(reason);
+	if (hint === undefined)
 		showErrorToast({
 			label: t(pushFailures.enableFastMode),
 			error: explainedPushError(error),
 		});
+	else toast.error(t(hint));
 }
 
 async function retireRelay(): Promise<void> {

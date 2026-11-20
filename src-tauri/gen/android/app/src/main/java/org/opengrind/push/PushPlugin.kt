@@ -59,6 +59,11 @@ internal class SourceArgs {
 	var source: String? = null
 }
 
+@InvokeArg
+internal class EnableRelayArgs {
+	lateinit var profileId: String
+}
+
 @TauriPlugin(
 	permissions = [
 		Permission(
@@ -159,6 +164,10 @@ class PushPlugin(private val activity: Activity) : Plugin(activity) {
 	@Command
 	fun playServicesAvailable(invoke: Invoke) =
 		invoke.resolve(JSObject().apply { put("available", installed(PLAY_SERVICES_PACKAGE)?.enabled == true) })
+
+	@Command
+	fun enableRelay(invoke: Invoke) =
+		RelaySetup.begin(activity, invoke.parseArgs(EnableRelayArgs::class.java).profileId, invoke)
 
 	@Command
 	fun registerRelay(invoke: Invoke) {
@@ -332,7 +341,7 @@ class PushPlugin(private val activity: Activity) : Plugin(activity) {
 	}
 
 	private fun resumeOrphanCleanup() {
-		if (RelayPairing.orphans(activity) != null) RelayJobService.scheduleOrphanCleanup(activity)
+		if (RelayPairing.orphansPending(activity)) RelayJobService.scheduleOrphanCleanup(activity)
 	}
 
 	private fun installed(packageName: String): ApplicationInfo? = try {

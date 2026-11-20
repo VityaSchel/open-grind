@@ -7,6 +7,11 @@ type PushFailure =
 	| "switchToSlowMode"
 	| "relayNoDistributor"
 	| "relayActionRequired"
+	| "relayServerUnavailable"
+	| "relayServerUnverified"
+	| "relayDestinationRejected"
+	| "relayDestinationFull"
+	| "relayEnrollmentExists"
 	| "relayStopped"
 	| "relayStoppedAction";
 
@@ -17,6 +22,11 @@ export const pushFailures = {
 	switchToSlowMode: "updates.push.errors.switchToSlowModeFailed",
 	relayNoDistributor: "updates.push.errors.relayNoDistributor",
 	relayActionRequired: "updates.push.errors.relayActionRequired",
+	relayServerUnavailable: "updates.push.errors.relayServerUnavailable",
+	relayServerUnverified: "updates.push.errors.relayServerUnverified",
+	relayDestinationRejected: "updates.push.errors.relayDestinationRejected",
+	relayDestinationFull: "updates.push.errors.relayDestinationFull",
+	relayEnrollmentExists: "updates.push.errors.relayEnrollmentExists",
 	relayStopped: "updates.push.errors.relayStopped",
 	relayStoppedAction: "updates.push.errors.relayStoppedAction",
 } as const satisfies Record<PushFailure, PlainMessageKey>;

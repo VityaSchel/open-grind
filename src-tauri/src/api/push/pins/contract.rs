@@ -210,6 +210,18 @@ fn every_fast_mode_rejection_classifies_to_its_reason() {
 			PushError::RelayRegisterFailed(None),
 		),
 		("ERROR_ACCOUNT_CHANGED", PushError::RelayAccountChanged),
+		(
+			"ERROR_SERVER_UNAVAILABLE",
+			PushError::RelayServerUnavailable,
+		),
+		("ERROR_SERVER_UNVERIFIED", PushError::RelayServerUnverified),
+		("ERROR_SERVER_REFUSED", PushError::RelayServerRefused),
+		(
+			"ERROR_DESTINATION_REJECTED",
+			PushError::RelayDestinationRejected,
+		),
+		("ERROR_DESTINATION_FULL", PushError::RelayDestinationFull),
+		("ERROR_ENROLLMENT_EXISTS", PushError::RelayEnrollmentExists),
 	];
 	assert_eq!(
 		relay_markers(),

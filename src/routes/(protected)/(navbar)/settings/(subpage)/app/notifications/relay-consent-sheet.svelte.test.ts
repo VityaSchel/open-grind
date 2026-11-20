@@ -153,10 +153,10 @@ describe("the push server consent", () => {
 		expect(push.enableRelay).not.toHaveBeenCalled();
 	});
 
-	it("spins on Agree and locks both buttons, Escape and the back gesture while it sets up", async () => {
+	it("spins on Agree and locks only Agree while it sets up", async () => {
 		const setup = Promise.withResolvers<void>();
 		push.enableRelay.mockReturnValueOnce(setup.promise);
-		const { sheet, agree, cancel } = await consent();
+		const { agree, cancel } = await consent();
 
 		await fireEvent.click(agree);
 
@@ -167,12 +167,48 @@ describe("the push server consent", () => {
 			within(agree).getByRole("status", { hidden: true }),
 		).toBeTruthy();
 		expect(agree.matches(":disabled")).toBe(true);
-		expect(cancel.matches(":disabled")).toBe(true);
-		await fireEvent.keyDown(sheet, { key: "Escape" });
-		runBackGestureHandlers();
-		expect(screen.getByRole("dialog", { name: TITLE })).toBe(sheet);
+		expect(cancel.matches(":disabled")).toBe(false);
 		setup.resolve();
 		await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
+	});
+
+	it.each([
+		[
+			"Cancel",
+			async ({ cancel }: Awaited<ReturnType<typeof consent>>) => {
+				await fireEvent.click(cancel);
+			},
+		],
+		[
+			"the back gesture",
+			() => {
+				runBackGestureHandlers();
+				return Promise.resolve();
+			},
+		],
+	])("stops the setup on %s while it sets up", async (_, dismiss) => {
+		const setup = Promise.withResolvers<void>();
+		push.enableRelay.mockReturnValueOnce(setup.promise);
+		push.cancelRelaySetup.mockImplementationOnce(() => {
+			setup.reject(new PushFailure("relayCancelled"));
+			return Promise.resolve();
+		});
+		const shown = await consent();
+		await fireEvent.click(shown.agree);
+		await waitFor(() =>
+			expect(shown.agree.getAttribute("aria-busy")).toBe("true"),
+		);
+
+		await dismiss(shown);
+
+		await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
+		expect(push.cancelRelaySetup).toHaveBeenCalledOnce();
+		await waitFor(() =>
+			expect(shown.relay.getAttribute("aria-busy")).toBe("false"),
+		);
+		expect(checked(shown.slow)).toBe("true");
+		expect(push.registerRelay).not.toHaveBeenCalled();
+		expect(showErrorToast).not.toHaveBeenCalled();
 	});
 
 	it("turns Fast Mode on through the server, selects its row and closes once agreed", async () => {

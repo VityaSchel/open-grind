@@ -47,7 +47,6 @@
 			if (!next) dismissRelayConsent();
 		}
 	}
-	dismissible={!busy}
 >
 	<ResponsiveDialog.Content
 		drawerClass="mx-auto max-w-160"
@@ -82,25 +81,20 @@
 			</p>
 		</ResponsiveDialog.Header>
 		<ResponsiveDialog.Footer drawerClass="flex-col-reverse">
-			<fieldset disabled={busy} class="contents">
-				<Button
-					variant="outline"
-					size="lg"
-					onclick={dismissRelayConsent}
-				>
-					{t("common.actions.cancel")}
-				</Button>
-				<Button
-					size="lg"
-					aria-busy={busy}
-					onclick={() => void agreeToRelay()}
-				>
-					{#if busy}
-						<Spinner aria-hidden="true" />
-					{/if}
-					{t("settings.notifications.consent.agree")}
-				</Button>
-			</fieldset>
+			<Button variant="outline" size="lg" onclick={dismissRelayConsent}>
+				{t("common.actions.cancel")}
+			</Button>
+			<Button
+				size="lg"
+				disabled={busy}
+				aria-busy={busy}
+				onclick={() => void agreeToRelay()}
+			>
+				{#if busy}
+					<Spinner aria-hidden="true" />
+				{/if}
+				{t("settings.notifications.consent.agree")}
+			</Button>
 		</ResponsiveDialog.Footer>
 	</ResponsiveDialog.Content>
 </ResponsiveDialog.Root>

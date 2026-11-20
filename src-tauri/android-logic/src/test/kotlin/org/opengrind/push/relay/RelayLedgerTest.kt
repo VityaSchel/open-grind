@@ -7,6 +7,7 @@ import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
 import org.opengrind.push.RelayBreak
+import org.opengrind.push.RelayCommitment
 import org.opengrind.push.relay.PairingBench.Companion.DAY
 import org.opengrind.push.relay.PairingBench.Companion.NOW
 import org.opengrind.push.relay.PairingBench.Companion.OTHER_PROFILE
@@ -326,7 +327,7 @@ class RelayLedgerTest {
 		assertEquals(writes, bench.store.writes)
 		ledger.orphanDeleted("id:t1")
 		assertNull(ledger.orphans())
-		assertTrue(bench.store.values.isEmpty())
+		assertEquals(setOf("orphaned_records"), bench.store.values.keys)
 	}
 
 	@Test
@@ -342,5 +343,47 @@ class RelayLedgerTest {
 		val writes = bench.store.writes
 		ledger.dropOrphans()
 		assertEquals(writes, bench.store.writes)
+	}
+
+	@Test
+	fun `forgetting keeps the enrolled credential until the server unenrolls it`() {
+		bench.pair("relay-a")
+		ledger.forget()
+		val record = RelayRecord(P256DH, AUTH)
+		assertEquals(setOf(record), ledger.orphanedRecords())
+		ledger.dropOrphans()
+		assertEquals(setOf(record), ledger.orphanedRecords())
+		assertTrue(ledger.orphansPending())
+		ledger.recordUnenrolled(record)
+		assertFalse(ledger.orphansPending())
+		assertTrue(bench.store.values.isEmpty())
+	}
+
+	@Test
+	fun `a record queued twice is unenrolled once`() {
+		val record = RelayRecord(P256DH, AUTH)
+		ledger.queueUnenroll(record)
+		val writes = bench.store.writes
+		ledger.queueUnenroll(record)
+		assertEquals(writes, bench.store.writes)
+		assertEquals(setOf(record), ledger.orphanedRecords())
+	}
+
+	@Test
+	fun `a pairing can commit before the server has a token`() {
+		ledger.commit(
+			RelayCommitment(
+				instance = "relay-a",
+				relayKeyHex = REFERENCE_PUBLIC,
+				profileId = PROFILE,
+				fcmToken = null,
+				enrollment = RelayFixtures.enrollment(),
+				resyncTs = NOW,
+			),
+		)
+		assertTrue(ledger.paired())
+		assertNull(ledger.fcmToken())
+		assertTrue(ledger.acceptResync("relay-a", ts = NOW + 1, fcmToken = "id:t1"))
+		assertEquals("id:t1", ledger.fcmToken())
 	}
 }

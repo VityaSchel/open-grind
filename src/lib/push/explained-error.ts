@@ -40,6 +40,14 @@ const reasons = (addon: string): Record<PushErrorReason, string | null> => ({
 		"Grindr didn't accept the push server's token. Try again later.",
 	relayAccountChanged:
 		"The push server was set up for another Grindr account.",
+	relayServerUnavailable: "Open Grind’s server isn’t answering.",
+	relayServerUnverified: "Open Grind’s server failed its security check.",
+	relayServerRefused: "Open Grind’s server refused the setup.",
+	relayDestinationRejected:
+		"Open Grind’s server can’t deliver to the UnifiedPush app.",
+	relayDestinationFull:
+		"Too many setups already use this UnifiedPush address.",
+	relayEnrollmentExists: "Open Grind’s server already has this setup.",
 	failed: null,
 });
 

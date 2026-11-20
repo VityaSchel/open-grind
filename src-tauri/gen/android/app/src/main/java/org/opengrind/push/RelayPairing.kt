@@ -5,6 +5,8 @@ import java.util.concurrent.TimeUnit
 import org.opengrind.push.relay.RelayEnrollment
 import org.opengrind.push.relay.RelayKey
 import org.opengrind.push.relay.RelayLedger
+import org.opengrind.push.relay.RelayMaintenance
+import org.opengrind.push.relay.RelayRecord
 
 object RelayPairing {
 	private const val PREFERENCES = "org.opengrind.push.relay"
@@ -58,6 +60,12 @@ object RelayPairing {
 	fun orphanDeleted(context: Context, token: String) = ledger(context).orphanDeleted(token)
 
 	fun dropOrphans(context: Context, ofProfile: String? = null) = ledger(context).dropOrphans(ofProfile)
+
+	fun orphansPending(context: Context): Boolean = ledger(context).orphansPending()
+
+	fun queueUnenroll(context: Context, record: RelayRecord) = ledger(context).queueUnenroll(record)
+
+	fun maintenance(context: Context) = RelayMaintenance(ledger(context), PushServer)
 
 	internal fun ledger(context: Context) = RelayLedger(
 		store = SharedPreferenceStore(

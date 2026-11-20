@@ -162,7 +162,6 @@ describe("choosing the push server", () => {
 		});
 
 		expect(module.notificationSettings.enabling).toBe("relay");
-		module.dismissRelayConsent();
 		await module.selectDelivery("addon");
 		await module.agreeToRelay();
 		expect(module.notificationSettings.relayConsentOpen).toBe(true);
@@ -171,6 +170,52 @@ describe("choosing the push server", () => {
 		setup.resolve();
 		await agreeing;
 		expect(module.notificationSettings.enabling).toBeNull();
+	});
+
+	it("stops the setup and closes the consent when it is dismissed while it sets up", async () => {
+		const setup = Promise.withResolvers<void>();
+		push.enableRelay.mockReturnValue(setup.promise);
+		push.cancelRelaySetup.mockImplementation(() => {
+			setup.reject(pushFailure("relayCancelled"));
+			return Promise.resolve();
+		});
+		const module = await configuredWith(null);
+		await module.selectDelivery("relay");
+
+		const agreeing = module.agreeToRelay();
+		await vi.waitFor(() => {
+			expect(push.enableRelay).toHaveBeenCalled();
+		});
+		module.dismissRelayConsent();
+		await agreeing;
+
+		expect(push.cancelRelaySetup).toHaveBeenCalledOnce();
+		expect(module.notificationSettings.relayConsentOpen).toBe(false);
+		expect(module.notificationSettings.enabling).toBeNull();
+		expect(module.notificationSettings.delivery).toBe("slow");
+		expect(push.registerRelay).not.toHaveBeenCalled();
+		expect(toasts.showErrorToast).not.toHaveBeenCalled();
+		expect(sonner.toast.error).not.toHaveBeenCalled();
+	});
+
+	it("undoes a setup the server confirmed just before it was dismissed", async () => {
+		const setup = Promise.withResolvers<void>();
+		const module = await configuredWith(null);
+		await module.selectDelivery("relay");
+		recordOrder();
+		push.enableRelay.mockReturnValue(setup.promise);
+
+		const agreeing = module.agreeToRelay();
+		await vi.waitFor(() => {
+			expect(push.enableRelay).toHaveBeenCalled();
+		});
+		module.dismissRelayConsent();
+		setup.resolve();
+		await agreeing;
+
+		expect(order).toEqual(["unregisterRelay", "forgetRelay"]);
+		expect(push.setMode).not.toHaveBeenCalled();
+		expect(module.notificationSettings.delivery).toBe("slow");
 	});
 
 	it("ignores an agreement nobody was asked for", async () => {
@@ -238,6 +283,11 @@ describe("choosing the push server", () => {
 	it.each([
 		["relayNoDistributor", failureLabels.relayNoDistributor],
 		["relayActionRequired", failureLabels.relayActionRequired],
+		["relayServerUnavailable", failureLabels.relayServerUnavailable],
+		["relayServerUnverified", failureLabels.relayServerUnverified],
+		["relayDestinationRejected", failureLabels.relayDestinationRejected],
+		["relayDestinationFull", failureLabels.relayDestinationFull],
+		["relayEnrollmentExists", failureLabels.relayEnrollmentExists],
 	] as const)("says what to do on %s", async (reason, label) => {
 		push.enableRelay.mockRejectedValue(pushFailure(reason));
 		const module = await configuredWith(null);

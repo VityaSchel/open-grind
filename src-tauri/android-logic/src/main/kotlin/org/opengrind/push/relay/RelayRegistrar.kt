@@ -20,8 +20,8 @@ class RelayRegistrar(private val ledger: RelayLedger, private val registry: Rela
 		deleteOrphans()
 		val instance = ledger.instance() ?: return RelayOutcome.Unpaired
 		if (!ledger.paired() || ledger.broken() != null) return RelayOutcome.Unpaired
-		val token = ledger.fcmToken() ?: return RelayOutcome.Unpaired
 		val profileId = ledger.profileId() ?: return RelayOutcome.Unpaired
+		val token = ledger.fcmToken() ?: return RelayOutcome.Done
 		ledger.registrationStarting(token)
 		return when (registry.register(token, profileId)) {
 			RelayAnswer.Accepted -> {

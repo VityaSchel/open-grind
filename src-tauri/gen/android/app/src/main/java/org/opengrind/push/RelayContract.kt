@@ -14,4 +14,10 @@ object RelayContract {
 	const val ERROR_UNPAIRED = "relay-unpaired"
 	const val ERROR_REGISTER_FAILED = "relay-register-failed"
 	const val ERROR_ACCOUNT_CHANGED = "relay-account-changed"
+	const val ERROR_SERVER_UNAVAILABLE = "relay-server-unavailable"
+	const val ERROR_SERVER_UNVERIFIED = "relay-server-unverified"
+	const val ERROR_SERVER_REFUSED = "relay-server-refused"
+	const val ERROR_DESTINATION_REJECTED = "relay-destination-rejected"
+	const val ERROR_DESTINATION_FULL = "relay-destination-full"
+	const val ERROR_ENROLLMENT_EXISTS = "relay-enrollment-exists"
 }

@@ -36,6 +36,12 @@ pub enum PushError {
 	RelayUnpaired,
 	RelayRegisterFailed(Option<String>),
 	RelayAccountChanged,
+	RelayServerUnavailable,
+	RelayServerUnverified,
+	RelayServerRefused,
+	RelayDestinationRejected,
+	RelayDestinationFull,
+	RelayEnrollmentExists,
 	Failed,
 }
 
@@ -72,6 +78,14 @@ impl PushError {
 				Self::RelayRegisterFailed(error_name(detail))
 			}
 			Some("relay-account-changed") => Self::RelayAccountChanged,
+			Some("relay-server-unavailable") => Self::RelayServerUnavailable,
+			Some("relay-server-unverified") => Self::RelayServerUnverified,
+			Some("relay-server-refused") => Self::RelayServerRefused,
+			Some("relay-destination-rejected") => {
+				Self::RelayDestinationRejected
+			}
+			Some("relay-destination-full") => Self::RelayDestinationFull,
+			Some("relay-enrollment-exists") => Self::RelayEnrollmentExists,
 			_ => Self::Failed,
 		}
 	}
@@ -157,6 +171,18 @@ mod tests {
 				PushError::RelayRegisterFailed(None),
 			),
 			("relay-account-changed", PushError::RelayAccountChanged),
+			(
+				"relay-server-unavailable",
+				PushError::RelayServerUnavailable,
+			),
+			("relay-server-unverified", PushError::RelayServerUnverified),
+			("relay-server-refused", PushError::RelayServerRefused),
+			(
+				"relay-destination-rejected",
+				PushError::RelayDestinationRejected,
+			),
+			("relay-destination-full", PushError::RelayDestinationFull),
+			("relay-enrollment-exists", PushError::RelayEnrollmentExists),
 		] {
 			assert_eq!(PushError::from_rejection(Some(marker), None), expected);
 		}
@@ -256,6 +282,12 @@ mod tests {
 			PushError::RelayUnpaired,
 			PushError::RelayRegisterFailed(None),
 			PushError::RelayAccountChanged,
+			PushError::RelayServerUnavailable,
+			PushError::RelayServerUnverified,
+			PushError::RelayServerRefused,
+			PushError::RelayDestinationRejected,
+			PushError::RelayDestinationFull,
+			PushError::RelayEnrollmentExists,
 			PushError::Failed,
 		] {
 			assert!(!permanent.is_transient(), "{permanent:?}");

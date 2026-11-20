@@ -27,10 +27,12 @@ class RelayJobService : JobService() {
 	}
 
 	private fun startOrphanCleanup(params: JobParameters): Boolean {
-		if (RelayPairing.orphans(this) == null) return false
+		if (!RelayPairing.orphansPending(this)) return false
 		val context = applicationContext
 		RelayRegistration.later {
-			jobFinished(params, RelayRegistration.deleteOrphans(context) == RelayOutcome.Failed)
+			val tokens = RelayRegistration.deleteOrphans(context)
+			val records = RelayPairing.maintenance(context).unenrollOrphans()
+			jobFinished(params, RelayOutcome.Failed in setOf(tokens, records))
 		}
 		return true
 	}

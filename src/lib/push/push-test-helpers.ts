@@ -11,6 +11,7 @@ import type {
 
 export const push = {
 	addonReady: vi.fn<() => Promise<void>>(),
+	cancelRelaySetup: vi.fn<() => Promise<void>>(),
 	currentFastSource: vi.fn<() => Promise<FastSource | null>>(),
 	currentMode: vi.fn<() => Promise<"slow" | "fast">>(),
 	deletePushToken: vi.fn<() => Promise<void>>(),
@@ -95,6 +96,16 @@ export const failureLabels = {
 		"Install a UnifiedPush distributor app, such as ntfy, then try again.",
 	relayActionRequired:
 		"Finish setting up your UnifiedPush distributor app, then try again.",
+	relayServerUnavailable:
+		"Open Grind’s server isn’t answering. Try again later.",
+	relayServerUnverified:
+		"Open Grind’s server failed its security check, so Open Grind sent it nothing.",
+	relayDestinationRejected:
+		"Open Grind’s server can’t deliver to your UnifiedPush app. Try another UnifiedPush app.",
+	relayDestinationFull:
+		"Too many setups already use this UnifiedPush address. Try another UnifiedPush app.",
+	relayEnrollmentExists:
+		"Open Grind’s server already has this setup. Try again.",
 	relayStopped: "Fast Mode stopped working. Set it up again.",
 	relayStoppedAction: "Set up",
 };
@@ -227,6 +238,7 @@ export function resetPushMocks(): void {
 	stored.notificationsEnabled = true;
 	nativeMode("slow");
 	push.addonReady.mockResolvedValue(undefined);
+	push.cancelRelaySetup.mockResolvedValue(undefined);
 	push.currentFastSource.mockResolvedValue("addon");
 	push.deletePushToken.mockResolvedValue(undefined);
 	push.enableRelay.mockResolvedValue(undefined);

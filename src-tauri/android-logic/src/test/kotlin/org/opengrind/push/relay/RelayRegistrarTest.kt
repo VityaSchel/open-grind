@@ -6,6 +6,7 @@ import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
 import org.opengrind.push.RelayBreak
+import org.opengrind.push.RelayCommitment
 import org.opengrind.push.RelayOutcome
 import org.opengrind.push.relay.PairingBench.Companion.NOW
 import org.opengrind.push.relay.PairingBench.Companion.OTHER_PROFILE
@@ -34,13 +35,14 @@ class RelayRegistrarTest {
 	}
 
 	@Test
-	fun `forgetting the pairing after every delete succeeded leaves no orphans`() {
+	fun `forgetting the pairing after every delete succeeded leaves only the record to unenroll`() {
 		bench.pair("relay-a", token = "id:t0")
 		ledger.recordRegistered("id:t0")
 		assertEquals(RelayOutcome.Done, registrar.unregisterAll())
-		assertFalse(ledger.forget())
+		assertTrue(ledger.forget())
 		assertNull(ledger.orphans())
-		assertTrue(bench.store.values.isEmpty())
+		assertEquals(setOf(RelayFixtures.enrollment().record), ledger.orphanedRecords())
+		assertEquals(setOf("orphaned_records"), bench.store.values.keys)
 	}
 
 	@Test
@@ -50,7 +52,8 @@ class RelayRegistrarTest {
 		assertEquals(RelayOutcome.Done, registrar.unregisterAll())
 		assertEquals(listOf("unregister id:t0 $PROFILE"), grindr.calls)
 		assertEquals("id:t0", ledger.fcmToken())
-		assertFalse(ledger.forget())
+		ledger.forget()
+		assertNull(ledger.orphans())
 	}
 
 	@Test
@@ -91,7 +94,7 @@ class RelayRegistrarTest {
 		grindr.unregisterAnswer = { RelayAnswer.Accepted }
 		assertEquals(RelayOutcome.Done, registrar.deleteOrphans())
 		assertNull(ledger.orphans())
-		assertTrue(bench.store.values.isEmpty())
+		assertEquals(setOf("orphaned_records"), bench.store.values.keys)
 	}
 
 	@Test
@@ -205,6 +208,22 @@ class RelayRegistrarTest {
 		bench.pair("relay-a")
 		ledger.markBroken(RelayBreak.EndpointChanged, "relay-a")
 		assertEquals(RelayOutcome.Unpaired, registrar.register())
+		assertEquals(emptyList<String>(), grindr.calls)
+	}
+
+	@Test
+	fun `a pairing still waiting for its token registers nothing yet`() {
+		ledger.commit(
+			RelayCommitment(
+				instance = "relay-a",
+				relayKeyHex = RelayFixtures.REFERENCE_PUBLIC,
+				profileId = PROFILE,
+				fcmToken = null,
+				enrollment = RelayFixtures.enrollment(),
+				resyncTs = NOW,
+			),
+		)
+		assertEquals(RelayOutcome.Done, registrar.register())
 		assertEquals(emptyList<String>(), grindr.calls)
 	}
 }
