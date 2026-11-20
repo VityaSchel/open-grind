@@ -15,6 +15,12 @@ fn resync(fcm_token: &str, key: &str) -> Option<RelayMessage> {
 	))
 }
 
+const PROOF_CODE: &str = "BTBZMqHH6r4Tts7J_aSIgg";
+
+fn proof_json(code: &str) -> String {
+	format!(r#"{{"type":"proof","ts":1793000000,"code":"{code}"}}"#)
+}
+
 fn push(ts: i64, entries: &[(&str, &str)]) -> Option<RelayMessage> {
 	Some(RelayMessage::Push {
 		ts,
@@ -200,6 +206,103 @@ fn a_resync_with_an_invalid_relay_key_is_not_a_message() {
 		message(r#"{"type":"resync","ts":1,"fcmToken":"fid:x","relayKey":7}"#),
 		None
 	);
+}
+
+#[test]
+fn a_proof_carries_its_timestamp_and_its_code() {
+	let proof = message(&proof_json(PROOF_CODE));
+	assert_eq!(
+		proof,
+		Some(RelayMessage::Proof {
+			ts: 1793000000,
+			code: PROOF_CODE.to_owned(),
+		})
+	);
+	assert_eq!(proof.map(|proof| proof.ts()), Some(1793000000));
+}
+
+#[test]
+fn a_proof_code_of_16_zero_bytes_is_valid() {
+	let code = "AAAAAAAAAAAAAAAAAAAAAA";
+	assert_eq!(
+		message(&proof_json(code)),
+		Some(RelayMessage::Proof {
+			ts: 1793000000,
+			code: code.to_owned(),
+		})
+	);
+}
+
+#[test]
+fn a_proof_code_of_21_or_23_characters_is_not_a_message() {
+	for code in [&PROOF_CODE[..21], &format!("{PROOF_CODE}A")] {
+		assert_eq!(message(&proof_json(code)), None, "{code}");
+	}
+}
+
+#[test]
+fn a_padded_proof_code_is_not_a_message() {
+	for code in [
+		format!("{}=", &PROOF_CODE[..21]),
+		format!("{PROOF_CODE}="),
+		format!("{PROOF_CODE}=="),
+	] {
+		assert_eq!(message(&proof_json(&code)), None, "{code}");
+	}
+}
+
+#[test]
+fn a_proof_code_in_the_standard_base64_alphabet_is_not_a_message() {
+	for code in [PROOF_CODE.replace('_', "/"), PROOF_CODE.replace('_', "+")] {
+		assert_eq!(message(&proof_json(&code)), None, "{code}");
+	}
+}
+
+#[test]
+fn a_proof_code_whose_last_character_carries_extra_bits_is_not_a_message() {
+	for last in ['h', 'B', 'R', 'f', '_'] {
+		let code = format!("{}{last}", &PROOF_CODE[..21]);
+		assert_eq!(message(&proof_json(&code)), None, "{code}");
+	}
+}
+
+#[test]
+fn a_proof_code_with_other_characters_is_not_a_message() {
+	for code in [
+		format!("{} ", &PROOF_CODE[..21]),
+		format!("{}.", &PROOF_CODE[..21]),
+		format!("{}é", &PROOF_CODE[..20]),
+		String::new(),
+	] {
+		assert_eq!(message(&proof_json(&code)), None, "{code:?}");
+	}
+}
+
+#[test]
+fn a_proof_with_a_missing_or_non_string_code_is_not_a_message() {
+	for json in [
+		r#"{"type":"proof","ts":1793000000}"#,
+		r#"{"type":"proof","ts":1793000000,"code":1234}"#,
+		r#"{"type":"proof","ts":1793000000,"code":null}"#,
+		r#"{"type":"proof","ts":1793000000,"code":["BTBZMqHH6r4Tts7J_aSIgg"]}"#,
+	] {
+		assert_eq!(message(json), None, "{json}");
+	}
+}
+
+#[test]
+fn a_proof_with_a_missing_or_non_integer_timestamp_is_not_a_message() {
+	for ts in [
+		None,
+		Some("1793000000.5"),
+		Some("1.7e9"),
+		Some(r#""1793000000""#),
+	] {
+		let field = ts.map_or(String::new(), |ts| format!(r#""ts":{ts},"#));
+		let json =
+			format!(r#"{{"type":"proof",{field}"code":"{PROOF_CODE}"}}"#);
+		assert_eq!(message(&json), None, "{ts:?}");
+	}
 }
 
 #[test]

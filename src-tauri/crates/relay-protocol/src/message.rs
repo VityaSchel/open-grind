@@ -1,8 +1,13 @@
 use std::collections::BTreeMap;
 
+use base64::engine::general_purpose::URL_SAFE_NO_PAD;
+use base64::Engine;
 use serde_json::{Map, Value};
 
 use crate::relay_key::RelayKey;
+
+const PROOF_CODE_LENGTH: usize = 22;
+const PROOF_CODE_BYTES: usize = 16;
 
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum RelayMessage {
@@ -14,6 +19,10 @@ pub enum RelayMessage {
 		ts: i64,
 		fcm_token: String,
 		relay_key: RelayKey,
+	},
+	Proof {
+		ts: i64,
+		code: String,
 	},
 }
 
@@ -30,15 +39,16 @@ impl RelayMessage {
 				data: string_entries(root.get("data")?.as_object()?),
 			}),
 			"resync" => resync(ts, &root),
+			"proof" => proof(ts, &root),
 			_ => None,
 		}
 	}
 
 	pub fn ts(&self) -> i64 {
 		match self {
-			RelayMessage::Push { ts, .. } | RelayMessage::Resync { ts, .. } => {
-				*ts
-			}
+			RelayMessage::Push { ts, .. }
+			| RelayMessage::Resync { ts, .. }
+			| RelayMessage::Proof { ts, .. } => *ts,
 		}
 	}
 }
@@ -54,6 +64,25 @@ fn resync(ts: i64, root: &Map<String, Value>) -> Option<RelayMessage> {
 		fcm_token: fcm_token.to_owned(),
 		relay_key,
 	})
+}
+
+fn proof(ts: i64, root: &Map<String, Value>) -> Option<RelayMessage> {
+	let code = root
+		.get("code")?
+		.as_str()
+		.filter(|code| is_proof_code(code))?;
+	Some(RelayMessage::Proof {
+		ts,
+		code: code.to_owned(),
+	})
+}
+
+fn is_proof_code(code: &str) -> bool {
+	code.len() == PROOF_CODE_LENGTH
+		&& URL_SAFE_NO_PAD.decode(code).is_ok_and(|bytes| {
+			bytes.len() == PROOF_CODE_BYTES
+				&& URL_SAFE_NO_PAD.encode(bytes) == code
+		})
 }
 
 fn string_entries(data: &Map<String, Value>) -> BTreeMap<String, String> {
