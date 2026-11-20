@@ -1,3 +1,6 @@
+#[cfg(all(feature = "e2e-root", not(debug_assertions)))]
+compile_error!("e2e-root is for debug e2e builds only");
+
 mod allow_list;
 mod attestation;
 mod client;

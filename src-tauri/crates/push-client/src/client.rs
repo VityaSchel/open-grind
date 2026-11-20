@@ -8,7 +8,9 @@ use tokio::sync::Mutex;
 
 use crate::allow_list::AllowList;
 use crate::attestation::{self, Expectations};
-use crate::config::{ConfigError, Endpoint, Official, ServerConfig, Trust};
+use crate::config::{
+	trusted_roots, ConfigError, Endpoint, Official, ServerConfig, Trust,
+};
 use crate::error::{
 	classify, transient, PushError, Transient, VerificationFailure,
 };
@@ -40,7 +42,7 @@ impl PushClient {
 		Ok(PushClient {
 			endpoint: Endpoint::parse(config.url).ok_or(ConfigError::Url)?,
 			trust: Trust::parse(&config.anchors)?,
-			roots: transport::web_pki_roots(),
+			roots: trusted_roots(&config.anchors)?,
 			connection: Mutex::new(None),
 		})
 	}

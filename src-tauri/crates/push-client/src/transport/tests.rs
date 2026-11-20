@@ -7,7 +7,7 @@ use http::StatusCode;
 use super::{connect, web_pki_roots, Connection};
 use crate::config::Endpoint;
 use crate::error::Transient;
-use crate::test_support::{web_root, Answer, Identity, MockServer};
+use crate::test_support::{local_ca, web_root, Answer, Identity, MockServer};
 
 fn endpoint(server: &MockServer) -> Endpoint {
 	Endpoint::parse(&server.url()).unwrap()
@@ -116,6 +116,24 @@ async fn a_certificate_for_another_host_is_refused() {
 	let server = echo_server(Identity::web_pki()).await;
 	let by_address =
 		Endpoint::parse(&format!("https://127.0.0.1:{}", server.port)).unwrap();
+	assert_eq!(
+		connect(&by_address, &trusted()).await.err(),
+		Some(Transient::Tls)
+	);
+}
+
+#[tokio::test]
+async fn an_ip_san_certificate_is_checked_against_the_address() {
+	let server = echo_server(Identity::emulator_host()).await;
+	let local = vec![local_ca().0.clone()];
+	let by_address =
+		Endpoint::parse(&format!("https://127.0.0.1:{}", server.port)).unwrap();
+	let mut connection = connect(&by_address, &local).await.unwrap();
+	assert!(connection.get("/").await.is_ok());
+	assert_eq!(
+		connect(&endpoint(&server), &local).await.err(),
+		Some(Transient::Tls)
+	);
 	assert_eq!(
 		connect(&by_address, &trusted()).await.err(),
 		Some(Transient::Tls)
