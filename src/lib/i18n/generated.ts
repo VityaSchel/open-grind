@@ -485,6 +485,7 @@ export interface Messages {
 	"common.media.slots.a11y.removed": { label: string };
 	"common.media.slots.a11y.reorderHint": undefined;
 	"common.media.uploadPhotosOrVideos": undefined;
+	"common.newNotification": undefined;
 	"common.profileFields.healthPractices": undefined;
 	"common.profileList.a11y.loadingProfile": undefined;
 	"common.profileList.a11y.profileId": { id: string };
