@@ -1,3 +1,5 @@
+use release_signature::PublicKey;
+
 #[cfg(debug_assertions)]
 const ORIGIN_VAR: &str = "OPEN_GRIND_UPDATE_ORIGIN";
 #[cfg(debug_assertions)]
@@ -33,12 +35,12 @@ pub fn origin() -> Option<String> {
 }
 
 #[cfg(debug_assertions)]
-pub fn release_key() -> Option<[u8; 32]> {
-	super::verify::minisign_public_key(&configured(KEY_VAR)?)
+pub fn release_key() -> Option<PublicKey> {
+	PublicKey::from_published(&configured(KEY_VAR)?)
 }
 
 #[cfg(not(debug_assertions))]
-pub fn release_key() -> Option<[u8; 32]> {
+pub fn release_key() -> Option<PublicKey> {
 	None
 }
 

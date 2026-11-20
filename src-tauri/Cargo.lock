@@ -3827,12 +3827,10 @@ dependencies = [
  "android-native-keyring-store",
  "apple-native-keyring-store",
  "base64 0.22.1",
- "blake2",
  "block2",
  "boring2",
  "cc",
  "dbus-secret-service-keyring-store",
- "ed25519-dalek",
  "gdk",
  "gdkwayland-sys",
  "getrandom 0.3.4",
@@ -3851,6 +3849,7 @@ dependencies = [
  "objc2-photos-ui",
  "objc2-ui-kit",
  "objc2-user-notifications",
+ "release-signature",
  "resvg",
  "rfd",
  "rmp-serde",
@@ -4796,6 +4795,15 @@ dependencies = [
  "boring2",
  "serde_json",
  "zeroize",
+]
+
+[[package]]
+name = "release-signature"
+version = "0.1.0"
+dependencies = [
+ "base64 0.22.1",
+ "blake2",
+ "ed25519-dalek",
 ]
 
 [[package]]

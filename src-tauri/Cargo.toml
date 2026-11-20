@@ -11,7 +11,7 @@ publish = false
 edition = "2021"
 
 [workspace]
-members = ["crates/relay-protocol"]
+members = ["crates/relay-protocol", "crates/release-signature"]
 
 [lib]
 # The `_lib` suffix may seem redundant but it is necessary
@@ -111,8 +111,7 @@ jni = "0.21"
 tauri-plugin-android-fs = "=28.2.2"
 
 [target.'cfg(any(target_os = "android", target_os = "linux", target_os = "macos", target_os = "windows"))'.dependencies]
-ed25519-dalek = { version = "2", default-features = false, features = ["alloc"] }
-blake2 = { version = "0.10", default-features = false }
+release-signature = { path = "crates/release-signature" }
 semver = "1"
 
 [target.'cfg(any(target_os = "linux", target_os = "macos", target_os = "windows"))'.dependencies]
