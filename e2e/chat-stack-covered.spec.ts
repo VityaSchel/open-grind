@@ -65,8 +65,9 @@ async function openScrolledInbox(page: Page) {
 	await listScroller(page).evaluate((scroller, top) => {
 		scroller.scrollTop = top;
 	}, LIST_OFFSET);
+	await row(page, { href: READ_CONVERSATION }).scrollIntoViewIfNeeded();
 	const before = await listSnapshot(page);
-	expect(before.scrollTop).toBe(LIST_OFFSET);
+	expect(before.scrollTop).toBeGreaterThanOrEqual(LIST_OFFSET);
 	expect(before.rows.length).toBeGreaterThan(5);
 	return before;
 }
@@ -360,7 +361,7 @@ test("wide screens keep the list rendered beside an open conversation", async ({
 	page,
 }) => {
 	await page.setViewportSize(WIDE);
-	await openInbox(page);
+	await openInbox(page, { platform: "macos" });
 	await rows(page).nth(1).click();
 	await backToInbox(page).waitFor();
 

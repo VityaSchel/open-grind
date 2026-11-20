@@ -1,23 +1,32 @@
 import { describe, expect, it, vi } from "vitest";
 
-import { LoadSlots, mediaLoadCapacity } from "./media-load-slots";
+import { clearAccountCaches } from "#lib/api/account-caches.ts";
+import {
+	LoadSlots,
+	mediaLoadCapacity,
+	RecentLoads,
+	recentlyLoadedMedia,
+} from "./media-load-slots";
 
 describe("mediaLoadCapacity", () => {
 	it("leaves one of the Android WebView intercept workers free", () => {
-		expect(mediaLoadCapacity({ android: true, cores: 8 })).toBe(5);
-		expect(mediaLoadCapacity({ android: true, cores: 12 })).toBe(9);
+		expect(mediaLoadCapacity({ platform: "android", cores: 8 })).toBe(5);
+		expect(mediaLoadCapacity({ platform: "android", cores: 12 })).toBe(9);
 	});
 
 	it("keeps the three-worker floor on phones with few cores", () => {
-		expect(mediaLoadCapacity({ android: true, cores: 4 })).toBe(2);
-		expect(mediaLoadCapacity({ android: true, cores: 1 })).toBe(2);
+		expect(mediaLoadCapacity({ platform: "android", cores: 4 })).toBe(2);
+		expect(mediaLoadCapacity({ platform: "android", cores: 1 })).toBe(2);
 	});
 
-	it("does not limit loads off Android", () => {
-		expect(mediaLoadCapacity({ android: false, cores: 8 })).toBe(
-			Number.POSITIVE_INFINITY,
-		);
-	});
+	it.each(["ios", "linux", "macos", "windows"] as const)(
+		"does not limit loads on %s",
+		(platform) => {
+			expect(mediaLoadCapacity({ platform, cores: 8 })).toBe(
+				Number.POSITIVE_INFINITY,
+			);
+		},
+	);
 });
 
 describe("LoadSlots", () => {
@@ -106,5 +115,41 @@ describe("LoadSlots", () => {
 		for (const grant of grants) slots.acquire(grant);
 
 		for (const grant of grants) expect(grant).toHaveBeenCalledOnce();
+	});
+});
+
+describe("RecentLoads", () => {
+	it("remembers a loaded source until it is told to forget it", () => {
+		const recent = new RecentLoads(2);
+
+		recent.remember("a");
+		expect(recent.has("a")).toBe(true);
+		expect(recent.has("b")).toBe(false);
+
+		recent.forget("a");
+		expect(recent.has("a")).toBe(false);
+	});
+
+	it("drops the source that loaded longest ago once it is full", () => {
+		const recent = new RecentLoads(2);
+
+		recent.remember("a");
+		recent.remember("b");
+		recent.remember("a");
+		recent.remember("c");
+
+		expect(recent.has("a")).toBe(true);
+		expect(recent.has("b")).toBe(false);
+		expect(recent.has("c")).toBe(true);
+	});
+
+	it("forgets every source when the account signs out", () => {
+		recentlyLoadedMedia.remember("a");
+		recentlyLoadedMedia.remember("b");
+
+		clearAccountCaches();
+
+		expect(recentlyLoadedMedia.has("a")).toBe(false);
+		expect(recentlyLoadedMedia.has("b")).toBe(false);
 	});
 });

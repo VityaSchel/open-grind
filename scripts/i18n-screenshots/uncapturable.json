@@ -1,11 +1,15 @@
 {
+	"auth.signIn.facebook.title": {
+		"reason": "Only the title of the native window that the desktop apps open, and of the sheet that the iOS app shows, for signing in with Facebook, which the system draws outside the page, so no page screenshot shows it.",
+		"explanation": "Title of the window that the desktop apps open, and of the sheet that the iOS app shows, for signing in with Facebook; the system draws the title bar, so no screenshot shows it."
+	},
 	"chat.composer.errors.sendFailed": {
 		"reason": "Only shown when sending throws right away, and sending only queues the message: a failed send shows “Not sent” on the message instead.",
 		"explanation": "Error toast for a chat message that couldn’t be sent; today a message that fails to send shows “Not sent” on it instead, so this toast never appears."
 	},
 	"chat.notification.*": {
 		"reason": "Only in the system notifications that the desktop and Android builds show for chat messages, which the system draws outside the page, so no page screenshot shows them.",
-		"explanation": "Body of the system notification that the desktop and Android apps show for a new chat message, under the sender’s name; the system draws it outside the app, so no screenshot shows it."
+		"explanation": "Body of the system notification that the desktop and Android apps show for a new chat message, under the sender’s name; the system draws it outside the app, so no screenshot shows it; the sender’s gender is unknown, so prefer wording without grammatical gender."
 	},
 	"chat.notification.you": {
 		"reason": "Only the user's name in the MessagingStyle of the Android chat notifications, which Android requires and uses only for messages from the user, and the system draws those notifications outside the page, so no page screenshot shows it.",
@@ -15,13 +19,13 @@
 		"reason": "Only when applying the filters or closing the command center throws, or navigating to Grid rejects. Applying them sets them in memory, starts Grid over and saves them in the background, and a failed save shows browse.grid.searchFilters.errors.updateFailed instead. Closing only changes state, and SvelteKit's goto resolves even when another navigation aborts it and rejects only when a navigation callback throws, which none of the app's callbacks do.",
 		"explanation": "Error toast for when the “Filter Grid…” command in the Command Center couldn’t apply the filters; only saving them can fail, and that shows a different message, so this toast never appears."
 	},
-	"common.carousel.a11y.next": {
-		"reason": "Only the Carousel.Next button carries this label, and no screen in the app renders that component.",
-		"explanation": "Screen reader label of the next-slide button of a carousel component that no screen in the app uses; the photo viewer’s arrow buttons have their own labels, so this label is never read out."
+	"common.location.permissionReason": {
+		"reason": "Only in the location permission prompt that iOS draws over the app, so no page screenshot shows it.",
+		"explanation": "Reason that iOS shows in its prompt when Open Grind first asks for your location; iOS draws the prompt over the app, so no screenshot shows it."
 	},
-	"common.carousel.a11y.previous": {
-		"reason": "Only the Carousel.Previous button carries this label, and no screen in the app renders that component.",
-		"explanation": "Screen reader label of the previous-slide button of a carousel component that no screen in the app uses; the photo viewer’s arrow buttons have their own labels, so this label is never read out."
+	"common.media.errors.pickedItemsLoadFailed": {
+		"reason": "Only the iOS photo picker reports picked items that never loaded, and demo builds pick from a file input instead, so no page screenshot shows it.",
+		"explanation": "Error toast that the iOS app shows after you pick photos or videos when some of them couldn’t be loaded from the photo library; screenshots come from a build without the iOS photo picker, so none shows it."
 	},
 	"feedback.appError.contentTooLarge": {
 		"reason": "Only sign-in and Try Again failure toasts show this message, and neither command fails with this error. Only file uploads do, and upload screens show feedback.appError.overLimit for it instead.",
@@ -33,7 +37,7 @@
 	},
 	"interest.taps.notification": {
 		"reason": "Only in the system notification that the desktop and Android builds show for a received tap, which the system draws outside the page, so no page screenshot shows it.",
-		"explanation": "Body of the system notification that the desktop and Android apps show for a received tap, under the sender’s name; the system draws it outside the app, so no screenshot shows it."
+		"explanation": "Body of the system notification that the desktop and Android apps show for a received tap, under the sender’s name; the system draws it outside the app, so no screenshot shows it; the sender’s gender is unknown, so prefer wording without grammatical gender."
 	},
 	"media.picker.filters.*": {
 		"reason": "The native file dialog shows these file type names, and the web build has no native dialog.",
@@ -55,9 +59,21 @@
 		"reason": "Reachable by pressing and holding the “?” on the 404 page, which flips it to clippy.avif and opens this tooltip, but left out on purpose: clippy.avif has no license, so no screenshot shows the flipped face, even with a placeholder in its place.",
 		"explanation": "Part of the hidden Clippy joke on the “Page not found” page, shown by pressing and holding the “?”, where each list item finishes “Don’t worry, Clippy would never”; screenshots leave it out because the Clippy image has no license."
 	},
+	"shell.predecessor.*": {
+		"reason": "Only in the native dialog that the macOS app shows before its window opens, while an Open Grind from before the bundle identifier change still runs, so no page screenshot shows it.",
+		"explanation": "Part of the dialog that the macOS app shows as it opens while an older version of Open Grind is still running; macOS draws the dialog before the app’s window opens, so no screenshot shows it."
+	},
 	"shell.webViewWarning.*": {
 		"reason": "Only in the native dialog that the Android app shows over the page when the system WebView is older than the app supports, so no page screenshot shows it.",
 		"explanation": "Part of the warning dialog that the Android app shows as it opens when the phone’s Android System WebView is older than the app supports; Android draws the dialog, so no screenshot shows it."
+	},
+	"shell.webViewWarning.desktop.*": {
+		"reason": "Only in the native dialog that the Windows and Linux apps show as they open when WebView2 or WebKitGTK is older than the app supports, so no page screenshot shows it.",
+		"explanation": "Part of the warning dialog that the Windows and Linux apps show as they open when the system’s WebView2 or WebKitGTK is older than the app supports; the system draws the dialog, so no screenshot shows it."
+	},
+	"updates.location.*": {
+		"reason": "Only in the native dialog that a macOS release build shows before its window opens when it runs from outside an Applications folder, so no page screenshot shows it.",
+		"explanation": "Part of the dialog that the macOS app shows as it opens from outside the Applications folder, where it can’t update itself; macOS draws the dialog before the app’s window opens, so no screenshot shows it."
 	},
 	"updates.transfers.channel": {
 		"reason": "Only the name of the Android notification channel for downloads and uploads, which the system notification settings show, so no page screenshot shows it.",

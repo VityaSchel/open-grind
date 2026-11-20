@@ -1,14 +1,13 @@
 // @vitest-environment jsdom
 
-import { afterEach, describe, expect, it, vi } from "vitest";
+import { afterEach, describe, expect, it } from "vitest";
 
-import {
-	SwipeToReply,
-	wheelInputMode,
-} from "#lib/util/swipe-to-reply.svelte.ts";
+import { resetPlatform, runningOn } from "#lib/test/platform.ts";
+import { wheelInputMode } from "#lib/util/swipe-to-reply.svelte.ts";
 import {
 	drag,
 	pointer,
+	railHarness,
 	swipeToReply,
 	touchOnlyHarness,
 	TRIGGER_DISTANCE_PX,
@@ -109,13 +108,9 @@ describe("SwipeToReply", () => {
 	});
 
 	it("drags in the opposite direction for an outgoing message", () => {
-		const onReply = vi.fn();
-		const swipe = new SwipeToReply({ direction: "left", onReply });
+		const { swipe, onReply } = swipeToReply({ direction: "left" });
 
-		swipe.handlers.onpointerdown?.(pointer() as never);
-		swipe.handlers.onpointermove?.(
-			pointer({ clientX: -(TRIGGER_DISTANCE_PX + 20) }) as never,
-		);
+		drag(swipe, { x: -(TRIGGER_DISTANCE_PX + 20) });
 		swipe.handlers.onpointerup?.(pointer() as never);
 
 		expect(onReply).toHaveBeenCalledOnce();
@@ -183,21 +178,41 @@ describe("SwipeToReply", () => {
 	});
 });
 
-describe("wheelInputMode", () => {
-	const tauri = globalThis as {
-		isTauri?: boolean;
-		__TAURI_OS_PLUGIN_INTERNALS__?: { platform: string };
-	};
-
-	function runningOn(platform: string) {
-		tauri.isTauri = true;
-		tauri.__TAURI_OS_PLUGIN_INTERNALS__ = { platform };
+describe("SwipeToReply rail and keyboard focus", () => {
+	function focusInside(rail: HTMLElement): void {
+		const actions = document.createElement("button");
+		rail.append(actions);
+		actions.dispatchEvent(new FocusEvent("focusin", { bubbles: true }));
 	}
 
-	afterEach(() => {
-		delete tauri.isTauri;
-		delete tauri.__TAURI_OS_PLUGIN_INTERNALS__;
+	it("puts the row straight back when revealing focus inside scrolls it", () => {
+		for (const direction of ["right", "left"] as const) {
+			const h = railHarness({ direction });
+			focusInside(h.rail);
+
+			h.rail.scrollLeft = h.rest + (direction === "right" ? -8 : 8);
+			h.rail.dispatchEvent(new Event("scroll"));
+
+			expect(h.rail.scrollLeft).toBe(h.rest);
+			expect(h.swipe.progress).toBe(0);
+			expect(h.swipe.dragging).toBe(false);
+			h.detach();
+		}
 	});
+
+	it("still follows a trackpad swipe that starts right after focus arrives", () => {
+		const h = railHarness();
+		focusInside(h.rail);
+
+		h.swipeBy(TRIGGER_DISTANCE_PX + 16);
+		h.lift();
+
+		expect(h.onReply).toHaveBeenCalledOnce();
+	});
+});
+
+describe("wheelInputMode", () => {
+	afterEach(resetPlatform);
 
 	it("takes no wheel input where fingers are the only pointer", () => {
 		runningOn("android");
@@ -215,10 +230,6 @@ describe("wheelInputMode", () => {
 		expect(wheelInputMode()).toBe("rail");
 
 		runningOn("windows");
-		expect(wheelInputMode()).toBe("rail");
-	});
-
-	it("keeps the rail in a plain browser", () => {
 		expect(wheelInputMode()).toBe("rail");
 	});
 });

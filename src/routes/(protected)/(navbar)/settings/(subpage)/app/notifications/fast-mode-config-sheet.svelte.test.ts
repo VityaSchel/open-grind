@@ -10,7 +10,6 @@ import {
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import { runBackGestureHandlers } from "#lib/platform/back-gesture-event.svelte.ts";
-import type * as Os from "#lib/platform/os.ts";
 import type * as Capability from "#lib/updates/capability.svelte.ts";
 import {
 	account,
@@ -69,15 +68,6 @@ vi.mock("#lib/platform/link-opener.ts", async () => ({
 	openExternalLink: (await import("./notifications-page-test-helpers.svelte"))
 		.openExternalLink,
 }));
-vi.mock("#lib/platform/os.ts", async (importOriginal) => {
-	const { currentPlatform } =
-		await import("./notifications-page-test-helpers.svelte");
-	return {
-		...(await importOriginal<typeof Os>()),
-		currentPlatform,
-		isAndroidPlatform: () => currentPlatform() === "android",
-	};
-});
 vi.mock("#lib/api/app-lifecycle.svelte.ts", () => ({
 	appLifecycle: { active: true },
 }));
@@ -578,7 +568,7 @@ describe("choosing the FCM service add-on", () => {
 			await waitFor(() => expect(openDialogs()).toEqual([]));
 			expect(push.setFastSource).toHaveBeenCalledWith("addon");
 			expect(
-				checked(screen.getByRole("radio", { name: /^Fast Mode/ })),
+				checked(screen.getByRole("option", { name: /^Fast Mode/ })),
 			).toBe("true");
 			expect(configureField().textContent.trim()).toBe("FCM service");
 		});

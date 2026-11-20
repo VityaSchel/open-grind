@@ -2,8 +2,8 @@ import { render, screen, within } from "@testing-library/svelte";
 import { SvelteSet } from "svelte/reactivity";
 import { vi } from "vitest";
 
+import { runningOn } from "#lib/test/platform.ts";
 import type * as AccountApi from "#lib/api/settings/account.ts";
-import type * as Os from "#lib/platform/os.ts";
 import type * as PushApi from "#lib/push/index.ts";
 import type {
 	FastSource,
@@ -18,6 +18,8 @@ type InstallListener = () => Promise<void>;
 const SETUP_NAME = /^(Set up|Modify)$/;
 
 const settled = () => Promise.resolve();
+
+const actualPush = await vi.importActual<typeof PushApi>("#lib/push/index.ts");
 
 export class PushFailure extends Error {
 	constructor(readonly reason: PushErrorReason) {
@@ -39,8 +41,7 @@ export const push = {
 	currentFastSource: vi.fn<typeof PushApi.currentFastSource>(),
 	currentMode: vi.fn<typeof PushApi.currentMode>(),
 	deletePushToken: vi.fn(settled),
-	fastModeOptions: (): FastSource[] =>
-		currentPlatform() === "android" ? ["addon", "relay"] : [],
+	fastModeOptions: actualPush.fastModeOptions,
 	fcmServiceInstalled: vi.fn<typeof PushApi.fcmServiceInstalled>(),
 	forgetRelay: vi.fn(settled),
 	inFastMode: vi.fn<typeof PushApi.inFastMode>(),
@@ -49,8 +50,7 @@ export const push = {
 	openNotificationSettings: vi.fn(settled),
 	openPushCategorySettings: vi.fn(settled),
 	playServicesAvailable: vi.fn<typeof PushApi.playServicesAvailable>(),
-	pushAvailableHere: () =>
-		["android", "linux", "macos", "windows"].includes(currentPlatform()),
+	pushAvailableHere: actualPush.pushAvailableHere,
 	pushCategories: vi.fn<typeof PushApi.pushCategories>(),
 	pushErrorReason: (error: unknown): PushErrorReason | null =>
 		error instanceof PushFailure ? error.reason : null,
@@ -108,7 +108,6 @@ export async function addonInstalled(): Promise<void> {
 }
 
 export const installedFromFdroid = vi.fn(() => false);
-export const currentPlatform = vi.fn<typeof Os.currentPlatform>();
 export const showErrorToast = vi.fn();
 export const openExternalLink = vi.fn();
 export const hintToast = vi.fn();
@@ -152,7 +151,7 @@ export async function resetNotificationsPage(): Promise<void> {
 	stored.notificationsEnabled = true;
 	appLifecycle.active = true;
 	installListeners.clear();
-	currentPlatform.mockReturnValue("android");
+	runningOn("android");
 	installedFromFdroid.mockReturnValue(false);
 	addon.addonInstallerAvailable.mockReturnValue(true);
 	inMode("slow");
@@ -195,9 +194,9 @@ export async function opened(page: typeof NotificationsPage) {
 	await screen.findByRole("switch", { name: "Received taps" });
 	return {
 		master: screen.getByRole("switch", { name: "Enable notifications" }),
-		delivery: screen.getByRole("radiogroup", { name: "Delivery mode" }),
-		fast: screen.getByRole("radio", { name: /^Fast Mode/ }),
-		slow: screen.getByRole("radio", { name: /^Slow Mode/ }),
+		delivery: screen.getByRole("listbox", { name: "Delivery mode" }),
+		fast: screen.getByRole("option", { name: /^Fast Mode/ }),
+		slow: screen.getByRole("option", { name: /^Slow Mode/ }),
 		configure: configureField(),
 		messages: screen.getByRole("switch", { name: "New messages" }),
 		taps: screen.getByRole("switch", { name: "Received taps" }),
@@ -266,9 +265,16 @@ export function optionAction(option: HTMLElement): string | null {
 }
 
 export function checked(control: HTMLElement): string | null {
-	return control.getAttribute("aria-checked");
+	return control.getAttribute(
+		control.getAttribute("role") === "option"
+			? "aria-selected"
+			: "aria-checked",
+	);
 }
 
 export function disabled(control: HTMLElement): boolean {
-	return control.matches(":disabled");
+	return (
+		control.matches(":disabled") ||
+		control.getAttribute("aria-disabled") === "true"
+	);
 }

@@ -4,8 +4,9 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 import {
 	backGestureEventHandlers,
 	type BackGestureLayer,
+	overlayOpen,
 	runBackGestureHandlers,
-	topBackGestureHandler,
+	topBackGestureLayer,
 } from "./back-gesture-event.svelte";
 
 function register({
@@ -30,7 +31,7 @@ describe("back gesture layers", () => {
 		const stack = register({ layer: "stack" });
 		const screen = register({ layer: "screen" });
 
-		expect(topBackGestureHandler()).toBe(overlay);
+		expect(topBackGestureLayer()).toBe("overlay");
 		expect(runBackGestureHandlers()).toBe(true);
 		expect(overlay).toHaveBeenCalledOnce();
 		expect(screen).not.toHaveBeenCalled();
@@ -41,9 +42,22 @@ describe("back gesture layers", () => {
 		const screen = register({ layer: "screen" });
 		const stack = register({ layer: "stack" });
 
-		expect(topBackGestureHandler()).toBe(screen);
+		expect(topBackGestureLayer()).toBe("screen");
 		expect(runBackGestureHandlers()).toBe(true);
 		expect(screen).toHaveBeenCalledOnce();
+		expect(stack).not.toHaveBeenCalled();
+	});
+
+	it("runs a guard on leaving the screen below the screen's own handlers and above the stack", () => {
+		const stack = register({ layer: "stack" });
+		const guard = register({ layer: "guard" });
+		const screen = register({ layer: "screen" });
+
+		expect(topBackGestureLayer()).toBe("screen");
+		backGestureEventHandlers.delete(screen);
+		expect(topBackGestureLayer()).toBe("guard");
+		expect(runBackGestureHandlers()).toBe(true);
+		expect(guard).toHaveBeenCalledOnce();
 		expect(stack).not.toHaveBeenCalled();
 	});
 
@@ -51,7 +65,6 @@ describe("back gesture layers", () => {
 		const older = register({ layer: "overlay" });
 		const newer = register({ layer: "overlay" });
 
-		expect(topBackGestureHandler()).toBe(newer);
 		expect(runBackGestureHandlers()).toBe(true);
 		expect(newer).toHaveBeenCalledOnce();
 		expect(older).not.toHaveBeenCalled();
@@ -78,35 +91,70 @@ describe("back gesture layers", () => {
 		const olderScreen = register({ layer: "screen" });
 		const overlay = register({ layer: "overlay" });
 		const newerScreen = register({ layer: "screen" });
-		expect(topBackGestureHandler()).toBe(overlay);
+		expect(topBackGestureLayer()).toBe("overlay");
 
 		backGestureEventHandlers.delete(overlay);
-		expect(topBackGestureHandler()).toBe(newerScreen);
+		expect(runBackGestureHandlers()).toBe(true);
+		expect(newerScreen).toHaveBeenCalledOnce();
+		expect(olderScreen).not.toHaveBeenCalled();
 
 		backGestureEventHandlers.delete(newerScreen);
-		expect(topBackGestureHandler()).toBe(olderScreen);
+		expect(runBackGestureHandlers()).toBe(true);
+		expect(olderScreen).toHaveBeenCalledOnce();
+		expect(stack).not.toHaveBeenCalled();
 
 		backGestureEventHandlers.delete(olderScreen);
-		expect(topBackGestureHandler()).toBe(stack);
+		expect(topBackGestureLayer()).toBe("stack");
 
 		backGestureEventHandlers.delete(stack);
-		expect(topBackGestureHandler()).toBeUndefined();
+		expect(topBackGestureLayer()).toBeUndefined();
 	});
 
-	it("tracks the top handler reactively", () => {
+	it("reports the layer of the top handler past the layers a caller passes over", () => {
+		expect(topBackGestureLayer()).toBeUndefined();
+		register({ layer: "stack" });
+		register({ layer: "stack" });
+		expect(topBackGestureLayer()).toBe("stack");
+
+		const screen = register({ layer: "screen" });
+		expect(topBackGestureLayer()).toBe("screen");
+		expect(topBackGestureLayer({ skipping: ["screen"] })).toBe("stack");
+
+		register({ layer: "guard" });
+		expect(topBackGestureLayer()).toBe("screen");
+		expect(topBackGestureLayer({ skipping: ["screen"] })).toBe("guard");
+
+		backGestureEventHandlers.delete(screen);
+		register({ layer: "overlay" });
+		expect(topBackGestureLayer({ skipping: ["screen"] })).toBe("overlay");
+	});
+
+	it("tracks the top layer reactively", () => {
 		const tops: unknown[] = [];
 		const stop = $effect.root(() => {
 			$effect(() => {
-				tops.push(topBackGestureHandler());
+				tops.push(topBackGestureLayer());
 			});
 		});
 		flushSync();
-		const stack = register({ layer: "stack" });
+		register({ layer: "stack" });
 		flushSync();
-		const overlay = register({ layer: "overlay" });
+		register({ layer: "overlay" });
 		flushSync();
 
-		expect(tops).toEqual([undefined, stack, overlay]);
+		expect(tops).toEqual([undefined, "stack", "overlay"]);
 		stop();
+	});
+
+	it("reports an overlay open only while an overlay-layer handler is registered", () => {
+		register({ layer: "stack" });
+		register({ layer: "screen" });
+		expect(overlayOpen()).toBe(false);
+
+		const overlay = register({ layer: "overlay" });
+		expect(overlayOpen()).toBe(true);
+
+		backGestureEventHandlers.delete(overlay);
+		expect(overlayOpen()).toBe(false);
 	});
 });

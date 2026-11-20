@@ -9,7 +9,6 @@ import {
 } from "@testing-library/svelte";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
-import type * as Os from "#lib/platform/os.ts";
 import type { RelayCommit } from "#lib/push/types.ts";
 import type * as Capability from "#lib/updates/capability.svelte.ts";
 import {
@@ -63,15 +62,6 @@ vi.mock("#lib/platform/link-opener.ts", async () => ({
 	openExternalLink: (await import("./notifications-page-test-helpers.svelte"))
 		.openExternalLink,
 }));
-vi.mock("#lib/platform/os.ts", async (importOriginal) => {
-	const { currentPlatform } =
-		await import("./notifications-page-test-helpers.svelte");
-	return {
-		...(await importOriginal<typeof Os>()),
-		currentPlatform,
-		isAndroidPlatform: () => currentPlatform() === "android",
-	};
-});
 vi.mock("#lib/api/app-lifecycle.svelte.ts", () => ({
 	appLifecycle: { active: true },
 }));
@@ -318,9 +308,9 @@ describe("entering the verification code", () => {
 		).toBeNull();
 		expect(push.registerRelay).toHaveBeenCalledOnce();
 		expect(push.setMode).toHaveBeenCalledWith("fast");
-		expect(checked(screen.getByRole("radio", { name: /^Fast Mode/ }))).toBe(
-			"true",
-		);
+		expect(
+			checked(screen.getByRole("option", { name: /^Fast Mode/ })),
+		).toBe("true");
 		expect(configureField().textContent.trim()).toBe("fcm-relay");
 	});
 
@@ -408,9 +398,9 @@ describe("entering the verification code", () => {
 				onRetry: expect.any(Function),
 			}),
 		);
-		expect(checked(screen.getByRole("radio", { name: /^Slow Mode/ }))).toBe(
-			"true",
-		);
+		expect(
+			checked(screen.getByRole("option", { name: /^Slow Mode/ })),
+		).toBe("true");
 		expect(configureField().textContent.trim()).toBe("fcm-relay");
 	});
 });

@@ -2,7 +2,6 @@ import { invoke } from "@tauri-apps/api/core";
 
 import { getCatalogLocale } from "#lib/i18n/index.ts";
 import { pickerTag } from "#lib/i18n/matcher.ts";
-import { isAndroidPlatform } from "./os";
 
 const WRITE_COMMAND = "set_native_language";
 
@@ -17,7 +16,6 @@ async function send(tag: string): Promise<void> {
 }
 
 export function publishNativeLanguage(): Promise<void> {
-	if (!isAndroidPlatform()) return sending;
 	const tag = pickerTag(getCatalogLocale());
 	sending = sending.then(() => send(tag));
 	return sending;

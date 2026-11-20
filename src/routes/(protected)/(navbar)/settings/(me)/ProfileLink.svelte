@@ -9,7 +9,13 @@
 	import { Skeleton } from "#lib/components/ui/skeleton/index.ts";
 	import { t } from "#lib/i18n/index.ts";
 
-	let { id }: { id: number } = $props();
+	let {
+		id,
+		...attributes
+	}: { id: number } & Omit<
+		import("svelte/elements").HTMLAttributes<HTMLElement>,
+		"id"
+	> = $props();
 
 	const myProfile = $derived(getProfile(id));
 	const myProfilePhotos = $derived(
@@ -17,12 +23,12 @@
 	);
 </script>
 
-<Item.Root variant="outline">
+<Item.Root variant="outline" {...attributes}>
 	{#snippet child({ props })}
 		<a
 			href="/profile/{id}"
 			{...props}
-			class={["rounded-full", props.class, "flex-nowrap!"]}
+			class={["rounded-full", props.class, "flex-nowrap! ps-3.5"]}
 		>
 			<Item.Media
 				class="translate-y-none size-14 rounded-full bg-neutral-700"

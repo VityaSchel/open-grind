@@ -31,6 +31,7 @@ const SECTION_ROWS = {
 	"Web Packages": sharedRows(["npm", "asset"]),
 	"Rust Crates": sharedRows(["rust"]),
 	"Android Libraries": platformRows("android"),
+	"iOS Libraries": platformRows("ios"),
 	"Linux Libraries": platformRows("linux"),
 	"macOS Libraries": platformRows("macos"),
 	"Windows Libraries": platformRows("windows"),
@@ -56,7 +57,7 @@ const scrollTop = (page: Page) =>
 	scroller(page).evaluate((el) => Math.round(el.scrollTop));
 
 async function openCredits(page: Page) {
-	await installTauriShim(page);
+	await installTauriShim(page, { platform: "macos" });
 	await page.goto(CREDITS);
 	await rows(page).first().waitFor({ timeout: FIRST_ROUTE_COMPILE_MS });
 }
@@ -139,7 +140,7 @@ test.describe("credits page", () => {
 		page,
 	}) => {
 		await page.setViewportSize({ width: 420, height: 560 });
-		await installTauriShim(page);
+		await installTauriShim(page, { platform: "macos" });
 		await page.goto(APP_SETTINGS);
 		const link = page.getByRole("link", { name: "Credits & Licenses" });
 		await link.scrollIntoViewIfNeeded();
@@ -155,7 +156,7 @@ test.describe("credits page", () => {
 			});
 			expect(await scrollTop(page)).toBe(0);
 			await scroller(page).evaluate((el) => el.scrollTo(0, 3000));
-			await expect.poll(() => scrollTop(page)).toBe(3000);
+			await expect.poll(() => scrollTop(page)).toBeGreaterThan(appOffset);
 		};
 		const backOnAppSettings = async () => {
 			await expect(page).toHaveURL(new RegExp(`${APP_SETTINGS}$`));

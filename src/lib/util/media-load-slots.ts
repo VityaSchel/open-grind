@@ -1,23 +1,33 @@
-import { isAndroidPlatform } from "#lib/platform/os.ts";
+import { registerAccountCache } from "#lib/api/account-caches.ts";
+import { currentPlatform, type SupportedPlatform } from "#lib/platform/os.ts";
 
 const MIN_ANDROID_INTERCEPT_WORKERS = 3;
 const CORES_WITHOUT_ANDROID_INTERCEPT_WORKER = 2;
 const INTERCEPT_WORKERS_KEPT_FOR_BYTE_DELIVERY = 1;
 const DETACHED_LOAD_TIMEOUT_MS = 30_000;
+const REMEMBERED_MEDIA_LOADS = 500;
 
 export function mediaLoadCapacity({
-	android,
+	platform,
 	cores,
 }: {
-	android: boolean;
+	platform: SupportedPlatform;
 	cores: number;
 }): number {
-	if (!android) return Number.POSITIVE_INFINITY;
-	const interceptWorkers = Math.max(
-		MIN_ANDROID_INTERCEPT_WORKERS,
-		cores - CORES_WITHOUT_ANDROID_INTERCEPT_WORKER,
-	);
-	return interceptWorkers - INTERCEPT_WORKERS_KEPT_FOR_BYTE_DELIVERY;
+	switch (platform) {
+		case "android": {
+			const interceptWorkers = Math.max(
+				MIN_ANDROID_INTERCEPT_WORKERS,
+				cores - CORES_WITHOUT_ANDROID_INTERCEPT_WORKER,
+			);
+			return interceptWorkers - INTERCEPT_WORKERS_KEPT_FOR_BYTE_DELIVERY;
+		}
+		case "ios":
+		case "linux":
+		case "macos":
+		case "windows":
+			return Number.POSITIVE_INFINITY;
+	}
 }
 
 export class LoadSlots {
@@ -56,12 +66,45 @@ export class LoadSlots {
 	}
 }
 
+export class RecentLoads {
+	readonly #capacity: number;
+	readonly #sources = new Set<string>();
+
+	constructor(capacity: number) {
+		this.#capacity = capacity;
+	}
+
+	has(src: string): boolean {
+		return this.#sources.has(src);
+	}
+
+	remember(src: string): void {
+		this.#sources.delete(src);
+		this.#sources.add(src);
+		const [oldest] = this.#sources;
+		if (this.#sources.size > this.#capacity && oldest !== undefined)
+			this.#sources.delete(oldest);
+	}
+
+	forget(src: string): void {
+		this.#sources.delete(src);
+	}
+
+	clear(): void {
+		this.#sources.clear();
+	}
+}
+
+export const recentlyLoadedMedia = new RecentLoads(REMEMBERED_MEDIA_LOADS);
+
+registerAccountCache({ reset: () => recentlyLoadedMedia.clear() });
+
 let mediaLoadSlots: LoadSlots | undefined;
 
 export function acquireMediaLoadSlot(grant: () => void): () => void {
 	mediaLoadSlots ??= new LoadSlots(
 		mediaLoadCapacity({
-			android: isAndroidPlatform(),
+			platform: currentPlatform(),
 			cores: navigator.hardwareConcurrency,
 		}),
 	);

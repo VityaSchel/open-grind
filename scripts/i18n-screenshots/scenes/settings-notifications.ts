@@ -74,9 +74,9 @@ function notificationsSwitch(page: Page) {
 }
 
 function fastModeSelected(page: Page) {
-	return page.getByRole("radio", {
+	return page.getByRole("option", {
 		name: /^Fast Mode/,
-		checked: true,
+		selected: true,
 		disabled: false,
 	});
 }

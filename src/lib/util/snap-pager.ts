@@ -1,10 +1,9 @@
 import { prefersReducedMotion } from "svelte/motion";
 import type { Attachment } from "svelte/attachments";
 
-import { isLinuxPlatform, isMacosPlatform } from "#lib/platform/os.ts";
 import {
 	type ReleaseVelocity,
-	scrollGesture,
+	scrollGestureHere,
 	type ScrollGestureState,
 } from "#lib/platform/scroll-gesture.ts";
 
@@ -52,9 +51,7 @@ export class SnapPager {
 		onVisible,
 		onRest,
 		onHeading = () => {},
-		fingerPhase = isMacosPlatform() || isLinuxPlatform()
-			? scrollGesture
-			: null,
+		fingerPhase = scrollGestureHere(),
 		reducedMotion = () => prefersReducedMotion.current,
 	}: {
 		count: () => number;
@@ -185,6 +182,10 @@ export class SnapPager {
 
 	#aligned(position: number): boolean {
 		return Math.abs(this.#left - position * this.#width) < ALIGNED_PX;
+	}
+
+	#overscrolled(): boolean {
+		return this.#left < 0 || this.#left > (this.#count() - 1) * this.#width;
 	}
 
 	#overlapping(): VisiblePositions {
@@ -347,7 +348,7 @@ export class SnapPager {
 		this.#releaseWatch = null;
 		if (!this.#canGlideToNearest()) return;
 		const position = this.#nearestPosition();
-		if (this.#aligned(position)) return;
+		if (this.#aligned(position) || this.#overscrolled()) return;
 		this.#stillFrames += 1;
 		if (this.#stillFrames < STILL_FRAMES_BEFORE_GLIDE) {
 			this.#releaseWatch = requestAnimationFrame(this.#checkRelease);
@@ -370,7 +371,7 @@ export class SnapPager {
 	#snapStranded(): void {
 		if (!this.#canGlideToNearest()) return;
 		const position = this.#nearestPosition();
-		if (!this.#aligned(position))
+		if (!this.#aligned(position) && !this.#overscrolled())
 			this.#scrollToPosition(position, { animated: true });
 	}
 

@@ -2,6 +2,7 @@
 
 import { cleanup, render, screen } from "@testing-library/svelte";
 import { tick } from "svelte";
+import { createAttachmentKey } from "svelte/attachments";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import type { Profile } from "#lib/model/users/profiles.ts";
@@ -38,6 +39,8 @@ vi.mock("#lib/util/media.ts", async (importOriginal) => ({
 import { mergeProfileEditIntoCaches } from "#lib/api/users/profiles.ts";
 import { PSEUDO_MESSAGE } from "#lib/i18n/fixtures/pseudo-message.ts";
 import { setLocale, SOURCE_LOCALE } from "#lib/i18n/index.ts";
+import { noteSoftKeyboardOpen } from "#lib/platform/soft-keyboard.svelte.ts";
+import { runningOn } from "#lib/test/platform.ts";
 import NavBar from "./NavBar.svelte";
 
 function medias(...mediaHashes: string[]): Profile["medias"] {
@@ -73,6 +76,7 @@ async function renderedAvatar(container: HTMLElement): Promise<string | null> {
 
 beforeEach(() => {
 	getProfileMock.mockReset();
+	runningOn("windows");
 });
 
 afterEach(async () => {
@@ -107,6 +111,17 @@ describe("NavBar", () => {
 		});
 	});
 
+	it("hands the attachments it is given to the navigation it renders", () => {
+		const attached = vi.fn();
+		render(NavBar, {
+			props: { ourProfileId: OUR_ID, [createAttachmentKey()]: attached },
+		});
+
+		const navigation = screen.getByRole("navigation");
+		expect(attached).toHaveBeenCalledExactlyOnceWith(navigation);
+		expect(navigation.dataset.slot).toBe("navbar");
+	});
+
 	it("renames the navigation and its tabs when the locale changes", async () => {
 		render(NavBar, { props: { ourProfileId: OUR_ID } });
 
@@ -116,6 +131,37 @@ describe("NavBar", () => {
 		expect(navigation).toMatch(PSEUDO_MESSAGE);
 		expect(links).toHaveLength(5);
 		for (const link of links) expect(link).toMatch(PSEUDO_MESSAGE);
+	});
+
+	describe("with a conversation open in the split view", () => {
+		beforeEach(() => {
+			page.route.id = "/(protected)/chat/[conversationId]";
+		});
+
+		afterEach(() => {
+			page.route.id = "/(protected)/(navbar)/settings/(me)";
+		});
+
+		it("keeps Inbox as the current section and the resting Tab stop without lighting it up", async () => {
+			render(NavBar, { props: { ourProfileId: OUR_ID } });
+			const inbox = screen.getByRole("link", { name: "Inbox" });
+
+			expect(
+				screen
+					.getAllByRole("link")
+					.filter((link) => link.hasAttribute("aria-current")),
+			).toEqual([inbox]);
+			expect(inbox.getAttribute("aria-current")).toBe("page");
+			expect(inbox.dataset.active).toBe("false");
+			await vi.waitFor(() =>
+				expect(inbox.getAttribute("tabindex")).toBe("0"),
+			);
+			expect(
+				screen
+					.getByRole("link", { name: "Browse" })
+					.getAttribute("tabindex"),
+			).toBe("-1");
+		});
 	});
 });
 
@@ -173,5 +219,30 @@ describe("navbar avatar", () => {
 		await tick();
 
 		expect(avatarSrc(container)).toBe("https://cdn.test/saved");
+	});
+});
+
+describe("navbar under the soft keyboard", () => {
+	beforeEach(() => {
+		getProfileMock.mockResolvedValue(profileWith(medias("first")));
+	});
+
+	afterEach(() => {
+		noteSoftKeyboardOpen(false);
+	});
+
+	it("steps aside while the keyboard shrinks the page and comes back once it closes", async () => {
+		runningOn("android");
+		render(NavBar, { props: { ourProfileId: OUR_ID } });
+		const nav = screen.getByRole("navigation", { name: "Main" });
+		expect(nav.hidden).toBe(false);
+
+		noteSoftKeyboardOpen(true);
+		await tick();
+		expect(nav.hidden).toBe(true);
+
+		noteSoftKeyboardOpen(false);
+		await tick();
+		expect(nav.hidden).toBe(false);
 	});
 });

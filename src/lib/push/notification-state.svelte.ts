@@ -1,4 +1,5 @@
 import { preferencesSnapshot } from "#lib/app-data/preferences.svelte.ts";
+import { currentPlatform } from "#lib/platform/os.ts";
 import type { FastSource, NotificationMode } from "./types";
 
 type Phase = "idle" | "enablingFast" | "working";
@@ -36,6 +37,18 @@ export const notificationState = $state<{
 	codeMismatch: false,
 	addonAttempt: null,
 });
+
+export function offersDeliveryModes(): boolean {
+	switch (currentPlatform()) {
+		case "android":
+			return true;
+		case "ios":
+		case "linux":
+		case "macos":
+		case "windows":
+			return false;
+	}
+}
 
 export function busy(): boolean {
 	return changingDelivery() || notificationState.pendingSource !== null;

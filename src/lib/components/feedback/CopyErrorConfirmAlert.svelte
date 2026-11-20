@@ -9,8 +9,17 @@
 	import Label from "#lib/components/ui/label/label.svelte";
 	import Switch from "#lib/components/ui/switch/switch.svelte";
 	import { t } from "#lib/i18n/index.ts";
+	import { dismissOnBackGesture } from "#lib/platform/back-gesture-event.svelte.ts";
 
 	let redact = $state(true);
+
+	function dismiss() {
+		settleCopyErrorConfirm({ abort: true });
+		redact = true;
+	}
+
+	dismissOnBackGesture({ active: () => copyErrorConfirmState.open, dismiss });
+
 	const preview = $derived(
 		getErrorText(copyErrorConfirmState.error, { redact }),
 	);
@@ -19,14 +28,12 @@
 <AlertDialog.Root
 	bind:open={copyErrorConfirmState.open}
 	onOpenChange={(open) => {
-		if (!open) {
-			settleCopyErrorConfirm({ abort: true });
-			redact = true;
-		}
+		if (!open) dismiss();
 	}}
 >
 	<AlertDialog.Content
-		class="shrink-0 max-sm:max-w-[calc(100%-2rem)]!"
+		class="z-modal shrink-0 max-sm:max-w-[calc(100%-2rem-var(--safe-area-left)-var(--safe-area-right))]!"
+		overlayClass="z-modal"
 		interactOutsideBehavior="close"
 	>
 		<div class="grid grid-rows-[auto_minmax(0,1fr)_auto] gap-4">
@@ -40,7 +47,7 @@
 				</AlertDialog.Description>
 			</AlertDialog.Header>
 			<div
-				class="flex max-w-full min-w-0 flex-col overflow-clip rounded-[22px] bg-muted"
+				class="flex max-w-full min-w-0 flex-col rounded-[22px] bg-muted"
 			>
 				<Label
 					for="redact-sensitive-info"
@@ -56,16 +63,17 @@
 					</span>
 				</Label>
 				<div
-					class="max-h-[max(40dvh,160px)] min-h-0 w-full overflow-auto border border-border/30"
+					class="max-h-[max(40dvh,160px)] min-h-0 w-full overflow-auto border border-border/30 -outline-offset-2"
 				>
 					<pre
 						class="size-max rounded-none p-3 text-left text-xs whitespace-pre-wrap">{preview}</pre>
 				</div>
-				<div class="flex flex-col">
+				<div class="flex flex-col rounded-b-[inherit]">
 					<Button
 						onclick={() => settleCopyErrorConfirm({ redact })}
 						class="rounded-t-none rounded-b-[inherit] border-0"
 						size="lg"
+						data-autofocus
 					>
 						{t("feedback.copyErrorConfirm.copy")}
 					</Button>

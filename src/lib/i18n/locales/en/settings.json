@@ -91,6 +91,24 @@
 			"security": "Security",
 			"updates": "Updates"
 		},
+		"sectionDescriptions": {
+			"display": {
+				"withHaptics": "Units, blur level, haptics",
+				"withoutHaptics": "Units, blur level"
+			},
+			"notifications": {
+				"android": "Push notifications, categories",
+				"desktop": "Notification categories"
+			},
+			"privacy": "Message reads, profile views, GIPHY",
+			"security": {
+				"iconAndName": "App icon & name, PIN",
+				"iconOnly": "App icon, PIN"
+			}
+		},
+		"language": {
+			"helpTranslate": "Help translate Open Grind"
+		},
 		"units": {
 			"title": "Units",
 			"description": "Choose how distance, height, and weight are displayed.",
@@ -333,11 +351,6 @@
 				"value_other": "{{count}} years"
 			}
 		},
-		"units": {
-			"centimeters": "cm",
-			"kilograms": "kg",
-			"pounds": "lb"
-		},
 		"notSet": "Not Set",
 		"socialPlaceholder": "username",
 		"combo": {
@@ -348,6 +361,7 @@
 			"noMatches": "No matches",
 			"a11y": {
 				"remove": "Remove {{label}}",
+				"removed": "Removed {{label}}",
 				"toggleList": "Toggle list"
 			}
 		},

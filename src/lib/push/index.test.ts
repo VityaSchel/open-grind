@@ -1,18 +1,12 @@
-import { beforeEach, describe, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
-import type { currentPlatform as CurrentPlatform } from "#lib/platform/os.ts";
+import { resetPlatform, runningOn } from "#lib/test/platform.ts";
 
 const invoke = vi.hoisted(() =>
 	vi.fn<(command: string, args?: unknown) => Promise<unknown>>(),
 );
-const os = vi.hoisted(() => ({
-	currentPlatform: vi.fn<typeof CurrentPlatform>(() => "android"),
-	isAndroidPlatform: vi.fn(() => true),
-	isDesktopPlatform: vi.fn(() => false),
-}));
 
 vi.mock("@tauri-apps/api/core", () => ({ Channel: class {}, invoke }));
-vi.mock("#lib/platform/os.ts", () => os);
 vi.mock("#lib/updates/index.ts", () => ({
 	getInstalledVersion: vi.fn(() => Promise.resolve(null)),
 }));
@@ -25,7 +19,11 @@ async function freshModule() {
 beforeEach(() => {
 	vi.clearAllMocks();
 	invoke.mockResolvedValue(null);
-	os.currentPlatform.mockReturnValue("android");
+	runningOn("android");
+});
+
+afterEach(() => {
+	resetPlatform();
 });
 
 describe("the Fast Mode source commands", () => {
@@ -139,21 +137,13 @@ describe("the Fast Mode sources each platform offers", () => {
 		expect(module.fastModeOptions()).toEqual(["addon", "relay"]);
 	});
 
-	it.each([
-		"ios",
-		"linux",
-		"macos",
-		"windows",
-		"freebsd",
-		"dragonfly",
-		"netbsd",
-		"openbsd",
-		"solaris",
-		"web",
-	] as const)("offers none on %s for now", async (platform) => {
-		os.currentPlatform.mockReturnValue(platform);
-		const module = await freshModule();
+	it.each(["ios", "linux", "macos", "windows"] as const)(
+		"offers none on %s for now",
+		async (platform) => {
+			runningOn(platform);
+			const module = await freshModule();
 
-		expect(module.fastModeOptions()).toEqual([]);
-	});
+			expect(module.fastModeOptions()).toEqual([]);
+		},
+	);
 });

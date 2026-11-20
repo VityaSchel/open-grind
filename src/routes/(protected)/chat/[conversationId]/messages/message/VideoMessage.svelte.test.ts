@@ -1,7 +1,7 @@
 // @vitest-environment jsdom
 
 import { cleanup, fireEvent, render } from "@testing-library/svelte";
-import { afterEach, describe, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 const lightbox = vi.hoisted(() => ({
 	openLightbox: vi.fn(() => Promise.resolve()),
@@ -26,6 +26,9 @@ vi.mock("#lib/api/current-session.ts", () => ({
 }));
 
 import { apiResponseMessageSchema } from "#lib/model/messaging/messages.ts";
+import { resetPlatform, runningOn } from "#lib/test/platform.ts";
+import { pointerEvent } from "#lib/test/pointer.ts";
+import { proxyMediaUrl } from "#lib/util/media.ts";
 import type { openLightbox } from "#lib/util/photoswipe/index.ts";
 import Message from "./Message.svelte";
 
@@ -66,10 +69,14 @@ function renderVideo({
 	body,
 	isOut = false,
 	status,
+	onReply,
+	onReact,
 }: {
 	body: Record<string, unknown>;
 	isOut?: boolean;
 	status?: "sent" | "pending" | "error";
+	onReply?: () => void;
+	onReact?: (reactionId: number) => void;
 }) {
 	return render(Message, {
 		props: {
@@ -79,6 +86,8 @@ function renderVideo({
 			indexInStack: 0,
 			stackLength: 1,
 			status,
+			onReply,
+			onReact,
 		},
 	});
 }
@@ -100,9 +109,14 @@ function closeLightbox() {
 	openedLightbox().onClosed();
 }
 
+beforeEach(() => {
+	runningOn("windows");
+});
+
 afterEach(() => {
 	cleanup();
 	vi.clearAllMocks();
+	resetPlatform();
 });
 
 describe("video message", () => {
@@ -165,10 +179,12 @@ describe("video message", () => {
 		});
 		const { items, videoAt } = openedLightbox();
 		expect(items).toEqual([
-			expect.objectContaining({ src: REFETCHED_URL }),
+			expect.objectContaining({
+				src: proxyMediaUrl(REFETCHED_URL, { as: "video" }),
+			}),
 		]);
 		expect(videoAt?.(0)).toEqual({
-			src: REFETCHED_URL,
+			src: proxyMediaUrl(REFETCHED_URL, { as: "video" }),
 			poster: null,
 			loop: true,
 		});
@@ -206,6 +222,61 @@ describe("video message", () => {
 		expect(queryByRole("button", PLAY)).toBeNull();
 	});
 
+	it("keeps focus on a play button pressed from the keyboard while the video loads and ignores repeated presses", async () => {
+		messagesApi.getSingleMessage.mockReturnValue(new Promise(() => {}));
+		const { getByRole } = renderVideo({ body: {} });
+		const play = getByRole("button", PLAY);
+		play.focus();
+
+		await fireEvent.click(play);
+		await fireEvent.click(play);
+
+		expect(play.getAttribute("aria-disabled")).toBe("true");
+		expect(play.hasAttribute("disabled")).toBe(false);
+		expect(document.activeElement).toBe(play);
+		expect(messagesApi.getSingleMessage).toHaveBeenCalledOnce();
+	});
+
+	it("lets go of focus when the play button is clicked with a pointer", async () => {
+		messagesApi.getSingleMessage.mockReturnValue(new Promise(() => {}));
+		const { getByRole } = renderVideo({ body: {} });
+		const play = getByRole("button", PLAY);
+		play.focus();
+
+		await fireEvent.click(play, { detail: 1 });
+
+		expect(play.getAttribute("aria-disabled")).toBe("true");
+		expect(document.activeElement).not.toBe(play);
+	});
+
+	it("leaves a double click on the video out of replying to the message", async () => {
+		const onReply = vi.fn();
+		const { getByRole } = renderVideo({ body: {}, onReply });
+
+		await fireEvent.dblClick(getByRole("button", PLAY));
+
+		expect(onReply).not.toHaveBeenCalled();
+	});
+
+	it("still reacts to a double tap on the video", () => {
+		runningOn("android");
+		const onReply = vi.fn();
+		const onReact = vi.fn();
+		const { getByRole } = renderVideo({ body: {}, onReply, onReact });
+		const play = getByRole("button", PLAY);
+
+		for (let tap = 0; tap < 2; tap += 1) {
+			play.dispatchEvent(pointerEvent("pointerdown"));
+			play.dispatchEvent(pointerEvent("pointerup"));
+		}
+		play.dispatchEvent(
+			new MouseEvent("dblclick", { bubbles: true, cancelable: true }),
+		);
+
+		expect(onReact).toHaveBeenCalledExactlyOnceWith(1);
+		expect(onReply).not.toHaveBeenCalled();
+	});
+
 	it("spends another view on each play while views are left", async () => {
 		refetchReturns({ viewsRemaining: 1 });
 		const { getByRole } = renderVideo({ body: {} });
@@ -218,8 +289,8 @@ describe("video message", () => {
 
 		await vi.waitFor(() =>
 			expect(
-				(getByRole("button", PLAY) as HTMLButtonElement).disabled,
-			).toBe(false),
+				getByRole("button", PLAY).getAttribute("aria-disabled"),
+			).toBe("false"),
 		);
 		await fireEvent.click(getByRole("button", PLAY));
 		await vi.waitFor(() =>
@@ -240,8 +311,8 @@ describe("video message", () => {
 		expect(lightbox.openLightbox).not.toHaveBeenCalled();
 		await vi.waitFor(() =>
 			expect(
-				(getByRole("button", PLAY) as HTMLButtonElement).disabled,
-			).toBe(false),
+				getByRole("button", PLAY).getAttribute("aria-disabled"),
+			).toBe("false"),
 		);
 	});
 

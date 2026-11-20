@@ -1,5 +1,6 @@
 import { expect, type Page } from "@playwright/test";
 
+import type { SupportedPlatform } from "../../src/lib/platform/os";
 import {
 	afterTwoFrames,
 	FIRST_ROUTE_COMPILE_MS,
@@ -35,7 +36,7 @@ declare global {
 
 export async function openTaps(
 	page: Page,
-	{ platform }: { platform?: string } = {},
+	{ platform }: { platform: SupportedPlatform },
 ): Promise<void> {
 	await installTauriShim(page, { platform });
 	await page.addInitScript(
@@ -117,7 +118,7 @@ export function rowsOnScreen(page: Page, { pane }: { pane: string }) {
 
 export async function tabTrack(page: Page) {
 	const left = async (name: string) =>
-		(await page.getByRole("link", { name }).boundingBox())!.x;
+		(await page.getByRole("tab", { name }).boundingBox())!.x;
 	const views = await left("Views");
 	return { views, span: (await left("Taps")) - views };
 }
@@ -144,7 +145,7 @@ export async function glideToViews(page: Page) {
 		[PAGER, CHIP],
 	);
 
-	await page.getByRole("link", { name: "Views" }).click();
+	await page.getByRole("tab", { name: "Views" }).click();
 	await expect(page).toHaveURL(new RegExp(`${VIEWS}$`));
 	await expect
 		.poll(() => page.locator(PAGER).evaluate((el) => el.scrollLeft))

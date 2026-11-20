@@ -5,6 +5,7 @@
 	import * as Dialog from "#lib/components/ui/dialog/index.ts";
 	import * as Item from "#lib/components/ui/item/index.ts";
 	import Link from "#lib/components/ui/link/Link.svelte";
+	import { dismissOnBackGesture } from "#lib/platform/back-gesture-event.svelte.ts";
 	import ButtonItemContent from "./ButtonItemContent.svelte";
 
 	let {
@@ -12,6 +13,7 @@
 		destination,
 		icon,
 		warning,
+		...attributes
 	}: {
 		label: string;
 		destination: string;
@@ -22,9 +24,14 @@
 			primary: { label: string; destination: string };
 			secondary: { label: string; destination: string };
 		};
-	} = $props();
+	} & import("svelte/elements").HTMLAttributes<HTMLElement> = $props();
 
 	let warningOpen = $state(false);
+
+	dismissOnBackGesture({
+		active: () => warningOpen,
+		dismiss: () => (warningOpen = false),
+	});
 </script>
 
 {#snippet content()}
@@ -39,7 +46,7 @@
 		<ArrowSquareOutIcon class="size-4" />
 	</Item.Actions>
 {/snippet}
-<Item.Root variant="default" size="sm">
+<Item.Root variant="default" size="sm" {...attributes}>
 	{#snippet child({ props })}
 		{#if warning}
 			<ButtonItemContent

@@ -7,6 +7,7 @@
 	import * as Empty from "#lib/components/ui/empty/index.ts";
 	import { t } from "#lib/i18n/index.ts";
 	import type { GiphyTile } from "#lib/api/messaging/gifs.ts";
+	import type { RovingFocusState } from "#lib/util/roving-focus-state.svelte.ts";
 	import GifBadge from "../../../giphy/GifBadge.svelte";
 	import StickerLoadFailure from "../StickerLoadFailure.svelte";
 	import StickerTile from "../StickerTile.svelte";
@@ -16,10 +17,12 @@
 	let {
 		feed,
 		pickedId,
+		roving,
 		onToggle,
 	}: {
 		feed: GifFeed;
 		pickedId: string | null;
+		roving: RovingFocusState;
 		onToggle: (gif: GiphyTile) => void;
 	} = $props();
 
@@ -44,28 +47,39 @@
 			{/each}
 		</div>
 	{:else if feed.error}
-		<StickerLoadFailure
-			message={t("chat.composer.stickers.gifs.errors.loadFailed")}
-			onRetry={() => feed.retry()}
-		/>
+		<div
+			class="flex flex-1 flex-col justify-center pb-(--sheet-peek-height)"
+		>
+			<StickerLoadFailure
+				message={t("chat.composer.stickers.gifs.errors.loadFailed")}
+				onRetry={() => feed.retry()}
+			/>
+		</div>
 	{:else if feed.empty}
-		<Empty.Root class="flex-1">
-			<Empty.Header>
-				<Empty.Media variant="icon">
-					<MagnifyingGlassIcon weight="bold" />
-				</Empty.Media>
-				<Empty.Title
-					>{t("chat.composer.stickers.gifs.empty")}</Empty.Title
-				>
-			</Empty.Header>
-		</Empty.Root>
+		<div class="flex flex-1 flex-col pb-(--sheet-peek-height)">
+			<Empty.Root>
+				<Empty.Header>
+					<Empty.Media variant="icon">
+						<MagnifyingGlassIcon weight="bold" />
+					</Empty.Media>
+					<Empty.Title
+						>{t("chat.composer.stickers.gifs.empty")}</Empty.Title
+					>
+				</Empty.Header>
+			</Empty.Root>
+		</div>
 	{:else}
-		<div data-slot="sticker-grid" class={GRID_CLASS}>
+		<div
+			{@attach roving.container}
+			data-slot="sticker-grid"
+			class={GRID_CLASS}
+		>
 			{#each feed.gifs as gif (gif.id)}
 				<StickerTile
 					label={gifAltText(gif.alt)}
 					translateLabel={gif.alt.kind !== "title"}
 					selected={gif.id === pickedId}
+					attach={roving.item(gif.id)}
 					onclick={() => onToggle(gif)}
 					class="aspect-4/3 bg-muted"
 				>

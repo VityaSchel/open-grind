@@ -349,12 +349,14 @@ describe("reveal on return", () => {
 		expect(gridState.consumeReveal()).toBeNull();
 	});
 
-	it("forgets the revealed profile when the grid is reset", () => {
+	it("forgets the revealed profile and the keyboard stop when the grid is reset", () => {
 		gridState.revealProfileId = 1;
+		gridState.keyboardStop = 1;
 
 		gridState.reset();
 
 		expect(gridState.consumeReveal()).toBeNull();
+		expect(gridState.keyboardStop).toBeNull();
 	});
 });
 
@@ -558,6 +560,21 @@ describe("fetch races", () => {
 
 		await gridState.refresh();
 		expect(showErrorToastMock).toHaveBeenCalledTimes(1);
+	});
+
+	it("remembers that its latest refresh failed, heartbeat or pull, until the next one lands", async () => {
+		expect(gridState.refreshFailed).toBe(false);
+
+		getGridMock.mockRejectedValueOnce(new Error("offline"));
+		await gridState.refresh({ background: true });
+		expect(gridState.refreshFailed).toBe(true);
+
+		getGridMock.mockRejectedValueOnce(new Error("offline"));
+		await gridState.refresh();
+		expect(gridState.refreshFailed).toBe(true);
+
+		await gridState.refresh();
+		expect(gridState.refreshFailed).toBe(false);
 	});
 });
 

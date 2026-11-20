@@ -1,13 +1,14 @@
 import { createContext } from "svelte";
 import { SvelteMap } from "svelte/reactivity";
 
-export type BackGestureLayer = "stack" | "screen" | "overlay";
+export type BackGestureLayer = "stack" | "guard" | "screen" | "overlay";
 
 type BackGestureHandler = () => boolean;
 
 const LAYERS_TOP_FIRST: readonly BackGestureLayer[] = [
 	"overlay",
 	"screen",
+	"guard",
 	"stack",
 ];
 
@@ -15,6 +16,8 @@ export const backGestureEventHandlers = new SvelteMap<
 	BackGestureHandler,
 	BackGestureLayer
 >();
+
+type LayerSkip = { skipping?: readonly BackGestureLayer[] };
 
 function backGestureHandlersTopFirst(): BackGestureHandler[] {
 	const newestFirst = [...backGestureEventHandlers].reverse();
@@ -25,8 +28,17 @@ function backGestureHandlersTopFirst(): BackGestureHandler[] {
 	);
 }
 
-export function topBackGestureHandler(): BackGestureHandler | undefined {
-	return backGestureHandlersTopFirst()[0];
+export function topBackGestureLayer({ skipping = [] }: LayerSkip = {}):
+	| BackGestureLayer
+	| undefined {
+	const registered = [...backGestureEventHandlers.values()];
+	return LAYERS_TOP_FIRST.find(
+		(layer) => !skipping.includes(layer) && registered.includes(layer),
+	);
+}
+
+export function overlayOpen(): boolean {
+	return [...backGestureEventHandlers.values()].includes("overlay");
 }
 
 export function runBackGestureHandlers(): boolean {

@@ -12,6 +12,7 @@
 - **[Source releases page](https://git.opengrind.org/open-grind/open-grind/releases)** at git.opengrind.org/open-grind/open-grind
 - **[Google Play](https://play.google.com/store/apps/details?id=org.opengrind)** for Android
 - **[F-Droid](https://f-droid.org/packages/org.opengrind/)** for Android
+- **TestFlight** for iPhone, through the link on the [download page](https://opengrind.org/download#testflight)
 
 Never install Open Grind from sources not listed above.
 
@@ -26,6 +27,10 @@ Open Grind supports reproducible builds. Learn more in [REPRODUCIBILITY.md](./RE
 Interested in contributing to the project? Head to [CONTRIBUTING.md](./CONTRIBUTING.md) to get started. All contributions must be aligned with [CODE_OF_CONDUCT.md](./CODE_OF_CONDUCT.md).
 
 To build Open Grind yourself, follow [BUILDING.md](./BUILDING.md).
+
+## Translate
+
+Help translate Open Grind into your language on [Weblate](https://i18n.opengrind.org/engage/open-grind/). Sign in with a git.opengrind.org account.
 
 ## Problems, bugs, feature requests?
 

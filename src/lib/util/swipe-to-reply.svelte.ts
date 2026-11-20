@@ -3,7 +3,7 @@ import type { Attachment } from "svelte/attachments";
 import type { HTMLAttributes } from "svelte/elements";
 
 import { playHaptic } from "#lib/haptics.ts";
-import { isMacosPlatform, isMobilePlatform } from "#lib/platform/os.ts";
+import { currentPlatform } from "#lib/platform/os.ts";
 import {
 	scrollGesture,
 	type ScrollGestureState,
@@ -46,8 +46,16 @@ export type WheelInputMode = "rail" | "bridge" | "none";
 // stops the rail from latching vertical wheel gestures away from the
 // conversation's own overscroll.
 export function wheelInputMode(): WheelInputMode {
-	if (isMacosPlatform()) return "bridge";
-	return isMobilePlatform() ? "none" : "rail";
+	switch (currentPlatform()) {
+		case "macos":
+			return "bridge";
+		case "android":
+		case "ios":
+			return "none";
+		case "linux":
+		case "windows":
+			return "rail";
+	}
 }
 
 export class SwipeToReply {
@@ -76,6 +84,7 @@ export class SwipeToReply {
 	#railGestureIsMouse = false;
 	#railSettling = false;
 	#railFallback: ReturnType<typeof setTimeout> | undefined;
+	#railFocusArrived = false;
 
 	readonly #wheelMode: WheelInputMode;
 	readonly #gesture: ScrollGestureState;
@@ -135,8 +144,8 @@ export class SwipeToReply {
 		onpointerup: (event) => this.#onUp(event),
 		// A cancelled gesture is not a release: releasing fires the reply,
 		// cancelling must not.
-		onpointercancel: (event) => this.#reset(event),
-		onlostpointercapture: (event) => this.#reset(event),
+		onpointercancel: (event) => this.#resetPointer(event),
+		onlostpointercapture: (event) => this.#resetPointer(event),
 	};
 
 	// A trackpad drag rides the row's own scroller: a real scroll position
@@ -153,8 +162,10 @@ export class SwipeToReply {
 		const onScroll = () => this.#onRailScroll();
 		const onScrollEnd = () => this.#onRailRelease();
 		const onWheel = (event: WheelEvent) => this.#onRailWheel(event);
+		const onFocusIn = () => this.#onRailFocusIn();
 		node.addEventListener("scroll", onScroll, { passive: true });
 		node.addEventListener("scrollend", onScrollEnd, { passive: true });
+		node.addEventListener("focusin", onFocusIn);
 		// non-passive so a mouse's sideways jump can be cancelled before it
 		// scrolls the rail; vertical-dominant wheels are never cancelled
 		node.addEventListener("wheel", onWheel, { passive: false });
@@ -162,15 +173,29 @@ export class SwipeToReply {
 			node.removeEventListener("scroll", onScroll);
 			node.removeEventListener("scrollend", onScrollEnd);
 			node.removeEventListener("wheel", onWheel);
+			node.removeEventListener("focusin", onFocusIn);
 			clearTimeout(this.#railFallback);
 			this.#rail = null;
 			this.#railDrag = 0;
 		};
 	};
 
+	#onRailFocusIn(): void {
+		if (this.#railDrag > 0 || this.#railReturning) return;
+		this.#railFocusArrived = true;
+		requestAnimationFrame(() => {
+			this.#railFocusArrived = false;
+		});
+	}
+
 	#onRailScroll(): void {
 		const rail = this.#rail;
 		if (!rail) return;
+		if (this.#railFocusArrived) {
+			this.#railFocusArrived = false;
+			rail.scrollLeft = this.#railRest;
+			return;
+		}
 		const drag = (rail.scrollLeft - this.#railRest) * -this.#dragSign;
 		this.#railDrag = Math.max(drag, 0);
 		if (!this.#railReturning && !this.#railSettling)
@@ -196,6 +221,7 @@ export class SwipeToReply {
 				(horizontal && Math.abs(event.deltaX) >= RAIL_MOUSE_NOTCH_PX);
 		}
 		this.#railLastWheelAt = at;
+		this.#railFocusArrived = false;
 		// A released gesture's momentum keeps streaming wheels; letting them
 		// through would re-drag the row it just returned, over and over.
 		if (this.#railGestureIsMouse || this.#railSettling) {
@@ -332,7 +358,7 @@ export class SwipeToReply {
 
 		if (this.#axis === "undecided") {
 			if (Math.abs(deltaY) > AXIS_LOCK_SLOP_PX) {
-				this.#reset(event);
+				this.#resetPointer(event);
 				return;
 			}
 			if (Math.abs(deltaX) <= AXIS_LOCK_SLOP_PX) return;
@@ -355,16 +381,16 @@ export class SwipeToReply {
 	#onUp(event: PointerEvent): void {
 		if (event.pointerId !== this.#pointerId) return;
 		const shouldReply = this.armed;
-		this.#release();
+		this.resetTouch();
 		if (shouldReply) this.#onReply();
 	}
 
-	#reset(event: PointerEvent): void {
+	#resetPointer(event: PointerEvent): void {
 		if (event.pointerId !== this.#pointerId) return;
-		this.#release();
+		this.resetTouch();
 	}
 
-	#release(): void {
+	resetTouch(): void {
 		this.#pointerId = null;
 		this.#axis = "undecided";
 		this.#disarm();
