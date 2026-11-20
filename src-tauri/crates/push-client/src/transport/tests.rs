@@ -1,9 +1,10 @@
 use std::sync::Arc;
 use std::time::Duration;
 
+use boring2::x509::X509;
 use http::StatusCode;
 
-use super::{connect, ServerCertificate};
+use super::{connect, web_pki_roots, Connection};
 use crate::config::Endpoint;
 use crate::error::Transient;
 use crate::test_support::{web_root, Answer, Identity, MockServer};
@@ -12,8 +13,8 @@ fn endpoint(server: &MockServer) -> Endpoint {
 	Endpoint::parse(&server.url()).unwrap()
 }
 
-fn trusted() -> ServerCertificate {
-	ServerCertificate::Roots(vec![web_root().0.clone()])
+fn trusted() -> Vec<X509> {
+	vec![web_root().0.clone()]
 }
 
 async fn echo_server(identity: Identity) -> MockServer {
@@ -30,25 +31,22 @@ async fn echo_server(identity: Identity) -> MockServer {
 	.await
 }
 
+async fn connected(server: &MockServer) -> Connection {
+	connect(&endpoint(server), &trusted()).await.unwrap()
+}
+
 #[tokio::test]
 async fn the_connection_reports_the_spki_of_the_certificate_it_was_served() {
-	let identity = Identity::self_signed();
+	let identity = Identity::web_pki();
 	let spki = identity.spki_sha256();
 	let server = echo_server(identity).await;
-	let connection = connect(&endpoint(&server), &ServerCertificate::Attested)
-		.await
-		.unwrap();
-	assert_eq!(connection.spki_sha256(), &spki);
+	assert_eq!(connected(&server).await.spki_sha256(), &spki);
 }
 
 #[tokio::test]
 async fn a_get_sends_only_host_and_no_store() {
-	let server = echo_server(Identity::self_signed()).await;
-	let mut connection =
-		connect(&endpoint(&server), &ServerCertificate::Attested)
-			.await
-			.unwrap();
-	let reply = connection.get("/v1/keys").await.unwrap();
+	let server = echo_server(Identity::web_pki()).await;
+	let reply = connected(&server).await.get("/v1/keys").await.unwrap();
 	assert_eq!(reply.status, StatusCode::OK);
 	let seen = &server.seen()[0];
 	assert_eq!(seen.method, "GET");
@@ -64,12 +62,9 @@ async fn a_get_sends_only_host_and_no_store() {
 
 #[tokio::test]
 async fn a_post_sends_its_json_body_and_nothing_identifying() {
-	let server = echo_server(Identity::self_signed()).await;
-	let mut connection =
-		connect(&endpoint(&server), &ServerCertificate::Attested)
-			.await
-			.unwrap();
-	let reply = connection
+	let server = echo_server(Identity::web_pki()).await;
+	let reply = connected(&server)
+		.await
 		.post("/v1/lookup", br#"{"p256dh":"x"}"#.to_vec())
 		.await
 		.unwrap();
@@ -88,11 +83,8 @@ async fn a_post_sends_its_json_body_and_nothing_identifying() {
 
 #[tokio::test]
 async fn retry_after_is_read_in_seconds_only() {
-	let server = echo_server(Identity::self_signed()).await;
-	let mut connection =
-		connect(&endpoint(&server), &ServerCertificate::Attested)
-			.await
-			.unwrap();
+	let server = echo_server(Identity::web_pki()).await;
+	let mut connection = connected(&server).await;
 	let reply = connection.get("/retry").await.unwrap();
 	assert_eq!(reply.status, StatusCode::SERVICE_UNAVAILABLE);
 	assert_eq!(reply.retry_after, Some(Duration::from_secs(10)));
@@ -102,35 +94,25 @@ async fn retry_after_is_read_in_seconds_only() {
 
 #[tokio::test]
 async fn an_oversized_response_is_malformed() {
-	let server = echo_server(Identity::self_signed()).await;
-	let mut connection =
-		connect(&endpoint(&server), &ServerCertificate::Attested)
-			.await
-			.unwrap();
+	let server = echo_server(Identity::web_pki()).await;
 	assert_eq!(
-		connection.get("/huge").await.err(),
+		connected(&server).await.get("/huge").await.err(),
 		Some(Transient::MalformedResponse)
 	);
 }
 
 #[tokio::test]
-async fn web_pki_accepts_a_certificate_for_the_host_from_a_trusted_root() {
-	let server = echo_server(Identity::web_pki()).await;
-	let mut connection = connect(&endpoint(&server), &trusted()).await.unwrap();
-	assert!(connection.get("/").await.is_ok());
-}
-
-#[tokio::test]
-async fn web_pki_refuses_an_untrusted_certificate() {
+async fn an_untrusted_certificate_is_refused_before_any_request() {
 	let server = echo_server(Identity::self_signed()).await;
 	assert_eq!(
 		connect(&endpoint(&server), &trusted()).await.err(),
 		Some(Transient::Tls)
 	);
+	assert!(server.seen().is_empty());
 }
 
 #[tokio::test]
-async fn web_pki_refuses_a_certificate_for_another_host() {
+async fn a_certificate_for_another_host_is_refused() {
 	let server = echo_server(Identity::web_pki()).await;
 	let by_address =
 		Endpoint::parse(&format!("https://127.0.0.1:{}", server.port)).unwrap();
@@ -141,19 +123,28 @@ async fn web_pki_refuses_a_certificate_for_another_host() {
 }
 
 #[tokio::test]
+async fn the_bundled_web_pki_roots_do_not_trust_the_test_root() {
+	let server = echo_server(Identity::web_pki()).await;
+	assert_eq!(
+		connect(&endpoint(&server), &web_pki_roots()).await.err(),
+		Some(Transient::Tls)
+	);
+}
+
+#[tokio::test]
 async fn a_refused_connection_is_a_network_failure() {
-	let server = echo_server(Identity::self_signed()).await;
+	let server = echo_server(Identity::web_pki()).await;
 	let closed = Endpoint {
 		port: 1,
 		..endpoint(&server)
 	};
 	assert_eq!(
-		connect(&closed, &ServerCertificate::Attested).await.err(),
+		connect(&closed, &trusted()).await.err(),
 		Some(Transient::Network)
 	);
 }
 
 #[test]
 fn the_bundled_web_pki_roots_parse() {
-	assert!(super::web_pki_roots().len() > 100);
+	assert!(web_pki_roots().len() > 100);
 }

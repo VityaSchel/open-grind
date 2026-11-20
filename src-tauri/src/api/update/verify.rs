@@ -4,7 +4,7 @@ use std::path::Path;
 use std::sync::LazyLock;
 
 pub use release_signature::Prehash;
-use release_signature::{PublicKey, Signed};
+use release_signature::{Payload, PublicKey, Signed};
 
 use super::error::UpdateError;
 use crate::hex::hex;
@@ -28,7 +28,7 @@ pub fn verify_digest(
 	Signed {
 		key: &key,
 		signature,
-		digest,
+		payload: Payload::Prehashed { digest },
 		file: expected_file,
 	}
 	.verify()
@@ -84,6 +84,9 @@ fn prehash(payload: &Path) -> Result<Vec<u8>, UpdateError> {
 #[cfg(test)]
 mod tests {
 	use std::io::Write;
+
+	use base64::engine::general_purpose::STANDARD;
+	use base64::Engine;
 
 	use super::*;
 
@@ -192,6 +195,23 @@ mod tests {
 		match error {
 			UpdateError::Signature(reason) => {
 				assert!(reason.contains("does not match"))
+			}
+			other => panic!("unexpected error: {other:?}"),
+		}
+	}
+
+	#[test]
+	fn release_artifacts_refuse_a_legacy_signature() {
+		let line = FIXTURE_SIG.lines().nth(1).unwrap();
+		let mut blob = STANDARD.decode(line).unwrap();
+		blob[..2].copy_from_slice(b"Ed");
+		let legacy = FIXTURE_SIG.replacen(line, &STANDARD.encode(&blob), 1);
+		let error =
+			verify_detached(&legacy, &payload(FIXTURE_PAYLOAD), "small.bin")
+				.unwrap_err();
+		match error {
+			UpdateError::Signature(reason) => {
+				assert!(reason.contains("prehashed"), "{reason}")
 			}
 			other => panic!("unexpected error: {other:?}"),
 		}

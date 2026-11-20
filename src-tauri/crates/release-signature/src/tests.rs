@@ -1,7 +1,20 @@
 use base64::engine::general_purpose::STANDARD;
 use base64::Engine;
+use ed25519_dalek::{Signer, SigningKey};
 
-use super::{prehash, Prehash, PublicKey, Rejection, Signed};
+use super::{prehash, Payload, Prehash, PublicKey, Rejection, Signed};
+
+const LEGACY_FIXTURE_KEY: &str =
+	"RWSjk6/ad1cYDP0N6Fhnt5A4vYn1O8fL/eRL9Et0WHl//wWk6abpxlmZ";
+const LEGACY_FIXTURE_SIG: &str = concat!(
+	"untrusted comment: signature from minisign secret key\n",
+	"RWSjk6/ad1cYDErzFfQlVpro7JbdpQAcDHcLpEbJwhID43YvLKYryjDFhgXBmyClTo/KRnh/O61nKGosmRZVYbD9Q9z6iTOINw4=\n",
+	"trusted comment: timestamp:1795201692\tfile:legacy.bin\n",
+	"wOyB96vCNECV0XsezRhd2GSP61/3twqrcLonnogD4BhL2AIKHn66maLUqyg4MdjlxPr2gUa1k6D6TIj7fx9eCA==\n",
+);
+const LEGACY_FIXTURE_PAYLOAD: &[u8] =
+	b"open grind minisign legacy fixture payload\n";
+const DALEK_SEED: [u8; 32] = [7; 32];
 
 const FIXTURE_KEY: [u8; 32] = [
 	0x19, 0x04, 0xf9, 0xf8, 0xf7, 0x2b, 0x13, 0x7a, 0x57, 0xb9, 0x08, 0x9d,
@@ -52,10 +65,52 @@ fn verify(
 	Signed {
 		key: &key(&FIXTURE_KEY),
 		signature,
-		digest: &prehash(payload),
+		payload: Payload::Prehashed {
+			digest: &prehash(payload),
+		},
 		file,
 	}
 	.verify()
+}
+
+fn verify_legacy(
+	key: &PublicKey,
+	signature: &str,
+	content: &[u8],
+	file: &str,
+) -> Result<(), Rejection> {
+	Signed {
+		key,
+		signature,
+		payload: Payload::Legacy { content },
+		file,
+	}
+	.verify()
+}
+
+fn legacy_fixture_key() -> PublicKey {
+	PublicKey::from_published(LEGACY_FIXTURE_KEY).unwrap()
+}
+
+fn dalek_signature(algorithm: &[u8; 2], signed: &[u8], file: &str) -> String {
+	let key = SigningKey::from_bytes(&DALEK_SEED);
+	let signature = key.sign(signed).to_bytes();
+	let mut blob = algorithm.to_vec();
+	blob.extend_from_slice(&[0; 8]);
+	blob.extend_from_slice(&signature);
+	let trusted = format!("timestamp:1790000000\tfile:{file}");
+	let mut comment = signature.to_vec();
+	comment.extend_from_slice(trusted.as_bytes());
+	format!(
+		"untrusted comment: test\n{}\ntrusted comment: {trusted}\n{}\n",
+		STANDARD.encode(blob),
+		STANDARD.encode(key.sign(&comment).to_bytes())
+	)
+}
+
+fn dalek_key() -> PublicKey {
+	let point = SigningKey::from_bytes(&DALEK_SEED).verifying_key();
+	key(point.as_bytes())
 }
 
 #[test]
@@ -104,7 +159,9 @@ fn rejects_a_signature_made_by_any_other_key() {
 	let rejection = Signed {
 		key: &key(&ED25519_BASEPOINT),
 		signature: FIXTURE_SIG,
-		digest: &prehash(FIXTURE_PAYLOAD),
+		payload: Payload::Prehashed {
+			digest: &prehash(FIXTURE_PAYLOAD),
+		},
 		file: "small.bin",
 	}
 	.verify()
@@ -152,6 +209,134 @@ fn rejects_the_legacy_whole_file_algorithm() {
 		verify(&downgraded, FIXTURE_PAYLOAD, "small.bin").unwrap_err();
 	assert_eq!(rejection, Rejection::NotPrehashed);
 	assert!(rejection.to_string().contains("prehashed"));
+}
+
+#[test]
+fn verifies_a_real_minisign_legacy_signature() {
+	verify_legacy(
+		&legacy_fixture_key(),
+		LEGACY_FIXTURE_SIG,
+		LEGACY_FIXTURE_PAYLOAD,
+		"legacy.bin",
+	)
+	.expect("genuine legacy minisign signature must verify");
+}
+
+#[test]
+fn verifies_a_legacy_signature_made_with_ed25519_dalek() {
+	let content = br#"{"sequence":1,"digests":[]}"#;
+	verify_legacy(
+		&dalek_key(),
+		&dalek_signature(b"Ed", content, "push-allowlist.json"),
+		content,
+		"push-allowlist.json",
+	)
+	.expect("a legacy signature over the file bytes must verify");
+}
+
+#[test]
+fn legacy_mode_refuses_a_prehashed_signature() {
+	let rejection = Signed {
+		key: &key(&FIXTURE_KEY),
+		signature: FIXTURE_SIG,
+		payload: Payload::Legacy {
+			content: FIXTURE_PAYLOAD,
+		},
+		file: "small.bin",
+	}
+	.verify()
+	.unwrap_err();
+	assert_eq!(rejection, Rejection::NotLegacy);
+	assert!(rejection.to_string().contains("legacy"));
+
+	let content = b"allow-list";
+	assert_eq!(
+		verify_legacy(
+			&dalek_key(),
+			&dalek_signature(b"ED", &prehash(content), "push-allowlist.json"),
+			content,
+			"push-allowlist.json",
+		),
+		Err(Rejection::NotLegacy)
+	);
+}
+
+#[test]
+fn prehashed_mode_refuses_a_real_legacy_signature() {
+	let rejection = Signed {
+		key: &legacy_fixture_key(),
+		signature: LEGACY_FIXTURE_SIG,
+		payload: Payload::Prehashed {
+			digest: &prehash(LEGACY_FIXTURE_PAYLOAD),
+		},
+		file: "legacy.bin",
+	}
+	.verify()
+	.unwrap_err();
+	assert_eq!(rejection, Rejection::NotPrehashed);
+}
+
+#[test]
+fn a_legacy_signature_checks_content_file_and_comment() {
+	let key = legacy_fixture_key();
+	let mut tampered = LEGACY_FIXTURE_PAYLOAD.to_vec();
+	tampered[0] ^= 1;
+	assert_eq!(
+		verify_legacy(&key, LEGACY_FIXTURE_SIG, &tampered, "legacy.bin"),
+		Err(Rejection::PayloadMismatch)
+	);
+	assert_eq!(
+		verify_legacy(
+			&key,
+			LEGACY_FIXTURE_SIG,
+			LEGACY_FIXTURE_PAYLOAD,
+			"push-allowlist.json"
+		),
+		Err(Rejection::DifferentFile)
+	);
+	let renamed = LEGACY_FIXTURE_SIG.replacen(
+		"file:legacy.bin",
+		"file:push-allowlist.json",
+		1,
+	);
+	assert_eq!(
+		verify_legacy(
+			&key,
+			&renamed,
+			LEGACY_FIXTURE_PAYLOAD,
+			"push-allowlist.json"
+		),
+		Err(Rejection::TrustedCommentMismatch)
+	);
+	assert_eq!(
+		verify_legacy(
+			&dalek_key(),
+			LEGACY_FIXTURE_SIG,
+			LEGACY_FIXTURE_PAYLOAD,
+			"legacy.bin"
+		),
+		Err(Rejection::PayloadMismatch)
+	);
+}
+
+#[test]
+fn a_legacy_signature_relabeled_as_prehashed_fails_the_digest() {
+	let line = LEGACY_FIXTURE_SIG.lines().nth(1).unwrap();
+	let mut blob = STANDARD.decode(line).unwrap();
+	blob[..2].copy_from_slice(b"ED");
+	let relabeled =
+		LEGACY_FIXTURE_SIG.replacen(line, &STANDARD.encode(&blob), 1);
+	let rejection = Signed {
+		key: &legacy_fixture_key(),
+		signature: &relabeled,
+		payload: Payload::Prehashed {
+			digest: &prehash(LEGACY_FIXTURE_PAYLOAD),
+		},
+		file: "legacy.bin",
+	}
+	.verify()
+	.unwrap_err();
+	assert_eq!(rejection, Rejection::PayloadMismatch);
 }
 
 #[test]

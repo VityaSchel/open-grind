@@ -1,5 +1,6 @@
 use std::time::{SystemTime, UNIX_EPOCH};
 
+use boring2::x509::X509;
 use bytes::Bytes;
 use http::StatusCode;
 use serde_json::Value;
@@ -12,7 +13,7 @@ use crate::error::{
 	classify, transient, PushError, Transient, VerificationFailure,
 };
 use crate::keys::ServerKeys;
-use crate::transport::{self, Connection, Reply, ServerCertificate};
+use crate::transport::{self, Connection, Reply};
 use crate::wire::{
 	self, Confirm, Confirmation, Record, Registration, Subscription, Update,
 };
@@ -30,24 +31,16 @@ const UNENROLL_PATH: &str = "/v1/unenroll";
 pub struct PushClient {
 	endpoint: Endpoint,
 	trust: Trust,
-	certificate: ServerCertificate,
+	roots: Vec<X509>,
 	connection: Mutex<Option<Connection>>,
 }
 
 impl PushClient {
 	pub fn new(config: &ServerConfig<'_>) -> Result<PushClient, ConfigError> {
-		let endpoint = Endpoint::parse(config.url).ok_or(ConfigError::Url)?;
-		let trust = Trust::parse(&config.anchors)?;
-		let certificate = match trust {
-			Trust::Official(_) => ServerCertificate::Attested,
-			Trust::Custom(_) => {
-				ServerCertificate::Roots(transport::web_pki_roots())
-			}
-		};
 		Ok(PushClient {
-			endpoint,
-			trust,
-			certificate,
+			endpoint: Endpoint::parse(config.url).ok_or(ConfigError::Url)?,
+			trust: Trust::parse(&config.anchors)?,
+			roots: transport::web_pki_roots(),
 			connection: Mutex::new(None),
 		})
 	}
@@ -141,7 +134,7 @@ impl PushClient {
 				return Ok(previous);
 			}
 		}
-		transport::connect(&self.endpoint, &self.certificate).await
+		transport::connect(&self.endpoint, &self.roots).await
 	}
 
 	async fn verify(
@@ -208,8 +201,8 @@ impl PushClient {
 
 #[cfg(test)]
 impl PushClient {
-	pub(crate) fn trusting(mut self, roots: Vec<boring2::x509::X509>) -> Self {
-		self.certificate = ServerCertificate::Roots(roots);
+	pub(crate) fn trusting(mut self, roots: Vec<X509>) -> Self {
+		self.roots = roots;
 		self
 	}
 }

@@ -1,6 +1,6 @@
 use std::collections::BTreeSet;
 
-use release_signature::{prehash, PublicKey, Signed};
+use release_signature::{Payload, PublicKey, Signed};
 use serde::Deserialize;
 
 use crate::error::{PushError, Transient, VerificationFailure};
@@ -67,7 +67,9 @@ impl AllowList {
 		Signed {
 			key: release_key,
 			signature: &signature,
-			digest: &prehash(list.as_bytes()),
+			payload: Payload::Legacy {
+				content: list.as_bytes(),
+			},
 			file: FILE_NAME,
 		}
 		.verify()

@@ -308,12 +308,29 @@ pub(crate) fn release_key(seed: &[u8; 32]) -> String {
 }
 
 pub(crate) fn minisign(content: &[u8], file: &str, seed: &[u8; 32]) -> String {
+	signature_file(b"Ed", content, file, seed)
+}
+
+pub(crate) fn prehashed_minisign(
+	content: &[u8],
+	file: &str,
+	seed: &[u8; 32],
+) -> String {
+	signature_file(b"ED", &Blake2b512::digest(content), file, seed)
+}
+
+fn signature_file(
+	algorithm: &[u8; 2],
+	signed: &[u8],
+	file: &str,
+	seed: &[u8; 32],
+) -> String {
 	let key = SigningKey::from_bytes(seed);
-	let signature = key.sign(&Blake2b512::digest(content)).to_bytes();
-	let mut blob = b"ED".to_vec();
+	let signature = key.sign(signed).to_bytes();
+	let mut blob = algorithm.to_vec();
 	blob.extend_from_slice(&[0; 8]);
 	blob.extend_from_slice(&signature);
-	let trusted = format!("timestamp:1790000000\tfile:{file}\thashed");
+	let trusted = format!("timestamp:1790000000\tfile:{file}");
 	let mut comment = signature.to_vec();
 	comment.extend_from_slice(trusted.as_bytes());
 	format!(
@@ -600,6 +617,7 @@ pub(crate) fn official_client(url: &str, bootstrap: &[&str]) -> PushClient {
 		}),
 	})
 	.unwrap()
+	.trusting(vec![web_root().0.clone()])
 }
 
 pub(crate) fn custom_client(url: &str) -> PushClient {
