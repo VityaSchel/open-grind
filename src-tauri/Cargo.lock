@@ -4544,6 +4544,28 @@ dependencies = [
 ]
 
 [[package]]
+name = "push-client"
+version = "0.1.0"
+dependencies = [
+ "base64 0.22.1",
+ "blake2",
+ "boring2",
+ "bytes",
+ "ed25519-dalek",
+ "http",
+ "http-body-util",
+ "hyper",
+ "hyper-util",
+ "relay-protocol",
+ "release-signature",
+ "serde",
+ "serde_json",
+ "tokio",
+ "tokio-boring2",
+ "webpki-root-certs 1.0.10",
+]
+
+[[package]]
 name = "pxfm"
 version = "0.1.29"
 source = "registry+https://github.com/rust-lang/crates.io-index"
