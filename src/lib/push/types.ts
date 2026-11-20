@@ -17,9 +17,22 @@ export const pushServerSchema = z.object({
 
 export type PushServer = z.infer<typeof pushServerSchema>;
 
+export const relayBreakSchema = z.enum([
+	"endpoint-changed",
+	"unregistered",
+	"distributor-gone",
+	"relay-key-changed",
+	"account-changed",
+	"record-gone",
+	"credential-rejected",
+]);
+
+export type RelayBreak = z.infer<typeof relayBreakSchema>;
+
 export const relayStatusSchema = z.object({
 	paired: z.boolean(),
-	broken: z.boolean(),
+	broken: relayBreakSchema.nullable(),
+	unverified: z.boolean().default(false),
 });
 
 export type RelayStatus = z.infer<typeof relayStatusSchema>;

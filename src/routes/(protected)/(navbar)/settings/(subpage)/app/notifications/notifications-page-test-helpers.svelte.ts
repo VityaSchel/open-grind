@@ -30,6 +30,8 @@ export const PUSH_SERVER = {
 	privacyPolicy: "https://push.opengrind.org/privacy",
 };
 
+export const UNPAIRED = { paired: false, broken: null, unverified: false };
+
 export const token: PushToken = {
 	token: "fid:APA91b",
 	vendorProvidedIdentifier: "fid",
@@ -46,6 +48,7 @@ export const push = {
 	fcmServiceInstalled: vi.fn<typeof PushApi.fcmServiceInstalled>(),
 	forgetRelay: vi.fn(settled),
 	inFastMode: vi.fn<typeof PushApi.inFastMode>(),
+	maintainRelay: vi.fn<typeof PushApi.maintainRelay>(),
 	mintPushToken: vi.fn<typeof PushApi.mintPushToken>(),
 	notificationPermission: vi.fn<typeof PushApi.notificationPermission>(),
 	openNotificationSettings: vi.fn(settled),
@@ -155,7 +158,8 @@ export async function resetNotificationsPage(): Promise<void> {
 	push.currentFastSource.mockResolvedValue("addon");
 	push.playServicesAvailable.mockResolvedValue(true);
 	push.pushServer.mockResolvedValue(PUSH_SERVER);
-	push.relayStatus.mockResolvedValue({ paired: false, broken: false });
+	push.relayStatus.mockResolvedValue(UNPAIRED);
+	push.maintainRelay.mockResolvedValue(UNPAIRED);
 	push.fcmServiceInstalled.mockResolvedValue(true);
 	push.notificationPermission.mockResolvedValue({
 		granted: true,

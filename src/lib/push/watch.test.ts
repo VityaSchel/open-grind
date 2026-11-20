@@ -25,7 +25,7 @@ const notifications = vi.hoisted(() => ({
 }));
 const delivery = vi.hoisted(() => ({
 	fallBackToSlow: vi.fn<(args: { error: unknown }) => Promise<void>>(),
-	stopBrokenRelay: vi.fn<() => Promise<void>>(),
+	recoverRelay: vi.fn<(error: unknown) => Promise<boolean>>(),
 }));
 const categories = vi.hoisted(() => ({
 	loadNotificationCategories: vi.fn<() => Promise<void>>(),
@@ -113,7 +113,7 @@ beforeEach(() => {
 	teardown.forgetPushRegistration.mockResolvedValue(undefined);
 	teardown.forgetRelayRegistration.mockResolvedValue(undefined);
 	delivery.fallBackToSlow.mockResolvedValue(undefined);
-	delivery.stopBrokenRelay.mockResolvedValue(undefined);
+	delivery.recoverRelay.mockResolvedValue(false);
 	notifications.reconcileNotifications.mockResolvedValue(undefined);
 	categories.loadNotificationCategories.mockResolvedValue(undefined);
 	chatWithdrawals.watchChatWithdrawals.mockResolvedValue([]);
@@ -382,28 +382,14 @@ describe("keeping the fcm-relay token registered", () => {
 		});
 	});
 
-	it.each(["relayUnpaired", "relayAccountChanged"] as const)(
-		"resets a pairing that stopped working (%s)",
-		async (reason) => {
-			push.registerRelay.mockRejectedValue(new Error(reason));
-			push.pushErrorReason.mockReturnValue(reason);
-			const module = await freshModule();
-
-			await module.startPushWatch();
-
-			expect(delivery.stopBrokenRelay).toHaveBeenCalledOnce();
-			expect(delivery.fallBackToSlow).not.toHaveBeenCalled();
-		},
-	);
-
-	it("keeps Fast Mode through a failed registration it can retry", async () => {
-		push.registerRelay.mockRejectedValue(new Error("offline"));
-		push.pushErrorReason.mockReturnValue("relayRegisterFailed");
+	it("hands a failed registration to the pairing recovery and keeps Fast Mode", async () => {
+		const failure = new Error("relayAccountChanged");
+		push.registerRelay.mockRejectedValue(failure);
 		const module = await freshModule();
 
 		await module.startPushWatch();
 
-		expect(delivery.stopBrokenRelay).not.toHaveBeenCalled();
+		expect(delivery.recoverRelay).toHaveBeenCalledExactlyOnceWith(failure);
 		expect(delivery.fallBackToSlow).not.toHaveBeenCalled();
 	});
 

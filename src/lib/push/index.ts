@@ -31,6 +31,12 @@ import {
 
 export * from "./types";
 
+const UNPAIRED: RelayStatus = {
+	paired: false,
+	broken: null,
+	unverified: false,
+};
+
 export function pushAvailableHere(): boolean {
 	switch (currentPlatform()) {
 		case "android":
@@ -160,12 +166,16 @@ export async function dropRelayOrphans(): Promise<void> {
 
 export async function relayStatus(): Promise<RelayStatus> {
 	return (
+		relayStatusSchema.nullish().parse(await invoke("push_relay_status")) ??
+		UNPAIRED
+	);
+}
+
+export async function maintainRelay(): Promise<RelayStatus> {
+	return (
 		relayStatusSchema
 			.nullish()
-			.parse(await invoke("push_relay_status")) ?? {
-			paired: false,
-			broken: false,
-		}
+			.parse(await invoke("push_relay_maintain")) ?? UNPAIRED
 	);
 }
 

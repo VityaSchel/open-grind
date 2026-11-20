@@ -218,18 +218,24 @@ class PushPlugin(private val activity: Activity) : Plugin(activity) {
 		val context = activity.applicationContext
 		RelayJobService.cancelOrphanCleanup(context)
 		RelayPairing.dropOrphans(context)
+		if (RelayPairing.orphansPending(context)) RelayJobService.scheduleOrphanCleanup(context)
 		invoke.resolve()
 	}
 
 	@Command
 	fun relayStatus(invoke: Invoke) {
 		noticeMissingDistributor()
-		invoke.resolve(
-			JSObject().apply {
-				put("paired", RelayPairing.paired(activity))
-				put("broken", RelayPairing.broken(activity) != null)
-			},
-		)
+		invoke.resolve(relayAnswer())
+	}
+
+	@Command
+	fun maintainRelay(invoke: Invoke) {
+		noticeMissingDistributor()
+		val context = activity.applicationContext
+		RelayUpkeep.later {
+			RelayUpkeep.moveEndpoint(context)
+			invoke.resolve(relayAnswer())
+		}
 	}
 
 	@Command
@@ -330,6 +336,11 @@ class PushPlugin(private val activity: Activity) : Plugin(activity) {
 		PushNotifier.createChannels(activity)
 		if (mode != PushMode.Fast) PushNotifier.cancelAll(activity)
 		PushSchedule.follow(activity, mode)
+	}
+
+	private fun relayAnswer() = JSObject().apply {
+		put("paired", RelayPairing.paired(activity))
+		put("broken", RelayPairing.broken(activity)?.wire ?: JSONObject.NULL)
 	}
 
 	private fun noticeMissingDistributor() {

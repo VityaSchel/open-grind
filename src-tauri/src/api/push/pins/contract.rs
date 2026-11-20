@@ -1,7 +1,7 @@
 use std::collections::BTreeSet;
 
 use super::{BRIDGE, CONTRACT, FCM_REQUEST, PLUGIN, RELAY_CONTRACT, TYPES_TS};
-use crate::api::push::PushError;
+use crate::api::push::{PushError, RelayBreak};
 use crate::pin_support::{
 	addon_gate_verdicts, assert_rejections_classify_as, kotlin_constant,
 	kotlin_package, spaced_match, squashed, MANIFEST,
@@ -9,6 +9,10 @@ use crate::pin_support::{
 
 const CONTRACT_FILE: &str = "PushContract.kt";
 const RELAY_CONTRACT_FILE: &str = "RelayContract.kt";
+
+const RELAY_BREAK: &str = include_str!(
+	"../../../../android-logic/src/main/kotlin/org/opengrind/push/RelayBreak.kt"
+);
 
 fn kotlin_integer(source: &str, file: &str, name: &str) -> i64 {
 	let start = spaced_match(source, &format!("const val {name} ="))
@@ -257,4 +261,28 @@ fn every_fast_mode_rejection_classifies_to_its_reason() {
 			"pushErrorSchema in types.ts has no {reason}, so the frontend would read {expected:?} as a generic failure"
 		);
 	}
+}
+
+#[test]
+fn every_break_android_reports_decodes_to_a_relay_break() {
+	let kotlin: BTreeSet<&str> = RELAY_BREAK
+		.split("(\"")
+		.skip(1)
+		.filter_map(|rest| rest.split('"').next())
+		.collect();
+	let rust: BTreeSet<String> = RelayBreak::ALL
+		.iter()
+		.map(|reason| {
+			serde_json::to_value(reason)
+				.unwrap()
+				.as_str()
+				.unwrap()
+				.to_owned()
+		})
+		.collect();
+	assert_eq!(
+		kotlin,
+		rust.iter().map(String::as_str).collect(),
+		"RelayBreak.kt reports other breaks than RelayBreak in push/mod.rs decodes, so relay_status would fail on one"
+	);
 }

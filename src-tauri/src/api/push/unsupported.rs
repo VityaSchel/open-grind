@@ -113,7 +113,18 @@ pub async fn relay_drop_orphans(_app: &AppHandle) -> Result<(), PushError> {
 pub async fn relay_status(_app: &AppHandle) -> Result<RelayStatus, PushError> {
 	Ok(RelayStatus {
 		paired: false,
-		broken: false,
+		broken: None,
+		unverified: false,
+	})
+}
+
+pub async fn relay_maintain(
+	_app: &AppHandle,
+) -> Result<RelayStatus, PushError> {
+	Ok(RelayStatus {
+		paired: false,
+		broken: None,
+		unverified: false,
 	})
 }
 

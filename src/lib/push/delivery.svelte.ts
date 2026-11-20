@@ -24,6 +24,7 @@ import {
 	enableRelay,
 	fcmServiceInstalled,
 	forgetRelay,
+	maintainRelay,
 	mintPushToken,
 	pushErrorReason,
 	registerRelay,
@@ -47,6 +48,7 @@ import type {
 	FastSource,
 	PushErrorReason,
 	PushToken,
+	RelayBreak,
 } from "./types";
 
 const RELAY_STOPPED_TOAST_ID = "push-relay-stopped";
@@ -56,6 +58,12 @@ const NOTIFICATION_SETTINGS_PATH = "/settings/app/notifications";
 const SILENT_ENDS: ReadonlySet<PushErrorReason> = new Set<PushErrorReason>([
 	"relayCancelled",
 	"relayDistributorUnavailable",
+]);
+
+const ENROLLS_AGAIN: ReadonlySet<RelayBreak> = new Set<RelayBreak>([
+	"account-changed",
+	"relay-key-changed",
+	"record-gone",
 ]);
 
 const RELAY_HINTS: ReadonlyMap<PushErrorReason, PlainMessageKey> = new Map<
@@ -146,6 +154,29 @@ export async function stopBrokenRelay(): Promise<void> {
 			onClick: setUpRelayAgain,
 		},
 	});
+}
+
+export async function maintainRelayDelivery(): Promise<void> {
+	const status = await maintainRelay().catch(() => null);
+	if (status === null) return;
+	if (status.broken === null && status.paired) return;
+	if (status.broken === "endpoint-changed") return;
+	if (status.broken !== null && ENROLLS_AGAIN.has(status.broken))
+		await enrollRelayAgain();
+	else await stopBrokenRelay();
+}
+
+export async function recoverRelay(error: unknown): Promise<boolean> {
+	switch (pushErrorReason(error)) {
+		case "relayAccountChanged":
+			await enrollRelayAgain();
+			return true;
+		case "relayUnpaired":
+			await stopBrokenRelay();
+			return true;
+		default:
+			return false;
+	}
 }
 
 export async function freshPushToken(): Promise<PushToken> {
@@ -273,6 +304,10 @@ async function turnOnRelay({ setUp }: { setUp: boolean }): Promise<boolean> {
 	} finally {
 		notificationState.enabling = null;
 	}
+}
+
+async function enrollRelayAgain(): Promise<void> {
+	if (await resetBrokenRelay()) await turnOnRelay({ setUp: true });
 }
 
 async function abandonRelaySetup(): Promise<false> {

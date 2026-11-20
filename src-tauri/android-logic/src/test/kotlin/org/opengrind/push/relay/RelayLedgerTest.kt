@@ -370,6 +370,69 @@ class RelayLedgerTest {
 	}
 
 	@Test
+	fun `a new endpoint is kept until the server moves the record to it`() {
+		bench.pair("relay-a", token = "id:t0")
+		val next = RelayFixtures.enrollment(to = "https://up.example.net/next")
+		ledger.endpointChanged("relay-a", next)
+		assertEquals(RelayBreak.EndpointChanged, ledger.broken())
+		assertEquals(next, ledger.nextEnrollment())
+		val newer = RelayFixtures.enrollment(to = "https://up.example.net/newer")
+		ledger.endpointChanged("relay-a", newer)
+		assertEquals(newer, ledger.nextEnrollment())
+		assertFalse(ledger.endpointMoved("relay-a", next, fcmToken = null))
+		assertTrue(ledger.endpointMoved("relay-a", newer, fcmToken = "id:t0"))
+		assertNull(ledger.broken())
+		assertEquals(newer, ledger.enrollment())
+		assertNull(ledger.nextEnrollment())
+		assertEquals("id:t0", ledger.fcmToken())
+	}
+
+	@Test
+	fun `an endpoint change never hides a break the app must act on`() {
+		bench.pair("relay-a")
+		ledger.markBroken(RelayBreak.AccountChanged, "relay-a")
+		ledger.endpointChanged("relay-a", RelayFixtures.enrollment(to = "https://up.example.net/next"))
+		assertEquals(RelayBreak.AccountChanged, ledger.broken())
+		assertNull(ledger.nextEnrollment())
+		ledger.endpointChanged("relay-b", RelayFixtures.enrollment(to = "https://up.example.net/next"))
+		assertNull(ledger.nextEnrollment())
+	}
+
+	@Test
+	fun `a moved record that comes back with a new token retires the registered one`() {
+		bench.pair("relay-a", token = "id:t0")
+		ledger.recordRegistered("id:t0")
+		val next = RelayFixtures.enrollment(to = "https://up.example.net/next")
+		ledger.endpointChanged("relay-a", next)
+		assertTrue(ledger.endpointMoved("relay-a", next, fcmToken = "id:t1"))
+		assertEquals("id:t1", ledger.fcmToken())
+		assertEquals(setOf("id:t0"), ledger.pendingDelete())
+	}
+
+	@Test
+	fun `a break is replaced or cleared only while it is the one expected`() {
+		bench.pair("relay-a")
+		ledger.markBroken(RelayBreak.RelayKeyChanged, "relay-a")
+		ledger.replaceBreak("relay-a", from = RelayBreak.EndpointChanged, to = RelayBreak.Unregistered)
+		assertEquals(RelayBreak.RelayKeyChanged, ledger.broken())
+		ledger.clearBreak("relay-a", RelayBreak.AccountChanged)
+		assertEquals(RelayBreak.RelayKeyChanged, ledger.broken())
+		ledger.clearBreak("relay-a", RelayBreak.RelayKeyChanged)
+		assertNull(ledger.broken())
+	}
+
+	@Test
+	fun `a token adopted from the server replaces the stored one once`() {
+		bench.pair("relay-a", token = "id:t0")
+		ledger.recordRegistered("id:t0")
+		assertFalse(ledger.adoptToken("relay-a", "id:t0"))
+		assertFalse(ledger.adoptToken("relay-b", "id:t1"))
+		assertTrue(ledger.adoptToken("relay-a", "id:t1"))
+		assertEquals("id:t1", ledger.fcmToken())
+		assertEquals(setOf("id:t0"), ledger.pendingDelete())
+	}
+
+	@Test
 	fun `a pairing can commit before the server has a token`() {
 		ledger.commit(
 			RelayCommitment(

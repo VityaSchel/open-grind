@@ -68,6 +68,7 @@ class RelayLedger(
 				putString(TO, commitment.enrollment.to)
 				putString(P256DH, commitment.enrollment.p256dh)
 				putString(AUTH, commitment.enrollment.auth)
+				removeNextEnrollment()
 				putLong(LAST_RESYNC_TS, clampedResyncTs(commitment.resyncTs, nowSeconds()))
 				remove(SEEN)
 				remove(BROKEN)
@@ -85,6 +86,73 @@ class RelayLedger(
 		}
 	}
 
+	fun replaceBreak(instance: String, from: RelayBreak, to: RelayBreak) {
+		synchronized(lock) {
+			if (store.string(INSTANCE) != instance || broken() != from) return
+			store.edit {
+				putString(BROKEN, to.wire)
+				removeNextEnrollment()
+			}
+		}
+	}
+
+	fun clearBreak(instance: String, reason: RelayBreak) {
+		synchronized(lock) {
+			if (store.string(INSTANCE) != instance || broken() != reason) return
+			store.edit { remove(BROKEN) }
+		}
+	}
+
+	fun nextEnrollment(): RelayEnrollment? = synchronized(lock) {
+		val to = store.string(NEXT_TO) ?: return@synchronized null
+		val p256dh = store.string(NEXT_P256DH) ?: return@synchronized null
+		val auth = store.string(NEXT_AUTH) ?: return@synchronized null
+		RelayEnrollment.of(to, p256dh, auth)
+	}
+
+	fun endpointChanged(instance: String, next: RelayEnrollment?) {
+		synchronized(lock) {
+			if (store.string(INSTANCE) != instance) return
+			val current = broken()
+			if (current != null && current != RelayBreak.EndpointChanged) return
+			if (current == RelayBreak.EndpointChanged && nextEnrollment() == next) return
+			store.edit {
+				putString(BROKEN, RelayBreak.EndpointChanged.wire)
+				if (next == null) {
+					removeNextEnrollment()
+				} else {
+					putString(NEXT_TO, next.to)
+					putString(NEXT_P256DH, next.p256dh)
+					putString(NEXT_AUTH, next.auth)
+				}
+			}
+		}
+	}
+
+	fun endpointMoved(instance: String, moved: RelayEnrollment, fcmToken: String?): Boolean {
+		synchronized(lock) {
+			if (store.string(INSTANCE) != instance || broken() != RelayBreak.EndpointChanged) return false
+			if (nextEnrollment() != moved) return false
+			store.edit {
+				putString(TO, moved.to)
+				putString(P256DH, moved.p256dh)
+				putString(AUTH, moved.auth)
+				removeNextEnrollment()
+				remove(BROKEN)
+				if (fcmToken != null) replaceToken(fcmToken)
+			}
+			return true
+		}
+	}
+
+	fun adoptToken(instance: String, fcmToken: String): Boolean {
+		synchronized(lock) {
+			if (store.string(INSTANCE) != instance || store.string(FCM_TOKEN) == fcmToken) return false
+			store.edit { replaceToken(fcmToken) }
+			return true
+		}
+	}
+
 	fun seenBefore(signatureHex: String): Boolean {
 		synchronized(lock) {
 			val ring = store.string(SEEN)?.split(SEEN_SEPARATOR)?.filter(String::isNotEmpty).orEmpty()
@@ -99,16 +167,9 @@ class RelayLedger(
 			if (store.string(INSTANCE) != instance) return false
 			val now = nowSeconds()
 			if (ts <= clampedResyncTs(store.long(LAST_RESYNC_TS, fallback = 0L), now)) return false
-			val replaced = store.string(FCM_TOKEN)?.takeIf { it != fcmToken }
-			val registered = store.strings(REGISTERED)
 			store.edit {
-				putString(FCM_TOKEN, fcmToken)
+				replaceToken(fcmToken)
 				putLong(LAST_RESYNC_TS, clampedResyncTs(ts, now))
-				if (replaced != null) remove(DELETED_TOKEN)
-				if (replaced != null && replaced in registered) {
-					putStrings(REGISTERED, registered - replaced)
-					putStrings(PENDING_DELETE, store.strings(PENDING_DELETE) + replaced)
-				}
 			}
 			return true
 		}
@@ -224,6 +285,23 @@ class RelayLedger(
 		}
 	}
 
+	private fun PreferenceEdit.replaceToken(fcmToken: String) {
+		val replaced = store.string(FCM_TOKEN)?.takeIf { it != fcmToken }
+		val registered = store.strings(REGISTERED)
+		putString(FCM_TOKEN, fcmToken)
+		if (replaced != null) remove(DELETED_TOKEN)
+		if (replaced != null && replaced in registered) {
+			putStrings(REGISTERED, registered - replaced)
+			putStrings(PENDING_DELETE, store.strings(PENDING_DELETE) + replaced)
+		}
+	}
+
+	private fun PreferenceEdit.removeNextEnrollment() {
+		remove(NEXT_TO)
+		remove(NEXT_P256DH)
+		remove(NEXT_AUTH)
+	}
+
 	private fun entryOf(record: RelayRecord): String = "${record.p256dh}$RECORD_SEPARATOR${record.auth}"
 
 	private fun recordOf(entry: String): RelayRecord? {
@@ -242,6 +320,9 @@ class RelayLedger(
 		const val TO = "to"
 		const val P256DH = "p256dh"
 		const val AUTH = "auth"
+		const val NEXT_TO = "next_to"
+		const val NEXT_P256DH = "next_p256dh"
+		const val NEXT_AUTH = "next_auth"
 		const val LAST_RESYNC_TS = "last_resync_ts"
 		const val SEEN = "seen"
 		const val BROKEN = "broken"

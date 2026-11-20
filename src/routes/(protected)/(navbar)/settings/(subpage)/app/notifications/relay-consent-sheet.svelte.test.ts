@@ -245,7 +245,11 @@ describe("the push server consent", () => {
 	});
 
 	it("isn't asked again while the server is still set up", async () => {
-		push.relayStatus.mockResolvedValue({ paired: true, broken: false });
+		push.relayStatus.mockResolvedValue({
+			paired: true,
+			broken: null,
+			unverified: false,
+		});
 		const { relay } = await opened(NotificationsPage);
 
 		await fireEvent.click(relay);

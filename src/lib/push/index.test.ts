@@ -115,14 +115,39 @@ describe("the push server commands", () => {
 
 		expect(await module.relayStatus()).toEqual({
 			paired: false,
-			broken: false,
+			broken: null,
+			unverified: false,
 		});
-		invoke.mockResolvedValue({ paired: true, broken: true });
+		invoke.mockResolvedValue({ paired: true, broken: "endpoint-changed" });
 		expect(await module.relayStatus()).toEqual({
 			paired: true,
-			broken: true,
+			broken: "endpoint-changed",
+			unverified: false,
 		});
 		expect(invoke).toHaveBeenCalledWith("push_relay_status");
+	});
+
+	it("maintains the pairing through Android and reads what is left of it", async () => {
+		invoke.mockResolvedValue({
+			paired: true,
+			broken: "record-gone",
+			unverified: true,
+		});
+		const module = await freshModule();
+
+		expect(await module.maintainRelay()).toEqual({
+			paired: true,
+			broken: "record-gone",
+			unverified: true,
+		});
+		expect(invoke).toHaveBeenCalledWith("push_relay_maintain");
+	});
+
+	it("refuses a break reason Open Grind does not know", async () => {
+		invoke.mockResolvedValue({ paired: true, broken: "gone-fishing" });
+		const module = await freshModule();
+
+		await expect(module.relayStatus()).rejects.toThrow();
 	});
 });
 

@@ -233,6 +233,10 @@ pub async fn relay_status(app: &AppHandle) -> Result<RelayStatus, PushError> {
 	call(app, "relayStatus", ()).await
 }
 
+pub async fn relay_maintain(app: &AppHandle) -> Result<RelayStatus, PushError> {
+	call(app, "maintainRelay", ()).await
+}
+
 pub async fn categories(
 	app: &AppHandle,
 ) -> Result<Vec<PushCategory>, PushError> {

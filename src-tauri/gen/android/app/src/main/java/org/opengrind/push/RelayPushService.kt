@@ -19,9 +19,9 @@ class RelayPushService : PushService() {
 		if (RelaySetup.endpointArrived(context, endpoint, instance)) return
 		if (instance != RelayPairing.instance(context)) return
 		val arrived = endpoint.pubKeySet?.let { keys -> RelayEnrollment.of(endpoint.url, keys.pubKey, keys.auth) }
-		if (arrived == null || arrived != RelayPairing.enrollment(context)) {
-			RelayPairing.markBroken(context, RelayBreak.EndpointChanged, instance)
-		}
+		if (arrived != null && arrived == RelayPairing.enrollment(context)) return
+		RelayPairing.endpointChanged(context, instance, arrived)
+		RelayJobService.scheduleEndpointMove(context)
 	}
 
 	override fun onMessage(message: PushMessage, instance: String) {
@@ -29,6 +29,7 @@ class RelayPushService : PushService() {
 		val context = applicationContext
 		if (RelaySetup.messageArrived(instance, message.content)) return
 		if (instance != RelayPairing.instance(context)) return
+		if (RelayUpkeep.proofArrived(instance, message.content)) return
 		receive(context, instance, message.content)
 	}
 

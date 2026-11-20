@@ -313,6 +313,7 @@ pub fn run() {
             api::push::push_relay_forget,
             api::push::push_relay_drop_orphans,
             api::push::push_relay_status,
+            api::push::push_relay_maintain,
             api::push::push_categories,
             api::push::push_set_category,
             api::push::push_open_category_settings,

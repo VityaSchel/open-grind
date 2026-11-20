@@ -5,13 +5,14 @@ import {
 	setPreferences,
 } from "#lib/app-data/preferences.svelte.ts";
 import { t } from "#lib/i18n/index.ts";
-import { addonGone, relayGone } from "./delivery-dead";
+import { addonGone } from "./delivery-dead";
 import {
 	dismissRelayConsent,
 	fallBackToSlow,
 	freshPushToken,
+	maintainRelayDelivery,
 	readFastSource,
-	stopBrokenRelay,
+	recoverRelay,
 } from "./delivery.svelte";
 import { pushFailures } from "./error-copy";
 import {
@@ -26,7 +27,6 @@ import {
 	pushAvailableHere,
 	pushServer,
 	registerRelay,
-	relayStatus,
 	requestNotificationPermission,
 	setMode,
 	setNotificationsEnabled,
@@ -110,12 +110,9 @@ async function checkFastDelivery(): Promise<void> {
 				if (addonGone(error)) await fallBackToSlow({ error });
 			});
 			return;
-		case "relay": {
-			const status = await relayStatus().catch(() => null);
-			if (status && (!status.paired || status.broken))
-				await stopBrokenRelay();
+		case "relay":
+			await maintainRelayDelivery();
 			return;
-		}
 		case null:
 			return;
 	}
@@ -172,8 +169,7 @@ async function armRelayDelivery(): Promise<void> {
 	try {
 		await registerRelay();
 	} catch (error) {
-		if (relayGone(error)) await stopBrokenRelay();
-		else await fallBackToSlow({ error });
+		if (!(await recoverRelay(error))) await fallBackToSlow({ error });
 	}
 }
 

@@ -42,6 +42,9 @@ object RelayPairing {
 	fun markBroken(context: Context, reason: RelayBreak, instance: String, relayKeyHex: String? = null) =
 		ledger(context).markBroken(reason, instance, relayKeyHex)
 
+	fun endpointChanged(context: Context, instance: String, next: RelayEnrollment?) =
+		ledger(context).endpointChanged(instance, next)
+
 	fun seenBefore(context: Context, signatureHex: String): Boolean = ledger(context).seenBefore(signatureHex)
 
 	fun acceptResync(context: Context, instance: String, ts: Long, fcmToken: String): Boolean =

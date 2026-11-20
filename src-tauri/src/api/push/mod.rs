@@ -116,9 +116,36 @@ impl FastSource {
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "kebab-case")]
+pub enum RelayBreak {
+	EndpointChanged,
+	Unregistered,
+	DistributorGone,
+	RelayKeyChanged,
+	AccountChanged,
+	RecordGone,
+	CredentialRejected,
+}
+
+#[cfg(test)]
+impl RelayBreak {
+	pub const ALL: [Self; 7] = [
+		Self::EndpointChanged,
+		Self::Unregistered,
+		Self::DistributorGone,
+		Self::RelayKeyChanged,
+		Self::AccountChanged,
+		Self::RecordGone,
+		Self::CredentialRejected,
+	];
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 pub struct RelayStatus {
 	pub paired: bool,
-	pub broken: bool,
+	pub broken: Option<RelayBreak>,
+	#[serde(default)]
+	pub unverified: bool,
 }
 
 #[derive(Debug, Clone, Serialize)]
@@ -271,6 +298,13 @@ pub async fn push_relay_status(
 	app: AppHandle,
 ) -> Result<RelayStatus, AppError> {
 	Ok(backend::relay_status(&app).await?)
+}
+
+#[tauri::command]
+pub async fn push_relay_maintain(
+	app: AppHandle,
+) -> Result<RelayStatus, AppError> {
+	Ok(backend::relay_maintain(&app).await?)
 }
 
 #[tauri::command]
@@ -455,12 +489,26 @@ mod tests {
 	fn the_relay_answers_decode_whole() {
 		assert_eq!(
 			serde_json::from_value::<RelayStatus>(
-				serde_json::json!({ "paired": true, "broken": false })
+				serde_json::json!({ "paired": true, "broken": null })
 			)
 			.unwrap(),
 			RelayStatus {
 				paired: true,
-				broken: false,
+				broken: None,
+				unverified: false,
+			}
+		);
+		assert_eq!(
+			serde_json::from_value::<RelayStatus>(serde_json::json!({
+				"paired": true,
+				"broken": "endpoint-changed",
+				"unverified": true,
+			}))
+			.unwrap(),
+			RelayStatus {
+				paired: true,
+				broken: Some(RelayBreak::EndpointChanged),
+				unverified: true,
 			}
 		);
 	}

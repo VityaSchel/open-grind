@@ -6,6 +6,8 @@ enum class RelayBreak(val wire: String) {
 	DistributorGone("distributor-gone"),
 	RelayKeyChanged("relay-key-changed"),
 	AccountChanged("account-changed"),
+	RecordGone("record-gone"),
+	CredentialRejected("credential-rejected"),
 	;
 
 	companion object {

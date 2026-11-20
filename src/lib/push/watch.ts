@@ -7,8 +7,8 @@ import { isDesktopPlatform } from "#lib/platform/os.ts";
 import { loadNotificationCategories } from "./categories.svelte";
 import { watchChatWithdrawals } from "./chat-withdrawals";
 import { routeForDeeplink } from "./deeplink";
-import { fastDeliveryDead, relayGone } from "./delivery-dead";
-import { fallBackToSlow, stopBrokenRelay } from "./delivery.svelte";
+import { fastDeliveryDead } from "./delivery-dead";
+import { fallBackToSlow, recoverRelay } from "./delivery.svelte";
 import {
 	currentFastSource,
 	fastModeOptions,
@@ -105,7 +105,7 @@ async function syncRelayToken(): Promise<void> {
 	try {
 		await registerRelay();
 	} catch (error) {
-		console.error("Failed to register the fcm-relay token", error);
-		if (relayGone(error)) await stopBrokenRelay();
+		console.error("Failed to register the push server token", error);
+		await recoverRelay(error);
 	}
 }

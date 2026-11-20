@@ -6,6 +6,7 @@ import type {
 	PushErrorReason,
 	PushServer,
 	PushToken,
+	RelayBreak,
 	RelayStatus,
 } from "./types";
 
@@ -20,6 +21,7 @@ export const push = {
 	fcmServiceInstalled: vi.fn<() => Promise<boolean>>(),
 	forgetRelay: vi.fn<() => Promise<void>>(),
 	inFastMode: vi.fn<() => Promise<boolean>>(),
+	maintainRelay: vi.fn<() => Promise<RelayStatus>>(),
 	mintPushToken: vi.fn<() => Promise<PushToken>>(),
 	notificationPermission: vi.fn<() => Promise<NotificationPermission>>(),
 	openNotificationSettings: vi.fn<() => Promise<void>>(),
@@ -189,6 +191,22 @@ export async function addonInstalled(): Promise<void> {
 	await Promise.all([...installListeners].map((listener) => listener()));
 }
 
+export const paired: RelayStatus = {
+	paired: true,
+	broken: null,
+	unverified: false,
+};
+
+export const unpaired: RelayStatus = {
+	paired: false,
+	broken: null,
+	unverified: false,
+};
+
+export function brokenBy(broken: RelayBreak): RelayStatus {
+	return { paired: true, broken, unverified: false };
+}
+
 export const pushServer: PushServer = {
 	host: "push.opengrind.org",
 	privacyPolicy: "https://push.opengrind.org/privacy",
@@ -248,7 +266,8 @@ export function resetPushMocks(): void {
 	push.playServicesAvailable.mockResolvedValue(true);
 	push.pushServer.mockResolvedValue(pushServer);
 	push.registerRelay.mockResolvedValue(undefined);
-	push.relayStatus.mockResolvedValue({ paired: true, broken: false });
+	push.relayStatus.mockResolvedValue(paired);
+	push.maintainRelay.mockResolvedValue(paired);
 	push.setFastSource.mockResolvedValue(undefined);
 	push.unregisterRelay.mockResolvedValue(undefined);
 	push.mintPushToken.mockResolvedValue(token);

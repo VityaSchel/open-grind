@@ -4,19 +4,14 @@ import android.app.Activity
 import android.content.Context
 import android.os.Handler
 import android.os.Looper
-import android.os.SystemClock
 import app.tauri.plugin.Invoke
 import java.util.concurrent.Executors
 import java.util.concurrent.atomic.AtomicBoolean
 import org.opengrind.push.relay.Enrolled
-import org.opengrind.push.relay.EnrollmentWaits
 import org.opengrind.push.relay.RelayEnroller
 import org.opengrind.push.relay.RelayEnrollment
-import org.opengrind.push.relay.RelayKey
-import org.opengrind.push.relay.RelayProof
 import org.opengrind.push.relay.ServerKeys
 import org.opengrind.push.relay.ServerOutcome
-import org.opengrind.push.relay.SignedEnvelope
 import org.opengrind.push.relay.leavesRecord
 import org.unifiedpush.android.connector.FailedReason
 import org.unifiedpush.android.connector.UnifiedPush
@@ -68,7 +63,7 @@ object RelaySetup {
 	@Synchronized
 	fun messageArrived(instance: String, content: ByteArray): Boolean {
 		val owner = owner(instance) ?: return false
-		owner.messageArrived(content)
+		owner.proofArrived(content)
 		return true
 	}
 
@@ -216,19 +211,11 @@ object RelaySetup {
 		class Failed(val marker: String) : Endpoint
 	}
 
-	private class Attempt(val profileId: String, private val invoke: Invoke) : EnrollmentWaits {
-		private val lock = Object()
+	private class Attempt(val profileId: String, private val invoke: Invoke) : RelayWaits() {
 		private val settled = AtomicBoolean(false)
 
 		@Volatile
 		var instance: String? = null
-
-		@Volatile
-		var relayKey: RelayKey? = null
-
-		@Volatile
-		override var cancelled = false
-			private set
 
 		@Volatile
 		var choosing = false
@@ -236,13 +223,9 @@ object RelaySetup {
 
 		private var choice: Choice? = null
 		private var endpoint: Endpoint? = null
-		private var proof: RelayProof? = null
 
 		fun end(failure: String?) {
-			synchronized(lock) {
-				if (failure != null) cancelled = true
-				lock.notifyAll()
-			}
+			if (failure != null) cancel()
 			if (!settled.compareAndSet(false, true)) return
 			if (failure == null) invoke.resolve() else invoke.reject(failure)
 		}
@@ -283,39 +266,5 @@ object RelaySetup {
 		}
 
 		fun endpoint(timeoutMs: Long): Endpoint? = await(timeoutMs) { endpoint }
-
-		fun messageArrived(content: ByteArray) {
-			val key = relayKey ?: return
-			val envelope = SignedEnvelope.split(content) ?: return
-			val message = envelope.message() as? RelayProof ?: return
-			if (envelope.verifiedBy(key)) offer { proof = message }
-		}
-
-		override fun nowMs(): Long = SystemClock.elapsedRealtime()
-
-		override fun pause(ms: Long): Boolean {
-			await(ms) { null }
-			return !cancelled
-		}
-
-		override fun proof(timeoutMs: Long): RelayProof? = await(timeoutMs) { proof }
-
-		private fun offer(change: () -> Unit) = synchronized(lock) {
-			change()
-			lock.notifyAll()
-		}
-
-		private fun <T> await(timeoutMs: Long, read: () -> T?): T? {
-			val deadline = if (timeoutMs == Long.MAX_VALUE) Long.MAX_VALUE else nowMs() + timeoutMs
-			synchronized(lock) {
-				while (true) {
-					if (cancelled) return null
-					read()?.let { return it }
-					val left = deadline - nowMs()
-					if (left <= 0) return null
-					lock.wait(left)
-				}
-			}
-		}
 	}
 }

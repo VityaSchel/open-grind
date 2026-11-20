@@ -6,15 +6,20 @@ import android.app.job.JobScheduler
 import android.app.job.JobService
 import android.content.ComponentName
 import android.content.Context
+import org.opengrind.push.relay.Upkeep
 
 class RelayJobService : JobService() {
 	override fun onStartJob(params: JobParameters): Boolean = when (params.jobId) {
 		REGISTER_JOB_ID -> startRegistration(params)
 		ORPHAN_JOB_ID -> startOrphanCleanup(params)
+		MOVE_JOB_ID -> startEndpointMove(params)
 		else -> false
 	}
 
-	override fun onStopJob(params: JobParameters): Boolean = true
+	override fun onStopJob(params: JobParameters): Boolean {
+		if (params.jobId == MOVE_JOB_ID) RelayUpkeep.stop()
+		return true
+	}
 
 	private fun startRegistration(params: JobParameters): Boolean {
 		if (!due(this)) return false
@@ -37,9 +42,19 @@ class RelayJobService : JobService() {
 		return true
 	}
 
+	private fun startEndpointMove(params: JobParameters): Boolean {
+		if (RelayPairing.broken(this) != RelayBreak.EndpointChanged) return false
+		val context = applicationContext
+		RelayUpkeep.later {
+			jobFinished(params, RelayUpkeep.moveEndpoint(context) == Upkeep.Retry)
+		}
+		return true
+	}
+
 	companion object {
 		private const val REGISTER_JOB_ID = 4713
 		private const val ORPHAN_JOB_ID = 4714
+		private const val MOVE_JOB_ID = 4716
 
 		fun schedule(context: Context) = scheduleJob(context, REGISTER_JOB_ID)
 
@@ -48,6 +63,8 @@ class RelayJobService : JobService() {
 		fun scheduleOrphanCleanup(context: Context) = scheduleJob(context, ORPHAN_JOB_ID)
 
 		fun cancelOrphanCleanup(context: Context) = cancelJob(context, ORPHAN_JOB_ID)
+
+		fun scheduleEndpointMove(context: Context) = scheduleJob(context, MOVE_JOB_ID)
 
 		private fun scheduleJob(context: Context, jobId: Int) {
 			val job = JobInfo.Builder(jobId, ComponentName(context, RelayJobService::class.java))
