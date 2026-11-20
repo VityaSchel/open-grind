@@ -27,12 +27,6 @@ const ALPN_HTTP1: &[u8] = b"\x08http/1.1";
 const JSON: &str = "application/json";
 const NO_STORE: &str = "no-store";
 
-#[derive(Clone)]
-pub(crate) enum ServerCertificate {
-	Attested,
-	Roots(Vec<X509>),
-}
-
 pub(crate) fn web_pki_roots() -> Vec<X509> {
 	webpki_root_certs::TLS_SERVER_ROOT_CERTS
 		.iter()
@@ -54,7 +48,7 @@ pub(crate) struct Reply {
 
 pub(crate) async fn connect(
 	endpoint: &Endpoint,
-	certificate: &ServerCertificate,
+	roots: &[X509],
 ) -> Result<Connection, Transient> {
 	let tcp = timeout(
 		CONNECT_TIMEOUT,
@@ -63,8 +57,7 @@ pub(crate) async fn connect(
 	.await
 	.map_err(|_| Transient::Timeout)?
 	.map_err(|_| Transient::Network)?;
-	let configuration =
-		tls_configuration(certificate).map_err(|_| Transient::Tls)?;
+	let configuration = tls_configuration(roots).map_err(|_| Transient::Tls)?;
 	let tls = timeout(
 		CONNECT_TIMEOUT,
 		tokio_boring2::connect(configuration, &endpoint.host, tcp),
@@ -90,27 +83,18 @@ pub(crate) async fn connect(
 }
 
 fn tls_configuration(
-	certificate: &ServerCertificate,
+	roots: &[X509],
 ) -> Result<ConnectConfiguration, ErrorStack> {
 	let mut builder = SslConnector::builder(SslMethod::tls_client())?;
 	builder.set_min_proto_version(Some(SslVersion::TLS1_2))?;
 	builder.set_alpn_protos(ALPN_HTTP1)?;
-	match certificate {
-		ServerCertificate::Attested => builder.set_verify(SslVerifyMode::NONE),
-		ServerCertificate::Roots(roots) => {
-			let mut store = X509StoreBuilder::new()?;
-			for root in roots {
-				store.add_cert(root.clone())?;
-			}
-			builder.set_cert_store(store.build());
-			builder.set_verify(SslVerifyMode::PEER);
-		}
+	let mut store = X509StoreBuilder::new()?;
+	for root in roots {
+		store.add_cert(root.clone())?;
 	}
-	let verify_hostname = matches!(certificate, ServerCertificate::Roots(_));
-	Ok(builder
-		.build()
-		.configure()?
-		.verify_hostname(verify_hostname))
+	builder.set_cert_store(store.build());
+	builder.set_verify(SslVerifyMode::PEER);
+	Ok(builder.build().configure()?.verify_hostname(true))
 }
 
 fn retry_after(headers: &HeaderMap) -> Option<Duration> {

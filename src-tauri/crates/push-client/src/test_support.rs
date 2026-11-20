@@ -617,6 +617,7 @@ pub(crate) fn official_client(url: &str, bootstrap: &[&str]) -> PushClient {
 		}),
 	})
 	.unwrap()
+	.trusting(vec![web_root().0.clone()])
 }
 
 pub(crate) fn custom_client(url: &str) -> PushClient {

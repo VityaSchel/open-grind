@@ -11,9 +11,9 @@ use crate::error::{
 	Conflict, PushError, RequestFault, Transient, VerificationFailure,
 };
 use crate::test_support::{
-	allow_list, custom_client, official_client, signed_list, Answer, Attesting,
-	Identity, MockServer, Seen, DIGEST, NEXT_DIGEST, OTHER_SEED, RELAY_KEY,
-	VAPID_KEY,
+	allow_list, claims, custom_client, header, mint, official_client, pki,
+	rsa_key, signed_list, Answer, Attesting, Claims, Identity, MockServer,
+	Seen, DIGEST, NEXT_DIGEST, OTHER_SEED, RELAY_KEY, VAPID_KEY,
 };
 use crate::wire::{
 	Confirm, Confirmation, Destination, Record, Registration, Subscription,
@@ -83,7 +83,7 @@ async fn official_server(
 	posts: impl Fn(&Seen) -> Answer + Send + Sync + 'static,
 ) -> MockServer {
 	MockServer::start(
-		vec![Identity::self_signed()],
+		vec![Identity::web_pki()],
 		Arc::new(move |seen, spki| {
 			attesting.answer(seen, spki).unwrap_or_else(|| posts(seen))
 		}),
@@ -228,7 +228,7 @@ async fn a_newer_signed_list_revokes_a_bootstrap_digest() {
 	};
 	let rolled_back = Attesting::default();
 	let server = MockServer::start(
-		vec![Identity::self_signed(), Identity::self_signed()],
+		vec![Identity::web_pki(), Identity::web_pki()],
 		Arc::new(move |seen, spki| {
 			let attesting = if seen.connection == 0 {
 				&upgraded
@@ -287,7 +287,41 @@ async fn a_forged_allow_list_fails_verification() {
 }
 
 #[tokio::test]
-async fn a_token_bound_to_another_tls_key_fails_before_anything_is_sent() {
+async fn an_untrusted_certificate_never_reaches_the_token_checks() {
+	let pki = pki();
+	let forged = mint(
+		&header(&[&pki.leaf, &pki.intermediate, &pki.root]),
+		&claims(Claims::default()),
+		&rsa_key(),
+	);
+	let server = MockServer::start(
+		vec![Identity::self_signed()],
+		Arc::new(move |seen, _| match seen.path.as_str() {
+			"/v1/attestation" => Answer::new(200, forged.clone()),
+			_ => api(seen),
+		}),
+	)
+	.await;
+	let client = official_client(&server.url(), &[DIGEST]);
+	assert_eq!(client.keys().await, Err(Transient::Tls.into()));
+	assert_eq!(client.lookup(&record()).await, Err(Transient::Tls.into()));
+	assert!(server.paths().is_empty());
+}
+
+#[tokio::test]
+async fn an_official_certificate_for_another_host_is_transient() {
+	let server = official_server(Attesting::default(), api).await;
+	let client = official_client(
+		&format!("https://127.0.0.1:{}", server.port),
+		&[DIGEST],
+	);
+	assert_eq!(client.keys().await, Err(Transient::Tls.into()));
+	assert!(server.paths().is_empty());
+}
+
+#[tokio::test]
+async fn a_trusted_certificate_whose_key_is_not_the_attested_one_fails_verification(
+) {
 	let server = official_server(
 		Attesting {
 			pinned_spki: Some([9; 32]),
@@ -388,7 +422,7 @@ async fn outages_and_captive_portals_are_transient() {
 		let answer = Arc::new(answer);
 		let attesting = Attesting::default();
 		let server = MockServer::start(
-			vec![Identity::self_signed()],
+			vec![Identity::web_pki()],
 			Arc::new(move |seen, spki| {
 				if seen.path == path {
 					Answer {
@@ -428,8 +462,8 @@ async fn a_reused_connection_is_attested_again_before_each_call() {
 #[tokio::test]
 async fn a_restarted_server_with_a_new_tls_key_is_attested_on_the_new_connection(
 ) {
-	let first = Identity::self_signed();
-	let second = Identity::self_signed();
+	let first = Identity::web_pki();
+	let second = Identity::web_pki();
 	assert_ne!(first.spki_sha256(), second.spki_sha256());
 	let attesting = Attesting::default();
 	let server = MockServer::start(
