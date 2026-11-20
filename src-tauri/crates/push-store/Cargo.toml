@@ -1,0 +1,25 @@
+[package]
+name = "push-store"
+version = "0.1.0"
+description = "Open Grind push state shared by the iOS app and its notification service extension"
+authors = ["Open Grind Governance (https://opengrind.org/governance)"]
+homepage = "https://opengrind.org"
+repository = "https://git.opengrind.org/open-grind/open-grind"
+license = "MIT"
+publish = false
+edition = "2021"
+
+[features]
+test-support = []
+
+[dependencies]
+base64 = "0.22"
+boring2 = "4.15.11"
+relay-protocol = { path = "../relay-protocol" }
+zeroize = "1"
+
+[target.'cfg(target_os = "ios")'.dependencies]
+objc2 = "0.6"
+objc2-foundation = { version = "0.3", default-features = false, features = ["std", "NSArray", "NSDictionary", "NSEnumerator", "NSFileManager", "NSObject", "NSString", "NSURL", "NSUserDefaults", "NSValue"] }
+security-framework = "3.7"
+security-framework-sys = "2.17"

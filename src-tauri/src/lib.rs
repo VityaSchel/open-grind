@@ -415,6 +415,8 @@ pub fn run() {
             #[cfg(target_os = "ios")]
             backup_exclusion::exclude_from_backups(app.handle());
             #[cfg(target_os = "ios")]
+            api::push::ios::prepare_shared_storage();
+            #[cfg(target_os = "ios")]
             background_task::install(app.handle());
             #[cfg(target_os = "ios")]
             api::push::ios::install();

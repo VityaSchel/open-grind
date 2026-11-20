@@ -3858,6 +3858,7 @@ dependencies = [
  "objc2-ui-kit",
  "objc2-user-notifications",
  "push-client",
+ "push-store",
  "relay-protocol",
  "release-signature",
  "resvg",
@@ -4571,6 +4572,20 @@ dependencies = [
  "tokio",
  "tokio-boring2",
  "webpki-root-certs 1.0.10",
+]
+
+[[package]]
+name = "push-store"
+version = "0.1.0"
+dependencies = [
+ "base64 0.22.1",
+ "boring2",
+ "objc2",
+ "objc2-foundation",
+ "relay-protocol",
+ "security-framework",
+ "security-framework-sys",
+ "zeroize",
 ]
 
 [[package]]

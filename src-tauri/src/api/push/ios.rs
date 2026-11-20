@@ -39,6 +39,16 @@ define_class!(
 	}
 );
 
+pub fn prepare_shared_storage() {
+	let Some(group) = push_store::shared_group() else {
+		tracing::warn!("[push] the app group container is unavailable");
+		return;
+	};
+	if let Err(error) = group.open_for_app() {
+		tracing::warn!("[push] {error}");
+	}
+}
+
 pub fn install() {
 	static DELEGATE: OnceLock<Retained<Delegate>> = OnceLock::new();
 	let delegate =
