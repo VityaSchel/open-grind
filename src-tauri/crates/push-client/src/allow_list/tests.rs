@@ -3,8 +3,8 @@ use release_signature::PublicKey;
 use super::{is_image_digest, AllowList};
 use crate::error::{PushError, Transient, VerificationFailure};
 use crate::test_support::{
-	allow_list, minisign, release_key, signed_list, DIGEST, NEXT_DIGEST,
-	OTHER_SEED, RELEASE_SEED,
+	allow_list, minisign, prehashed_minisign, release_key, signed_list, DIGEST,
+	NEXT_DIGEST, OTHER_SEED, RELEASE_SEED,
 };
 
 fn release() -> PublicKey {
@@ -36,6 +36,19 @@ fn a_list_signed_by_the_release_key_verifies() {
 	let list = verified(&allow_list(2, &[DIGEST, NEXT_DIGEST])).unwrap();
 	assert_eq!(list, AllowList::new(2, &[DIGEST, NEXT_DIGEST]).unwrap());
 	assert!(list.allows(NEXT_DIGEST));
+}
+
+#[test]
+fn a_prehashed_signature_by_the_release_key_is_refused() {
+	let list = format!(r#"{{"sequence":2,"digests":["{DIGEST}"]}}"#);
+	let body = serde_json::json!({
+		"list": list,
+		"signature": prehashed_minisign(list.as_bytes(), super::FILE_NAME, &RELEASE_SEED),
+	});
+	assert_eq!(
+		verified(body.to_string().as_bytes()),
+		Err(VerificationFailure::AllowListSignature.into())
+	);
 }
 
 #[test]
