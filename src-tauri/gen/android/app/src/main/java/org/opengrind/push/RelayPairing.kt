@@ -2,6 +2,7 @@ package org.opengrind.push
 
 import android.content.Context
 import java.util.concurrent.TimeUnit
+import org.opengrind.push.relay.RelayEnrollment
 import org.opengrind.push.relay.RelayKey
 import org.opengrind.push.relay.RelayLedger
 
@@ -20,7 +21,7 @@ object RelayPairing {
 
 	fun fcmToken(context: Context): String? = ledger(context).fcmToken()
 
-	fun endpointDigest(context: Context): String? = ledger(context).endpointDigest()
+	fun enrollment(context: Context): RelayEnrollment? = ledger(context).enrollment()
 
 	fun registered(context: Context): Set<String> = ledger(context).registered()
 

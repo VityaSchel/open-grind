@@ -2,6 +2,7 @@ package org.opengrind.push.relay
 
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNotEquals
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
@@ -10,6 +11,8 @@ import org.opengrind.push.relay.PairingBench.Companion.DAY
 import org.opengrind.push.relay.PairingBench.Companion.NOW
 import org.opengrind.push.relay.PairingBench.Companion.OTHER_PROFILE
 import org.opengrind.push.relay.PairingBench.Companion.PROFILE
+import org.opengrind.push.relay.RelayFixtures.AUTH
+import org.opengrind.push.relay.RelayFixtures.P256DH
 import org.opengrind.push.relay.RelayFixtures.REFERENCE_PUBLIC
 import org.opengrind.push.relay.RelayFixtures.SMALL_PUBLIC
 
@@ -152,7 +155,9 @@ class RelayLedgerTest {
 				"profile_id" to PROFILE,
 				"fcm_token" to "id:t0",
 				"pending_delete" to emptySet<String>(),
-				"endpoint_digest" to "digest-relay-a",
+				"to" to "https://push.example.net/up/relay-a",
+				"p256dh" to P256DH,
+				"auth" to AUTH,
 				"last_resync_ts" to NOW + RESYNC_SKEW_SECONDS,
 			),
 			bench.store.values,
@@ -167,9 +172,45 @@ class RelayLedgerTest {
 		bench.pair("relay-a", key = SMALL_PUBLIC)
 		assertTrue(ledger.paired())
 		assertEquals(RelayKey.ofHex(SMALL_PUBLIC), ledger.relayKey())
-		assertEquals("digest-relay-a", ledger.endpointDigest())
+		assertEquals(RelayFixtures.enrollment(to = "https://push.example.net/up/relay-a"), ledger.enrollment())
 		assertEquals(PROFILE, ledger.profileId())
 		assertEquals("relay-a", ledger.instance())
+	}
+
+	@Test
+	fun `a commit replaces the enrolled endpoint and keys with the new ones`() {
+		bench.pair("relay-a")
+		bench.pair("relay-b")
+		assertEquals(RelayFixtures.enrollment(to = "https://push.example.net/up/relay-b"), ledger.enrollment())
+	}
+
+	@Test
+	fun `there is no enrollment before a commit or after a forget`() {
+		assertNull(ledger.enrollment())
+		bench.pair("relay-a")
+		ledger.forget()
+		assertNull(ledger.enrollment())
+		assertFalse("to" in bench.store)
+		assertFalse("p256dh" in bench.store)
+		assertFalse("auth" in bench.store)
+	}
+
+	@Test
+	fun `an enrollment with a missing or damaged value reads as none`() {
+		bench.pair("relay-a")
+		bench.store.values["auth"] = "not base64url"
+		assertNull(ledger.enrollment())
+		bench.store.values.remove("auth")
+		assertNull(ledger.enrollment())
+	}
+
+	@Test
+	fun `an endpoint the connector reports again unchanged matches the enrollment and any other value does not`() {
+		bench.pair("relay-a")
+		val enrolled = ledger.enrollment()
+		assertEquals(enrolled, RelayEnrollment.of("https://push.example.net/up/relay-a", P256DH, AUTH))
+		assertNotEquals(enrolled, RelayEnrollment.of("https://push.example.net/up/relay-b", P256DH, AUTH))
+		assertNotEquals(enrolled, RelayEnrollment.of("https://push.example.net/up/relay-a", P256DH, "_____________________w"))
 	}
 
 	@Test

@@ -2,7 +2,8 @@ package org.opengrind.push
 
 import android.content.Context
 import java.util.concurrent.TimeUnit
-import org.opengrind.push.relay.EndpointDigest
+import org.opengrind.push.relay.RelayEnrollment
+import org.opengrind.push.relay.RelayProof
 import org.opengrind.push.relay.RelayPush
 import org.opengrind.push.relay.RelayResync
 import org.opengrind.push.relay.SignedEnvelope
@@ -17,8 +18,8 @@ class RelayPushService : PushService() {
 		val context = applicationContext
 		if (RelaySetup.endpointArrived(context, endpoint, instance)) return
 		if (instance != RelayPairing.instance(context)) return
-		val digest = endpoint.pubKeySet?.let { keys -> EndpointDigest.of(endpoint.url, keys.pubKey, keys.auth) }
-		if (digest == null || digest != RelayPairing.endpointDigest(context)) {
+		val arrived = endpoint.pubKeySet?.let { keys -> RelayEnrollment.of(endpoint.url, keys.pubKey, keys.auth) }
+		if (arrived == null || arrived != RelayPairing.enrollment(context)) {
 			RelayPairing.markBroken(context, RelayBreak.EndpointChanged, instance)
 		}
 	}
@@ -56,6 +57,7 @@ class RelayPushService : PushService() {
 		when (message) {
 			is RelayPush -> notify(context, message)
 			is RelayResync -> resync(context, instance, message)
+			is RelayProof -> Unit
 		}
 	}
 

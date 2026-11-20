@@ -24,7 +24,12 @@ class RelayLedger(
 
 	fun fcmToken(): String? = synchronized(lock) { store.string(FCM_TOKEN) }
 
-	fun endpointDigest(): String? = synchronized(lock) { store.string(ENDPOINT_DIGEST) }
+	fun enrollment(): RelayEnrollment? = synchronized(lock) {
+		val to = store.string(TO) ?: return@synchronized null
+		val p256dh = store.string(P256DH) ?: return@synchronized null
+		val auth = store.string(AUTH) ?: return@synchronized null
+		RelayEnrollment.of(to, p256dh, auth)
+	}
 
 	fun registered(): Set<String> = synchronized(lock) { store.strings(REGISTERED) }
 
@@ -60,7 +65,9 @@ class RelayLedger(
 				remove(DELETED_TOKEN)
 				remove(REGISTERED)
 				putStrings(PENDING_DELETE, retired)
-				putString(ENDPOINT_DIGEST, commitment.endpointDigest)
+				putString(TO, commitment.enrollment.to)
+				putString(P256DH, commitment.enrollment.p256dh)
+				putString(AUTH, commitment.enrollment.auth)
 				putLong(LAST_RESYNC_TS, clampedResyncTs(commitment.resyncTs, nowSeconds()))
 				remove(SEEN)
 				remove(BROKEN)
@@ -201,7 +208,9 @@ class RelayLedger(
 		const val DELETED_TOKEN = "deleted_token"
 		const val REGISTERED = "registered"
 		const val PENDING_DELETE = "pending_delete"
-		const val ENDPOINT_DIGEST = "endpoint_digest"
+		const val TO = "to"
+		const val P256DH = "p256dh"
+		const val AUTH = "auth"
 		const val LAST_RESYNC_TS = "last_resync_ts"
 		const val SEEN = "seen"
 		const val BROKEN = "broken"

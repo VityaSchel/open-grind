@@ -147,4 +147,64 @@ class RelayMessageTest {
 		assertNull(message("""{"type":"resync","ts":1,"fcmToken":"fid:x"}"""))
 		assertNull(message("""{"type":"resync","ts":1,"fcmToken":"fid:x","relayKey":7}"""))
 	}
+
+	private fun proof(code: String) = message("""{"type":"proof","ts":1793000000,"code":"$code"}""")
+
+	@Test
+	fun `a proof carries its timestamp and its code exactly as the server wrote it`() {
+		assertEquals(RelayProof(1793000000, RelayFixtures.PROOF_CODE), message(RelayFixtures.PROOF_JSON))
+	}
+
+	@Test
+	fun `a proof code is the 22 unpadded base64url characters of 16 bytes`() {
+		for (code in listOf("AAAAAAAAAAAAAAAAAAAAAA", "_____________________w", "AAECAwQFBgcICQoLDA0ODw")) {
+			assertEquals(code, RelayProof(1793000000, code), proof(code))
+		}
+	}
+
+	@Test
+	fun `any other proof code makes the message invalid`() {
+		val codes = listOf(
+			"",
+			"AAECAwQFBgcICQoLDA0OD",
+			"AAECAwQFBgcICQoLDA0ODwA",
+			"AAECAwQFBgcICQoLDA0ODw==",
+			"AAECAwQFBgcICQoLDA0ODx",
+			"AAECAwQFBgcICQoLDA0OD+",
+			"AAECAwQFBgcICQoLDA0OD/",
+			"AAECAwQFBgcICQoLDA0OD w",
+			"000102030405060708090a0b0c0d0e0f",
+			"AAECAwQFBgcICQoLDA0ODwAAECAwQFBgcICQoLDA0ODw",
+		)
+		for (code in codes) {
+			assertNull(code, proof(code))
+		}
+	}
+
+	@Test
+	fun `a proof without a string code is not a message`() {
+		assertNull(message("""{"type":"proof","ts":1}"""))
+		assertNull(message("""{"type":"proof","ts":1,"code":42}"""))
+		assertNull(message("""{"type":"proof","ts":1,"code":null}"""))
+		assertNull(message("""{"type":"proof","ts":1,"code":["AAECAwQFBgcICQoLDA0ODw"]}"""))
+	}
+
+	@Test
+	fun `a proof follows the same timestamp rules as a push and a resync`() {
+		val code = RelayFixtures.PROOF_CODE
+		val timestamps = listOf(
+			null,
+			"\"1793000000\"",
+			"1793000000.5",
+			"1.7e9",
+			"true",
+			"null",
+			"99999999999999999999",
+		)
+		for (ts in timestamps) {
+			val field = if (ts == null) "" else "\"ts\":$ts,"
+			assertNull(ts, message("""{"type":"proof",$field"code":"$code"}"""))
+		}
+		assertEquals(4102444800L, message("""{"type":"proof","ts":4102444800,"code":"$code"}""")?.ts)
+	}
 }

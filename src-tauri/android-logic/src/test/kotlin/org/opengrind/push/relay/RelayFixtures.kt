@@ -22,10 +22,20 @@ internal object RelayFixtures {
 	const val RESYNC_JSON = """{"type":"resync","ts":1793000000,"fcmToken":"fid:APA91bX",""" +
 		""""relayKey":"$REFERENCE_PUBLIC"}"""
 
+	const val PROOF_CODE = "EBESExQVFhcYGRobHB0eHw"
+	const val PROOF_JSON = """{"type":"proof","ts":1793000000,"code":"$PROOF_CODE"}"""
+
+	const val ENDPOINT = "https://push.example.net/up/AbC?x=1"
+	const val P256DH = "BGD-1LolWp0xyWHrdMY1bWjASbiSO2H6bOZpYi5g8p-2eQP-EAi4vJmkGunpVii8ZPLxsgwtfp9Rd6PClNRGIpk"
+	const val SMALL_P256DH = "BNx87P8EXZSot0s045eJm675wiVU1pEyYhAFrri6RzowY5bgfxufXre8GqCUN7mr9hZGcilyqAsYfVbmAOlvEkg"
+	const val AUTH = "AAECAwQFBgcICQoLDA0ODw"
+
 	val referenceKey: RelayKey = RelayKey.ofHex(REFERENCE_PUBLIC)!!
 	val smallKey: RelayKey = RelayKey.ofHex(SMALL_PUBLIC)!!
 
 	fun bytes(hex: String): ByteArray = Hex.decode(hex)!!
+
+	fun enrollment(to: String = ENDPOINT): RelayEnrollment = RelayEnrollment.of(to, P256DH, AUTH)!!
 
 	fun envelope(json: String, signatureHex: String) =
 		SignedEnvelope(json.toByteArray(Charsets.UTF_8), bytes(signatureHex))

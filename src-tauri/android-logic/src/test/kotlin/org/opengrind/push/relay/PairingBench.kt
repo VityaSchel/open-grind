@@ -22,7 +22,7 @@ internal class PairingBench {
 			relayKeyHex = key,
 			profileId = profileId,
 			fcmToken = token,
-			endpointDigest = "digest-$instance",
+			enrollment = RelayFixtures.enrollment(to = "https://push.example.net/up/$instance"),
 			resyncTs = ts,
 		),
 	)

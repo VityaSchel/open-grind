@@ -5,7 +5,7 @@ import android.content.Context
 import android.os.Handler
 import android.os.Looper
 import app.tauri.plugin.Invoke
-import org.opengrind.push.relay.EndpointDigest
+import org.opengrind.push.relay.RelayEnrollment
 import org.unifiedpush.android.connector.FailedReason
 import org.unifiedpush.android.connector.UnifiedPush
 import org.unifiedpush.android.connector.data.PushEndpoint
@@ -26,7 +26,7 @@ object RelaySetup {
 	private var phase: Phase? = null
 	private var instance: String? = null
 	private var vapid: String? = null
-	private var endpointDigest: String? = null
+	private var enrollment: RelayEnrollment? = null
 	private var pendingBegin: Invoke? = null
 	private var timeout: Runnable? = null
 
@@ -68,16 +68,16 @@ object RelaySetup {
 	@Synchronized
 	fun endpointArrived(context: Context, endpoint: PushEndpoint, instance: String): Boolean {
 		if (!owns(instance)) return false
-		val digest = endpoint.pubKeySet?.let { EndpointDigest.of(endpoint.url, it.pubKey, it.auth) }
+		val arrived = endpoint.pubKeySet?.let { RelayEnrollment.of(endpoint.url, it.pubKey, it.auth) }
 		when (phase) {
-			Phase.Registering -> if (digest == null) {
+			Phase.Registering -> if (arrived == null) {
 				failRegistration(context, RelayContract.ERROR_REGISTRATION_FAILED)
 			} else {
-				endpointDigest = digest
+				enrollment = arrived
 				phase = Phase.Enrolling
 				stopTimeout()
 			}
-			Phase.Enrolling -> if (digest != endpointDigest) lose(context)
+			Phase.Enrolling -> if (arrived != enrollment) lose(context)
 			Phase.Choosing, null -> Unit
 		}
 		return true
@@ -170,7 +170,7 @@ object RelaySetup {
 		phase = null
 		instance = null
 		vapid = null
-		endpointDigest = null
+		enrollment = null
 		pendingBegin = null
 	}
 
