@@ -433,6 +433,34 @@ class RelayLedgerTest {
 	}
 
 	@Test
+	fun `forgetting after a failed verification keeps no credential for that server`() {
+		bench.pair("relay-a")
+		ledger.forget(unenroll = false)
+		assertEquals(emptySet<RelayRecord>(), ledger.orphanedRecords())
+	}
+
+	@Test
+	fun `the unverified notice outlives the pairing and is shown once`() {
+		bench.pair("relay-a")
+		ledger.noteUnverified()
+		ledger.forget(unenroll = false)
+		assertTrue(ledger.takeUnverified())
+		assertFalse(ledger.takeUnverified())
+	}
+
+	@Test
+	fun `a check is recorded only for a pairing`() {
+		assertTrue(ledger.checkDue(1))
+		ledger.recordChecked()
+		assertTrue(ledger.checkDue(1))
+		bench.pair("relay-a")
+		ledger.recordChecked()
+		assertFalse(ledger.checkDue(1))
+		bench.now += 1
+		assertTrue(ledger.checkDue(1))
+	}
+
+	@Test
 	fun `a pairing can commit before the server has a token`() {
 		ledger.commit(
 			RelayCommitment(

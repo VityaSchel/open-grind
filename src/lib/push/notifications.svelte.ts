@@ -75,7 +75,10 @@ async function reconcile(): Promise<void> {
 		return;
 	}
 	await setNotificationsEnabled(stored).catch(() => {});
-	if (stored && notificationState.mode === "fast") await checkFastDelivery();
+	if (!stored) return;
+	if (notificationState.mode === "fast") await checkFastDelivery();
+	else if (fastModeOptions().includes("relay"))
+		await maintainRelayDelivery({ followBreaks: false });
 }
 
 async function refreshFastSource(): Promise<void> {
@@ -111,7 +114,7 @@ async function checkFastDelivery(): Promise<void> {
 			});
 			return;
 		case "relay":
-			await maintainRelayDelivery();
+			await maintainRelayDelivery({ followBreaks: true });
 			return;
 		case null:
 			return;

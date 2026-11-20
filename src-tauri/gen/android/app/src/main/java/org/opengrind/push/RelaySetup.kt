@@ -142,6 +142,7 @@ object RelaySetup {
 			),
 		)
 		replaced?.let { runCatching { UnifiedPush.unregister(context, it) } }
+		RelayJobService.scheduleDailyCheck(context)
 		attempt.instance = null
 		return null
 	}

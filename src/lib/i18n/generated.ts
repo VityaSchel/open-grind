@@ -1355,6 +1355,7 @@ export interface Messages {
 	"updates.push.errors.relayServerUnverified": undefined;
 	"updates.push.errors.relayStopped": undefined;
 	"updates.push.errors.relayStoppedAction": undefined;
+	"updates.push.errors.relayStoppedUnverified": undefined;
 	"updates.push.errors.switchToSlowModeFailed": undefined;
 	"updates.settings.automaticChecks.addonsTitle": undefined;
 	"updates.settings.automaticChecks.description.addonsOnly": undefined;

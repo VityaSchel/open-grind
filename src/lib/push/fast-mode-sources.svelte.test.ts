@@ -494,6 +494,49 @@ describe("a push server that stopped working", () => {
 		expect(sonner.toast.error).not.toHaveBeenCalled();
 	});
 
+	it("follows Android to Slow Mode and says why when the server failed its security check", async () => {
+		push.maintainRelay.mockResolvedValue({ ...unpaired, unverified: true });
+		push.currentMode
+			.mockResolvedValueOnce("fast")
+			.mockResolvedValue("slow");
+		push.currentFastSource
+			.mockResolvedValueOnce("relay")
+			.mockResolvedValue(null);
+		const module = await freshModule();
+
+		await module.reconcileNotifications();
+
+		expect(module.notificationSettings.delivery).toBe("slow");
+		expect(module.notificationSettings.fastSource).toBeNull();
+		expect(hintToast().label).toBe(failureLabels.relayStoppedUnverified);
+		expect(hintToast().options?.action).toBeUndefined();
+		expect(push.forgetRelay).not.toHaveBeenCalled();
+		expect(push.unregisterRelay).not.toHaveBeenCalled();
+		expect(push.enableRelay).not.toHaveBeenCalled();
+	});
+
+	it("says why Fast Mode stopped after Android already stopped it in the background", async () => {
+		push.maintainRelay.mockResolvedValue({ ...unpaired, unverified: true });
+		push.currentFastSource.mockResolvedValue(null);
+		const module = await freshModule();
+
+		await module.reconcileNotifications();
+
+		expect(hintToast().label).toBe(failureLabels.relayStoppedUnverified);
+		expect(module.notificationSettings.delivery).toBe("slow");
+	});
+
+	it("leaves a broken pairing alone while Fast Mode is off", async () => {
+		push.maintainRelay.mockResolvedValue(brokenBy("unregistered"));
+		const module = await freshModule();
+
+		await module.reconcileNotifications();
+
+		expect(push.maintainRelay).toHaveBeenCalledOnce();
+		expect(push.forgetRelay).not.toHaveBeenCalled();
+		expect(sonner.toast.error).not.toHaveBeenCalled();
+	});
+
 	it("leaves a working pairing alone", async () => {
 		push.currentFastSource.mockResolvedValue("relay");
 		push.currentMode.mockResolvedValue("fast");

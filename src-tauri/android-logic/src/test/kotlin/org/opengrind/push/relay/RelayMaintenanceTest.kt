@@ -133,6 +133,83 @@ class RelayMaintenanceTest {
 	}
 
 	@Test
+	fun `a check passes the record lookup and adopts a token the server rotated`() {
+		bench.pair("relay-a", token = "id:t0")
+		server.lookup = { FakeServer.ready("id:t1") }
+		assertEquals(Upkeep.Done, maintenance.check(force = true))
+		assertEquals(listOf("check", "lookup"), server.calls)
+		assertEquals("id:t1", ledger.fcmToken())
+		assertEquals(null, ledger.broken())
+	}
+
+	@Test
+	fun `a foreground check runs at most every six hours`() {
+		bench.pair("relay-a")
+		assertEquals(Upkeep.Done, maintenance.check(force = false))
+		server.calls.clear()
+		bench.now += RelayMaintenance.CHECK_INTERVAL_SECONDS - 1
+		assertEquals(Upkeep.Done, maintenance.check(force = false))
+		assertEquals(emptyList<String>(), server.calls)
+		bench.now += 1
+		maintenance.check(force = false)
+		assertEquals(listOf("check", "lookup"), server.calls)
+	}
+
+	@Test
+	fun `an unreachable server is checked again on the next chance`() {
+		bench.pair("relay-a")
+		server.check = { retry(afterMs = 10_000) }
+		assertEquals(Upkeep.Retry, maintenance.check(force = false))
+		server.check = { ServerReply(ServerOutcome.Done) }
+		assertEquals(Upkeep.Done, maintenance.check(force = false))
+	}
+
+	@Test
+	fun `only a verification failure asks for the kill switch`() {
+		bench.pair("relay-a")
+		for (outcome in listOf(ServerOutcome.Retry(null), ServerOutcome.Refused, ServerOutcome.Gone)) {
+			server.check = { failed(outcome) }
+			assertEquals(Upkeep.Retry, maintenance.check(force = true))
+		}
+		server.check = { failed(ServerOutcome.Unverified) }
+		assertEquals(Upkeep.Unverified, maintenance.check(force = true))
+		server.check = { ServerReply(ServerOutcome.Done) }
+		server.lookup = { failed(ServerOutcome.Unverified) }
+		assertEquals(Upkeep.Unverified, maintenance.check(force = true))
+	}
+
+	@Test
+	fun `server keys that changed break the pairing so the app enrolls again`() {
+		bench.pair("relay-a")
+		server.check = { failed(ServerOutcome.KeysChanged) }
+		assertEquals(Upkeep.Done, maintenance.check(force = true))
+		assertEquals(RelayBreak.RelayKeyChanged, ledger.broken())
+		assertEquals(listOf("check"), server.calls)
+	}
+
+	@Test
+	fun `a relay key change from a resync is cleared when the server still has the pinned key`() {
+		bench.pair("relay-a")
+		ledger.markBroken(RelayBreak.RelayKeyChanged, "relay-a")
+		assertEquals(Upkeep.Done, maintenance.check(force = true))
+		assertEquals(null, ledger.broken())
+	}
+
+	@Test
+	fun `a record the server lost or refuses breaks the pairing`() {
+		for ((reply, expected) in listOf(
+			failed(ServerOutcome.Gone) to RelayBreak.RecordGone,
+			ServerReply(ServerOutcome.Done, state = RecordState.Rejected) to RelayBreak.RecordGone,
+			failed(ServerOutcome.CredentialRejected) to RelayBreak.CredentialRejected,
+		)) {
+			bench.pair("relay-a")
+			server.lookup = { reply }
+			assertEquals(Upkeep.Done, maintenance.check(force = true))
+			assertEquals(expected, ledger.broken())
+		}
+	}
+
+	@Test
 	fun `a server failing verification keeps the record without hammering it`() {
 		ledger.queueUnenroll(record)
 		server.unenroll = { failed(ServerOutcome.Unverified) }

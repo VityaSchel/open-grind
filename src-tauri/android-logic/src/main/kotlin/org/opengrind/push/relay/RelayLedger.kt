@@ -204,13 +204,13 @@ class RelayLedger(
 		}
 	}
 
-	fun forget(): Boolean {
+	fun forget(unenroll: Boolean = true): Boolean {
 		synchronized(lock) {
 			val pairingKeys = store.keys - KEPT_KEYS
 			if (pairingKeys.isEmpty()) return orphansPending()
 			val profileId = store.string(PROFILE_ID)
 			val undeleted = everyToken()
-			val enrolled = enrollment()?.record
+			val enrolled = enrollment()?.record?.takeIf { unenroll }
 			store.edit {
 				pairingKeys.forEach { key -> remove(key) }
 				if (profileId != null && undeleted.isNotEmpty()) {
@@ -222,6 +222,26 @@ class RelayLedger(
 				if (enrolled != null) putStrings(ORPHANED_RECORDS, store.strings(ORPHANED_RECORDS) + entryOf(enrolled))
 			}
 			return orphansPending()
+		}
+	}
+
+	fun checkDue(intervalSeconds: Long): Boolean =
+		synchronized(lock) { nowSeconds() - store.long(LAST_CHECK, fallback = 0L) >= intervalSeconds }
+
+	fun recordChecked() {
+		synchronized(lock) {
+			if (INSTANCE !in store) return
+			store.edit { putLong(LAST_CHECK, nowSeconds()) }
+		}
+	}
+
+	fun noteUnverified() = synchronized(lock) { store.edit { putBoolean(UNVERIFIED, true) } }
+
+	fun takeUnverified(): Boolean {
+		synchronized(lock) {
+			if (UNVERIFIED !in store) return false
+			store.edit { remove(UNVERIFIED) }
+			return true
 		}
 	}
 
@@ -324,6 +344,8 @@ class RelayLedger(
 		const val NEXT_P256DH = "next_p256dh"
 		const val NEXT_AUTH = "next_auth"
 		const val LAST_RESYNC_TS = "last_resync_ts"
+		const val LAST_CHECK = "last_check"
+		const val UNVERIFIED = "unverified"
 		const val SEEN = "seen"
 		const val BROKEN = "broken"
 		const val SETUP_INSTANCE = "setup_instance"
@@ -331,7 +353,7 @@ class RelayLedger(
 		const val ORPHANED_PROFILE = "orphaned_profile"
 		const val ORPHANED_RECORDS = "orphaned_records"
 		val ORPHAN_KEYS = setOf(ORPHANED_TOKENS, ORPHANED_PROFILE)
-		val KEPT_KEYS = ORPHAN_KEYS + ORPHANED_RECORDS
+		val KEPT_KEYS = ORPHAN_KEYS + ORPHANED_RECORDS + UNVERIFIED
 		const val SEEN_SEPARATOR = ","
 		const val RECORD_SEPARATOR = ":"
 		const val FIRST_INSTANCE = "relay-a"

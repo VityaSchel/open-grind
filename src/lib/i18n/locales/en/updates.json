@@ -227,6 +227,7 @@
 			"relayDestinationFull": "Too many setups already use this UnifiedPush address. Try another UnifiedPush app.",
 			"relayEnrollmentExists": "Open Grind’s server already has this setup. Try again.",
 			"relayStopped": "Fast Mode stopped working. Set it up again.",
+			"relayStoppedUnverified": "Fast Mode stopped because Open Grind’s server failed its security check.",
 			"relayStoppedAction": "Set up"
 		}
 	},

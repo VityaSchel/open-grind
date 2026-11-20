@@ -258,6 +258,7 @@ import {
 	relayConsentSheet,
 	relaySetupFailures,
 	relayStopped,
+	relayUnverified,
 } from "./settings-notifications";
 import {
 	previousProfilePhotos,
@@ -495,6 +496,7 @@ export const scenes: Scene[] = [
 	relayConsentSheet,
 	relaySetupFailures,
 	relayStopped,
+	relayUnverified,
 	notificationCategoryFailure,
 	macosNotifications,
 	iosNotifications,

@@ -29,6 +29,20 @@ class RelayMaintenance(private val ledger: RelayLedger, private val server: Push
 		}
 	}
 
+	fun check(force: Boolean): Upkeep {
+		val instance = ledger.instance() ?: return Upkeep.Done
+		val pinned = ledger.relayKey() ?: return Upkeep.Done
+		if (!force && !ledger.checkDue(CHECK_INTERVAL_SECONDS)) return Upkeep.Done
+		when (server.check(pinned).outcome) {
+			ServerOutcome.Done -> ledger.clearBreak(instance, RelayBreak.RelayKeyChanged)
+			ServerOutcome.KeysChanged -> ledger.markBroken(RelayBreak.RelayKeyChanged, instance)
+			ServerOutcome.Unverified -> return Upkeep.Unverified
+			else -> return Upkeep.Retry
+		}
+		ledger.recordChecked()
+		return lookedUp(instance)
+	}
+
 	fun unenrollOrphans(): RelayOutcome {
 		var retry = false
 		for (record in ledger.orphanedRecords()) {
@@ -39,6 +53,24 @@ class RelayMaintenance(private val ledger: RelayLedger, private val server: Push
 			}
 		}
 		return if (retry) RelayOutcome.Failed else RelayOutcome.Done
+	}
+
+	private fun lookedUp(instance: String): Upkeep {
+		if (ledger.broken() != null) return Upkeep.Done
+		val enrollment = ledger.enrollment() ?: return Upkeep.Done
+		val reply = server.lookup(enrollment.record)
+		when (reply.outcome) {
+			ServerOutcome.Done -> when (reply.state) {
+				RecordState.Ready -> reply.fcmToken?.let { ledger.adoptToken(instance, it) }
+				RecordState.Rejected -> ledger.markBroken(RelayBreak.RecordGone, instance)
+				RecordState.Registering, null -> Unit
+			}
+			ServerOutcome.Gone -> ledger.markBroken(RelayBreak.RecordGone, instance)
+			ServerOutcome.CredentialRejected -> ledger.markBroken(RelayBreak.CredentialRejected, instance)
+			ServerOutcome.Unverified -> return Upkeep.Unverified
+			else -> Unit
+		}
+		return Upkeep.Done
 	}
 
 	private fun settled(instance: String, outcome: ServerOutcome): Upkeep {
@@ -57,5 +89,9 @@ class RelayMaintenance(private val ledger: RelayLedger, private val server: Push
 		}
 		ledger.replaceBreak(instance, from = RelayBreak.EndpointChanged, to = replacement)
 		return Upkeep.Done
+	}
+
+	companion object {
+		const val CHECK_INTERVAL_SECONDS = 6 * 60 * 60L
 	}
 }

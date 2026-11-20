@@ -6,18 +6,20 @@ import android.app.job.JobScheduler
 import android.app.job.JobService
 import android.content.ComponentName
 import android.content.Context
+import java.util.concurrent.TimeUnit
 import org.opengrind.push.relay.Upkeep
 
 class RelayJobService : JobService() {
 	override fun onStartJob(params: JobParameters): Boolean = when (params.jobId) {
 		REGISTER_JOB_ID -> startRegistration(params)
 		ORPHAN_JOB_ID -> startOrphanCleanup(params)
-		MOVE_JOB_ID -> startEndpointMove(params)
+		CHECK_JOB_ID -> startUpkeep(params, forceCheck = true)
+		MOVE_JOB_ID -> startUpkeep(params, forceCheck = false)
 		else -> false
 	}
 
 	override fun onStopJob(params: JobParameters): Boolean {
-		if (params.jobId == MOVE_JOB_ID) RelayUpkeep.stop()
+		if (params.jobId in UPKEEP_JOB_IDS) RelayUpkeep.stop()
 		return true
 	}
 
@@ -42,11 +44,11 @@ class RelayJobService : JobService() {
 		return true
 	}
 
-	private fun startEndpointMove(params: JobParameters): Boolean {
-		if (RelayPairing.broken(this) != RelayBreak.EndpointChanged) return false
+	private fun startUpkeep(params: JobParameters, forceCheck: Boolean): Boolean {
+		if (!RelayPairing.paired(this)) return false
 		val context = applicationContext
 		RelayUpkeep.later {
-			jobFinished(params, RelayUpkeep.moveEndpoint(context) == Upkeep.Retry)
+			jobFinished(params, RelayUpkeep.maintain(context, forceCheck) == Upkeep.Retry)
 		}
 		return true
 	}
@@ -54,17 +56,37 @@ class RelayJobService : JobService() {
 	companion object {
 		private const val REGISTER_JOB_ID = 4713
 		private const val ORPHAN_JOB_ID = 4714
+		private const val CHECK_JOB_ID = 4715
 		private const val MOVE_JOB_ID = 4716
+		private val UPKEEP_JOB_IDS = setOf(CHECK_JOB_ID, MOVE_JOB_ID)
+		private val CHECK_PERIOD_MS = TimeUnit.DAYS.toMillis(1)
 
 		fun schedule(context: Context) = scheduleJob(context, REGISTER_JOB_ID)
 
 		fun cancel(context: Context) = cancelJob(context, REGISTER_JOB_ID)
+
+		fun registerIfDue(context: Context) {
+			if (due(context)) schedule(context)
+		}
 
 		fun scheduleOrphanCleanup(context: Context) = scheduleJob(context, ORPHAN_JOB_ID)
 
 		fun cancelOrphanCleanup(context: Context) = cancelJob(context, ORPHAN_JOB_ID)
 
 		fun scheduleEndpointMove(context: Context) = scheduleJob(context, MOVE_JOB_ID)
+
+		fun scheduleDailyCheck(context: Context) {
+			val scheduler = context.getSystemService(JobScheduler::class.java)
+			if (scheduler.getPendingJob(CHECK_JOB_ID) != null) return
+			val job = JobInfo.Builder(CHECK_JOB_ID, ComponentName(context, RelayJobService::class.java))
+				.setRequiredNetworkType(JobInfo.NETWORK_TYPE_ANY)
+				.setPeriodic(CHECK_PERIOD_MS)
+				.setPersisted(true)
+				.build()
+			scheduler.schedule(job)
+		}
+
+		fun cancelUpkeep(context: Context) = UPKEEP_JOB_IDS.forEach { cancelJob(context, it) }
 
 		private fun scheduleJob(context: Context, jobId: Int) {
 			val job = JobInfo.Builder(jobId, ComponentName(context, RelayJobService::class.java))

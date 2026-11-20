@@ -19,6 +19,17 @@ const CATEGORIES = [
 	{ category: "taps", enabled: true, systemBlocked: false },
 ];
 const ONBOARDED = { onboardingComplete: true };
+const UNPAIRED = { paired: false, broken: null, unverified: false };
+const PAIRED = { paired: true, broken: null, unverified: false };
+const RELAY_SETUP_FAILURES = [
+	["relayNoDistributor", "relay-no-distributor"],
+	["relayActionRequired", "relay-action-required"],
+	["relayServerUnavailable", "relay-server-unavailable"],
+	["relayServerUnverified", "relay-server-unverified"],
+	["relayDestinationRejected", "relay-destination-rejected"],
+	["relayDestinationFull", "relay-destination-full"],
+	["relayEnrollmentExists", "relay-enrollment-exists"],
+] as const;
 const PUSH_SERVER = {
 	host: "push.opengrind.org",
 	privacyPolicy: "https://push.opengrind.org/privacy",
@@ -40,14 +51,16 @@ const ANDROID_PUSH: NativeOverrides = {
 	push_fast_source: { answer: null },
 	push_play_services: { answer: true },
 	push_server: { answer: PUSH_SERVER },
-	push_relay_status: { answer: { paired: false, broken: false } },
+	push_relay_status: { answer: UNPAIRED },
+	push_relay_maintain: { answer: UNPAIRED },
 };
 
 const RELAY_PAIRED: NativeOverrides = {
 	...ANDROID_PUSH,
 	push_mode: { answer: "fast" },
 	push_fast_source: { answer: "relay" },
-	push_relay_status: { answer: { paired: true, broken: false } },
+	push_relay_status: { answer: PAIRED },
+	push_relay_maintain: { answer: PAIRED },
 };
 
 function notificationsSwitch(page: Page) {
@@ -161,10 +174,9 @@ export const relaySetupFailures: Scene = {
 	native: {
 		...ANDROID_PUSH,
 		push_relay_enable: {
-			sequence: [
-				pushRejection("relayNoDistributor"),
-				pushRejection("relayActionRequired"),
-			],
+			sequence: RELAY_SETUP_FAILURES.map(([reason]) =>
+				pushRejection(reason),
+			),
 		},
 	},
 	preferences: ONBOARDED,
@@ -179,12 +191,12 @@ export const relaySetupFailures: Scene = {
 				await failRelaySetup(page);
 			},
 		},
-		{
-			id: "settings/notifications/relay-action-required",
+		...RELAY_SETUP_FAILURES.slice(1).map(([, view]) => ({
+			id: `settings/notifications/${view}`,
 			screen: "settings/notifications",
 			survivesLocaleSwitch: false,
 			drive: failRelaySetup,
-		},
+		})),
 	],
 };
 
@@ -224,6 +236,28 @@ export const relayStopped: Scene = {
 				await addingToast({
 					page,
 					action: () => press(notificationsSwitch(page)),
+				});
+			},
+		},
+	],
+};
+
+export const relayUnverified: Scene = {
+	platform: "phone",
+	native: {
+		...ANDROID_PUSH,
+		push_relay_maintain: { answer: { ...UNPAIRED, unverified: true } },
+	},
+	preferences: { ...ONBOARDED, notificationsEnabled: true },
+	views: [
+		{
+			id: "settings/notifications/relay-unverified",
+			screen: "settings/notifications",
+			survivesLocaleSwitch: false,
+			drive: async (page) => {
+				await addingToast({
+					page,
+					action: () => openNotifications(page),
 				});
 			},
 		},

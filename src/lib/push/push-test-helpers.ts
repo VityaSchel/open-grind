@@ -110,6 +110,8 @@ export const failureLabels = {
 		"Open Grind’s server already has this setup. Try again.",
 	relayStopped: "Fast Mode stopped working. Set it up again.",
 	relayStoppedAction: "Set up",
+	relayStoppedUnverified:
+		"Fast Mode stopped because Open Grind’s server failed its security check.",
 };
 
 const stored = { notificationsEnabled: false };

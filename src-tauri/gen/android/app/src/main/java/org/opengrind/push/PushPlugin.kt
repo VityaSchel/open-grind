@@ -79,6 +79,7 @@ class PushPlugin(private val activity: Activity) : Plugin(activity) {
 		runCatching { RelaySetup.cancel(activity.applicationContext) }
 		runCatching { noticeMissingDistributor() }
 		runCatching { resumeOrphanCleanup() }
+		runCatching { if (RelayPairing.paired(activity)) RelayJobService.scheduleDailyCheck(activity) }
 		runCatching { PushSchedule.follow(activity, PushSettings.mode(activity)) }
 	}
 
@@ -203,6 +204,7 @@ class PushPlugin(private val activity: Activity) : Plugin(activity) {
 	fun forgetRelay(invoke: Invoke) {
 		val context = activity.applicationContext
 		RelayJobService.cancel(context)
+		RelayJobService.cancelUpkeep(context)
 		RelaySetup.cancel(context)
 		RelayPairing.instance(context)?.let { committed ->
 			runCatching { UnifiedPush.unregister(context, committed) }
@@ -233,8 +235,8 @@ class PushPlugin(private val activity: Activity) : Plugin(activity) {
 		noticeMissingDistributor()
 		val context = activity.applicationContext
 		RelayUpkeep.later {
-			RelayUpkeep.moveEndpoint(context)
-			invoke.resolve(relayAnswer())
+			RelayUpkeep.maintain(context, forceCheck = false)
+			invoke.resolve(relayAnswer().apply { put("unverified", RelayPairing.takeUnverified(context)) })
 		}
 	}
 
