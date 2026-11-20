@@ -33,6 +33,7 @@ keychain = ["dep:apple-native-keyring-store", "dep:security-framework"]
 private-api = []
 devtools = ["dep:tauri-plugin-devtools"]
 demo = []
+push-e2e = ["push-client/e2e-root"]
 
 [build-dependencies]
 tauri-build = { version = "2", features = [] }

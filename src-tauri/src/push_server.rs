@@ -1,17 +1,25 @@
-use push_client::{AllowListSnapshot, Anchors, OfficialAnchors, ServerConfig};
+#[cfg(feature = "push-e2e")]
+use push_client::CustomAnchors;
+#[cfg(not(feature = "push-e2e"))]
+use push_client::{AllowListSnapshot, OfficialAnchors};
+use push_client::{Anchors, ServerConfig};
 use serde::Serialize;
 use tauri::Url;
 
+#[cfg(not(feature = "push-e2e"))]
 use crate::RELEASE_KEY;
 
+#[cfg(not(feature = "push-e2e"))]
 const CONFIDENTIAL_SPACE_ROOT_SHA256: &str =
 	"148b293821bb0c6a317f413c8ba475814091cb22d49b9e3c94198db8e8f86c39";
 
+#[cfg(not(feature = "push-e2e"))]
 const PROJECT_ID: &str = "opengrind-push";
 
 // WARNING: a push server reads every Grindr notification in plaintext: who
 // wrote, what they wrote, every tap. A build that points this anywhere else
 // trusts whoever runs that server with all of it.
+#[cfg(not(feature = "push-e2e"))]
 pub const PUSH_SERVER: ServerConfig<'static> = ServerConfig {
 	url: "https://push.opengrind.org",
 	anchors: Anchors::Official(OfficialAnchors {
@@ -22,6 +30,16 @@ pub const PUSH_SERVER: ServerConfig<'static> = ServerConfig {
 			digests: &[],
 		},
 		project_id: PROJECT_ID,
+	}),
+};
+
+#[cfg(feature = "push-e2e")]
+pub const PUSH_SERVER: ServerConfig<'static> = ServerConfig {
+	url: env!("OG_PUSH_E2E_URL"),
+	anchors: Anchors::Custom(CustomAnchors {
+		relay_key: env!("OG_PUSH_E2E_RELAY_KEY"),
+		vapid_key: env!("OG_PUSH_E2E_VAPID_KEY"),
+		extra_root: Some(include_bytes!(env!("OG_PUSH_E2E_ROOT"))),
 	}),
 };
 
@@ -49,6 +67,7 @@ mod tests {
 
 	use super::*;
 
+	#[cfg(not(feature = "push-e2e"))]
 	#[test]
 	fn the_official_server_names_its_host_and_privacy_policy() {
 		assert_eq!(
@@ -72,12 +91,22 @@ mod tests {
 		assert!(PushClient::new(&PUSH_SERVER).is_ok());
 	}
 
+	#[cfg(not(feature = "push-e2e"))]
 	#[test]
 	fn the_official_server_trusts_the_key_releases_are_signed_with() {
 		let Anchors::Official(anchors) = PUSH_SERVER.anchors else {
 			panic!("the official build trusts a custom server");
 		};
 		assert_eq!(anchors.release_key, RELEASE_KEY);
+	}
+
+	#[cfg(feature = "push-e2e")]
+	#[test]
+	fn the_e2e_build_trusts_its_local_ca_on_the_custom_server() {
+		let Anchors::Custom(anchors) = PUSH_SERVER.anchors else {
+			panic!("the e2e build trusts the official server");
+		};
+		assert!(anchors.extra_root.is_some_and(|root| !root.is_empty()));
 	}
 
 	#[test]
@@ -92,6 +121,7 @@ mod tests {
 		);
 	}
 
+	#[cfg(not(feature = "push-e2e"))]
 	#[test]
 	fn the_frontend_reads_the_links_by_their_camel_case_names() {
 		assert_eq!(
