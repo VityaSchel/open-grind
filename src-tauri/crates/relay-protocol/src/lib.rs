@@ -1,5 +1,7 @@
 mod credential;
 mod envelope;
+#[cfg(any(test, feature = "test-support"))]
+pub mod fixtures;
 mod hex;
 mod ledger;
 mod message;

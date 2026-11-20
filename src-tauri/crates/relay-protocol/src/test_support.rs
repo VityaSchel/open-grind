@@ -4,26 +4,16 @@ use std::future::{ready, Future};
 use std::pin::pin;
 use std::task::{Context, Poll, Waker};
 
-use boring2::bn::{BigNum, BigNumContext};
-use boring2::ec::{EcKey, EcPoint};
-use boring2::ecdsa::EcdsaSig;
-use boring2::pkey::Private;
-use boring2::sha::Sha256;
-
 use crate::credential::Credential;
+pub(crate) use crate::fixtures::{
+	private_key, raw_signature, reference_key, REFERENCE_PUBLIC,
+	REFERENCE_SCALAR,
+};
 use crate::hex;
 use crate::ledger::{Edit, Ledger, RelayCommitment, Store};
-use crate::p256;
 use crate::registrar::{RelayAnswer, TokenRegistry};
 use crate::relay_key::RelayKey;
 
-pub(crate) const REFERENCE_SCALAR: &str =
-	"c9afa9d845ba75166b5c215767b1d6934e50c3db36e89b127b8a622b120f6721";
-pub(crate) const REFERENCE_PUBLIC: &str = concat!(
-	"04",
-	"60fed4ba255a9d31c961eb74c6356d68c049b8923b61fa6ce669622e60f29fb6",
-	"7903fe1008b8bc99a41ae9e95628bc64f2f1b20c2d7e9f5177a3c294d4462299",
-);
 pub(crate) const SMALL_PUBLIC: &str = concat!(
 	"04",
 	"dc7cecff045d94a8b74b34e397899baef9c22554d69132621005aeb8ba473a30",
@@ -39,40 +29,12 @@ pub(crate) fn resync_json() -> String {
 	)
 }
 
-pub(crate) fn reference_key() -> RelayKey {
-	RelayKey::from_hex(REFERENCE_PUBLIC).expect("reference key")
-}
-
 pub(crate) fn small_key() -> RelayKey {
 	RelayKey::from_hex(SMALL_PUBLIC).expect("small key")
 }
 
 pub(crate) fn bytes(hex: &str) -> Vec<u8> {
 	hex::decode(hex).expect("hex fixture")
-}
-
-pub(crate) fn private_key(scalar: &[u8]) -> EcKey<Private> {
-	let group = p256::group().expect("P-256");
-	let context = BigNumContext::new().expect("context");
-	let scalar = BigNum::from_slice(scalar).expect("scalar");
-	let mut point = EcPoint::new(&group).expect("point");
-	point
-		.mul_generator(&group, &scalar, &context)
-		.expect("public point");
-	EcKey::from_private_components(&group, &scalar, &point)
-		.expect("private key")
-}
-
-pub(crate) fn raw_signature(json: &[u8], key: &EcKey<Private>) -> [u8; 64] {
-	let mut digest = Sha256::new();
-	digest.update(b"open-grind envelope v1\0");
-	digest.update(json);
-	let signature =
-		EcdsaSig::sign(&digest.finish(), key).expect("ECDSA signature");
-	let mut raw = [0u8; 64];
-	raw[..32].copy_from_slice(&signature.r().to_vec_padded(32).expect("r"));
-	raw[32..].copy_from_slice(&signature.s().to_vec_padded(32).expect("s"));
-	raw
 }
 
 pub(crate) fn ready_now<F: Future>(future: F) -> F::Output {
