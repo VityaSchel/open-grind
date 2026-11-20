@@ -7,7 +7,6 @@ import {
 import { t } from "#lib/i18n/index.ts";
 import { addonGone, relayGone } from "./delivery-dead";
 import {
-	closeFastModeConfig,
 	fallBackToSlow,
 	freshPushToken,
 	readFastSource,
@@ -30,11 +29,7 @@ import {
 	setMode,
 	setNotificationsEnabled,
 } from "./index";
-import {
-	busy,
-	changingDelivery,
-	notificationState,
-} from "./notification-state.svelte";
+import { busy, notificationState } from "./notification-state.svelte";
 import { stopNotifications } from "./teardown";
 
 let reconciling: Promise<void> | null = null;
@@ -57,7 +52,7 @@ export async function toggleNotifications(enabled: boolean): Promise<void> {
 }
 
 async function reconcile(): Promise<void> {
-	if (!pushAvailableHere() || changingDelivery()) return;
+	if (!pushAvailableHere() || busy()) return;
 	const returningFromSettings = sentToSettings;
 	sentToSettings = false;
 	notificationState.mode = await currentMode().catch(
@@ -73,7 +68,6 @@ async function reconcile(): Promise<void> {
 		return;
 	}
 	if (stored && permission?.granted === false) {
-		await closeFastModeConfig();
 		await stopNotifications().catch(() => {});
 		return;
 	}

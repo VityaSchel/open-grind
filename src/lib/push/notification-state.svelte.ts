@@ -6,10 +6,6 @@ type Phase = "idle" | "enablingFast" | "working";
 
 type AddonDialog = "install" | "manual";
 
-type RelayStep = "config" | "waiting" | "verify" | "connected";
-
-type AddonAttempt = { id: number; fromConfigDialog: boolean };
-
 export const notificationState = $state<{
 	mode: NotificationMode;
 	phase: Phase;
@@ -17,12 +13,6 @@ export const notificationState = $state<{
 	addonDialog: AddonDialog | null;
 	fastSource: FastSource | null;
 	playServices: boolean | null;
-	configDialogOpen: boolean;
-	pendingSource: FastSource | null;
-	relayStep: RelayStep | null;
-	committing: boolean;
-	codeMismatch: boolean;
-	addonAttempt: AddonAttempt | null;
 }>({
 	mode: "slow",
 	phase: "idle",
@@ -30,12 +20,6 @@ export const notificationState = $state<{
 	addonDialog: null,
 	fastSource: null,
 	playServices: null,
-	configDialogOpen: false,
-	pendingSource: null,
-	relayStep: null,
-	committing: false,
-	codeMismatch: false,
-	addonAttempt: null,
 });
 
 export function offersDeliveryModes(): boolean {
@@ -51,15 +35,9 @@ export function offersDeliveryModes(): boolean {
 }
 
 export function busy(): boolean {
-	return changingDelivery() || notificationState.pendingSource !== null;
-}
-
-export function changingDelivery(): boolean {
 	return (
 		notificationState.phase !== "idle" ||
-		notificationState.permissionPending ||
-		notificationState.committing ||
-		notificationState.pendingSource === "addon"
+		notificationState.permissionPending
 	);
 }
 
@@ -87,20 +65,5 @@ export const notificationSettings = {
 	},
 	get playServices(): boolean | null {
 		return notificationState.playServices;
-	},
-	get configDialogOpen(): boolean {
-		return notificationState.configDialogOpen;
-	},
-	get pendingSource(): FastSource | null {
-		return notificationState.pendingSource;
-	},
-	get relayStep(): RelayStep | null {
-		return notificationState.relayStep;
-	},
-	get committing(): boolean {
-		return notificationState.committing;
-	},
-	get codeMismatch(): boolean {
-		return notificationState.codeMismatch;
 	},
 };

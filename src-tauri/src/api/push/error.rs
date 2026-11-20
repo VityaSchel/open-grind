@@ -33,12 +33,9 @@ pub enum PushError {
 	RelayTimedOut,
 	RelayCancelled,
 	RelaySetupLost,
-	RelayNoSetup,
 	RelayUnpaired,
 	RelayRegisterFailed(Option<String>),
 	RelayAccountChanged,
-	RelaySaveFailed(Option<String>),
-	RelayShareFailed(Option<String>),
 	Failed,
 }
 
@@ -70,18 +67,11 @@ impl PushError {
 			Some("relay-timed-out") => Self::RelayTimedOut,
 			Some("relay-cancelled") => Self::RelayCancelled,
 			Some("relay-setup-lost") => Self::RelaySetupLost,
-			Some("relay-no-setup") => Self::RelayNoSetup,
 			Some("relay-unpaired") => Self::RelayUnpaired,
 			Some("relay-register-failed") => {
 				Self::RelayRegisterFailed(error_name(detail))
 			}
 			Some("relay-account-changed") => Self::RelayAccountChanged,
-			Some("relay-save-failed") => {
-				Self::RelaySaveFailed(error_name(detail))
-			}
-			Some("relay-share-failed") => {
-				Self::RelayShareFailed(error_name(detail))
-			}
 			_ => Self::Failed,
 		}
 	}
@@ -103,12 +93,6 @@ impl fmt::Display for PushError {
 			}
 			Self::RelayRegisterFailed(Some(code)) => {
 				write!(f, "relay register failed ({code})")
-			}
-			Self::RelaySaveFailed(Some(code)) => {
-				write!(f, "relay save failed ({code})")
-			}
-			Self::RelayShareFailed(Some(code)) => {
-				write!(f, "relay share failed ({code})")
 			}
 			other => fmt::Debug::fmt(other, f),
 		}
@@ -167,47 +151,32 @@ mod tests {
 			("relay-timed-out", PushError::RelayTimedOut),
 			("relay-cancelled", PushError::RelayCancelled),
 			("relay-setup-lost", PushError::RelaySetupLost),
-			("relay-no-setup", PushError::RelayNoSetup),
 			("relay-unpaired", PushError::RelayUnpaired),
 			(
 				"relay-register-failed",
 				PushError::RelayRegisterFailed(None),
 			),
 			("relay-account-changed", PushError::RelayAccountChanged),
-			("relay-save-failed", PushError::RelaySaveFailed(None)),
-			("relay-share-failed", PushError::RelayShareFailed(None)),
 		] {
 			assert_eq!(PushError::from_rejection(Some(marker), None), expected);
 		}
 	}
 
 	#[test]
-	fn a_relay_register_save_or_share_failure_keeps_the_exception_name() {
-		for (marker, expected) in [
-			(
-				"relay-register-failed",
-				PushError::RelayRegisterFailed(Some("IOException".to_owned())),
-			),
-			(
-				"relay-save-failed",
-				PushError::RelaySaveFailed(Some("IOException".to_owned())),
-			),
-			(
-				"relay-share-failed",
-				PushError::RelayShareFailed(Some("IOException".to_owned())),
-			),
-		] {
-			assert_eq!(
-				PushError::from_rejection(Some(marker), Some("IOException")),
-				expected
-			);
-		}
+	fn a_relay_register_failure_keeps_the_exception_name() {
 		assert_eq!(
 			PushError::from_rejection(
-				Some("relay-save-failed"),
+				Some("relay-register-failed"),
+				Some("IOException")
+			),
+			PushError::RelayRegisterFailed(Some("IOException".to_owned()))
+		);
+		assert_eq!(
+			PushError::from_rejection(
+				Some("relay-register-failed"),
 				Some("content://x")
 			),
-			PushError::RelaySaveFailed(None)
+			PushError::RelayRegisterFailed(None)
 		);
 		assert_eq!(
 			PushError::from_rejection(
@@ -284,12 +253,9 @@ mod tests {
 			PushError::RelayTimedOut,
 			PushError::RelayCancelled,
 			PushError::RelaySetupLost,
-			PushError::RelayNoSetup,
 			PushError::RelayUnpaired,
 			PushError::RelayRegisterFailed(None),
 			PushError::RelayAccountChanged,
-			PushError::RelaySaveFailed(None),
-			PushError::RelayShareFailed(None),
 			PushError::Failed,
 		] {
 			assert!(!permanent.is_transient(), "{permanent:?}");

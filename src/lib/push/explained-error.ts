@@ -35,14 +35,11 @@ const reasons = (addon: string): Record<PushErrorReason, string | null> => ({
 	relayCancelled: "The fcm-relay setup was canceled.",
 	relaySetupLost:
 		"The UnifiedPush distributor app dropped the fcm-relay setup before it finished.",
-	relayNoSetup: "No fcm-relay setup is in progress.",
 	relayUnpaired: "No fcm-relay is paired with this account.",
 	relayRegisterFailed:
 		"Grindr didn't accept the fcm-relay registration. Try again later.",
 	relayAccountChanged:
 		"The fcm-relay pairing belongs to another Grindr account.",
-	relaySaveFailed: "Android couldn't write the config file.",
-	relayShareFailed: "Android couldn't share the config file.",
 	failed: null,
 });
 

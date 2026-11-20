@@ -16,16 +16,6 @@ const { selectNotificationMode } = vi.hoisted(() => ({
 
 vi.mock("#lib/push/delivery.svelte.ts", () => ({
 	selectNotificationMode,
-	openFastModeConfig: vi.fn(),
-	closeFastModeConfig: vi.fn(),
-	chooseFastSource: vi.fn(),
-	saveRelayConfigFile: vi.fn(),
-	shareRelayConfigFile: vi.fn(),
-	confirmRelayConfigSaved: vi.fn(),
-	cancelRelaySetupFlow: vi.fn(),
-	finishRelaySetup: vi.fn(),
-	submitRelayCode: vi.fn(),
-	clearRelayCodeMismatch: vi.fn(),
 	continueToAddon: vi.fn(),
 	dismissAddonDialog: vi.fn(),
 }));

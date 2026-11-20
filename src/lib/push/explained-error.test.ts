@@ -42,7 +42,6 @@ const explanations: [reason: string, message: string][] = [
 		"relayAccountChanged",
 		"The fcm-relay pairing belongs to another Grindr account.",
 	],
-	["relaySaveFailed", "Android couldn't write the config file."],
 ];
 
 describe("explainedPushError", () => {

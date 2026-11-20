@@ -1,4 +1,4 @@
-import { render, screen, within } from "@testing-library/svelte";
+import { render, screen } from "@testing-library/svelte";
 import { SvelteSet } from "svelte/reactivity";
 import { vi } from "vitest";
 
@@ -14,8 +14,6 @@ import type {
 import type NotificationsPage from "./+page.svelte";
 
 type InstallListener = () => Promise<void>;
-
-const SETUP_NAME = /^(Set up|Modify)$/;
 
 const settled = () => Promise.resolve();
 
@@ -34,10 +32,6 @@ export const token: PushToken = {
 
 export const push = {
 	addonReady: vi.fn(settled),
-	awaitRelay: vi.fn(settled),
-	beginRelaySetup: vi.fn(settled),
-	cancelRelaySetup: vi.fn(settled),
-	commitRelay: vi.fn<typeof PushApi.commitRelay>(),
 	currentFastSource: vi.fn<typeof PushApi.currentFastSource>(),
 	currentMode: vi.fn<typeof PushApi.currentMode>(),
 	deletePushToken: vi.fn(settled),
@@ -58,12 +52,10 @@ export const push = {
 	relayStatus: vi.fn<typeof PushApi.relayStatus>(),
 	requestNotificationPermission:
 		vi.fn<typeof PushApi.requestNotificationPermission>(),
-	saveRelayConfig: vi.fn<typeof PushApi.saveRelayConfig>(),
 	setFastSource: vi.fn(settled),
 	setMode: vi.fn(settled),
 	setNotificationsEnabled: vi.fn(settled),
 	setPushCategory: vi.fn(settled),
-	shareRelayConfig: vi.fn(settled),
 	unregisterRelay: vi.fn(settled),
 };
 
@@ -137,12 +129,6 @@ async function resetNotificationState(): Promise<void> {
 		addonDialog: null,
 		fastSource: null,
 		playServices: null,
-		configDialogOpen: false,
-		pendingSource: null,
-		relayStep: null,
-		committing: false,
-		codeMismatch: false,
-		addonAttempt: null,
 	});
 }
 
@@ -158,8 +144,6 @@ export async function resetNotificationsPage(): Promise<void> {
 	push.currentFastSource.mockResolvedValue("addon");
 	push.playServicesAvailable.mockResolvedValue(true);
 	push.relayStatus.mockResolvedValue({ paired: false, broken: false });
-	push.commitRelay.mockResolvedValue({ matched: true });
-	push.saveRelayConfig.mockResolvedValue(true);
 	push.fcmServiceInstalled.mockResolvedValue(true);
 	push.notificationPermission.mockResolvedValue({
 		granted: true,
@@ -197,71 +181,9 @@ export async function opened(page: typeof NotificationsPage) {
 		delivery: screen.getByRole("listbox", { name: "Delivery mode" }),
 		fast: screen.getByRole("option", { name: /^Fast Mode/ }),
 		slow: screen.getByRole("option", { name: /^Slow Mode/ }),
-		configure: configureField(),
 		messages: screen.getByRole("switch", { name: "New messages" }),
 		taps: screen.getByRole("switch", { name: "Received taps" }),
 	};
-}
-
-export function configureField(): HTMLElement {
-	const field = document.querySelector<HTMLElement>(
-		'[data-slot="fast-mode-config-field"]',
-	);
-	if (field === null) throw new Error("The Configure field isn’t shown");
-	return within(field).getByRole("button");
-}
-
-export function configSheet(): Promise<HTMLElement> {
-	return screen.findByRole("dialog", { name: "Configure Fast Mode" });
-}
-
-export function relaySheet(): Promise<HTMLElement> {
-	return screen.findByRole("dialog", { name: "Save the fcm-relay config" });
-}
-
-export function setupStep(sheet: HTMLElement): string | null {
-	return (
-		sheet
-			.querySelector('[data-slot="page-indicator"][role="img"]')
-			?.getAttribute("aria-label") ?? null
-	);
-}
-
-export function sourceOptions(dialog: HTMLElement) {
-	return {
-		addon: sourceOption(dialog, "FCM service add-on"),
-		relay: sourceOption(dialog, "fcm-relay + UnifiedPush"),
-	};
-}
-
-function sourceOption(dialog: HTMLElement, title: string): HTMLElement {
-	const option = within(dialog)
-		.getByRole("heading", { name: title })
-		.closest<HTMLElement>('[data-slot="fast-mode-option"]');
-	if (option === null) throw new Error(`The ${title} option isn’t shown`);
-	return option;
-}
-
-export function setupButton(option: HTMLElement): HTMLElement {
-	return within(option).getByRole("button", { name: SETUP_NAME });
-}
-
-export function querySetupButton(option: HTMLElement): HTMLElement | null {
-	return within(option).queryByRole("button", { name: SETUP_NAME });
-}
-
-export function optionStatus(option: HTMLElement): HTMLElement | null {
-	return option.querySelector<HTMLElement>(
-		'[data-slot="fast-mode-option-status"]',
-	);
-}
-
-export function optionAction(option: HTMLElement): string | null {
-	return (
-		(
-			querySetupButton(option) ?? optionStatus(option)
-		)?.textContent.trim() ?? null
-	);
 }
 
 export function checked(control: HTMLElement): string | null {

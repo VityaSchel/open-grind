@@ -6,29 +6,15 @@ import android.os.Handler
 import android.os.Looper
 import app.tauri.plugin.Invoke
 import org.opengrind.push.relay.EndpointDigest
-import org.opengrind.push.relay.RelayConfig
-import org.opengrind.push.relay.RelayKey
-import org.opengrind.push.relay.RelayResync
-import org.opengrind.push.relay.SignedEnvelope
-import org.opengrind.push.relay.VapidKeyPair
 import org.unifiedpush.android.connector.FailedReason
 import org.unifiedpush.android.connector.UnifiedPush
 import org.unifiedpush.android.connector.data.PushEndpoint
-
-class RelayCandidate(val relayKeyHex: String, val fcmToken: String, val ts: Long)
-
-enum class RelayCommitResult {
-	Matched,
-	Mismatched,
-	NoSetup,
-}
 
 object RelaySetup {
 	private enum class Phase {
 		Choosing,
 		Registering,
-		Configuring,
-		Frozen,
+		Enrolling,
 	}
 
 	private const val REGISTER_TIMEOUT_MS = 20_000L
@@ -39,16 +25,13 @@ object RelaySetup {
 	private var generation = 0L
 	private var phase: Phase? = null
 	private var instance: String? = null
-	private var vapid: VapidKeyPair? = null
-	private var config: ByteArray? = null
+	private var vapid: String? = null
 	private var endpointDigest: String? = null
-	private var candidate: RelayCandidate? = null
 	private var pendingBegin: Invoke? = null
-	private var pendingAwait: Invoke? = null
 	private var timeout: Runnable? = null
 
 	@Synchronized
-	fun begin(activity: Activity, invoke: Invoke) {
+	fun begin(activity: Activity, vapid: String, invoke: Invoke) {
 		val context = activity.applicationContext
 		cancel(context)
 		if (UnifiedPush.getDistributors(context).isEmpty()) {
@@ -56,6 +39,7 @@ object RelaySetup {
 		}
 		val chosen = generation
 		phase = Phase.Choosing
+		this.vapid = vapid
 		pendingBegin = invoke
 		try {
 			UnifiedPush.tryUseCurrentOrDefaultDistributor(activity) { picked ->
@@ -74,94 +58,33 @@ object RelaySetup {
 	}
 
 	@Synchronized
-	fun await(invoke: Invoke) {
-		when (phase) {
-			Phase.Frozen -> invoke.resolve()
-			Phase.Configuring -> {
-				pendingAwait?.reject(RelayContract.ERROR_CANCELLED)
-				pendingAwait = invoke
-			}
-			Phase.Choosing, Phase.Registering, null -> invoke.reject(RelayContract.ERROR_NO_SETUP)
-		}
-	}
-
-	@Synchronized
-	fun config(): ByteArray? = config?.takeIf { phase == Phase.Configuring || phase == Phase.Frozen }?.copyOf()
-
-	@Synchronized
-	fun commit(context: Context, code: String, profileId: String): RelayCommitResult {
-		val frozen = candidate?.takeIf { phase == Phase.Frozen } ?: return RelayCommitResult.NoSetup
-		val setupInstance = instance ?: return RelayCommitResult.NoSetup
-		val digest = endpointDigest ?: return RelayCommitResult.NoSetup
-		val relayKey = RelayKey.ofHex(frozen.relayKeyHex) ?: return RelayCommitResult.NoSetup
-		if (!relayKey.matchesCode(code)) return RelayCommitResult.Mismatched
-		RelayJobService.cancel(context)
-		val replaced = RelayPairing.commit(
-			context,
-			RelayCommitment(
-				instance = setupInstance,
-				relayKeyHex = frozen.relayKeyHex,
-				profileId = profileId,
-				fcmToken = frozen.fcmToken,
-				endpointDigest = digest,
-				resyncTs = frozen.ts,
-			),
-		)
-		replaced?.let { runCatching { UnifiedPush.unregister(context, it) } }
-		PushSettings.setFastSource(context, FastSource.Relay)
-		clear()
-		RelayConfigFile.delete(context)
-		return RelayCommitResult.Matched
-	}
-
-	@Synchronized
 	fun cancel(context: Context) {
 		generation++
 		pendingBegin?.reject(RelayContract.ERROR_CANCELLED)
-		pendingAwait?.reject(RelayContract.ERROR_CANCELLED)
 		abandon(context, instance ?: RelayPairing.setupInstance(context))
 		clear()
-		RelayConfigFile.delete(context)
 	}
 
 	@Synchronized
 	fun endpointArrived(context: Context, endpoint: PushEndpoint, instance: String): Boolean {
 		if (!owns(instance)) return false
-		val keys = endpoint.pubKeySet
-		val digest = keys?.let { EndpointDigest.of(endpoint.url, it.pubKey, it.auth) }
+		val digest = endpoint.pubKeySet?.let { EndpointDigest.of(endpoint.url, it.pubKey, it.auth) }
 		when (phase) {
-			Phase.Registering -> {
-				val signing = vapid
-				if (keys == null || digest == null || signing == null) {
-					failRegistration(context, RelayContract.ERROR_REGISTRATION_FAILED)
-				} else {
-					config = RelayConfig.json(endpoint.url, keys.pubKey, keys.auth, signing.privateKey)
-					endpointDigest = digest
-					phase = Phase.Configuring
-					stopTimeout()
-					pendingBegin?.resolve()
-					pendingBegin = null
-				}
+			Phase.Registering -> if (digest == null) {
+				failRegistration(context, RelayContract.ERROR_REGISTRATION_FAILED)
+			} else {
+				endpointDigest = digest
+				phase = Phase.Enrolling
+				stopTimeout()
 			}
-			Phase.Configuring, Phase.Frozen -> if (digest != endpointDigest) lose(context)
+			Phase.Enrolling -> if (digest != endpointDigest) lose(context)
 			Phase.Choosing, null -> Unit
 		}
 		return true
 	}
 
 	@Synchronized
-	fun messageArrived(content: ByteArray, instance: String): Boolean {
-		if (!owns(instance)) return false
-		if (phase != Phase.Configuring) return true
-		val envelope = SignedEnvelope.split(content) ?: return true
-		val resync = envelope.message() as? RelayResync ?: return true
-		if (!envelope.verifiedBy(resync.relayKey)) return true
-		candidate = RelayCandidate(resync.relayKey.hex, resync.fcmToken, resync.ts)
-		phase = Phase.Frozen
-		pendingAwait?.resolve()
-		pendingAwait = null
-		return true
-	}
+	fun messageArrived(instance: String): Boolean = owns(instance)
 
 	@Synchronized
 	fun registrationFailed(context: Context, reason: FailedReason, instance: String): Boolean {
@@ -194,9 +117,7 @@ object RelaySetup {
 		instance = setupInstance
 		phase = Phase.Registering
 		try {
-			val keys = VapidKeyPair.generate()
-			vapid = keys
-			UnifiedPush.register(context, setupInstance, null, keys.publicKey)
+			UnifiedPush.register(context, setupInstance, null, vapid)
 		} catch (e: Exception) {
 			failRegistration(context, RelayContract.ERROR_REGISTRATION_FAILED)
 			return
@@ -228,9 +149,9 @@ object RelaySetup {
 	}
 
 	private fun lose(context: Context) {
-		pendingAwait?.reject(RelayContract.ERROR_SETUP_LOST)
+		pendingBegin?.reject(RelayContract.ERROR_SETUP_LOST)
+		abandon(context, instance)
 		clear()
-		RelayConfigFile.delete(context)
 	}
 
 	private fun abandon(context: Context, setupInstance: String?) {
@@ -249,11 +170,8 @@ object RelaySetup {
 		phase = null
 		instance = null
 		vapid = null
-		config = null
 		endpointDigest = null
-		candidate = null
 		pendingBegin = null
-		pendingAwait = null
 	}
 
 	private fun markerOf(reason: FailedReason): String = when (reason) {

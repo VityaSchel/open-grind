@@ -250,17 +250,10 @@ import {
 	windowsDiscreetIcon,
 } from "./settings-discreet";
 import {
-	addonSetupFailure,
 	androidNotifications,
-	fastModeWithoutPlayServices,
-	fcmRelaySource,
-	fcmServiceSource,
 	iosNotifications,
 	macosNotifications,
 	notificationCategoryFailure,
-	relayCodeCheckFailure,
-	relayConfigFailures,
-	relaySetupFailures,
 	relayStopped,
 } from "./settings-notifications";
 import {
@@ -495,13 +488,6 @@ export const scenes: Scene[] = [
 	settingSaveFailed,
 	preferencesLoadFailed,
 	androidNotifications,
-	fastModeWithoutPlayServices,
-	fcmServiceSource,
-	fcmRelaySource,
-	addonSetupFailure,
-	relaySetupFailures,
-	relayConfigFailures,
-	relayCodeCheckFailure,
 	relayStopped,
 	notificationCategoryFailure,
 	macosNotifications,

@@ -74,9 +74,6 @@ describe("the fcm-relay commands", () => {
 	it("calls each command by its native name", async () => {
 		const module = await freshModule();
 
-		await module.beginRelaySetup();
-		await module.shareRelayConfig();
-		await module.awaitRelay();
 		await module.registerRelay();
 		await module.unregisterRelay();
 		await module.cancelRelaySetup();
@@ -84,34 +81,12 @@ describe("the fcm-relay commands", () => {
 		await module.dropRelayOrphans();
 
 		expect(invoke.mock.calls.map(([command]) => command)).toEqual([
-			"push_relay_begin",
-			"push_relay_share_config",
-			"push_relay_await",
 			"push_relay_register",
 			"push_relay_unregister",
 			"push_relay_cancel",
 			"push_relay_forget",
 			"push_relay_drop_orphans",
 		]);
-	});
-
-	it("reports whether the config was saved", async () => {
-		const module = await freshModule();
-
-		expect(await module.saveRelayConfig()).toBe(false);
-		invoke.mockResolvedValue(true);
-		expect(await module.saveRelayConfig()).toBe(true);
-		expect(invoke).toHaveBeenCalledWith("push_relay_save_config");
-	});
-
-	it("sends only the code to commit the pairing", async () => {
-		invoke.mockResolvedValue({ matched: true });
-		const module = await freshModule();
-
-		expect(await module.commitRelay("658591")).toEqual({ matched: true });
-		expect(invoke).toHaveBeenCalledWith("push_relay_commit", {
-			code: "658591",
-		});
 	});
 
 	it("reads the pairing status, and a missing one as unpaired", async () => {

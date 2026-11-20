@@ -26,7 +26,7 @@ class RelayPushService : PushService() {
 	override fun onMessage(message: PushMessage, instance: String) {
 		if (!message.decrypted) return
 		val context = applicationContext
-		if (RelaySetup.messageArrived(message.content, instance)) return
+		if (RelaySetup.messageArrived(instance)) return
 		if (instance != RelayPairing.instance(context)) return
 		receive(context, instance, message.content)
 	}

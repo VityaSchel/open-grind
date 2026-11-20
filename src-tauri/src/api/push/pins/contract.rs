@@ -204,15 +204,12 @@ fn every_fast_mode_rejection_classifies_to_its_reason() {
 		("ERROR_TIMED_OUT", PushError::RelayTimedOut),
 		("ERROR_CANCELLED", PushError::RelayCancelled),
 		("ERROR_SETUP_LOST", PushError::RelaySetupLost),
-		("ERROR_NO_SETUP", PushError::RelayNoSetup),
 		("ERROR_UNPAIRED", PushError::RelayUnpaired),
 		(
 			"ERROR_REGISTER_FAILED",
 			PushError::RelayRegisterFailed(None),
 		),
 		("ERROR_ACCOUNT_CHANGED", PushError::RelayAccountChanged),
-		("ERROR_SAVE_FAILED", PushError::RelaySaveFailed(None)),
-		("ERROR_SHARE_FAILED", PushError::RelayShareFailed(None)),
 	];
 	assert_eq!(
 		relay_markers(),

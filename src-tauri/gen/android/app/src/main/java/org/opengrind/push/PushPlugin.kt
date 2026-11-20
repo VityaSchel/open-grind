@@ -7,7 +7,6 @@ import android.content.pm.ApplicationInfo
 import android.content.pm.PackageManager
 import android.os.Build
 import android.webkit.WebView
-import androidx.activity.result.ActivityResult
 import app.tauri.annotation.Command
 import app.tauri.annotation.InvokeArg
 import app.tauri.annotation.Permission
@@ -21,7 +20,6 @@ import app.tauri.plugin.Plugin
 import org.json.JSONObject
 import org.opengrind.addon.AddonGate
 import org.opengrind.addon.AddonLaunchCheck
-import org.opengrind.launchForResult
 import org.unifiedpush.android.connector.UnifiedPush
 
 private const val NOTIFICATION_ALIAS = "postNotification"
@@ -59,12 +57,6 @@ internal class ConversationArgs {
 @InvokeArg
 internal class SourceArgs {
 	var source: String? = null
-}
-
-@InvokeArg
-internal class CommitArgs {
-	lateinit var code: String
-	lateinit var profileId: String
 }
 
 @TauriPlugin(
@@ -167,43 +159,6 @@ class PushPlugin(private val activity: Activity) : Plugin(activity) {
 	@Command
 	fun playServicesAvailable(invoke: Invoke) =
 		invoke.resolve(JSObject().apply { put("available", installed(PLAY_SERVICES_PACKAGE)?.enabled == true) })
-
-	@Command
-	fun beginRelay(invoke: Invoke) = RelaySetup.begin(activity, invoke)
-
-	@Command
-	fun saveRelayConfig(invoke: Invoke) {
-		val config = RelaySetup.config() ?: return invoke.reject(RelayContract.ERROR_NO_SETUP)
-		try {
-			activity.launchForResult(RelayConfigFile.saveIntent()) { result -> savePicked(invoke, result, config) }
-		} catch (e: Exception) {
-			invoke.reject(RelayContract.ERROR_SAVE_FAILED, e.javaClass.simpleName)
-		}
-	}
-
-	@Command
-	fun shareRelayConfig(invoke: Invoke) {
-		val config = RelaySetup.config() ?: return invoke.reject(RelayContract.ERROR_NO_SETUP)
-		try {
-			activity.startActivity(RelayConfigFile.shareIntent(activity, config))
-			invoke.resolve()
-		} catch (e: Exception) {
-			invoke.reject(RelayContract.ERROR_SHARE_FAILED, e.javaClass.simpleName)
-		}
-	}
-
-	@Command
-	fun awaitRelay(invoke: Invoke) = RelaySetup.await(invoke)
-
-	@Command
-	fun commitRelay(invoke: Invoke) {
-		val args = invoke.parseArgs(CommitArgs::class.java)
-		when (RelaySetup.commit(activity.applicationContext, args.code, args.profileId)) {
-			RelayCommitResult.Matched -> invoke.resolve(JSObject().apply { put("matched", true) })
-			RelayCommitResult.Mismatched -> invoke.resolve(JSObject().apply { put("matched", false) })
-			RelayCommitResult.NoSetup -> invoke.reject(RelayContract.ERROR_NO_SETUP)
-		}
-	}
 
 	@Command
 	fun registerRelay(invoke: Invoke) {
@@ -366,22 +321,6 @@ class PushPlugin(private val activity: Activity) : Plugin(activity) {
 		PushNotifier.createChannels(activity)
 		if (mode != PushMode.Fast) PushNotifier.cancelAll(activity)
 		PushSchedule.follow(activity, mode)
-	}
-
-	private fun savePicked(invoke: Invoke, result: ActivityResult, config: ByteArray) {
-		val uri = result.data?.data
-		if (result.resultCode != Activity.RESULT_OK || uri == null) {
-			return invoke.resolve(JSObject().apply { put("saved", false) })
-		}
-		val context = activity.applicationContext
-		Thread({
-			try {
-				RelayConfigFile.write(context, uri, config)
-				invoke.resolve(JSObject().apply { put("saved", true) })
-			} catch (e: Exception) {
-				invoke.reject(RelayContract.ERROR_SAVE_FAILED, e.javaClass.simpleName)
-			}
-		}, "opengrind-relay-save").start()
 	}
 
 	private fun noticeMissingDistributor() {

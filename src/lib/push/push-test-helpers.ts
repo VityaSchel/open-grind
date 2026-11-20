@@ -1,20 +1,15 @@
-import { expect, vi } from "vitest";
+import { vi } from "vitest";
 
 import type {
 	FastSource,
 	NotificationPermission,
 	PushErrorReason,
 	PushToken,
-	RelayCommit,
 	RelayStatus,
 } from "./types";
 
 export const push = {
 	addonReady: vi.fn<() => Promise<void>>(),
-	awaitRelay: vi.fn<() => Promise<void>>(),
-	beginRelaySetup: vi.fn<() => Promise<void>>(),
-	cancelRelaySetup: vi.fn<() => Promise<void>>(),
-	commitRelay: vi.fn<(code: string) => Promise<RelayCommit>>(),
 	currentFastSource: vi.fn<() => Promise<FastSource | null>>(),
 	currentMode: vi.fn<() => Promise<"slow" | "fast">>(),
 	deletePushToken: vi.fn<() => Promise<void>>(),
@@ -34,11 +29,9 @@ export const push = {
 	relayStatus: vi.fn<() => Promise<RelayStatus>>(),
 	requestNotificationPermission:
 		vi.fn<() => Promise<NotificationPermission>>(),
-	saveRelayConfig: vi.fn<() => Promise<boolean>>(),
 	setFastSource: vi.fn<(source: FastSource) => Promise<void>>(),
 	setMode: vi.fn<(mode: "slow" | "fast") => Promise<void>>(),
 	setNotificationsEnabled: vi.fn<(enabled: boolean) => Promise<void>>(),
-	shareRelayConfig: vi.fn<() => Promise<void>>(),
 	unregisterRelay: vi.fn<() => Promise<void>>(),
 };
 
@@ -95,14 +88,6 @@ export const failureLabels = {
 	disable: "Couldn’t disable notifications",
 	enableFastMode: "Couldn’t enable Fast Mode for push notifications",
 	switchToSlowMode: "Couldn’t switch push notifications to Slow Mode",
-	relayNoDistributor:
-		"Install a UnifiedPush distributor app, such as ntfy, to use fcm-relay",
-	relayActionRequired:
-		"Finish setting up your UnifiedPush distributor app, then try again",
-	relaySetup: "Couldn’t set up fcm-relay",
-	relaySave: "Couldn’t save the fcm-relay config",
-	relayShare: "Couldn’t share the fcm-relay config",
-	relayCodeCheck: "Couldn’t check the verification code",
 	relayStopped: "fcm-relay stopped working. Configure Fast Mode again.",
 	relayStoppedAction: "Configure",
 };
@@ -229,10 +214,6 @@ export function resetPushMocks(): void {
 	stored.notificationsEnabled = true;
 	nativeMode("slow");
 	push.addonReady.mockResolvedValue(undefined);
-	push.awaitRelay.mockResolvedValue(undefined);
-	push.beginRelaySetup.mockResolvedValue(undefined);
-	push.cancelRelaySetup.mockResolvedValue(undefined);
-	push.commitRelay.mockResolvedValue({ matched: true });
 	push.currentFastSource.mockResolvedValue("addon");
 	push.deletePushToken.mockResolvedValue(undefined);
 	push.fastModeOptions.mockReturnValue(["addon", "relay"]);
@@ -241,9 +222,7 @@ export function resetPushMocks(): void {
 	push.playServicesAvailable.mockResolvedValue(true);
 	push.registerRelay.mockResolvedValue(undefined);
 	push.relayStatus.mockResolvedValue({ paired: true, broken: false });
-	push.saveRelayConfig.mockResolvedValue(true);
 	push.setFastSource.mockResolvedValue(undefined);
-	push.shareRelayConfig.mockResolvedValue(undefined);
 	push.unregisterRelay.mockResolvedValue(undefined);
 	push.mintPushToken.mockResolvedValue(token);
 	push.notificationPermission.mockResolvedValue(granted);
@@ -270,24 +249,4 @@ export async function configuredWith(source: FastSource | null) {
 	vi.clearAllMocks();
 	order.length = 0;
 	return module;
-}
-
-export async function atRelayStep(
-	step: "config" | "verify",
-	source: FastSource | null = null,
-) {
-	const module = await configuredWith(source);
-	module.openFastModeConfig();
-	await module.chooseFastSource("relay");
-	if (step === "verify")
-		await vi.waitFor(() => {
-			expect(module.notificationSettings.relayStep).toBe("verify");
-		});
-	return module;
-}
-
-export function holdRelayConnection() {
-	const connection = Promise.withResolvers<void>();
-	push.awaitRelay.mockReturnValue(connection.promise);
-	return connection;
 }

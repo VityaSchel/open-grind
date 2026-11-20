@@ -21,8 +21,6 @@ import {
 	pushSignalSchema,
 	type PushToken,
 	pushTokenSchema,
-	type RelayCommit,
-	relayCommitSchema,
 	type RelayStatus,
 	relayStatusSchema,
 	shownConversationsSchema,
@@ -128,26 +126,6 @@ export function fastModeOptions(): FastSource[] {
 		case "windows":
 			return [];
 	}
-}
-
-export async function beginRelaySetup(): Promise<void> {
-	await invoke("push_relay_begin");
-}
-
-export async function saveRelayConfig(): Promise<boolean> {
-	return (await invoke<boolean | null>("push_relay_save_config")) === true;
-}
-
-export async function shareRelayConfig(): Promise<void> {
-	await invoke("push_relay_share_config");
-}
-
-export async function awaitRelay(): Promise<void> {
-	await invoke("push_relay_await");
-}
-
-export async function commitRelay(code: string): Promise<RelayCommit> {
-	return relayCommitSchema.parse(await invoke("push_relay_commit", { code }));
 }
 
 export async function registerRelay(): Promise<void> {

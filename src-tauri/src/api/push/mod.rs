@@ -25,7 +25,6 @@ use serde::{Deserialize, Serialize};
 use tauri::AppHandle;
 
 use crate::error::AppError;
-use crate::state::AppState;
 
 const MINT_ATTEMPTS: usize = 3;
 const MINT_RETRY: Duration = Duration::from_secs(2);
@@ -118,11 +117,6 @@ impl FastSource {
 pub struct RelayStatus {
 	pub paired: bool,
 	pub broken: bool,
-}
-
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
-pub struct RelayCommit {
-	pub matched: bool,
 }
 
 #[derive(Debug, Clone, Serialize)]
@@ -232,36 +226,6 @@ pub async fn push_play_services(app: AppHandle) -> Result<bool, AppError> {
 }
 
 #[tauri::command]
-pub async fn push_relay_begin(app: AppHandle) -> Result<(), AppError> {
-	Ok(backend::relay_begin(&app).await?)
-}
-
-#[tauri::command]
-pub async fn push_relay_save_config(app: AppHandle) -> Result<bool, AppError> {
-	Ok(backend::relay_save_config(&app).await?)
-}
-
-#[tauri::command]
-pub async fn push_relay_share_config(app: AppHandle) -> Result<(), AppError> {
-	Ok(backend::relay_share_config(&app).await?)
-}
-
-#[tauri::command]
-pub async fn push_relay_await(app: AppHandle) -> Result<(), AppError> {
-	Ok(backend::relay_await(&app).await?)
-}
-
-#[tauri::command]
-pub async fn push_relay_commit(
-	app: AppHandle,
-	state: tauri::State<'_, AppState>,
-	code: String,
-) -> Result<RelayCommit, AppError> {
-	let profile_id = signed_in_profile(state.client()?)?;
-	Ok(backend::relay_commit(&app, code, profile_id).await?)
-}
-
-#[tauri::command]
 pub async fn push_relay_register(app: AppHandle) -> Result<(), AppError> {
 	Ok(backend::relay_register(&app).await?)
 }
@@ -357,18 +321,6 @@ pub fn push_watch(
 	on_event: tauri::ipc::Channel<PushSignal>,
 ) -> Result<(), AppError> {
 	Ok(backend::watch(&app, on_event)?)
-}
-
-fn signed_in_profile(
-	client: &grindr::GrindrClient,
-) -> Result<String, AppError> {
-	let profile_id = client
-		.session_receiver()
-		.borrow()
-		.as_ref()
-		.and_then(|session| session.credentials.profile_id.clone())
-		.filter(|profile_id| !profile_id.is_empty());
-	profile_id.ok_or(AppError::NotSignedIn)
 }
 
 fn split_token(token: String) -> Result<PushToken, PushError> {
@@ -471,44 +423,6 @@ mod tests {
 		}
 	}
 
-	fn client_signed_in_as(profile_id: Option<&str>) -> grindr::GrindrClient {
-		grindr::GrindrClient::new(
-			grindr::DeviceInfo::generate(),
-			Some(grindr::Session {
-				credentials: grindr::Credentials {
-					email: "user@example.com".to_owned(),
-					profile_id: profile_id.map(str::to_owned),
-					auth_token: "auth-token".to_owned(),
-					kind: grindr::SessionKind::Email,
-					third_party_user_id: None,
-				},
-				token: None,
-			}),
-		)
-		.unwrap()
-	}
-
-	#[test]
-	fn a_relay_commit_pairs_the_signed_in_profile() {
-		assert_eq!(
-			signed_in_profile(&client_signed_in_as(Some("42"))).unwrap(),
-			"42"
-		);
-		for profile_id in [None, Some("")] {
-			assert!(matches!(
-				signed_in_profile(&client_signed_in_as(profile_id)),
-				Err(AppError::NotSignedIn)
-			));
-		}
-		let signed_out =
-			grindr::GrindrClient::new(grindr::DeviceInfo::generate(), None)
-				.unwrap();
-		assert!(matches!(
-			signed_in_profile(&signed_out),
-			Err(AppError::NotSignedIn)
-		));
-	}
-
 	#[test]
 	fn the_relay_answers_decode_whole() {
 		assert_eq!(
@@ -520,13 +434,6 @@ mod tests {
 				paired: true,
 				broken: false,
 			}
-		);
-		assert_eq!(
-			serde_json::from_value::<RelayCommit>(
-				serde_json::json!({ "matched": true })
-			)
-			.unwrap(),
-			RelayCommit { matched: true }
 		);
 	}
 

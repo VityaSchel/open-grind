@@ -4,7 +4,7 @@ use tauri::{AppHandle, Manager, Wry};
 
 use super::{
 	Announcement, FastSource, NotificationPermission, PushCategory, PushError,
-	PushMode, PushSignal, RelayCommit, RelayStatus,
+	PushMode, PushSignal, RelayStatus,
 };
 use crate::plugin_rejection::classify;
 
@@ -103,18 +103,6 @@ struct AvailableResponse {
 	available: bool,
 }
 
-#[derive(Deserialize)]
-struct SavedResponse {
-	saved: bool,
-}
-
-#[derive(Serialize)]
-#[serde(rename_all = "camelCase")]
-struct CommitRequest {
-	code: String,
-	profile_id: String,
-}
-
 pub async fn addon_ready(app: &AppHandle) -> Result<(), PushError> {
 	run(app, "addonReady", ()).await
 }
@@ -206,32 +194,6 @@ pub async fn play_services(app: &AppHandle) -> Result<bool, PushError> {
 	call::<AvailableResponse>(app, "playServicesAvailable", ())
 		.await
 		.map(|response| response.available)
-}
-
-pub async fn relay_begin(app: &AppHandle) -> Result<(), PushError> {
-	run(app, "beginRelay", ()).await
-}
-
-pub async fn relay_save_config(app: &AppHandle) -> Result<bool, PushError> {
-	call::<SavedResponse>(app, "saveRelayConfig", ())
-		.await
-		.map(|response| response.saved)
-}
-
-pub async fn relay_share_config(app: &AppHandle) -> Result<(), PushError> {
-	run(app, "shareRelayConfig", ()).await
-}
-
-pub async fn relay_await(app: &AppHandle) -> Result<(), PushError> {
-	run(app, "awaitRelay", ()).await
-}
-
-pub async fn relay_commit(
-	app: &AppHandle,
-	code: String,
-	profile_id: String,
-) -> Result<RelayCommit, PushError> {
-	call(app, "commitRelay", CommitRequest { code, profile_id }).await
 }
 
 pub async fn relay_register(app: &AppHandle) -> Result<(), PushError> {

@@ -15,10 +15,6 @@ export const relayStatusSchema = z.object({
 
 export type RelayStatus = z.infer<typeof relayStatusSchema>;
 
-export const relayCommitSchema = z.object({ matched: z.boolean() });
-
-export type RelayCommit = z.infer<typeof relayCommitSchema>;
-
 export const pushCategorySchema = z.object({
 	category: z.enum(["messages", "taps"]),
 	enabled: z.boolean(),
@@ -94,12 +90,9 @@ export const pushErrorSchema = z.object({
 		"relayTimedOut",
 		"relayCancelled",
 		"relaySetupLost",
-		"relayNoSetup",
 		"relayUnpaired",
 		"relayRegisterFailed",
 		"relayAccountChanged",
-		"relaySaveFailed",
-		"relayShareFailed",
 		"failed",
 	]),
 	detail: z.string().nullish(),

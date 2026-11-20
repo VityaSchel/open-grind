@@ -19,7 +19,7 @@ use tauri_plugin_opener::OpenerExt;
 
 use super::{
 	Announcement, Category, FastSource, NotificationPermission, PushCategory,
-	PushError, PushMode, PushSignal, RelayCommit, RelayStatus,
+	PushError, PushMode, PushSignal, RelayStatus,
 };
 use state::DesktopPush;
 
@@ -136,30 +136,6 @@ pub async fn set_fast_source(
 
 pub async fn play_services(_app: &AppHandle) -> Result<bool, PushError> {
 	Ok(false)
-}
-
-pub async fn relay_begin(_app: &AppHandle) -> Result<(), PushError> {
-	Err(PushError::UnsupportedPlatform)
-}
-
-pub async fn relay_save_config(_app: &AppHandle) -> Result<bool, PushError> {
-	Err(PushError::UnsupportedPlatform)
-}
-
-pub async fn relay_share_config(_app: &AppHandle) -> Result<(), PushError> {
-	Err(PushError::UnsupportedPlatform)
-}
-
-pub async fn relay_await(_app: &AppHandle) -> Result<(), PushError> {
-	Err(PushError::UnsupportedPlatform)
-}
-
-pub async fn relay_commit(
-	_app: &AppHandle,
-	_code: String,
-	_profile_id: String,
-) -> Result<RelayCommit, PushError> {
-	Err(PushError::UnsupportedPlatform)
 }
 
 pub async fn relay_register(_app: &AppHandle) -> Result<(), PushError> {

@@ -10,13 +10,11 @@
 	let {
 		open = $bindable(false),
 		dismissible = true,
-		repositionInputs = true,
 		onDismissBlocked,
 		children,
 	}: {
 		open?: boolean;
 		dismissible?: boolean;
-		repositionInputs?: boolean;
 		onDismissBlocked?: () => void;
 		children?: Snippet<[{ desktop: boolean }]>;
 	} = $props();
@@ -47,7 +45,7 @@
 		{@render children?.({ desktop: true })}
 	</Dialog.Root>
 {:else}
-	<Drawer.Root bind:open {dismissible} {repositionInputs}>
+	<Drawer.Root bind:open {dismissible}>
 		{@render children?.({ desktop: false })}
 	</Drawer.Root>
 {/if}

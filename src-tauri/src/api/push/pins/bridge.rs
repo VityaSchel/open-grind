@@ -30,7 +30,7 @@ fn every_command_the_bridge_sends_is_one_the_android_plugin_answers() {
 	assert!(
 		bridge.contains("dismissConversation")
 			&& bridge.contains("watchPush")
-			&& bridge.contains("commitRelay")
+			&& bridge.contains("registerRelay")
 			&& bridge.len() > 10,
 		"the bridge commands were not parsed: {bridge:?}"
 	);
@@ -93,7 +93,6 @@ fn every_argument_the_bridge_sends_is_named_as_the_android_plugin_reads_it() {
 			"onEvent",
 			"category",
 			"source",
-			"profileId",
 		]
 		.iter()
 		.all(|name| sent.contains(*name)),
