@@ -416,6 +416,8 @@ pub fn run() {
             backup_exclusion::exclude_from_backups(app.handle());
             #[cfg(target_os = "ios")]
             background_task::install(app.handle());
+            #[cfg(target_os = "ios")]
+            api::push::ios::install();
             #[cfg(target_os = "macos")]
             scroll_phase::macos::install(app.handle().clone());
             #[cfg(target_os = "android")]
