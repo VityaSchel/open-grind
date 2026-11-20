@@ -75,7 +75,7 @@
 <ul
 	bind:this={options}
 	aria-label={t("settings.notifications.fastConfig.title")}
-	class="overflow-hidden rounded-2xl border border-border"
+	class="overflow-hidden rounded-[calc(var(--radius-4xl)_-_--spacing(6))] border border-border"
 >
 	{#each fastModeOptions() as source (source)}
 		{@const modifies =
