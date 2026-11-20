@@ -1,6 +1,7 @@
 use std::collections::BTreeMap;
 
 use super::{Edit, Enrollment, RelayBreak, RelayCommitment};
+use crate::credential::Credential;
 use crate::relay_key::RelayKey;
 use crate::resync_ts::RESYNC_SKEW_SECONDS;
 use crate::test_support::{
@@ -8,11 +9,26 @@ use crate::test_support::{
 	NOW, OTHER_PROFILE, P256DH, PROFILE, REFERENCE_PUBLIC, SMALL_PUBLIC,
 };
 
+const APP_KEY_SECRET: &str = "q1Zk3sV0dW8yQm5hR2xpYQ";
+
 fn enrolled() -> Enrollment {
 	Enrollment {
-		to: DEVICE_TOKEN.to_owned(),
+		to: Some(DEVICE_TOKEN.to_owned()),
 		p256dh: P256DH.to_owned(),
-		auth: AUTH_SECRET.to_owned(),
+		credential: Credential::Auth(AUTH_SECRET.to_owned()),
+	}
+}
+
+fn delegated_commitment() -> RelayCommitment {
+	RelayCommitment {
+		instance: "relay-a".to_owned(),
+		relay_key_hex: REFERENCE_PUBLIC.to_owned(),
+		profile_id: PROFILE.to_owned(),
+		fcm_token: "id:t1".to_owned(),
+		to: None,
+		p256dh: P256DH.to_owned(),
+		credential: Credential::AppKey(APP_KEY_SECRET.to_owned()),
+		resync_ts: NOW,
 	}
 }
 
@@ -282,8 +298,8 @@ fn a_commit_stores_the_enrolled_triple_and_it_reads_back() {
 }
 
 #[test]
-fn an_enrollment_reads_back_only_while_all_three_values_are_stored() {
-	for missing in ["to", "p256dh", "auth"] {
+fn an_enrollment_needs_the_p256dh_and_its_credential() {
+	for missing in ["p256dh", "auth"] {
 		let bench = PairingBench::new();
 		bench.pair_instance("relay-a");
 		bench.store().values.borrow_mut().remove(missing);
@@ -292,40 +308,124 @@ fn an_enrollment_reads_back_only_while_all_three_values_are_stored() {
 }
 
 #[test]
-fn forgetting_the_pairing_clears_the_enrolled_triple() {
+fn an_enrollment_without_a_destination_reads_back_without_one() {
 	let bench = PairingBench::new();
 	bench.pair_instance("relay-a");
-	bench.ledger.forget();
+	bench.store().values.borrow_mut().remove("to");
+	assert_eq!(
+		bench.ledger.enrollment(),
+		Some(Enrollment {
+			to: None,
+			..enrolled()
+		})
+	);
+}
+
+#[test]
+fn a_store_written_before_app_keys_reads_back_as_an_auth_enrollment() {
+	let bench = PairingBench::new();
+	bench.store().values.borrow_mut().extend([
+		("to".to_owned(), text(DEVICE_TOKEN)),
+		("p256dh".to_owned(), text(P256DH)),
+		("auth".to_owned(), text(AUTH_SECRET)),
+	]);
+	assert_eq!(bench.ledger.enrollment(), Some(enrolled()));
+}
+
+#[test]
+fn a_delegated_commit_stores_only_the_p256dh_and_the_app_key() {
+	let bench = PairingBench::new();
+	bench.ledger.commit(&delegated_commitment());
+	let values = bench.values();
+	assert_eq!(values.get("app_key"), Some(&text(APP_KEY_SECRET)));
+	assert_eq!(values.get("p256dh"), Some(&text(P256DH)));
+	for absent in ["to", "auth"] {
+		assert!(!values.contains_key(absent), "{absent}");
+	}
+	assert_eq!(
+		bench.ledger.enrollment(),
+		Some(Enrollment {
+			to: None,
+			p256dh: P256DH.to_owned(),
+			credential: Credential::AppKey(APP_KEY_SECRET.to_owned()),
+		})
+	);
+}
+
+#[test]
+fn a_commit_replaces_the_other_credential_and_destination() {
+	let bench = PairingBench::new();
+	bench.ledger.commit(&delegated_commitment());
+	bench.pair_instance("relay-a");
+	assert!(!bench.values().contains_key("app_key"));
+	assert_eq!(bench.ledger.enrollment(), Some(enrolled()));
+
+	bench.ledger.commit(&delegated_commitment());
+	assert!(!bench.values().contains_key("auth"));
+	assert!(!bench.values().contains_key("to"));
+}
+
+#[test]
+fn an_enrollment_holding_both_credentials_is_refused() {
+	let bench = PairingBench::new();
+	bench.pair_instance("relay-a");
+	bench
+		.store()
+		.values
+		.borrow_mut()
+		.insert("app_key".to_owned(), text(APP_KEY_SECRET));
 	assert_eq!(bench.ledger.enrollment(), None);
-	for key in ["to", "p256dh", "auth"] {
-		assert!(!bench.values().contains_key(key), "{key}");
+}
+
+#[test]
+fn forgetting_the_pairing_clears_the_enrollment() {
+	for commit in [
+		|bench: &PairingBench| {
+			bench.pair_instance("relay-a");
+		},
+		|bench: &PairingBench| {
+			bench.ledger.commit(&delegated_commitment());
+		},
+	] {
+		let bench = PairingBench::new();
+		commit(&bench);
+		bench.ledger.forget();
+		assert_eq!(bench.ledger.enrollment(), None);
+		for key in ["to", "p256dh", "auth", "app_key"] {
+			assert!(!bench.values().contains_key(key), "{key}");
+		}
 	}
 }
 
 #[test]
-fn debug_output_never_shows_the_auth_secret() {
+fn debug_output_never_shows_either_secret() {
 	let commitment = RelayCommitment {
-		instance: "relay-a".to_owned(),
-		relay_key_hex: REFERENCE_PUBLIC.to_owned(),
-		profile_id: PROFILE.to_owned(),
-		fcm_token: "id:t1".to_owned(),
-		to: DEVICE_TOKEN.to_owned(),
-		p256dh: P256DH.to_owned(),
-		auth: AUTH_SECRET.to_owned(),
-		resync_ts: NOW,
+		to: Some(DEVICE_TOKEN.to_owned()),
+		credential: Credential::Auth(AUTH_SECRET.to_owned()),
+		..delegated_commitment()
 	};
 	let shown = [
 		format!("{commitment:?}"),
+		format!("{:?}", delegated_commitment()),
 		format!("{:?}", enrolled()),
+		format!("{:?}", bench_enrollment_with_app_key()),
 		format!("{:?}", Edit::put_string("auth", AUTH_SECRET)),
+		format!("{:?}", Edit::put_string("app_key", APP_KEY_SECRET)),
 	];
 	for shown in shown {
 		assert!(!shown.contains(AUTH_SECRET), "{shown}");
+		assert!(!shown.contains(APP_KEY_SECRET), "{shown}");
 	}
 	assert!(format!("{commitment:?}").contains(DEVICE_TOKEN));
 	assert!(format!("{:?}", enrolled()).contains(P256DH));
 	assert!(format!("{:?}", Edit::put_string("to", DEVICE_TOKEN))
 		.contains(DEVICE_TOKEN));
+}
+
+fn bench_enrollment_with_app_key() -> Option<Enrollment> {
+	let bench = PairingBench::new();
+	bench.ledger.commit(&delegated_commitment());
+	bench.ledger.enrollment()
 }
 
 #[test]

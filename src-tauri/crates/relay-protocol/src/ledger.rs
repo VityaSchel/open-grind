@@ -2,6 +2,7 @@ use std::collections::BTreeSet;
 use std::fmt;
 use std::sync::{Mutex, MutexGuard, PoisonError};
 
+use crate::credential::Credential;
 use crate::relay_key::RelayKey;
 use crate::resync_ts::clamped_resync_ts;
 use crate::seen::seen_remember;
@@ -16,6 +17,8 @@ const PENDING_DELETE: &str = "pending_delete";
 const TO: &str = "to";
 const P256DH: &str = "p256dh";
 const AUTH: &str = "auth";
+const APP_KEY: &str = "app_key";
+const SECRET_KEYS: [&str; 2] = [AUTH, APP_KEY];
 const LAST_RESYNC_TS: &str = "last_resync_ts";
 const SEEN: &str = "seen";
 const BROKEN: &str = "broken";
@@ -95,7 +98,7 @@ impl fmt::Debug for Edit {
 			Edit::PutString { key, value } => {
 				let mut shown = formatter.debug_struct("PutString");
 				shown.field("key", key);
-				if key == AUTH {
+				if SECRET_KEYS.contains(&key.as_str()) {
 					shown.finish_non_exhaustive()
 				} else {
 					shown.field("value", value).finish()
@@ -153,47 +156,31 @@ impl RelayBreak {
 	}
 }
 
-#[derive(Clone, PartialEq, Eq)]
+#[derive(Debug, Clone, PartialEq, Eq)]
 pub struct RelayCommitment {
 	pub instance: String,
 	pub relay_key_hex: String,
 	pub profile_id: String,
 	pub fcm_token: String,
-	pub to: String,
+	pub to: Option<String>,
 	pub p256dh: String,
-	pub auth: String,
+	pub credential: Credential,
 	pub resync_ts: i64,
 }
 
-impl fmt::Debug for RelayCommitment {
-	fn fmt(&self, formatter: &mut fmt::Formatter<'_>) -> fmt::Result {
-		formatter
-			.debug_struct("RelayCommitment")
-			.field("instance", &self.instance)
-			.field("relay_key_hex", &self.relay_key_hex)
-			.field("profile_id", &self.profile_id)
-			.field("fcm_token", &self.fcm_token)
-			.field("to", &self.to)
-			.field("p256dh", &self.p256dh)
-			.field("resync_ts", &self.resync_ts)
-			.finish_non_exhaustive()
-	}
-}
-
-#[derive(Clone, PartialEq, Eq)]
+#[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Enrollment {
-	pub to: String,
+	pub to: Option<String>,
 	pub p256dh: String,
-	pub auth: String,
+	pub credential: Credential,
 }
 
-impl fmt::Debug for Enrollment {
-	fn fmt(&self, formatter: &mut fmt::Formatter<'_>) -> fmt::Result {
-		formatter
-			.debug_struct("Enrollment")
-			.field("to", &self.to)
-			.field("p256dh", &self.p256dh)
-			.finish_non_exhaustive()
+impl Credential {
+	fn stored(&self) -> (&'static str, &str, &'static str) {
+		match self {
+			Credential::Auth(auth) => (AUTH, auth, APP_KEY),
+			Credential::AppKey(app_key) => (APP_KEY, app_key, AUTH),
+		}
 	}
 }
 
@@ -261,10 +248,17 @@ impl<S: Store> Ledger<S> {
 
 	pub fn enrollment(&self) -> Option<Enrollment> {
 		let _guard = self.guard();
+		let p256dh = self.store.string(P256DH)?;
+		let credential =
+			match (self.store.string(AUTH), self.store.string(APP_KEY)) {
+				(Some(auth), None) => Credential::Auth(auth),
+				(None, Some(app_key)) => Credential::AppKey(app_key),
+				_ => return None,
+			};
 		Some(Enrollment {
-			to: self.store.string(TO)?,
-			p256dh: self.store.string(P256DH)?,
-			auth: self.store.string(AUTH)?,
+			to: self.store.string(TO),
+			p256dh,
+			credential,
 		})
 	}
 
@@ -315,6 +309,8 @@ impl<S: Store> Ledger<S> {
 		retired.remove(&commitment.fcm_token);
 		let resync_ts =
 			clamped_resync_ts(commitment.resync_ts, (self.now_seconds)());
+		let (secret_key, secret, other_secret_key) =
+			commitment.credential.stored();
 		self.store.edit(vec![
 			Edit::put_string(INSTANCE, &commitment.instance),
 			Edit::put_string(RELAY_KEY, &commitment.relay_key_hex),
@@ -323,9 +319,13 @@ impl<S: Store> Ledger<S> {
 			Edit::remove(DELETED_TOKEN),
 			Edit::remove(REGISTERED),
 			Edit::put_strings(PENDING_DELETE, retired),
-			Edit::put_string(TO, &commitment.to),
+			match &commitment.to {
+				Some(to) => Edit::put_string(TO, to),
+				None => Edit::remove(TO),
+			},
 			Edit::put_string(P256DH, &commitment.p256dh),
-			Edit::put_string(AUTH, &commitment.auth),
+			Edit::put_string(secret_key, secret),
+			Edit::remove(other_secret_key),
 			Edit::put_long(LAST_RESYNC_TS, resync_ts),
 			Edit::remove(SEEN),
 			Edit::remove(BROKEN),

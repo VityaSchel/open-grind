@@ -10,6 +10,7 @@ use boring2::ecdsa::EcdsaSig;
 use boring2::pkey::Private;
 use boring2::sha::Sha256;
 
+use crate::credential::Credential;
 use crate::hex;
 use crate::ledger::{Edit, Ledger, RelayCommitment, Store};
 use crate::p256;
@@ -288,9 +289,9 @@ impl PairingBench {
 			relay_key_hex: pairing.key.to_owned(),
 			profile_id: pairing.profile_id.to_owned(),
 			fcm_token: pairing.token.to_owned(),
-			to: DEVICE_TOKEN.to_owned(),
+			to: Some(DEVICE_TOKEN.to_owned()),
 			p256dh: P256DH.to_owned(),
-			auth: AUTH_SECRET.to_owned(),
+			credential: Credential::Auth(AUTH_SECRET.to_owned()),
 			resync_ts: pairing.ts,
 		})
 	}

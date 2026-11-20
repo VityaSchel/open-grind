@@ -1,3 +1,4 @@
+mod credential;
 mod envelope;
 mod hex;
 mod ledger;
@@ -12,6 +13,7 @@ mod seen;
 mod test_support;
 mod web_push;
 
+pub use credential::Credential;
 pub use envelope::SignedEnvelope;
 pub use ledger::{
 	Edit, Enrollment, Ledger, OrphanedTokens, RelayBreak, RelayCommitment,
