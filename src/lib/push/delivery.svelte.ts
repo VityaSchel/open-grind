@@ -42,6 +42,7 @@ import {
 import {
 	forgetAddonRegistration,
 	forgetPushRegistration,
+	forgetRelayPairing,
 	forgetRelayRegistration,
 } from "./teardown";
 import type {
@@ -262,7 +263,7 @@ async function enableAddon(): Promise<void> {
 		notificationState.fastSource = "addon";
 		await setMode("fast");
 		notificationState.mode = "fast";
-		if (previous === "relay") await retireRelay();
+		if (previous === "relay") await forgetRelayPairing();
 	} catch (error) {
 		showErrorToast({
 			label: t(pushFailures.enableFastMode),
@@ -332,7 +333,7 @@ async function enrollRelayAgain(): Promise<void> {
 }
 
 async function abandonRelaySetup(): Promise<false> {
-	await retireRelay();
+	await forgetRelayPairing();
 	return false;
 }
 
@@ -346,13 +347,6 @@ function reportRelayFailure(error: unknown): void {
 			error: explainedPushError(error),
 		});
 	else toast.error(t(hint));
-}
-
-async function retireRelay(): Promise<void> {
-	await forgetRelayRegistration();
-	await forgetRelay().catch((error: unknown) => {
-		console.error("Failed to forget the push server pairing", error);
-	});
 }
 
 async function retireAddonToken(): Promise<void> {
@@ -379,6 +373,7 @@ async function switchToSlow(): Promise<void> {
 		await forgetPushRegistration();
 		await setMode("slow");
 		notificationState.mode = "slow";
+		await readFastSource();
 		await deletePushToken().catch(() => {});
 	} catch (error) {
 		showErrorToast({ label: t(pushFailures.switchToSlowMode), error });

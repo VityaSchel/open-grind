@@ -46,6 +46,23 @@ class RelayRegistrarTest {
 	}
 
 	@Test
+	fun `withdrawing consent from a well used pairing leaves only the record to unenroll`() {
+		bench.pair("relay-a", token = "id:t0")
+		ledger.recordRegistered("id:t0")
+		ledger.acceptResync("relay-a", ts = NOW + 10, fcmToken = "id:t1")
+		ledger.recordRegistered("id:t1")
+		ledger.seenBefore("aa")
+		ledger.recordChecked()
+		ledger.setSetupInstance("relay-b")
+		ledger.endpointChanged("relay-a", RelayFixtures.enrollment(to = "https://up.example.net/next"))
+		assertEquals(RelayOutcome.Done, registrar.unregisterAll())
+		assertTrue(ledger.forget())
+		assertNull(ledger.orphans())
+		assertEquals(setOf(RelayFixtures.enrollment().record), ledger.orphanedRecords())
+		assertEquals(setOf("orphaned_records"), bench.store.values.keys)
+	}
+
+	@Test
 	fun `a current token Grindr deleted is neither deleted again nor orphaned`() {
 		bench.pair("relay-a", token = "id:t0")
 		assertEquals(RelayOutcome.Done, registrar.unregisterAll())

@@ -72,6 +72,7 @@ async function reconcile(): Promise<void> {
 	if (stored && permission?.granted === false) {
 		dismissRelayConsent();
 		await stopNotifications().catch(() => {});
+		await readDelivery();
 		return;
 	}
 	await setNotificationsEnabled(stored).catch(() => {});
@@ -79,6 +80,13 @@ async function reconcile(): Promise<void> {
 	if (notificationState.mode === "fast") await checkFastDelivery();
 	else if (fastModeOptions().includes("relay"))
 		await maintainRelayDelivery({ followBreaks: false });
+}
+
+async function readDelivery(): Promise<void> {
+	notificationState.mode = await currentMode().catch(
+		() => notificationState.mode,
+	);
+	await readFastSource();
 }
 
 async function refreshFastSource(): Promise<void> {
@@ -180,6 +188,7 @@ async function turnNotificationsOff(): Promise<void> {
 	notificationState.phase = "working";
 	try {
 		await stopNotifications();
+		await readDelivery();
 	} catch (error) {
 		showErrorToast({ label: t(pushFailures.disable), error });
 	} finally {

@@ -3,8 +3,11 @@ import { setPreferences } from "#lib/app-data/preferences.svelte.ts";
 import {
 	currentFastSource,
 	deletePushToken,
+	fastModeOptions,
+	forgetRelay,
 	inFastMode,
 	mintPushToken,
+	relayStatus,
 	setNotificationsEnabled,
 	unregisterRelay,
 } from "./index";
@@ -15,9 +18,10 @@ export async function forgetPushRegistration(): Promise<void> {
 			await forgetFastAddonRegistration();
 			return;
 		case "relay":
-			await forgetRelayRegistration();
+			await forgetRelayPairing();
 			return;
 		case null:
+			if (await relayPaired()) await forgetRelayPairing();
 			return;
 	}
 }
@@ -28,7 +32,14 @@ export async function forgetFastAddonRegistration(): Promise<void> {
 
 export async function forgetRelayRegistration(): Promise<void> {
 	await unregisterRelay().catch((error: unknown) => {
-		console.error("Failed to unregister the fcm-relay token", error);
+		console.error("Failed to unregister the push server token", error);
+	});
+}
+
+export async function forgetRelayPairing(): Promise<void> {
+	await forgetRelayRegistration();
+	await forgetRelay().catch((error: unknown) => {
+		console.error("Failed to forget the push server pairing", error);
 	});
 }
 
@@ -45,4 +56,9 @@ export async function stopNotifications(): Promise<void> {
 	await setPreferences({ notificationsEnabled: false });
 	await forgetPushRegistration();
 	await deletePushToken().catch(() => {});
+}
+
+async function relayPaired(): Promise<boolean> {
+	if (!fastModeOptions().includes("relay")) return false;
+	return (await relayStatus().catch(() => null))?.paired === true;
 }

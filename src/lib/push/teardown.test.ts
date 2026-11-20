@@ -9,6 +9,7 @@ import {
 	recordOrder,
 	resetPushMocks,
 	token,
+	unpaired,
 } from "./push-test-helpers";
 
 vi.mock("./index", () => push);
@@ -36,23 +37,45 @@ describe("forgetting the Grindr registration", () => {
 		expect(push.unregisterRelay).not.toHaveBeenCalled();
 	});
 
-	it("asks Android to unregister the fcm-relay token when fcm-relay delivers Fast Mode", async () => {
+	it("deletes the push server token at Grindr and then forgets the pairing", async () => {
 		push.currentFastSource.mockResolvedValue("relay");
+		recordOrder();
 		const module = await freshModule();
 
 		await module.forgetPushRegistration();
 
-		expect(push.unregisterRelay).toHaveBeenCalledOnce();
+		expect(order).toEqual(["unregisterRelay", "forgetRelay"]);
 		expect(push.mintPushToken).not.toHaveBeenCalled();
-		expect(push.forgetRelay).not.toHaveBeenCalled();
 	});
 
-	it("carries on when the fcm-relay token cannot be unregistered", async () => {
+	it("still forgets the pairing when the push server token cannot be deleted at Grindr", async () => {
 		push.currentFastSource.mockResolvedValue("relay");
 		push.unregisterRelay.mockRejectedValue(new Error("offline"));
 		const module = await freshModule();
 
 		await expect(module.forgetPushRegistration()).resolves.toBeUndefined();
+		expect(push.forgetRelay).toHaveBeenCalledOnce();
+	});
+
+	it("forgets a pairing that never became the Fast Mode source", async () => {
+		push.currentFastSource.mockResolvedValue(null);
+		recordOrder();
+		const module = await freshModule();
+
+		await module.forgetPushRegistration();
+
+		expect(order).toEqual(["unregisterRelay", "forgetRelay"]);
+	});
+
+	it("touches no push server state without a pairing", async () => {
+		push.currentFastSource.mockResolvedValue(null);
+		push.relayStatus.mockResolvedValue(unpaired);
+		const module = await freshModule();
+
+		await module.forgetPushRegistration();
+
+		expect(push.unregisterRelay).not.toHaveBeenCalled();
+		expect(push.forgetRelay).not.toHaveBeenCalled();
 	});
 
 	it("leaves the add-on token alone in Slow Mode", async () => {
@@ -65,46 +88,43 @@ describe("forgetting the Grindr registration", () => {
 		expect(account.unregisterPushToken).not.toHaveBeenCalled();
 	});
 
-	it("unregisters the fcm-relay token in Slow Mode too", async () => {
-		nativeMode("slow");
-		push.currentFastSource.mockResolvedValue("relay");
-		const module = await freshModule();
-
-		await module.forgetPushRegistration();
-
-		expect(push.unregisterRelay).toHaveBeenCalledOnce();
-		expect(push.mintPushToken).not.toHaveBeenCalled();
-	});
-
-	it("unregisters a leftover fcm-relay token when notifications go off in Slow Mode", async () => {
+	it("forgets the push server pairing in Slow Mode too", async () => {
 		nativeMode("slow");
 		push.currentFastSource.mockResolvedValue("relay");
 		recordOrder();
 		const module = await freshModule();
 
-		await module.stopNotifications();
+		await module.forgetPushRegistration();
 
-		expect(order).toEqual(["disarm", "unregisterRelay", "delete"]);
+		expect(order).toEqual(["unregisterRelay", "forgetRelay"]);
+		expect(push.mintPushToken).not.toHaveBeenCalled();
 	});
 
-	it("touches nothing when Android cannot say which source is set", async () => {
+	it("touches only a pairing Android confirms when it cannot say which source is set", async () => {
 		push.currentFastSource.mockRejectedValue(new Error("ipc"));
+		push.relayStatus.mockResolvedValue(unpaired);
 		const module = await freshModule();
 
 		await module.forgetPushRegistration();
 
 		expect(push.mintPushToken).not.toHaveBeenCalled();
 		expect(push.unregisterRelay).not.toHaveBeenCalled();
+		expect(push.forgetRelay).not.toHaveBeenCalled();
 	});
 
-	it("stops notifications before it unregisters the fcm-relay token", async () => {
+	it("withdraws consent by stopping notifications, then deleting the token at Grindr, then forgetting the pairing", async () => {
 		push.currentFastSource.mockResolvedValue("relay");
 		recordOrder();
 		const module = await freshModule();
 
 		await module.stopNotifications();
 
-		expect(order).toEqual(["disarm", "unregisterRelay", "delete"]);
+		expect(order).toEqual([
+			"disarm",
+			"unregisterRelay",
+			"forgetRelay",
+			"delete",
+		]);
 		expect(preferences.stored.notificationsEnabled).toBe(false);
 	});
 });
