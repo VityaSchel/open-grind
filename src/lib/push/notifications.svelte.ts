@@ -7,6 +7,7 @@ import {
 import { t } from "#lib/i18n/index.ts";
 import { addonGone, relayGone } from "./delivery-dead";
 import {
+	dismissRelayConsent,
 	fallBackToSlow,
 	freshPushToken,
 	readFastSource,
@@ -69,6 +70,7 @@ async function reconcile(): Promise<void> {
 		return;
 	}
 	if (stored && permission?.granted === false) {
+		dismissRelayConsent();
 		await stopNotifications().catch(() => {});
 		return;
 	}

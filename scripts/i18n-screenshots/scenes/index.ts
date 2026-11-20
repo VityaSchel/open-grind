@@ -255,6 +255,8 @@ import {
 	macosNotifications,
 	notificationCategoryFailure,
 	notificationsWithoutPlayServices,
+	relayConsentSheet,
+	relaySetupFailures,
 	relayStopped,
 } from "./settings-notifications";
 import {
@@ -490,6 +492,8 @@ export const scenes: Scene[] = [
 	preferencesLoadFailed,
 	androidNotifications,
 	notificationsWithoutPlayServices,
+	relayConsentSheet,
+	relaySetupFailures,
 	relayStopped,
 	notificationCategoryFailure,
 	macosNotifications,

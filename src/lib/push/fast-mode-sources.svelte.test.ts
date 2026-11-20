@@ -105,11 +105,39 @@ describe("choosing the push server", () => {
 		push.relayStatus.mockResolvedValue({ paired: false, broken: false });
 	});
 
-	it("sets it up, registers its token with Grindr, records it and switches Fast Mode on", async () => {
+	async function agreed(module: Awaited<ReturnType<typeof freshModule>>) {
+		await module.selectDelivery("relay");
+		await module.agreeToRelay();
+	}
+
+	it("asks for consent before anything reaches the server", async () => {
+		const module = await configuredWith(null);
+
+		await module.selectDelivery("relay");
+
+		expect(module.notificationSettings.relayConsentOpen).toBe(true);
+		expect(module.notificationSettings.busy).toBe(false);
+		expect(push.enableRelay).not.toHaveBeenCalled();
+		expect(push.setMode).not.toHaveBeenCalled();
+	});
+
+	it("keeps the previous option when consent is declined", async () => {
+		const module = await inFast("addon");
+		await module.selectDelivery("relay");
+
+		module.dismissRelayConsent();
+
+		expect(module.notificationSettings.relayConsentOpen).toBe(false);
+		expect(module.notificationSettings.delivery).toBe("addon");
+		expect(push.enableRelay).not.toHaveBeenCalled();
+		expect(account.unregisterPushToken).not.toHaveBeenCalled();
+	});
+
+	it("sets it up once agreed, registers its token with Grindr, records it, switches Fast Mode on and closes the consent", async () => {
 		const module = await configuredWith(null);
 		recordOrder();
 
-		await module.selectDelivery("relay");
+		await agreed(module);
 
 		expect(order).toEqual([
 			"enableRelay",
@@ -118,28 +146,42 @@ describe("choosing the push server", () => {
 			"enable",
 		]);
 		expect(module.notificationSettings.delivery).toBe("relay");
+		expect(module.notificationSettings.relayConsentOpen).toBe(false);
 		expect(module.notificationSettings.busy).toBe(false);
 	});
 
-	it("spins on it while it sets up and blocks every other choice", async () => {
+	it("stays open and blocks every other choice while it sets up", async () => {
 		const setup = Promise.withResolvers<void>();
 		push.enableRelay.mockReturnValue(setup.promise);
 		const module = await configuredWith(null);
+		await module.selectDelivery("relay");
 
-		const choosing = module.selectDelivery("relay");
+		const agreeing = module.agreeToRelay();
 		await vi.waitFor(() => {
 			expect(push.enableRelay).toHaveBeenCalled();
 		});
 
 		expect(module.notificationSettings.enabling).toBe("relay");
+		module.dismissRelayConsent();
 		await module.selectDelivery("addon");
+		await module.agreeToRelay();
+		expect(module.notificationSettings.relayConsentOpen).toBe(true);
 		expect(push.addonReady).not.toHaveBeenCalled();
+		expect(push.enableRelay).toHaveBeenCalledOnce();
 		setup.resolve();
-		await choosing;
+		await agreeing;
 		expect(module.notificationSettings.enabling).toBeNull();
 	});
 
-	it("skips the setup when it is already set up", async () => {
+	it("ignores an agreement nobody was asked for", async () => {
+		const module = await configuredWith(null);
+
+		await module.agreeToRelay();
+
+		expect(push.enableRelay).not.toHaveBeenCalled();
+	});
+
+	it("turns it back on without asking again when it is still set up", async () => {
 		push.relayStatus.mockResolvedValue({ paired: true, broken: false });
 		const module = await configuredWith("relay");
 		recordOrder();
@@ -147,23 +189,18 @@ describe("choosing the push server", () => {
 		await module.selectDelivery("relay");
 
 		expect(order).toEqual(["registerRelay", "source:relay", "enable"]);
+		expect(module.notificationSettings.relayConsentOpen).toBe(false);
 	});
 
-	it("forgets a broken setup before it sets up again", async () => {
+	it("forgets a broken setup before it asks for consent again", async () => {
 		push.relayStatus.mockResolvedValue({ paired: true, broken: true });
 		const module = await configuredWith("relay");
 		recordOrder();
 
 		await module.selectDelivery("relay");
 
-		expect(order).toEqual([
-			"unregisterRelay",
-			"forgetRelay",
-			"enableRelay",
-			"registerRelay",
-			"source:relay",
-			"enable",
-		]);
+		expect(order).toEqual(["unregisterRelay", "forgetRelay"]);
+		expect(module.notificationSettings.relayConsentOpen).toBe(true);
 		expect(sonner.toast.error).not.toHaveBeenCalled();
 	});
 
@@ -171,7 +208,7 @@ describe("choosing the push server", () => {
 		const module = await inFast("addon");
 		recordOrder();
 
-		await module.selectDelivery("relay");
+		await agreed(module);
 
 		expect(order).toEqual([
 			"enableRelay",
@@ -184,15 +221,16 @@ describe("choosing the push server", () => {
 	});
 
 	it.each(["relayCancelled", "relayDistributorUnavailable"] as const)(
-		"ends quietly on %s",
+		"keeps the consent open and stays quiet on %s",
 		async (reason) => {
 			push.enableRelay.mockRejectedValue(pushFailure(reason));
 			const module = await configuredWith(null);
 
-			await module.selectDelivery("relay");
+			await agreed(module);
 
 			expect(toasts.showErrorToast).not.toHaveBeenCalled();
 			expect(sonner.toast.error).not.toHaveBeenCalled();
+			expect(module.notificationSettings.relayConsentOpen).toBe(true);
 			expect(module.notificationSettings.delivery).toBe("slow");
 		},
 	);
@@ -204,22 +242,24 @@ describe("choosing the push server", () => {
 		push.enableRelay.mockRejectedValue(pushFailure(reason));
 		const module = await configuredWith(null);
 
-		await module.selectDelivery("relay");
+		await agreed(module);
 
 		expect(hintToast().label).toBe(label);
 		expect(toasts.showErrorToast).not.toHaveBeenCalled();
 	});
 
-	it("stays on Slow Mode and puts the reason in the toast details when Android can't set it up", async () => {
+	it("keeps the consent open, stays on Slow Mode and puts the reason in the toast details when Android can't set it up", async () => {
 		const failure = pushFailure("unsupportedPlatform");
 		push.enableRelay.mockRejectedValue(failure);
 		const module = await configuredWith(null);
 
-		await module.selectDelivery("relay");
+		await agreed(module);
 
 		expect(push.registerRelay).not.toHaveBeenCalled();
 		expect(push.setMode).not.toHaveBeenCalled();
 		expect(module.notificationSettings.delivery).toBe("slow");
+		expect(module.notificationSettings.relayConsentOpen).toBe(true);
+		expect(module.notificationSettings.busy).toBe(false);
 		expect(toastLabel()).toBe(failureLabels.enableFastMode);
 		expect(toastDetails()).toMatchObject({
 			message: "This build of Open Grind can't show notifications.",
@@ -303,9 +343,9 @@ describe("a push server that stopped working", () => {
 		return { module, setUp: options.action.onClick };
 	}
 
-	it("sets it up again from the notification settings when its action is taken on another page", async () => {
+	it("asks for consent again on the notification settings when its action is taken on another page", async () => {
 		appState.page.url = new URL("http://localhost/chat/42");
-		const { setUp } = await stoppedRelayToast();
+		const { module, setUp } = await stoppedRelayToast();
 
 		setUp();
 		await settled();
@@ -313,20 +353,33 @@ describe("a push server that stopped working", () => {
 		expect(navigation.goto).toHaveBeenCalledWith(
 			"/settings/app/notifications",
 		);
-		expect(push.enableRelay).toHaveBeenCalledOnce();
+		expect(module.notificationSettings.relayConsentOpen).toBe(true);
+		expect(push.enableRelay).not.toHaveBeenCalled();
 	});
 
-	it("sets it up again in place on the notification settings", async () => {
+	it("asks for consent again in place on the notification settings", async () => {
 		appState.page.url = new URL(
 			"http://localhost/settings/app/notifications",
 		);
-		const { setUp } = await stoppedRelayToast();
+		const { module, setUp } = await stoppedRelayToast();
 
 		setUp();
 		await settled();
 
 		expect(navigation.goto).not.toHaveBeenCalled();
-		expect(push.enableRelay).toHaveBeenCalledOnce();
+		expect(module.notificationSettings.relayConsentOpen).toBe(true);
+	});
+
+	it("leaves the consent closed when the notification settings do not open", async () => {
+		appState.page.url = new URL("http://localhost/chat/42");
+		navigation.goto.mockRejectedValue(new Error("navigation aborted"));
+		vi.spyOn(console, "error").mockImplementation(() => undefined);
+		const { module, setUp } = await stoppedRelayToast();
+
+		setUp();
+		await settled();
+
+		expect(module.notificationSettings.relayConsentOpen).toBe(false);
 	});
 
 	it("leaves a working pairing alone", async () => {
@@ -413,6 +466,21 @@ describe("reconciling the Fast Mode source", () => {
 
 		expect(module.notificationSettings.playServices).toBeNull();
 		expect(module.notificationSettings.pushServer).toBeNull();
+	});
+
+	it("closes the consent when the notification permission was revoked", async () => {
+		push.relayStatus.mockResolvedValue({ paired: false, broken: false });
+		const module = await configuredWith(null);
+		await module.selectDelivery("relay");
+		push.notificationPermission.mockResolvedValue({
+			granted: false,
+			state: "denied",
+		});
+
+		await module.reconcileNotifications();
+
+		expect(module.notificationSettings.relayConsentOpen).toBe(false);
+		expect(module.notificationSettings.enabled).toBe(false);
 	});
 
 	it("asks nothing about sources where Fast Mode has none", async () => {

@@ -11,6 +11,7 @@
 	import { cn } from "#lib/util/utils.ts";
 	import type { DeliveryOption } from "#lib/push/types.ts";
 	import PushAddonAlert from "./PushAddonAlert.svelte";
+	import RelayConsentSheet from "./RelayConsentSheet.svelte";
 
 	const descriptionKeys = {
 		addon: "settings.notifications.mode.addon.description",
@@ -104,3 +105,4 @@
 	{/each}
 </div>
 <PushAddonAlert onCloseAutoFocus={focusSelectedOption} />
+<RelayConsentSheet onCloseAutoFocus={focusSelectedOption} />

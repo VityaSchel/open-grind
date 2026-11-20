@@ -16,6 +16,8 @@ const { selectDelivery } = vi.hoisted(() => ({
 
 vi.mock("#lib/push/delivery.svelte.ts", () => ({
 	selectDelivery,
+	agreeToRelay: vi.fn(),
+	dismissRelayConsent: vi.fn(),
 	continueToAddon: vi.fn(),
 	dismissAddonDialog: vi.fn(),
 }));
@@ -48,6 +50,7 @@ beforeEach(() => {
 		fastSource: null,
 		playServices: true,
 		pushServer: PUSH_SERVER,
+		relayConsentOpen: false,
 	});
 	selectDelivery.mockReset();
 });

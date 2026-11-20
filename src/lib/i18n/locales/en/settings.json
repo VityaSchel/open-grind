@@ -217,6 +217,12 @@
 				"saveFailed": "Couldn’t save notification settings"
 			}
 		},
+		"consent": {
+			"title": "Turn on notifications?",
+			"body": "Open Grind’s server securely processes your Grindr notifications, which can reveal your sexual orientation. Turn notifications off anytime to withdraw consent.",
+			"privacyPolicy": "Privacy Policy",
+			"agree": "Agree and continue"
+		},
 		"addon": {
 			"title": "Install push notifications add-on",
 			"description": "To enable Fast Mode, install the Open Grind FCM service. It includes Google’s proprietary Firebase library and needs Google Play services or microG, so it isn’t installed by default."

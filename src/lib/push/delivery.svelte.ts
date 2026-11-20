@@ -138,12 +138,29 @@ export async function freshPushToken(): Promise<PushToken> {
 	return await mintPushToken();
 }
 
+export async function agreeToRelay(): Promise<void> {
+	if (busy() || !notificationState.relayConsentOpen) return;
+	if (await turnOnRelay({ setUp: true }))
+		notificationState.relayConsentOpen = false;
+}
+
+export function dismissRelayConsent(): void {
+	if (notificationState.enabling === "relay") return;
+	notificationState.relayConsentOpen = false;
+}
+
 function setUpRelayAgain(): void {
-	void selectDelivery("relay");
+	if (busy() || !notificationSettings.enabled) return;
+	notificationState.relayConsentOpen = true;
 	if (page.url.pathname === NOTIFICATION_SETTINGS_PATH) return;
-	void goto(NOTIFICATION_SETTINGS_PATH).catch((error: unknown) => {
-		console.error("Failed to open the notification settings", error);
-	});
+	void goto(NOTIFICATION_SETTINGS_PATH)
+		.catch((error: unknown) => {
+			console.error("Failed to open the notification settings", error);
+		})
+		.finally(() => {
+			if (page.url.pathname !== NOTIFICATION_SETTINGS_PATH)
+				dismissRelayConsent();
+		});
 }
 
 async function chooseAddon(): Promise<void> {
@@ -204,25 +221,33 @@ async function enableAddon(): Promise<void> {
 }
 
 async function chooseRelay(): Promise<void> {
+	const status = await relayStatus().catch(() => null);
+	if (status?.paired && !status.broken) {
+		await turnOnRelay({ setUp: false });
+		return;
+	}
+	if (status?.broken) await resetBrokenRelay();
+	notificationState.relayConsentOpen = true;
+}
+
+async function turnOnRelay({ setUp }: { setUp: boolean }): Promise<boolean> {
 	notificationState.enabling = "relay";
 	try {
 		const retiresAddon =
 			(await readFastSource()) === "addon" &&
 			notificationState.mode === "fast";
-		const status = await relayStatus().catch(() => null);
-		if (!status?.paired || status.broken) {
-			if (status?.broken) await resetBrokenRelay();
-			await enableRelay();
-		}
+		if (setUp) await enableRelay();
 		await registerRelay();
 		await setFastSource("relay");
 		notificationState.fastSource = "relay";
 		await setMode("fast");
 		notificationState.mode = "fast";
 		if (retiresAddon) await retireAddonToken();
+		return true;
 	} catch (error) {
 		if (relayGone(error)) await stopBrokenRelay();
 		else reportRelayFailure(error);
+		return false;
 	} finally {
 		notificationState.enabling = null;
 	}

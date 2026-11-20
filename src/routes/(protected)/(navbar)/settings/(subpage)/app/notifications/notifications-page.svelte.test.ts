@@ -28,7 +28,6 @@ import {
 	opened,
 	openExternalLink,
 	push,
-	PushFailure,
 	resetNotificationsPage,
 	showErrorToast,
 	stored,
@@ -256,38 +255,37 @@ describe("choosing the FCM service add-on", () => {
 });
 
 describe("choosing push.opengrind.org + UnifiedPush", () => {
-	it("spins on it while Android sets it up, then stays on Slow Mode and says why it couldn’t", async () => {
-		const setup = Promise.withResolvers<void>();
-		push.enableRelay.mockReturnValueOnce(setup.promise);
+	it("asks for consent first, with nothing loading and Slow Mode still selected", async () => {
 		const { relay, slow } = await opened(NotificationsPage);
 
 		await fireEvent.click(relay);
 
 		expect(
-			await within(relay).findByRole("status", { hidden: true }),
+			await screen.findByRole("dialog", {
+				name: "Turn on notifications?",
+			}),
 		).toBeTruthy();
-		setup.reject(new PushFailure("unsupportedPlatform"));
-		await waitFor(() =>
-			expect(showErrorToast).toHaveBeenCalledWith(
-				expect.objectContaining({
-					label: failureLabels.enableFastMode,
-				}),
-			),
-		);
 		expect(checked(slow)).toBe("true");
-		expect(push.setMode).not.toHaveBeenCalled();
 		expect(screen.queryByRole("status", { hidden: true })).toBeNull();
+		expect(push.enableRelay).not.toHaveBeenCalled();
 	});
 
-	it("turns Fast Mode on through it once Android has set it up", async () => {
-		const { relay } = await opened(NotificationsPage);
-
+	it("hands focus back to the selected option when the consent closes", async () => {
+		const { relay, slow } = await opened(NotificationsPage);
+		relay.focus();
 		await fireEvent.click(relay);
+		const sheet = await screen.findByRole("dialog", {
+			name: "Turn on notifications?",
+		});
+		await waitFor(() =>
+			expect(sheet.contains(document.activeElement)).toBe(true),
+		);
 
-		await waitFor(() => expect(checked(relay)).toBe("true"));
-		expect(push.registerRelay).toHaveBeenCalledOnce();
-		expect(push.setFastSource).toHaveBeenCalledWith("relay");
-		expect(push.setMode).toHaveBeenCalledWith("fast");
+		await fireEvent.click(
+			within(sheet).getByRole("button", { name: "Cancel" }),
+		);
+
+		await waitFor(() => expect(document.activeElement).toBe(slow));
 	});
 });
 

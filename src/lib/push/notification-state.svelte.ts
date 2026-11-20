@@ -20,6 +20,7 @@ export const notificationState = $state<{
 	fastSource: FastSource | null;
 	playServices: boolean | null;
 	pushServer: PushServer | null;
+	relayConsentOpen: boolean;
 }>({
 	mode: "slow",
 	phase: "idle",
@@ -29,6 +30,7 @@ export const notificationState = $state<{
 	fastSource: null,
 	playServices: null,
 	pushServer: null,
+	relayConsentOpen: false,
 });
 
 export function offersDeliveryModes(): boolean {
@@ -90,5 +92,8 @@ export const notificationSettings = {
 	},
 	get pushServer(): PushServer | null {
 		return notificationState.pushServer;
+	},
+	get relayConsentOpen(): boolean {
+		return notificationState.relayConsentOpen;
 	},
 };

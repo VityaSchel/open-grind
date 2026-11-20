@@ -1040,6 +1040,10 @@ export interface Messages {
 	"settings.notifications.categories.messages": undefined;
 	"settings.notifications.categories.taps": undefined;
 	"settings.notifications.categories.unavailableInSlowMode": undefined;
+	"settings.notifications.consent.agree": undefined;
+	"settings.notifications.consent.body": undefined;
+	"settings.notifications.consent.privacyPolicy": undefined;
+	"settings.notifications.consent.title": undefined;
 	"settings.notifications.enable": undefined;
 	"settings.notifications.mode.a11y.group": undefined;
 	"settings.notifications.mode.addon.description": undefined;

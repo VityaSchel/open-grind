@@ -1,5 +1,7 @@
 import type { Page } from "@playwright/test";
 
+import { animationsFinished } from "../../../e2e/support/app";
+
 import {
 	type NativeOverride,
 	type NativeOverrides,
@@ -7,7 +9,7 @@ import {
 } from "../stubs";
 import type { Scene } from ".";
 import { press } from "./press";
-import { addingToast } from "./toast";
+import { addingToast, holdToast, waitForNewToast } from "./toast";
 import { visit } from "./visit";
 
 const GRANTED = { granted: true, state: "granted" };
@@ -78,6 +80,31 @@ async function enableNotifications({
 		.waitFor();
 }
 
+function relayConsent(page: Page) {
+	return page.getByRole("dialog", { name: "Turn on notifications?" });
+}
+
+async function askRelayConsent(page: Page): Promise<void> {
+	await press(
+		page.getByRole("option", { name: "push.opengrind.org + UnifiedPush" }),
+	);
+	await relayConsent(page).waitFor();
+	await animationsFinished(relayConsent(page));
+}
+
+async function failRelaySetup(page: Page): Promise<void> {
+	await waitForNewToast({
+		page,
+		action: () =>
+			press(
+				relayConsent(page).getByRole("button", {
+					name: "Agree and continue",
+				}),
+			),
+	});
+	await holdToast(page);
+}
+
 const enableAndroidNotifications = (page: Page) =>
 	enableNotifications({ page, unlocks: "New messages" });
 
@@ -101,7 +128,7 @@ export const androidNotifications: Scene = {
 			screen: "settings/notifications",
 			drive: async (page) => {
 				await press(
-					page.getByRole("option", { name: /^FCM service add-on/ }),
+					page.getByRole("option", { name: "FCM service add-on" }),
 				);
 				await page
 					.getByRole("alertdialog", {
@@ -113,6 +140,54 @@ export const androidNotifications: Scene = {
 	],
 };
 
+export const relayConsentSheet: Scene = {
+	platform: "phone",
+	native: ANDROID_PUSH,
+	preferences: ONBOARDED,
+	views: [
+		{
+			id: "settings/notifications/relay-consent",
+			screen: "settings/notifications",
+			drive: async (page) => {
+				await enableAndroidNotifications(page);
+				await askRelayConsent(page);
+			},
+		},
+	],
+};
+
+export const relaySetupFailures: Scene = {
+	platform: "phone",
+	native: {
+		...ANDROID_PUSH,
+		push_relay_enable: {
+			sequence: [
+				pushRejection("relayNoDistributor"),
+				pushRejection("relayActionRequired"),
+			],
+		},
+	},
+	preferences: ONBOARDED,
+	views: [
+		{
+			id: "settings/notifications/relay-no-distributor",
+			screen: "settings/notifications",
+			survivesLocaleSwitch: false,
+			drive: async (page) => {
+				await enableAndroidNotifications(page);
+				await askRelayConsent(page);
+				await failRelaySetup(page);
+			},
+		},
+		{
+			id: "settings/notifications/relay-action-required",
+			screen: "settings/notifications",
+			survivesLocaleSwitch: false,
+			drive: failRelaySetup,
+		},
+	],
+};
+
 export const notificationsWithoutPlayServices: Scene = {
 	platform: "phone",
 	native: { ...ANDROID_PUSH, push_play_services: { answer: false } },
@@ -120,11 +195,12 @@ export const notificationsWithoutPlayServices: Scene = {
 	views: [
 		{
 			id: "settings/notifications/without-play-services",
-			screen: "settings/notifications",
 			drive: async (page) => {
 				await enableAndroidNotifications(page);
 				await page
-					.getByRole("option", { name: /^push\.opengrind\.org/ })
+					.getByRole("option", {
+						name: "push.opengrind.org + UnifiedPush",
+					})
 					.waitFor();
 			},
 		},

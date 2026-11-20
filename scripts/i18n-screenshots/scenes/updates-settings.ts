@@ -14,6 +14,15 @@ const NOTIFICATIONS_ALLOWED: NativeOverrides = {
 	push_request_notification_permission: { answer: GRANTED },
 };
 const ADDON_SOURCE: NativeOverrides = { push_fast_source: { answer: "addon" } };
+const ANDROID_SOURCES: NativeOverrides = {
+	push_play_services: { answer: true },
+	push_server: {
+		answer: {
+			host: "push.opengrind.org",
+			privacyPolicy: "https://push.opengrind.org/privacy",
+		},
+	},
+};
 const LIVE_TOAST = `${SHOWN_TOAST}:not([data-removed="true"])`;
 const STAGE_PROGRESS = `${LIVE_TOAST} [data-slot="progress"]`;
 const TAPPABLE_TOAST = `${LIVE_TOAST} [role="button"]`;
@@ -185,7 +194,12 @@ export const addonUpdateSettings: Scene = {
 export const fdroidAddonAlert: Scene = {
 	platform: "phone",
 	demo: { updates: true },
-	native: { ...FDROID_MANAGED, ...NOTIFICATIONS_ALLOWED, ...ADDON_SOURCE },
+	native: {
+		...FDROID_MANAGED,
+		...NOTIFICATIONS_ALLOWED,
+		...ANDROID_SOURCES,
+		...ADDON_SOURCE,
+	},
 	views: [
 		{
 			id: "settings/notifications/fdroid-addon",
@@ -194,7 +208,7 @@ export const fdroidAddonAlert: Scene = {
 				await openNotifications(page);
 				await enableNotifications(page);
 				await press(
-					page.getByRole("option", { name: /^FCM service add-on/ }),
+					page.getByRole("option", { name: "FCM service add-on" }),
 				);
 				await page.locator(ALERT).waitFor();
 			},
@@ -273,7 +287,7 @@ export const pushFailures: Scene = {
 export const fastModeFailure: Scene = {
 	platform: "phone",
 	demo: { updates: true },
-	native: NOTIFICATIONS_ALLOWED,
+	native: { ...NOTIFICATIONS_ALLOWED, ...ANDROID_SOURCES },
 	views: [
 		{
 			id: "settings/notifications/fast-mode-failed",
@@ -295,7 +309,7 @@ export const fastModeFailure: Scene = {
 					action: () =>
 						press(
 							page.getByRole("option", {
-								name: /^FCM service add-on/,
+								name: "FCM service add-on",
 							}),
 						),
 				});

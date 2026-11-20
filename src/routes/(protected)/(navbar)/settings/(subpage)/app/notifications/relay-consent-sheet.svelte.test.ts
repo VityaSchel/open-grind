@@ -1,0 +1,221 @@
+// @vitest-environment jsdom
+
+import {
+	cleanup,
+	fireEvent,
+	render,
+	screen,
+	waitFor,
+	within,
+} from "@testing-library/svelte";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+
+import { runBackGestureHandlers } from "#lib/platform/back-gesture-event.svelte.ts";
+import { failureLabels } from "#lib/push/push-test-helpers.ts";
+import type * as Capability from "#lib/updates/capability.svelte.ts";
+import {
+	checked,
+	opened,
+	openExternalLink,
+	push,
+	PushFailure,
+	resetNotificationsPage,
+	showErrorToast,
+} from "./notifications-page-test-helpers.svelte";
+
+vi.mock(
+	"#lib/push/index.ts",
+	async () => (await import("./notifications-page-test-helpers.svelte")).push,
+);
+vi.mock(
+	"#lib/api/settings/account.ts",
+	async () =>
+		(await import("./notifications-page-test-helpers.svelte")).account,
+);
+vi.mock(
+	"#lib/app-data/preferences.svelte.ts",
+	async () =>
+		(await import("./notifications-page-test-helpers.svelte")).preferences,
+);
+vi.mock(
+	"#lib/updates/addon.svelte.ts",
+	async () =>
+		(await import("./notifications-page-test-helpers.svelte")).addon,
+);
+vi.mock("#lib/updates/capability.svelte.ts", async (importOriginal) => ({
+	...(await importOriginal<typeof Capability>()),
+	installedFromFdroid: (
+		await import("./notifications-page-test-helpers.svelte")
+	).installedFromFdroid,
+}));
+vi.mock("#lib/api/error-toast.ts", async () => ({
+	showErrorToast: (await import("./notifications-page-test-helpers.svelte"))
+		.showErrorToast,
+}));
+vi.mock("#lib/platform/link-opener.ts", async () => ({
+	openExternalLink: (await import("./notifications-page-test-helpers.svelte"))
+		.openExternalLink,
+}));
+vi.mock("#lib/api/app-lifecycle.svelte.ts", () => ({
+	appLifecycle: { active: true },
+}));
+
+const NotificationsPage = (await import("./+page.svelte")).default;
+
+const TITLE = "Turn on notifications?";
+const BODY =
+	"Open Grind’s server securely processes your Grindr notifications, which can reveal your sexual orientation. Turn notifications off anytime to withdraw consent.";
+
+beforeEach(resetNotificationsPage);
+afterEach(cleanup);
+
+async function consent() {
+	const page = await opened(NotificationsPage);
+	await fireEvent.click(page.relay);
+	const sheet = await screen.findByRole("dialog", { name: TITLE });
+	return {
+		...page,
+		sheet,
+		agree: within(sheet).getByRole("button", {
+			name: "Agree and continue",
+		}),
+		cancel: within(sheet).getByRole("button", { name: "Cancel" }),
+	};
+}
+
+describe("the push server consent", () => {
+	it("is a drawer with a drag handle that asks in the agreed words", async () => {
+		const { sheet } = await consent();
+
+		expect(sheet.dataset.slot).toBe("drawer-content");
+		expect(
+			sheet.querySelector('[data-slot="drawer-handle"]'),
+		).not.toBeNull();
+		expect(screen.getByRole("dialog", { description: BODY })).toBe(sheet);
+		expect(
+			within(sheet)
+				.getAllByRole("button")
+				.map((button) => button.textContent.trim()),
+		).toEqual(["Cancel", "Agree and continue"]);
+	});
+
+	it.each([
+		["Learn more", "https://opengrind.org/guides/push-service"],
+		["Privacy Policy", "https://push.opengrind.org/privacy"],
+	])("opens %s in the browser", async (name, href) => {
+		const { sheet } = await consent();
+
+		await fireEvent.click(within(sheet).getByRole("link", { name }));
+
+		expect(openExternalLink).toHaveBeenCalledExactlyOnceWith(href);
+	});
+
+	it("takes the privacy policy from the server the app is built for", async () => {
+		push.pushServer.mockResolvedValue({
+			host: "push.example.net",
+			privacyPolicy: "https://push.example.net/privacy",
+		});
+		const { reconcileNotifications } =
+			await import("#lib/push/notifications.svelte.ts");
+		await reconcileNotifications();
+		render(NotificationsPage);
+
+		await fireEvent.click(
+			await screen.findByRole("option", { name: /^push\.example\.net/ }),
+		);
+		const sheet = await screen.findByRole("dialog", { name: TITLE });
+
+		expect(
+			within(sheet)
+				.getByRole("link", { name: "Privacy Policy" })
+				.getAttribute("href"),
+		).toBe("https://push.example.net/privacy");
+	});
+
+	it("keeps the previous option and tells Android nothing on Cancel", async () => {
+		const { cancel, slow } = await consent();
+
+		await fireEvent.click(cancel);
+
+		await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
+		expect(checked(slow)).toBe("true");
+		expect(push.enableRelay).not.toHaveBeenCalled();
+		expect(push.setMode).not.toHaveBeenCalled();
+	});
+
+	it("closes on the back gesture like Cancel", async () => {
+		const { slow } = await consent();
+
+		runBackGestureHandlers();
+
+		await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
+		expect(checked(slow)).toBe("true");
+		expect(push.enableRelay).not.toHaveBeenCalled();
+	});
+
+	it("spins on Agree and locks both buttons, Escape and the back gesture while it sets up", async () => {
+		const setup = Promise.withResolvers<void>();
+		push.enableRelay.mockReturnValueOnce(setup.promise);
+		const { sheet, agree, cancel } = await consent();
+
+		await fireEvent.click(agree);
+
+		await waitFor(() =>
+			expect(agree.getAttribute("aria-busy")).toBe("true"),
+		);
+		expect(
+			within(agree).getByRole("status", { hidden: true }),
+		).toBeTruthy();
+		expect(agree.matches(":disabled")).toBe(true);
+		expect(cancel.matches(":disabled")).toBe(true);
+		await fireEvent.keyDown(sheet, { key: "Escape" });
+		runBackGestureHandlers();
+		expect(screen.getByRole("dialog", { name: TITLE })).toBe(sheet);
+		setup.resolve();
+		await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
+	});
+
+	it("turns Fast Mode on through the server, selects its row and closes once agreed", async () => {
+		const { agree, relay } = await consent();
+
+		await fireEvent.click(agree);
+
+		await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
+		expect(checked(relay)).toBe("true");
+		expect(push.enableRelay).toHaveBeenCalledOnce();
+		expect(push.registerRelay).toHaveBeenCalledOnce();
+		expect(push.setMode).toHaveBeenCalledWith("fast");
+	});
+
+	it("stays open, idle and on Slow Mode with a toast when Android can't set it up", async () => {
+		push.enableRelay.mockRejectedValueOnce(
+			new PushFailure("unsupportedPlatform"),
+		);
+		const { sheet, agree, slow } = await consent();
+
+		await fireEvent.click(agree);
+
+		await waitFor(() =>
+			expect(showErrorToast).toHaveBeenCalledWith(
+				expect.objectContaining({
+					label: failureLabels.enableFastMode,
+				}),
+			),
+		);
+		expect(screen.getByRole("dialog", { name: TITLE })).toBe(sheet);
+		expect(agree.getAttribute("aria-busy")).toBe("false");
+		expect(agree.matches(":disabled")).toBe(false);
+		expect(checked(slow)).toBe("true");
+	});
+
+	it("isn't asked again while the server is still set up", async () => {
+		push.relayStatus.mockResolvedValue({ paired: true, broken: false });
+		const { relay } = await opened(NotificationsPage);
+
+		await fireEvent.click(relay);
+
+		await waitFor(() => expect(checked(relay)).toBe("true"));
+		expect(screen.queryByRole("dialog")).toBeNull();
+		expect(push.enableRelay).not.toHaveBeenCalled();
+	});
+});
