@@ -3849,6 +3849,8 @@ dependencies = [
  "objc2-photos-ui",
  "objc2-ui-kit",
  "objc2-user-notifications",
+ "push-client",
+ "relay-protocol",
  "release-signature",
  "resvg",
  "rfd",

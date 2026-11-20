@@ -1,57 +1,105 @@
 use std::collections::BTreeSet;
 
+use super::server::ServerOutcome;
 use super::Outcome;
 use crate::pin_support::{
 	is_identifier, kotlin_package, manifest_element, spaced_match, squashed,
 	xml_attribute, MANIFEST,
 };
 
-const RELAY_BRIDGE: &str = include_str!("android.rs");
+const RELAY_GRINDR: Bridge = Bridge {
+	class: "RelayGrindr",
+	kotlin: include_str!(
+		"../../gen/android/app/src/main/java/org/opengrind/push/RelayGrindr.kt"
+	),
+	rust_file: "push_relay/android.rs",
+	rust: include_str!("android.rs"),
+};
 
-const RELAY_GRINDR: &str = include_str!(
-	"../../gen/android/app/src/main/java/org/opengrind/push/RelayGrindr.kt"
-);
+const PUSH_SERVER: Bridge = Bridge {
+	class: "PushServer",
+	kotlin: include_str!(
+		"../../gen/android/app/src/main/java/org/opengrind/push/PushServer.kt"
+	),
+	rust_file: "push_relay/server/android.rs",
+	rust: include_str!("server/android.rs"),
+};
 
 const RELAY_REGISTRATION: &str = include_str!(
 	"../../gen/android/app/src/main/java/org/opengrind/push/RelayRegistration.kt"
+);
+
+const SERVER_REPLY: &str = include_str!(
+	"../../android-logic/src/main/kotlin/org/opengrind/push/relay/ServerReply.kt"
 );
 
 const PUSH_EVENT: &str = "org.unifiedpush.android.connector.PUSH_EVENT";
 
 type Parameter<'a> = (&'a str, &'a str);
 
+struct Bridge {
+	class: &'static str,
+	kotlin: &'static str,
+	rust_file: &'static str,
+	rust: &'static str,
+}
+
+impl Bridge {
+	fn kotlin_file(&self) -> String {
+		format!("{}.kt", self.class)
+	}
+
+	fn symbol_prefix(&self) -> String {
+		let package = kotlin_package(self.kotlin, &self.kotlin_file());
+		format!("Java_{}_{}_", package.replace('.', "_"), self.class)
+	}
+
+	fn kotlin_externals(&self) -> BTreeSet<&'static str> {
+		self.kotlin
+			.split("external fun ")
+			.skip(1)
+			.filter_map(|declaration| declaration.split('(').next())
+			.map(str::trim)
+			.collect()
+	}
+
+	fn rust_exports(&self) -> BTreeSet<String> {
+		let marker = format!(
+			"#[no_mangle]pubextern\"system\"fn{}",
+			self.symbol_prefix()
+		);
+		squashed(self.rust)
+			.split(&marker)
+			.skip(1)
+			.map(|rest| {
+				rest.chars().take_while(|c| is_identifier(*c)).collect()
+			})
+			.collect()
+	}
+}
+
 fn package() -> &'static str {
-	kotlin_package(RELAY_GRINDR, "RelayGrindr.kt")
+	kotlin_package(RELAY_GRINDR.kotlin, "RelayGrindr.kt")
 }
 
-fn symbol_prefix() -> String {
-	format!("Java_{}_RelayGrindr_", package().replace('.', "_"))
-}
-
-fn kotlin_externals() -> BTreeSet<&'static str> {
-	RELAY_GRINDR
-		.split("external fun ")
-		.skip(1)
-		.filter_map(|declaration| declaration.split('(').next())
-		.map(str::trim)
-		.collect()
-}
-
-fn rust_exports() -> BTreeSet<String> {
-	let marker =
-		format!("#[no_mangle]pubextern\"system\"fn{}", symbol_prefix());
-	squashed(RELAY_BRIDGE)
-		.split(&marker)
-		.skip(1)
-		.map(|rest| rest.chars().take_while(|c| is_identifier(*c)).collect())
-		.collect()
-}
-
-fn jni_type(kotlin: &str) -> &'static str {
+fn jni_parameter_type(kotlin: &str) -> &'static str {
 	match kotlin {
 		"String" => "JString<'local>",
+		other => {
+			panic!(
+				"the JNI pin has no JNI parameter type for the Kotlin {other}"
+			)
+		}
+	}
+}
+
+fn jni_return_type(kotlin: &str) -> &'static str {
+	match kotlin {
 		"Int" => "jint",
-		other => panic!("the JNI pin has no JNI type for the Kotlin {other}"),
+		"String?" => "jstring",
+		other => {
+			panic!("the JNI pin has no JNI return type for the Kotlin {other}")
+		}
 	}
 }
 
@@ -147,54 +195,86 @@ fn a_relay_signature_is_read_as_named_typed_parameters_in_order() {
 }
 
 #[test]
-fn every_relay_call_kotlin_declares_is_exported_by_the_library_it_loads() {
-	let kotlin = kotlin_externals();
-	assert_eq!(
-		kotlin,
-		BTreeSet::from(["nativeRegister", "nativeUnregister"]),
-		"RelayGrindr.kt declares other native calls than the relay registration needs"
-	);
-	let exported = rust_exports();
-	assert_eq!(
-		exported.iter().map(String::as_str).collect::<BTreeSet<_>>(),
-		kotlin,
-		"push_relay/android.rs exports other {}* symbols than RelayGrindr.kt declares, so a call would die with UnsatisfiedLinkError",
-		symbol_prefix()
-	);
-	assert!(
-		squashed(RELAY_GRINDR).contains("System.loadLibrary(\"open_grind_lib\")"),
-		"RelayGrindr.kt no longer loads the library that defines its native calls"
-	);
+fn every_native_call_kotlin_declares_is_exported_by_the_library_it_loads() {
+	for (bridge, expected) in [
+		(
+			&RELAY_GRINDR,
+			BTreeSet::from(["nativeRegister", "nativeUnregister"]),
+		),
+		(
+			&PUSH_SERVER,
+			BTreeSet::from([
+				"nativeKeys",
+				"nativeCheck",
+				"nativeEnroll",
+				"nativeConfirm",
+				"nativeLookup",
+				"nativeUpdate",
+				"nativeUnenroll",
+			]),
+		),
+	] {
+		let kotlin = bridge.kotlin_externals();
+		assert_eq!(
+			kotlin,
+			expected,
+			"{} declares other native calls than its pin expects",
+			bridge.kotlin_file()
+		);
+		let exported = bridge.rust_exports();
+		assert_eq!(
+			exported.iter().map(String::as_str).collect::<BTreeSet<_>>(),
+			kotlin,
+			"{} exports other {}* symbols than {} declares, so a call would die with UnsatisfiedLinkError",
+			bridge.rust_file,
+			bridge.symbol_prefix(),
+			bridge.kotlin_file()
+		);
+		assert!(
+			squashed(bridge.kotlin)
+				.contains("System.loadLibrary(\"open_grind_lib\")"),
+			"{} no longer loads the library that defines its native calls",
+			bridge.kotlin_file()
+		);
+	}
 }
 
 #[test]
-fn every_relay_call_takes_and_returns_what_kotlin_declares() {
-	for method in kotlin_externals() {
-		let (parameters, answer) = signature(
-			RELAY_GRINDR,
-			&format!("external fun {method}"),
-			":",
-			'\n',
-		);
-		let symbol = format!("{}{method}", symbol_prefix());
-		let (jni_parameters, jni_answer) =
-			jni_signature(RELAY_BRIDGE, &format!("fn {symbol}"));
-		assert_eq!(
-			jni_parameters
-				.iter()
-				.map(|(name, kind)| ((*name).to_owned(), *kind))
-				.collect::<Vec<_>>(),
-			parameters
-				.iter()
-				.map(|(name, kind)| (snake_case(name), jni_type(kind)))
-				.collect::<Vec<_>>(),
-			"push_relay/android.rs {symbol} reads different parameters, or the same ones in another order, than RelayGrindr.kt passes, so it would link and read garbage"
-		);
-		assert_eq!(
-			jni_answer,
-			jni_type(answer),
-			"push_relay/android.rs {symbol} returns something other than the {answer} RelayGrindr.kt expects"
-		);
+fn every_native_call_takes_and_returns_what_kotlin_declares() {
+	for bridge in [&RELAY_GRINDR, &PUSH_SERVER] {
+		for method in bridge.kotlin_externals() {
+			let (parameters, answer) = signature(
+				bridge.kotlin,
+				&format!("external fun {method}"),
+				":",
+				'\n',
+			);
+			let symbol = format!("{}{method}", bridge.symbol_prefix());
+			let (jni_parameters, jni_answer) =
+				jni_signature(bridge.rust, &format!("fn {symbol}"));
+			assert_eq!(
+				jni_parameters
+					.iter()
+					.map(|(name, kind)| ((*name).to_owned(), *kind))
+					.collect::<Vec<_>>(),
+				parameters
+					.iter()
+					.map(|(name, kind)| {
+						(snake_case(name), jni_parameter_type(kind))
+					})
+					.collect::<Vec<_>>(),
+				"{} {symbol} reads different parameters, or the same ones in another order, than {} passes, so it would link and read garbage",
+				bridge.rust_file,
+				bridge.kotlin_file()
+			);
+			assert_eq!(
+				jni_answer,
+				jni_return_type(answer),
+				"{} {symbol} returns something other than the {answer} {} expects",
+				bridge.rust_file,
+				bridge.kotlin_file()
+			);
+		}
 	}
 }
 
@@ -209,6 +289,28 @@ fn the_relay_registration_reads_the_result_codes_rust_returns() {
 			kotlin_integer(RELAY_REGISTRATION, "RelayRegistration.kt", constant),
 			outcome.code(),
 			"RelayRegistration.kt {constant} is not the code push_relay returns for {outcome:?}"
+		);
+	}
+}
+
+#[test]
+fn the_server_reply_reads_the_outcome_codes_rust_returns() {
+	for (constant, outcome) in [
+		("DONE", ServerOutcome::Done),
+		("RETRY", ServerOutcome::Retry),
+		("UNVERIFIED", ServerOutcome::Unverified),
+		("GONE", ServerOutcome::Gone),
+		("CREDENTIAL_REJECTED", ServerOutcome::CredentialRejected),
+		("DESTINATION_REJECTED", ServerOutcome::DestinationRejected),
+		("DESTINATION_FULL", ServerOutcome::DestinationFull),
+		("EXISTS", ServerOutcome::Exists),
+		("REFUSED", ServerOutcome::Refused),
+		("KEYS_CHANGED", ServerOutcome::KeysChanged),
+	] {
+		assert_eq!(
+			kotlin_integer(SERVER_REPLY, "ServerReply.kt", constant),
+			outcome.code(),
+			"ServerReply.kt {constant} is not the code push_relay/server returns for {outcome:?}"
 		);
 	}
 }

@@ -1,15 +1,28 @@
+use push_client::{AllowListSnapshot, Anchors, OfficialAnchors, ServerConfig};
 use serde::Serialize;
 use tauri::Url;
 
-pub struct PushServer {
-	pub url: &'static str,
-}
+use crate::RELEASE_KEY;
+
+const CONFIDENTIAL_SPACE_ROOT_SHA256: &str =
+	"148b293821bb0c6a317f413c8ba475814091cb22d49b9e3c94198db8e8f86c39";
+
+const PROJECT_ID: &str = "opengrind-push";
 
 // WARNING: a push server reads every Grindr notification in plaintext: who
 // wrote, what they wrote, every tap. A build that points this anywhere else
 // trusts whoever runs that server with all of it.
-pub const PUSH_SERVER: PushServer = PushServer {
+pub const PUSH_SERVER: ServerConfig<'static> = ServerConfig {
 	url: "https://push.opengrind.org",
+	anchors: Anchors::Official(OfficialAnchors {
+		attestation_root_sha256: CONFIDENTIAL_SPACE_ROOT_SHA256,
+		release_key: RELEASE_KEY,
+		bootstrap: AllowListSnapshot {
+			sequence: 0,
+			digests: &[],
+		},
+		project_id: PROJECT_ID,
+	}),
 };
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize)]
@@ -19,27 +32,27 @@ pub struct PushServerLinks {
 	pub privacy_policy: String,
 }
 
-impl PushServer {
-	pub fn links(&self) -> PushServerLinks {
-		let root = self.url.trim_end_matches('/');
-		PushServerLinks {
-			host: Url::parse(root)
-				.ok()
-				.and_then(|url| url.host_str().map(str::to_owned))
-				.unwrap_or_else(|| root.to_owned()),
-			privacy_policy: format!("{root}/privacy"),
-		}
+pub fn links(url: &str) -> PushServerLinks {
+	let root = url.trim_end_matches('/');
+	PushServerLinks {
+		host: Url::parse(root)
+			.ok()
+			.and_then(|url| url.host_str().map(str::to_owned))
+			.unwrap_or_else(|| root.to_owned()),
+		privacy_policy: format!("{root}/privacy"),
 	}
 }
 
 #[cfg(test)]
 mod tests {
+	use push_client::PushClient;
+
 	use super::*;
 
 	#[test]
 	fn the_official_server_names_its_host_and_privacy_policy() {
 		assert_eq!(
-			PUSH_SERVER.links(),
+			links(PUSH_SERVER.url),
 			PushServerLinks {
 				host: "push.opengrind.org".to_owned(),
 				privacy_policy: "https://push.opengrind.org/privacy".to_owned(),
@@ -55,12 +68,22 @@ mod tests {
 	}
 
 	#[test]
-	fn a_custom_server_shows_its_bare_host_and_keeps_its_path_for_the_policy() {
-		let custom = PushServer {
-			url: "https://relay.example.net:8443/push/",
+	fn the_compiled_in_server_and_its_anchors_make_a_usable_client() {
+		assert!(PushClient::new(&PUSH_SERVER).is_ok());
+	}
+
+	#[test]
+	fn the_official_server_trusts_the_key_releases_are_signed_with() {
+		let Anchors::Official(anchors) = PUSH_SERVER.anchors else {
+			panic!("the official build trusts a custom server");
 		};
+		assert_eq!(anchors.release_key, RELEASE_KEY);
+	}
+
+	#[test]
+	fn a_custom_server_shows_its_bare_host_and_keeps_its_path_for_the_policy() {
 		assert_eq!(
-			custom.links(),
+			links("https://relay.example.net:8443/push/"),
 			PushServerLinks {
 				host: "relay.example.net".to_owned(),
 				privacy_policy: "https://relay.example.net:8443/push/privacy"
@@ -72,7 +95,7 @@ mod tests {
 	#[test]
 	fn the_frontend_reads_the_links_by_their_camel_case_names() {
 		assert_eq!(
-			serde_json::to_value(PUSH_SERVER.links()).unwrap(),
+			serde_json::to_value(links(PUSH_SERVER.url)).unwrap(),
 			serde_json::json!({
 				"host": "push.opengrind.org",
 				"privacyPolicy": "https://push.opengrind.org/privacy",

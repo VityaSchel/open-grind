@@ -25,7 +25,7 @@ use serde::{Deserialize, Serialize};
 use tauri::AppHandle;
 
 use crate::error::AppError;
-use crate::push_server::{PushServerLinks, PUSH_SERVER};
+use crate::push_server::{links, PushServerLinks, PUSH_SERVER};
 
 const MINT_ATTEMPTS: usize = 3;
 const MINT_RETRY: Duration = Duration::from_secs(2);
@@ -228,7 +228,7 @@ pub async fn push_play_services(app: AppHandle) -> Result<bool, AppError> {
 
 #[tauri::command]
 pub fn push_server() -> PushServerLinks {
-	PUSH_SERVER.links()
+	links(PUSH_SERVER.url)
 }
 
 #[tauri::command]

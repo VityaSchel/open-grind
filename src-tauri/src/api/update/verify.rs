@@ -8,9 +8,7 @@ use release_signature::{PublicKey, Signed};
 
 use super::error::UpdateError;
 use crate::hex::hex;
-
-const RELEASE_KEY: &str =
-	"RWReleaseOpenGrindurRQcmR+NovOaU5IEU3LM5l6TcXJvOGYw2m4O+";
+use crate::RELEASE_KEY;
 
 fn reject(reason: &str) -> UpdateError {
 	UpdateError::Signature(reason.to_owned())

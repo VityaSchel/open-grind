@@ -2,6 +2,7 @@
 mod android;
 #[cfg(test)]
 mod pins;
+mod server;
 
 use std::fmt::Display;
 

@@ -3,6 +3,9 @@ package org.opengrind.push.relay
 import java.util.Objects
 
 class RelayEnrollment private constructor(val to: String, val p256dh: String, val auth: String) {
+	val record: RelayRecord
+		get() = RelayRecord(p256dh, auth)
+
 	override fun equals(other: Any?): Boolean =
 		other is RelayEnrollment && other.to == to && other.p256dh == p256dh && other.auth == auth
 
@@ -21,4 +24,12 @@ class RelayEnrollment private constructor(val to: String, val p256dh: String, va
 			return RelayEnrollment(to, p256dh, auth)
 		}
 	}
+}
+
+class RelayRecord(val p256dh: String, val auth: String) {
+	override fun equals(other: Any?): Boolean = other is RelayRecord && other.p256dh == p256dh && other.auth == auth
+
+	override fun hashCode(): Int = Objects.hash(p256dh, auth)
+
+	override fun toString(): String = "RelayRecord(p256dh=$p256dh)"
 }
