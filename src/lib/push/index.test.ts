@@ -70,10 +70,11 @@ describe("the Fast Mode source commands", () => {
 	});
 });
 
-describe("the fcm-relay commands", () => {
+describe("the push server commands", () => {
 	it("calls each command by its native name", async () => {
 		const module = await freshModule();
 
+		await module.enableRelay();
 		await module.registerRelay();
 		await module.unregisterRelay();
 		await module.cancelRelaySetup();
@@ -81,12 +82,32 @@ describe("the fcm-relay commands", () => {
 		await module.dropRelayOrphans();
 
 		expect(invoke.mock.calls.map(([command]) => command)).toEqual([
+			"push_relay_enable",
 			"push_relay_register",
 			"push_relay_unregister",
 			"push_relay_cancel",
 			"push_relay_forget",
 			"push_relay_drop_orphans",
 		]);
+	});
+
+	it("reads the host and privacy policy of the server the app is built for", async () => {
+		const server = {
+			host: "push.opengrind.org",
+			privacyPolicy: "https://push.opengrind.org/privacy",
+		};
+		invoke.mockResolvedValue(server);
+		const module = await freshModule();
+
+		expect(await module.pushServer()).toEqual(server);
+		expect(invoke).toHaveBeenCalledWith("push_server");
+	});
+
+	it("refuses a server answer without a host", async () => {
+		invoke.mockResolvedValue({ host: "", privacyPolicy: "x" });
+		const module = await freshModule();
+
+		await expect(module.pushServer()).rejects.toThrow();
 	});
 
 	it("reads the pairing status, and a missing one as unpaired", async () => {

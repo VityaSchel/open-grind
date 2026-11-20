@@ -32,14 +32,14 @@ const reasons = (addon: string): Record<PushErrorReason, string | null> => ({
 	relayRegistrationFailed:
 		"The UnifiedPush distributor app couldn't register Open Grind.",
 	relayTimedOut: "The UnifiedPush distributor app didn't answer in time.",
-	relayCancelled: "The fcm-relay setup was canceled.",
+	relayCancelled: "The push server setup was canceled.",
 	relaySetupLost:
-		"The UnifiedPush distributor app dropped the fcm-relay setup before it finished.",
-	relayUnpaired: "No fcm-relay is paired with this account.",
+		"The UnifiedPush distributor app dropped the push server setup before it finished.",
+	relayUnpaired: "No push server is set up for this account.",
 	relayRegisterFailed:
-		"Grindr didn't accept the fcm-relay registration. Try again later.",
+		"Grindr didn't accept the push server's token. Try again later.",
 	relayAccountChanged:
-		"The fcm-relay pairing belongs to another Grindr account.",
+		"The push server was set up for another Grindr account.",
 	failed: null,
 });
 

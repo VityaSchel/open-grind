@@ -192,9 +192,13 @@
 		"unsupported": "Notifications aren’t supported on this platform yet.",
 		"enable": "Enable notifications",
 		"mode": {
-			"fast": {
-				"title": "Fast Mode",
-				"description": "Use Google’s Firebase proprietary service to receive push notifications instantly."
+			"addon": {
+				"title": "FCM service add-on",
+				"description": "Includes Google’s proprietary Firebase library and needs Google Play services or microG."
+			},
+			"relay": {
+				"title": "{{host}} + UnifiedPush",
+				"description": "Needs a UnifiedPush distributor app, such as ntfy, to receive push notifications instantly."
 			},
 			"slow": {
 				"title": "Slow Mode",

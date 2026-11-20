@@ -1042,9 +1042,11 @@ export interface Messages {
 	"settings.notifications.categories.unavailableInSlowMode": undefined;
 	"settings.notifications.enable": undefined;
 	"settings.notifications.mode.a11y.group": undefined;
-	"settings.notifications.mode.fast.description": undefined;
-	"settings.notifications.mode.fast.title": undefined;
+	"settings.notifications.mode.addon.description": undefined;
+	"settings.notifications.mode.addon.title": undefined;
 	"settings.notifications.mode.recommended": undefined;
+	"settings.notifications.mode.relay.description": undefined;
+	"settings.notifications.mode.relay.title": { host: string };
 	"settings.notifications.mode.slow.description": undefined;
 	"settings.notifications.mode.slow.title": undefined;
 	"settings.notifications.unsupported": undefined;
@@ -1340,6 +1342,8 @@ export interface Messages {
 	"updates.push.errors.disableFailed": undefined;
 	"updates.push.errors.enableFailed": undefined;
 	"updates.push.errors.enableFastModeFailed": undefined;
+	"updates.push.errors.relayActionRequired": undefined;
+	"updates.push.errors.relayNoDistributor": undefined;
 	"updates.push.errors.relayStopped": undefined;
 	"updates.push.errors.relayStoppedAction": undefined;
 	"updates.push.errors.switchToSlowModeFailed": undefined;
@@ -1488,6 +1492,7 @@ export interface RichMessages {
 	"settings.credits.license": { license: "placeholder" };
 	"settings.credits.licenseWithVersions": { license: "placeholder"; versions: "placeholder" };
 	"settings.credits.sections.platformLibraries": { platform: "placeholder" };
+	"settings.notifications.mode.relay.title": { host: "placeholder" };
 	"settings.privacy.showDistance.description": { distance: "placeholder" };
 	"settings.profile.combo.a11y.remove": { label: "placeholder" };
 	"settings.profile.combo.a11y.removed": { label: "placeholder" };

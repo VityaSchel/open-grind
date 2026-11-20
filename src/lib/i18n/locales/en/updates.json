@@ -219,8 +219,10 @@
 			"disableFailed": "Couldn’t disable notifications",
 			"enableFastModeFailed": "Couldn’t enable Fast Mode for push notifications",
 			"switchToSlowModeFailed": "Couldn’t switch push notifications to Slow Mode",
-			"relayStopped": "fcm-relay stopped working. Configure Fast Mode again.",
-			"relayStoppedAction": "Configure"
+			"relayNoDistributor": "Install a UnifiedPush distributor app, such as ntfy, then try again.",
+			"relayActionRequired": "Finish setting up your UnifiedPush distributor app, then try again.",
+			"relayStopped": "Fast Mode stopped working. Set it up again.",
+			"relayStoppedAction": "Set up"
 		}
 	},
 	"transfers": {

@@ -17,6 +17,10 @@ const CATEGORIES = [
 	{ category: "taps", enabled: true, systemBlocked: false },
 ];
 const ONBOARDED = { onboardingComplete: true };
+const PUSH_SERVER = {
+	host: "push.opengrind.org",
+	privacyPolicy: "https://push.opengrind.org/privacy",
+};
 
 function pushRejection(reason: string): NativeOverride {
 	return { reject: { kind: "Push", message: { reason } } };
@@ -33,6 +37,7 @@ const ANDROID_PUSH: NativeOverrides = {
 	push_mode: { answer: "slow" },
 	push_fast_source: { answer: null },
 	push_play_services: { answer: true },
+	push_server: { answer: PUSH_SERVER },
 	push_relay_status: { answer: { paired: false, broken: false } },
 };
 
@@ -95,11 +100,31 @@ export const androidNotifications: Scene = {
 			id: "settings/notifications/addon",
 			screen: "settings/notifications",
 			drive: async (page) => {
-				await press(page.getByRole("option", { name: /^Fast Mode/ }));
+				await press(
+					page.getByRole("option", { name: /^FCM service add-on/ }),
+				);
 				await page
 					.getByRole("alertdialog", {
 						name: "Install push notifications add-on",
 					})
+					.waitFor();
+			},
+		},
+	],
+};
+
+export const notificationsWithoutPlayServices: Scene = {
+	platform: "phone",
+	native: { ...ANDROID_PUSH, push_play_services: { answer: false } },
+	preferences: ONBOARDED,
+	views: [
+		{
+			id: "settings/notifications/without-play-services",
+			screen: "settings/notifications",
+			drive: async (page) => {
+				await enableAndroidNotifications(page);
+				await page
+					.getByRole("option", { name: /^push\.opengrind\.org/ })
 					.waitFor();
 			},
 		},

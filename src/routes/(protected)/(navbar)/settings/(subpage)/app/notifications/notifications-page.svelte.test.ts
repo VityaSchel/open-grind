@@ -18,8 +18,8 @@ import type { PushToken } from "#lib/push/types.ts";
 import type * as Capability from "#lib/updates/capability.svelte.ts";
 import {
 	account,
-	addon,
 	addonInstalled,
+	addon as addonInstaller,
 	checked,
 	disabled,
 	inMode,
@@ -28,6 +28,7 @@ import {
 	opened,
 	openExternalLink,
 	push,
+	PushFailure,
 	resetNotificationsPage,
 	showErrorToast,
 	stored,
@@ -76,8 +77,10 @@ const NotificationsPage = (await import("./+page.svelte")).default;
 const { reconcileNotifications } =
 	await import("#lib/push/notifications.svelte.ts");
 
-const FAST_DESCRIPTION =
-	"Use Google’s Firebase proprietary service to receive push notifications instantly.";
+const ADDON_DESCRIPTION =
+	"Includes Google’s proprietary Firebase library and needs Google Play services or microG.";
+const RELAY_DESCRIPTION =
+	"Needs a UnifiedPush distributor app, such as ntfy, to receive push notifications instantly.";
 const SLOW_DESCRIPTION =
 	"Poll for new notifications periodically in the background using Android’s native scheduler.";
 
@@ -122,26 +125,28 @@ describe("the notifications page", () => {
 	);
 
 	it("opens turned on in Slow mode with every editable control usable", async () => {
-		const { master, delivery, fast, slow, messages } =
+		const { master, delivery, addon, relay, slow, messages } =
 			await opened(NotificationsPage);
 
 		expect(checked(master)).toBe("true");
 		expect(delivery.hasAttribute("data-disabled")).toBe(false);
 		expect(checked(slow)).toBe("true");
-		expect(checked(fast)).toBe("false");
-		for (const control of [fast, slow, messages])
+		expect(checked(addon)).toBe("false");
+		expect(checked(relay)).toBe("false");
+		for (const control of [addon, relay, slow, messages])
 			expect(disabled(control)).toBe(false);
 		expect(screen.queryByRole("status", { hidden: true })).toBeNull();
 	});
 
-	it("disables both delivery modes while notifications are off", async () => {
+	it("disables every delivery option while notifications are off", async () => {
 		stored.notificationsEnabled = false;
-		const { master, delivery, fast, slow } =
+		const { master, delivery, addon, relay, slow } =
 			await opened(NotificationsPage);
 
 		expect(checked(master)).toBe("false");
 		expect(delivery.hasAttribute("data-disabled")).toBe(true);
-		expect(disabled(fast)).toBe(true);
+		expect(disabled(addon)).toBe(true);
+		expect(disabled(relay)).toBe(true);
 		expect(disabled(slow)).toBe(true);
 	});
 
@@ -158,7 +163,7 @@ describe("the notifications page", () => {
 		await waitFor(() => expect(stored.notificationsEnabled).toBe(false));
 	});
 
-	it("locks both delivery modes while notifications turn back on in Fast mode", async () => {
+	it("locks every delivery option while notifications turn back on in Fast mode", async () => {
 		stored.notificationsEnabled = false;
 		inMode("fast");
 		await reconcileNotifications();
@@ -178,43 +183,45 @@ describe("the notifications page", () => {
 	});
 });
 
-describe("choosing Fast mode", () => {
-	it("spins on Fast mode only while it registers, then selects it", async () => {
+describe("choosing the FCM service add-on", () => {
+	it("spins on the add-on only while it registers, then selects it", async () => {
 		const registration = Promise.withResolvers<void>();
 		account.registerPushToken.mockReturnValueOnce(registration.promise);
-		const { fast, slow } = await opened(NotificationsPage);
+		const { addon, slow } = await opened(NotificationsPage);
 
-		await fireEvent.click(fast);
+		await fireEvent.click(addon);
 
 		expect(
-			await within(fast).findByRole("status", { hidden: true }),
+			await within(addon).findByRole("status", { hidden: true }),
 		).toBeTruthy();
 		expect(within(slow).queryByRole("status", { hidden: true })).toBeNull();
 		expect(checked(slow)).toBe("true");
 		registration.resolve();
-		await waitFor(() => expect(checked(fast)).toBe("true"));
+		await waitFor(() => expect(checked(addon)).toBe("true"));
 		expect(screen.queryByRole("status", { hidden: true })).toBeNull();
 	});
 
-	it("keeps spinning on Fast mode when the page is reopened mid-registration", async () => {
+	it("keeps spinning on the add-on when the page is reopened mid-registration", async () => {
 		const registration = Promise.withResolvers<void>();
 		account.registerPushToken.mockReturnValueOnce(registration.promise);
-		await fireEvent.click((await opened(NotificationsPage)).fast);
+		await fireEvent.click((await opened(NotificationsPage)).addon);
 		await screen.findByRole("status", { hidden: true });
 		cleanup();
 
-		const { fast } = await opened(NotificationsPage);
+		const { addon } = await opened(NotificationsPage);
 
-		expect(within(fast).getByRole("status", { hidden: true })).toBeTruthy();
+		expect(
+			within(addon).getByRole("status", { hidden: true }),
+		).toBeTruthy();
 		registration.resolve();
-		await waitFor(() => expect(checked(fast)).toBe("true"));
+		await waitFor(() => expect(checked(addon)).toBe("true"));
 	});
 
 	it("stays on Slow mode when registering fails", async () => {
 		account.registerPushToken.mockRejectedValueOnce(new Error("offline"));
-		const { fast, slow } = await opened(NotificationsPage);
+		const { addon, slow } = await opened(NotificationsPage);
 
-		await fireEvent.click(fast);
+		await fireEvent.click(addon);
 
 		await waitFor(() =>
 			expect(showErrorToast).toHaveBeenCalledWith(
@@ -233,8 +240,8 @@ describe("choosing Fast mode", () => {
 		await reconcileNotifications();
 		const switching = Promise.withResolvers<void>();
 		push.setMode.mockReturnValueOnce(switching.promise);
-		const { delivery, fast, slow } = await opened(NotificationsPage);
-		expect(checked(fast)).toBe("true");
+		const { delivery, addon, slow } = await opened(NotificationsPage);
+		expect(checked(addon)).toBe("true");
 
 		await fireEvent.click(slow);
 
@@ -248,15 +255,51 @@ describe("choosing Fast mode", () => {
 	});
 });
 
+describe("choosing push.opengrind.org + UnifiedPush", () => {
+	it("spins on it while Android sets it up, then stays on Slow Mode and says why it couldn’t", async () => {
+		const setup = Promise.withResolvers<void>();
+		push.enableRelay.mockReturnValueOnce(setup.promise);
+		const { relay, slow } = await opened(NotificationsPage);
+
+		await fireEvent.click(relay);
+
+		expect(
+			await within(relay).findByRole("status", { hidden: true }),
+		).toBeTruthy();
+		setup.reject(new PushFailure("unsupportedPlatform"));
+		await waitFor(() =>
+			expect(showErrorToast).toHaveBeenCalledWith(
+				expect.objectContaining({
+					label: failureLabels.enableFastMode,
+				}),
+			),
+		);
+		expect(checked(slow)).toBe("true");
+		expect(push.setMode).not.toHaveBeenCalled();
+		expect(screen.queryByRole("status", { hidden: true })).toBeNull();
+	});
+
+	it("turns Fast Mode on through it once Android has set it up", async () => {
+		const { relay } = await opened(NotificationsPage);
+
+		await fireEvent.click(relay);
+
+		await waitFor(() => expect(checked(relay)).toBe("true"));
+		expect(push.registerRelay).toHaveBeenCalledOnce();
+		expect(push.setFastSource).toHaveBeenCalledWith("relay");
+		expect(push.setMode).toHaveBeenCalledWith("fast");
+	});
+});
+
 describe("a missing FCM service", () => {
 	beforeEach(() => {
 		push.fcmServiceInstalled.mockResolvedValue(false);
 	});
 
 	it("asks before installing it, with no pending state and Slow mode still selected", async () => {
-		const { fast, slow } = await opened(NotificationsPage);
+		const { addon, slow } = await opened(NotificationsPage);
 
-		await fireEvent.click(fast);
+		await fireEvent.click(addon);
 		const dialog = await screen.findByRole("alertdialog", {
 			name: "Install push notifications add-on",
 		});
@@ -282,9 +325,9 @@ describe("a missing FCM service", () => {
 		const notice =
 			"By installing it, you choose to bypass F-Droid’s checks.";
 		installedFromFdroid.mockReturnValue(true);
-		const { fast } = await opened(NotificationsPage);
+		const { addon } = await opened(NotificationsPage);
 
-		await fireEvent.click(fast);
+		await fireEvent.click(addon);
 		const dialog = await screen.findByRole("alertdialog", {
 			name: "Install push notifications add-on",
 		});
@@ -295,9 +338,9 @@ describe("a missing FCM service", () => {
 	});
 
 	it("leaves F-Droid out of the add-on dialog on other installs", async () => {
-		const { fast } = await opened(NotificationsPage);
+		const { addon } = await opened(NotificationsPage);
 
-		await fireEvent.click(fast);
+		await fireEvent.click(addon);
 		const dialog = await screen.findByRole("alertdialog", {
 			name: "Install push notifications add-on",
 		});
@@ -306,11 +349,11 @@ describe("a missing FCM service", () => {
 	});
 
 	it.each(["Cancel", "Continue"])(
-		"stays closed after %s instead of reselecting Fast mode from the focus it hands back",
+		"stays closed after %s instead of reselecting the add-on from the focus it hands back",
 		async (button) => {
-			const { fast, slow } = await opened(NotificationsPage);
-			fast.focus();
-			await fireEvent.click(fast);
+			const { addon, slow } = await opened(NotificationsPage);
+			addon.focus();
+			await fireEvent.click(addon);
 			const dialog = await screen.findByRole("alertdialog", {
 				name: "Install push notifications add-on",
 			});
@@ -330,8 +373,8 @@ describe("a missing FCM service", () => {
 		},
 	);
 
-	it("switches to Fast mode when the install finishes after the page was left", async () => {
-		await fireEvent.click((await opened(NotificationsPage)).fast);
+	it("switches to the add-on when the install finishes after the page was left", async () => {
+		await fireEvent.click((await opened(NotificationsPage)).addon);
 		await fireEvent.click(
 			await screen.findByRole("button", { name: "Continue" }),
 		);
@@ -340,7 +383,7 @@ describe("a missing FCM service", () => {
 
 		await addonInstalled();
 
-		expect(checked((await opened(NotificationsPage)).fast)).toBe("true");
+		expect(checked((await opened(NotificationsPage)).addon)).toBe("true");
 		expect(account.registerPushToken).toHaveBeenCalledOnce();
 	});
 
@@ -354,10 +397,10 @@ describe("a missing FCM service", () => {
 		"opens %j's guide in the browser when this build can't install add-ons: %s",
 		async (store, href) => {
 			vi.stubEnv("OPEN_GRIND_STORE", store);
-			addon.addonInstallerAvailable.mockReturnValue(false);
-			const { fast, slow } = await opened(NotificationsPage);
+			addonInstaller.addonInstallerAvailable.mockReturnValue(false);
+			const { addon, slow } = await opened(NotificationsPage);
 
-			await fireEvent.click(fast);
+			await fireEvent.click(addon);
 			const dialog = await screen.findByRole("alertdialog", {
 				name: "Install push notifications add-on",
 			});
@@ -378,25 +421,29 @@ describe("a missing FCM service", () => {
 describe("the notifications copy", () => {
 	afterEach(() => setLocale({ locale: SOURCE_LOCALE }));
 
-	it("describes both delivery modes and recommends only Fast Mode", async () => {
-		const { fast, slow } = await opened(NotificationsPage);
+	it("describes every delivery option and recommends only the add-on", async () => {
+		const { addon, relay, slow } = await opened(NotificationsPage);
 
-		expect(within(fast).getByText(FAST_DESCRIPTION)).toBeTruthy();
-		expect(within(fast).getByText("Recommended")).toBeTruthy();
+		expect(within(addon).getByText(ADDON_DESCRIPTION)).toBeTruthy();
+		expect(within(addon).getByText("Recommended")).toBeTruthy();
+		expect(within(relay).getByText(RELAY_DESCRIPTION)).toBeTruthy();
+		expect(within(relay).queryByText("Recommended")).toBeNull();
 		expect(within(slow).getByText(SLOW_DESCRIPTION)).toBeTruthy();
 		expect(within(slow).queryByText("Recommended")).toBeNull();
 	});
 
 	it("follows the active locale", async () => {
-		const { master, delivery, fast, slow, messages, taps } =
+		const { master, delivery, addon, relay, slow, messages, taps } =
 			await opened(NotificationsPage);
 		const copy = [
 			...[master, messages, taps].map((control) =>
 				control.closest("label"),
 			),
-			within(fast).getByText("Fast Mode"),
-			within(fast).getByText("Recommended"),
-			within(fast).getByText(FAST_DESCRIPTION),
+			within(addon).getByText("FCM service add-on"),
+			within(addon).getByText("Recommended"),
+			within(addon).getByText(ADDON_DESCRIPTION),
+			within(relay).getByText("push.opengrind.org + UnifiedPush"),
+			within(relay).getByText(RELAY_DESCRIPTION),
 			within(slow).getByText("Slow Mode"),
 			within(slow).getByText(SLOW_DESCRIPTION),
 		];
@@ -411,7 +458,7 @@ describe("the notifications copy", () => {
 	it("words the add-on dialog in the active locale", async () => {
 		push.fcmServiceInstalled.mockResolvedValue(false);
 		installedFromFdroid.mockReturnValue(true);
-		await fireEvent.click((await opened(NotificationsPage)).fast);
+		await fireEvent.click((await opened(NotificationsPage)).addon);
 		const dialog = await screen.findByRole("alertdialog", {
 			name: "Install push notifications add-on",
 		});

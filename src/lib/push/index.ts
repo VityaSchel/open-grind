@@ -17,6 +17,8 @@ import {
 	pushCategorySchema,
 	type PushErrorReason,
 	pushErrorSchema,
+	type PushServer,
+	pushServerSchema,
 	type PushSignal,
 	pushSignalSchema,
 	type PushToken,
@@ -126,6 +128,14 @@ export function fastModeOptions(): FastSource[] {
 		case "windows":
 			return [];
 	}
+}
+
+export async function pushServer(): Promise<PushServer> {
+	return pushServerSchema.parse(await invoke("push_server"));
+}
+
+export async function enableRelay(): Promise<void> {
+	await invoke("push_relay_enable");
 }
 
 export async function registerRelay(): Promise<void> {

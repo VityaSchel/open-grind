@@ -8,6 +8,15 @@ export const fastSourceSchema = z.enum(["addon", "relay"]);
 
 export type FastSource = z.infer<typeof fastSourceSchema>;
 
+export type DeliveryOption = FastSource | "slow";
+
+export const pushServerSchema = z.object({
+	host: z.string().min(1),
+	privacyPolicy: z.string().min(1),
+});
+
+export type PushServer = z.infer<typeof pushServerSchema>;
+
 export const relayStatusSchema = z.object({
 	paired: z.boolean(),
 	broken: z.boolean(),

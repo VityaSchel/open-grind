@@ -4,6 +4,7 @@ import type {
 	FastSource,
 	NotificationPermission,
 	PushErrorReason,
+	PushServer,
 	PushToken,
 	RelayStatus,
 } from "./types";
@@ -13,6 +14,7 @@ export const push = {
 	currentFastSource: vi.fn<() => Promise<FastSource | null>>(),
 	currentMode: vi.fn<() => Promise<"slow" | "fast">>(),
 	deletePushToken: vi.fn<() => Promise<void>>(),
+	enableRelay: vi.fn<() => Promise<void>>(),
 	fastModeOptions: vi.fn<() => FastSource[]>(() => ["addon", "relay"]),
 	fcmServiceInstalled: vi.fn<() => Promise<boolean>>(),
 	forgetRelay: vi.fn<() => Promise<void>>(),
@@ -22,6 +24,7 @@ export const push = {
 	openNotificationSettings: vi.fn<() => Promise<void>>(),
 	playServicesAvailable: vi.fn<() => Promise<boolean>>(),
 	pushAvailableHere: vi.fn(() => true),
+	pushServer: vi.fn<() => Promise<PushServer>>(),
 	pushErrorReason: vi.fn<(error?: unknown) => PushErrorReason | null>(
 		() => "failed",
 	),
@@ -88,8 +91,12 @@ export const failureLabels = {
 	disable: "Couldn’t disable notifications",
 	enableFastMode: "Couldn’t enable Fast Mode for push notifications",
 	switchToSlowMode: "Couldn’t switch push notifications to Slow Mode",
-	relayStopped: "fcm-relay stopped working. Configure Fast Mode again.",
-	relayStoppedAction: "Configure",
+	relayNoDistributor:
+		"Install a UnifiedPush distributor app, such as ntfy, then try again.",
+	relayActionRequired:
+		"Finish setting up your UnifiedPush distributor app, then try again.",
+	relayStopped: "Fast Mode stopped working. Set it up again.",
+	relayStoppedAction: "Set up",
 };
 
 const stored = { notificationsEnabled: false };
@@ -111,6 +118,7 @@ export function recordOrder(): void {
 		order.push(step);
 		return Promise.resolve();
 	};
+	push.enableRelay.mockImplementation(record("enableRelay"));
 	push.registerRelay.mockImplementation(record("registerRelay"));
 	push.unregisterRelay.mockImplementation(record("unregisterRelay"));
 	push.forgetRelay.mockImplementation(record("forgetRelay"));
@@ -170,6 +178,11 @@ export async function addonInstalled(): Promise<void> {
 	await Promise.all([...installListeners].map((listener) => listener()));
 }
 
+export const pushServer: PushServer = {
+	host: "push.opengrind.org",
+	privacyPolicy: "https://push.opengrind.org/privacy",
+};
+
 export const token: PushToken = {
 	token: "fid:APA91b",
 	vendorProvidedIdentifier: "fid",
@@ -216,10 +229,12 @@ export function resetPushMocks(): void {
 	push.addonReady.mockResolvedValue(undefined);
 	push.currentFastSource.mockResolvedValue("addon");
 	push.deletePushToken.mockResolvedValue(undefined);
+	push.enableRelay.mockResolvedValue(undefined);
 	push.fastModeOptions.mockReturnValue(["addon", "relay"]);
 	push.fcmServiceInstalled.mockResolvedValue(true);
 	push.forgetRelay.mockResolvedValue(undefined);
 	push.playServicesAvailable.mockResolvedValue(true);
+	push.pushServer.mockResolvedValue(pushServer);
 	push.registerRelay.mockResolvedValue(undefined);
 	push.relayStatus.mockResolvedValue({ paired: true, broken: false });
 	push.setFastSource.mockResolvedValue(undefined);

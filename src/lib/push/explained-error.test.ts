@@ -40,7 +40,7 @@ const explanations: [reason: string, message: string][] = [
 	["relayTimedOut", "The UnifiedPush distributor app didn't answer in time."],
 	[
 		"relayAccountChanged",
-		"The fcm-relay pairing belongs to another Grindr account.",
+		"The push server was set up for another Grindr account.",
 	],
 ];
 

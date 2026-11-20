@@ -20,9 +20,11 @@ import {
 	addonReady,
 	currentFastSource,
 	deletePushToken,
+	enableRelay,
 	fcmServiceInstalled,
 	forgetRelay,
 	mintPushToken,
+	pushErrorReason,
 	registerRelay,
 	relayStatus,
 	setFastSource,
@@ -30,32 +32,50 @@ import {
 } from "./index";
 import {
 	busy,
+	currentDelivery,
 	notificationSettings,
 	notificationState,
 } from "./notification-state.svelte";
-import { forgetPushRegistration, forgetRelayRegistration } from "./teardown";
-import type { FastSource, NotificationMode, PushToken } from "./types";
+import {
+	forgetAddonRegistration,
+	forgetPushRegistration,
+	forgetRelayRegistration,
+} from "./teardown";
+import type {
+	DeliveryOption,
+	FastSource,
+	PushErrorReason,
+	PushToken,
+} from "./types";
 
 const RELAY_STOPPED_TOAST_ID = "push-relay-stopped";
 
 const NOTIFICATION_SETTINGS_PATH = "/settings/app/notifications";
 
+const SILENT_ENDS: ReadonlySet<PushErrorReason> = new Set<PushErrorReason>([
+	"relayCancelled",
+	"relayDistributorUnavailable",
+]);
+
 let addonAttempts = 0;
 let addonAttempt: number | null = null;
 let stopWatchingAddonInstall: (() => void) | null = null;
 
-export async function selectNotificationMode(
-	mode: NotificationMode,
-): Promise<void> {
-	if (
-		busy() ||
-		!notificationSettings.enabled ||
-		notificationState.mode === mode
-	)
+export async function selectDelivery(option: DeliveryOption): Promise<void> {
+	if (busy() || !notificationSettings.enabled || currentDelivery() === option)
 		return;
 	abandonAddonAttempt();
-	if (mode === "slow") await switchToSlow();
-	else await switchToFast();
+	switch (option) {
+		case "addon":
+			await chooseAddon();
+			return;
+		case "relay":
+			await chooseRelay();
+			return;
+		case "slow":
+			await switchToSlow();
+			return;
+	}
 }
 
 export async function readFastSource(): Promise<FastSource | null> {
@@ -108,7 +128,7 @@ export async function stopBrokenRelay(): Promise<void> {
 		id: RELAY_STOPPED_TOAST_ID,
 		action: {
 			label: t(pushFailures.relayStoppedAction),
-			onClick: openNotificationSettingsPage,
+			onClick: setUpRelayAgain,
 		},
 	});
 }
@@ -118,24 +138,17 @@ export async function freshPushToken(): Promise<PushToken> {
 	return await mintPushToken();
 }
 
-function openNotificationSettingsPage(): void {
+function setUpRelayAgain(): void {
+	void selectDelivery("relay");
 	if (page.url.pathname === NOTIFICATION_SETTINGS_PATH) return;
 	void goto(NOTIFICATION_SETTINGS_PATH).catch((error: unknown) => {
 		console.error("Failed to open the notification settings", error);
 	});
 }
 
-async function switchToFast(): Promise<void> {
-	switch (await readFastSource()) {
-		case "relay":
-			await enableRelayFastMode();
-			return;
-		case "addon":
-		case null:
-			if (await fcmServiceInstalled()) await enableAddon();
-			else offerAddonInstall();
-			return;
-	}
+async function chooseAddon(): Promise<void> {
+	if (await fcmServiceInstalled()) await enableAddon();
+	else offerAddonInstall();
 }
 
 function offerAddonInstall(): void {
@@ -170,9 +183,9 @@ async function addonAttemptInstalled(id: number): Promise<void> {
 }
 
 async function enableAddon(): Promise<void> {
-	const previous = notificationState.fastSource;
-	notificationState.phase = "enablingFast";
+	notificationState.enabling = "addon";
 	try {
+		const previous = await readFastSource();
 		await addonReady();
 		await registerPushToken(await freshPushToken());
 		if (previous !== "addon") await setFastSource("addon");
@@ -186,40 +199,59 @@ async function enableAddon(): Promise<void> {
 			error: explainedPushError(error),
 		});
 	} finally {
-		notificationState.phase = "idle";
+		notificationState.enabling = null;
 	}
 }
 
-async function enableRelayFastMode(): Promise<void> {
-	notificationState.phase = "enablingFast";
+async function chooseRelay(): Promise<void> {
+	notificationState.enabling = "relay";
 	try {
-		const { paired, broken } = await relayStatus();
-		if (!paired || broken) {
-			await stopBrokenRelay();
-			return;
+		const retiresAddon =
+			(await readFastSource()) === "addon" &&
+			notificationState.mode === "fast";
+		const status = await relayStatus().catch(() => null);
+		if (!status?.paired || status.broken) {
+			if (status?.broken) await resetBrokenRelay();
+			await enableRelay();
 		}
 		await registerRelay();
+		await setFastSource("relay");
+		notificationState.fastSource = "relay";
 		await setMode("fast");
 		notificationState.mode = "fast";
+		if (retiresAddon) await retireAddonToken();
 	} catch (error) {
-		if (relayGone(error)) {
-			await stopBrokenRelay();
-			return;
-		}
+		if (relayGone(error)) await stopBrokenRelay();
+		else reportRelayFailure(error);
+	} finally {
+		notificationState.enabling = null;
+	}
+}
+
+function reportRelayFailure(error: unknown): void {
+	const reason = pushErrorReason(error);
+	if (reason !== null && SILENT_ENDS.has(reason)) return;
+	if (reason === "relayNoDistributor")
+		toast.error(t(pushFailures.relayNoDistributor));
+	else if (reason === "relayActionRequired")
+		toast.error(t(pushFailures.relayActionRequired));
+	else
 		showErrorToast({
 			label: t(pushFailures.enableFastMode),
 			error: explainedPushError(error),
 		});
-	} finally {
-		notificationState.phase = "idle";
-	}
 }
 
 async function retireRelay(): Promise<void> {
 	await forgetRelayRegistration();
 	await forgetRelay().catch((error: unknown) => {
-		console.error("Failed to forget the fcm-relay pairing", error);
+		console.error("Failed to forget the push server pairing", error);
 	});
+}
+
+async function retireAddonToken(): Promise<void> {
+	await forgetAddonRegistration();
+	await deletePushToken().catch(() => {});
 }
 
 async function resetBrokenRelay(): Promise<boolean> {
@@ -227,7 +259,7 @@ async function resetBrokenRelay(): Promise<boolean> {
 	try {
 		await forgetRelay();
 	} catch (error) {
-		console.error("Failed to forget the fcm-relay pairing", error);
+		console.error("Failed to forget the push server pairing", error);
 		return false;
 	}
 	notificationState.fastSource = null;

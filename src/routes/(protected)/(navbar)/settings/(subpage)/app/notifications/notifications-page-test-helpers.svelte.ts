@@ -25,6 +25,11 @@ export class PushFailure extends Error {
 	}
 }
 
+export const PUSH_SERVER = {
+	host: "push.opengrind.org",
+	privacyPolicy: "https://push.opengrind.org/privacy",
+};
+
 export const token: PushToken = {
 	token: "fid:APA91b",
 	vendorProvidedIdentifier: "fid",
@@ -32,6 +37,7 @@ export const token: PushToken = {
 
 export const push = {
 	addonReady: vi.fn(settled),
+	enableRelay: vi.fn(settled),
 	currentFastSource: vi.fn<typeof PushApi.currentFastSource>(),
 	currentMode: vi.fn<typeof PushApi.currentMode>(),
 	deletePushToken: vi.fn(settled),
@@ -46,6 +52,7 @@ export const push = {
 	playServicesAvailable: vi.fn<typeof PushApi.playServicesAvailable>(),
 	pushAvailableHere: actualPush.pushAvailableHere,
 	pushCategories: vi.fn<typeof PushApi.pushCategories>(),
+	pushServer: vi.fn<typeof PushApi.pushServer>(),
 	pushErrorReason: (error: unknown): PushErrorReason | null =>
 		error instanceof PushFailure ? error.reason : null,
 	registerRelay: vi.fn(settled),
@@ -125,10 +132,12 @@ async function resetNotificationState(): Promise<void> {
 		await import("#lib/push/notification-state.svelte.ts");
 	Object.assign(notificationState, {
 		phase: "idle",
+		enabling: null,
 		permissionPending: false,
 		addonDialog: null,
 		fastSource: null,
 		playServices: null,
+		pushServer: null,
 	});
 }
 
@@ -143,6 +152,7 @@ export async function resetNotificationsPage(): Promise<void> {
 	inMode("slow");
 	push.currentFastSource.mockResolvedValue("addon");
 	push.playServicesAvailable.mockResolvedValue(true);
+	push.pushServer.mockResolvedValue(PUSH_SERVER);
 	push.relayStatus.mockResolvedValue({ paired: false, broken: false });
 	push.fcmServiceInstalled.mockResolvedValue(true);
 	push.notificationPermission.mockResolvedValue({
@@ -179,7 +189,10 @@ export async function opened(page: typeof NotificationsPage) {
 	return {
 		master: screen.getByRole("switch", { name: "Enable notifications" }),
 		delivery: screen.getByRole("listbox", { name: "Delivery mode" }),
-		fast: screen.getByRole("option", { name: /^Fast Mode/ }),
+		addon: screen.getByRole("option", { name: /^FCM service add-on/ }),
+		relay: screen.getByRole("option", {
+			name: /^push\.opengrind\.org \+ UnifiedPush/,
+		}),
 		slow: screen.getByRole("option", { name: /^Slow Mode/ }),
 		messages: screen.getByRole("switch", { name: "New messages" }),
 		taps: screen.getByRole("switch", { name: "Received taps" }),

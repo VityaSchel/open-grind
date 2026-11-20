@@ -138,6 +138,10 @@ pub async fn play_services(_app: &AppHandle) -> Result<bool, PushError> {
 	Ok(false)
 }
 
+pub async fn relay_enable(_app: &AppHandle) -> Result<(), PushError> {
+	Err(PushError::UnsupportedPlatform)
+}
+
 pub async fn relay_register(_app: &AppHandle) -> Result<(), PushError> {
 	Err(PushError::UnsupportedPlatform)
 }

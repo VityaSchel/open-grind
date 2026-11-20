@@ -23,6 +23,7 @@ import {
 	openNotificationSettings,
 	playServicesAvailable,
 	pushAvailableHere,
+	pushServer,
 	registerRelay,
 	relayStatus,
 	requestNotificationPermission,
@@ -77,11 +78,13 @@ async function reconcile(): Promise<void> {
 
 async function refreshFastSource(): Promise<void> {
 	if (fastModeOptions().length === 0) return;
-	const [source, playServices] = await Promise.all([
+	const [source, playServices, server] = await Promise.all([
 		currentFastSource().catch(() => undefined),
 		playServicesAvailable().catch(() => notificationState.playServices),
+		pushServer().catch(() => notificationState.pushServer),
 	]);
 	notificationState.playServices = playServices;
+	notificationState.pushServer = server;
 	if (source === undefined) return;
 	notificationState.fastSource = source;
 	if (source === null && notificationState.mode === "fast")

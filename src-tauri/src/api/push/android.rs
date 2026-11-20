@@ -196,6 +196,10 @@ pub async fn play_services(app: &AppHandle) -> Result<bool, PushError> {
 		.map(|response| response.available)
 }
 
+pub async fn relay_enable(_app: &AppHandle) -> Result<(), PushError> {
+	Err(PushError::UnsupportedPlatform)
+}
+
 pub async fn relay_register(app: &AppHandle) -> Result<(), PushError> {
 	run(app, "registerRelay", ()).await
 }

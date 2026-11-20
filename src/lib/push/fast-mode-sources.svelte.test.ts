@@ -14,6 +14,7 @@ import {
 	preferences,
 	push,
 	pushFailure,
+	pushServer,
 	recordOrder,
 	resetPushMocks,
 	sonner,
@@ -37,68 +38,203 @@ function settled(): Promise<void> {
 	return new Promise((resolve) => setTimeout(resolve, 0));
 }
 
-describe("tapping Fast Mode before any source is set up", () => {
-	it("turns it on with the installed add-on and records the add-on as the source", async () => {
+describe("choosing the FCM service add-on", () => {
+	it("registers a fresh token, then records the add-on as the source, then switches Fast Mode on", async () => {
+		push.currentFastSource.mockResolvedValue(null);
 		const module = await configuredWith(null);
 		recordOrder();
 
-		await module.selectNotificationMode("fast");
+		await module.selectDelivery("addon");
 
 		expect(order).toEqual(["delete", "register", "source:addon", "enable"]);
-		expect(module.notificationSettings.fastSource).toBe("addon");
-		expect(module.notificationSettings.mode).toBe("fast");
+		expect(module.notificationSettings.delivery).toBe("addon");
 	});
 
-	it("offers the add-on install when it is missing", async () => {
-		push.fcmServiceInstalled.mockResolvedValue(false);
-		const module = await configuredWith(null);
-
-		await module.selectNotificationMode("fast");
-
-		expect(module.notificationSettings.addonDialog).toBe("install");
-		expect(push.setFastSource).not.toHaveBeenCalled();
-	});
-});
-
-describe("tapping Fast Mode with fcm-relay set up", () => {
-	it("registers the fcm-relay token with Grindr before it switches Fast Mode on", async () => {
+	it("retires the push server only after the add-on works", async () => {
 		const module = await configuredWith("relay");
 		recordOrder();
 
-		await module.selectNotificationMode("fast");
+		await module.selectDelivery("addon");
 
-		expect(order).toEqual(["registerRelay", "enable"]);
-		expect(module.notificationSettings.mode).toBe("fast");
-		expect(module.notificationSettings.phase).toBe("idle");
-		expect(account.registerPushToken).not.toHaveBeenCalled();
+		expect(order).toEqual([
+			"delete",
+			"register",
+			"source:addon",
+			"enable",
+			"unregisterRelay",
+			"forgetRelay",
+		]);
 	});
 
-	it.each([
-		{ paired: true, broken: true },
-		{ paired: false, broken: false },
-	])(
-		"resets a pairing that stopped working and says so (%o)",
-		async (status) => {
-			push.relayStatus.mockResolvedValue(status);
-			const module = await configuredWith("relay");
-			recordOrder();
+	it("keeps the push server when the add-on cannot register", async () => {
+		account.registerPushToken.mockRejectedValue(new Error("500"));
+		const module = await configuredWith("relay");
 
-			await module.selectNotificationMode("fast");
+		await module.selectDelivery("addon");
 
-			expect(order).toEqual(["unregisterRelay", "forgetRelay"]);
-			expect(module.notificationSettings.fastSource).toBeNull();
-			expect(module.notificationSettings.mode).toBe("slow");
-			expect(hintToast().label).toBe(failureLabels.relayStopped);
+		expect(push.setFastSource).not.toHaveBeenCalled();
+		expect(push.forgetRelay).not.toHaveBeenCalled();
+		expect(module.notificationSettings.fastSource).toBe("relay");
+		expect(module.notificationSettings.busy).toBe(false);
+		expect(toastLabel()).toBe(failureLabels.enableFastMode);
+	});
+
+	it("does nothing when the add-on already delivers Fast Mode", async () => {
+		const module = await inFast("addon");
+
+		await module.selectDelivery("addon");
+
+		expect(push.addonReady).not.toHaveBeenCalled();
+		expect(push.setFastSource).not.toHaveBeenCalled();
+	});
+
+	it("does nothing while notifications are off", async () => {
+		const module = await configuredWith(null);
+		preferences.stored.notificationsEnabled = false;
+
+		await module.selectDelivery("addon");
+		await module.selectDelivery("relay");
+
+		expect(push.addonReady).not.toHaveBeenCalled();
+		expect(push.enableRelay).not.toHaveBeenCalled();
+	});
+});
+
+describe("choosing the push server", () => {
+	beforeEach(() => {
+		push.relayStatus.mockResolvedValue({ paired: false, broken: false });
+	});
+
+	it("sets it up, registers its token with Grindr, records it and switches Fast Mode on", async () => {
+		const module = await configuredWith(null);
+		recordOrder();
+
+		await module.selectDelivery("relay");
+
+		expect(order).toEqual([
+			"enableRelay",
+			"registerRelay",
+			"source:relay",
+			"enable",
+		]);
+		expect(module.notificationSettings.delivery).toBe("relay");
+		expect(module.notificationSettings.busy).toBe(false);
+	});
+
+	it("spins on it while it sets up and blocks every other choice", async () => {
+		const setup = Promise.withResolvers<void>();
+		push.enableRelay.mockReturnValue(setup.promise);
+		const module = await configuredWith(null);
+
+		const choosing = module.selectDelivery("relay");
+		await vi.waitFor(() => {
+			expect(push.enableRelay).toHaveBeenCalled();
+		});
+
+		expect(module.notificationSettings.enabling).toBe("relay");
+		await module.selectDelivery("addon");
+		expect(push.addonReady).not.toHaveBeenCalled();
+		setup.resolve();
+		await choosing;
+		expect(module.notificationSettings.enabling).toBeNull();
+	});
+
+	it("skips the setup when it is already set up", async () => {
+		push.relayStatus.mockResolvedValue({ paired: true, broken: false });
+		const module = await configuredWith("relay");
+		recordOrder();
+
+		await module.selectDelivery("relay");
+
+		expect(order).toEqual(["registerRelay", "source:relay", "enable"]);
+	});
+
+	it("forgets a broken setup before it sets up again", async () => {
+		push.relayStatus.mockResolvedValue({ paired: true, broken: true });
+		const module = await configuredWith("relay");
+		recordOrder();
+
+		await module.selectDelivery("relay");
+
+		expect(order).toEqual([
+			"unregisterRelay",
+			"forgetRelay",
+			"enableRelay",
+			"registerRelay",
+			"source:relay",
+			"enable",
+		]);
+		expect(sonner.toast.error).not.toHaveBeenCalled();
+	});
+
+	it("retires the add-on token once it delivers instead of the add-on", async () => {
+		const module = await inFast("addon");
+		recordOrder();
+
+		await module.selectDelivery("relay");
+
+		expect(order).toEqual([
+			"enableRelay",
+			"registerRelay",
+			"source:relay",
+			"enable",
+			"unregister",
+			"delete",
+		]);
+	});
+
+	it.each(["relayCancelled", "relayDistributorUnavailable"] as const)(
+		"ends quietly on %s",
+		async (reason) => {
+			push.enableRelay.mockRejectedValue(pushFailure(reason));
+			const module = await configuredWith(null);
+
+			await module.selectDelivery("relay");
+
+			expect(toasts.showErrorToast).not.toHaveBeenCalled();
+			expect(sonner.toast.error).not.toHaveBeenCalled();
+			expect(module.notificationSettings.delivery).toBe("slow");
 		},
 	);
 
-	it("resets the pairing when Grindr now belongs to another account", async () => {
+	it.each([
+		["relayNoDistributor", failureLabels.relayNoDistributor],
+		["relayActionRequired", failureLabels.relayActionRequired],
+	] as const)("says what to do on %s", async (reason, label) => {
+		push.enableRelay.mockRejectedValue(pushFailure(reason));
+		const module = await configuredWith(null);
+
+		await module.selectDelivery("relay");
+
+		expect(hintToast().label).toBe(label);
+		expect(toasts.showErrorToast).not.toHaveBeenCalled();
+	});
+
+	it("stays on Slow Mode and puts the reason in the toast details when Android can't set it up", async () => {
+		const failure = pushFailure("unsupportedPlatform");
+		push.enableRelay.mockRejectedValue(failure);
+		const module = await configuredWith(null);
+
+		await module.selectDelivery("relay");
+
+		expect(push.registerRelay).not.toHaveBeenCalled();
+		expect(push.setMode).not.toHaveBeenCalled();
+		expect(module.notificationSettings.delivery).toBe("slow");
+		expect(toastLabel()).toBe(failureLabels.enableFastMode);
+		expect(toastDetails()).toMatchObject({
+			message: "This build of Open Grind can't show notifications.",
+			cause: failure,
+		});
+	});
+
+	it("resets the setup when Grindr now belongs to another account", async () => {
+		push.relayStatus.mockResolvedValue({ paired: true, broken: false });
 		push.registerRelay.mockRejectedValue(
 			pushFailure("relayAccountChanged"),
 		);
 		const module = await configuredWith("relay");
 
-		await module.selectNotificationMode("fast");
+		await module.selectDelivery("relay");
 
 		expect(push.forgetRelay).toHaveBeenCalled();
 		expect(push.setMode).not.toHaveBeenCalled();
@@ -107,16 +243,16 @@ describe("tapping Fast Mode with fcm-relay set up", () => {
 	});
 
 	it("stays on Slow Mode and says why when Grindr refuses the token", async () => {
+		push.relayStatus.mockResolvedValue({ paired: true, broken: false });
 		const failure = pushFailure("relayRegisterFailed");
 		push.registerRelay.mockRejectedValue(failure);
 		const module = await configuredWith("relay");
 
-		await module.selectNotificationMode("fast");
+		await module.selectDelivery("relay");
 
 		expect(push.setMode).not.toHaveBeenCalled();
 		expect(push.forgetRelay).not.toHaveBeenCalled();
-		expect(module.notificationSettings.mode).toBe("slow");
-		expect(module.notificationSettings.fastSource).toBe("relay");
+		expect(module.notificationSettings.delivery).toBe("slow");
 		expect(toastLabel()).toBe(failureLabels.enableFastMode);
 		expect(toastDetails()).toMatchObject({
 			message: expect.stringMatching(/^Grindr didn't accept/),
@@ -125,7 +261,7 @@ describe("tapping Fast Mode with fcm-relay set up", () => {
 	});
 });
 
-describe("an fcm-relay that stopped working", () => {
+describe("a push server that stopped working", () => {
 	it.each([
 		{ paired: true, broken: true },
 		{ paired: false, broken: false },
@@ -162,31 +298,35 @@ describe("an fcm-relay that stopped working", () => {
 		await module.reconcileNotifications();
 		const { options } = hintToast();
 		if (!options?.action) throw new Error("no toast action");
-		return { module, act: options.action.onClick };
+		push.relayStatus.mockResolvedValue({ paired: false, broken: false });
+		vi.clearAllMocks();
+		return { module, setUp: options.action.onClick };
 	}
 
-	it("takes its action to the notification settings from any other page", async () => {
+	it("sets it up again from the notification settings when its action is taken on another page", async () => {
 		appState.page.url = new URL("http://localhost/chat/42");
-		const { act } = await stoppedRelayToast();
+		const { setUp } = await stoppedRelayToast();
 
-		act();
+		setUp();
 		await settled();
 
 		expect(navigation.goto).toHaveBeenCalledWith(
 			"/settings/app/notifications",
 		);
+		expect(push.enableRelay).toHaveBeenCalledOnce();
 	});
 
-	it("stays put when the notification settings are already open", async () => {
+	it("sets it up again in place on the notification settings", async () => {
 		appState.page.url = new URL(
 			"http://localhost/settings/app/notifications",
 		);
-		const { act } = await stoppedRelayToast();
+		const { setUp } = await stoppedRelayToast();
 
-		act();
+		setUp();
 		await settled();
 
 		expect(navigation.goto).not.toHaveBeenCalled();
+		expect(push.enableRelay).toHaveBeenCalledOnce();
 	});
 
 	it("leaves a working pairing alone", async () => {
@@ -252,7 +392,7 @@ describe("reconciling the Fast Mode source", () => {
 		expect(module.notificationSettings.mode).toBe("fast");
 	});
 
-	it("learns the source and whether Google Play services are present", async () => {
+	it("learns the source, whether Google Play services are present and which push server the app uses", async () => {
 		push.currentFastSource.mockResolvedValue("relay");
 		push.playServicesAvailable.mockResolvedValue(false);
 		const module = await freshModule();
@@ -261,15 +401,18 @@ describe("reconciling the Fast Mode source", () => {
 
 		expect(module.notificationSettings.fastSource).toBe("relay");
 		expect(module.notificationSettings.playServices).toBe(false);
+		expect(module.notificationSettings.pushServer).toEqual(pushServer);
 	});
 
-	it("leaves the Google Play services answer unknown until Android gives one", async () => {
+	it("leaves the Google Play services and push server answers unknown until Android gives them", async () => {
 		push.playServicesAvailable.mockRejectedValue(new Error("ipc"));
+		push.pushServer.mockRejectedValue(new Error("ipc"));
 		const module = await freshModule();
 
 		await module.reconcileNotifications();
 
 		expect(module.notificationSettings.playServices).toBeNull();
+		expect(module.notificationSettings.pushServer).toBeNull();
 	});
 
 	it("asks nothing about sources where Fast Mode has none", async () => {
@@ -280,13 +423,14 @@ describe("reconciling the Fast Mode source", () => {
 
 		expect(push.currentFastSource).not.toHaveBeenCalled();
 		expect(push.playServicesAvailable).not.toHaveBeenCalled();
+		expect(push.pushServer).not.toHaveBeenCalled();
 	});
 
-	it("stays out of the way while Fast Mode turns on", async () => {
+	it("stays out of the way while a source turns on", async () => {
 		const ready = Promise.withResolvers<void>();
 		push.addonReady.mockReturnValue(ready.promise);
 		const module = await configuredWith("addon");
-		const choosing = module.selectNotificationMode("fast");
+		const choosing = module.selectDelivery("addon");
 		await vi.waitFor(() => {
 			expect(push.addonReady).toHaveBeenCalled();
 		});
@@ -299,7 +443,7 @@ describe("reconciling the Fast Mode source", () => {
 	});
 });
 
-describe("notifications turned back on with fcm-relay", () => {
+describe("notifications turned back on with the push server", () => {
 	beforeEach(() => {
 		preferences.stored.notificationsEnabled = false;
 		push.currentFastSource.mockResolvedValue("relay");
@@ -307,7 +451,7 @@ describe("notifications turned back on with fcm-relay", () => {
 		push.inFastMode.mockResolvedValue(true);
 	});
 
-	it("registers the fcm-relay token instead of minting an add-on one", async () => {
+	it("registers the push server's token instead of minting an add-on one", async () => {
 		const module = await freshModule();
 
 		await module.toggleNotifications(true);
@@ -340,12 +484,12 @@ describe("notifications turned back on with fcm-relay", () => {
 	});
 });
 
-describe("leaving fcm-relay for Slow Mode or notifications off", () => {
-	it("unregisters the fcm-relay token before Slow Mode and keeps the pairing", async () => {
+describe("leaving the push server for Slow Mode or notifications off", () => {
+	it("unregisters its token before Slow Mode and keeps the pairing", async () => {
 		const module = await inFast("relay");
 		recordOrder();
 
-		await module.selectNotificationMode("slow");
+		await module.selectDelivery("slow");
 
 		expect(order).toEqual(["unregisterRelay", "disable", "delete"]);
 		expect(push.forgetRelay).not.toHaveBeenCalled();
@@ -353,7 +497,7 @@ describe("leaving fcm-relay for Slow Mode or notifications off", () => {
 		expect(account.unregisterPushToken).not.toHaveBeenCalled();
 	});
 
-	it("unregisters the fcm-relay token when notifications go off", async () => {
+	it("unregisters its token when notifications go off", async () => {
 		const module = await inFast("relay");
 		recordOrder();
 

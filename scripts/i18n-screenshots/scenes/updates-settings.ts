@@ -193,7 +193,9 @@ export const fdroidAddonAlert: Scene = {
 			drive: async (page) => {
 				await openNotifications(page);
 				await enableNotifications(page);
-				await press(page.getByRole("option", { name: "Fast Mode" }));
+				await press(
+					page.getByRole("option", { name: /^FCM service add-on/ }),
+				);
 				await page.locator(ALERT).waitFor();
 			},
 		},
@@ -291,7 +293,11 @@ export const fastModeFailure: Scene = {
 				await waitForNewToast({
 					page,
 					action: () =>
-						press(page.getByRole("option", { name: "Fast Mode" })),
+						press(
+							page.getByRole("option", {
+								name: /^FCM service add-on/,
+							}),
+						),
 				});
 				await holdToast(page);
 			},
