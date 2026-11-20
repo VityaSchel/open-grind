@@ -2,7 +2,7 @@ import { existsSync, realpathSync } from "node:fs";
 
 import { $ } from "bun";
 
-import { IPA_APP, verifyIpa } from "./ios/ipa";
+import { IPA_APP, PLUGINS, verifyIpa } from "./ios/ipa";
 import { contentUuid, withUuid } from "./ios/mach-o-uuid";
 import { plistXml } from "./ios/plist-xml";
 import {
@@ -71,6 +71,10 @@ async function stageApp(): Promise<void> {
 	await $`rm -rf ${payload}`;
 	await $`mkdir -p ${payload}`;
 	await $`ditto --norsrc --noextattr --noacl ${archived}/Products/Applications/${APP_NAME} ${app}`;
+	await $`rm -rf ${`${app}/${PLUGINS}`}`;
+	if (existsSync(`${app}/${PLUGINS}`)) {
+		throw new Error(`${app} still carries ${PLUGINS}`);
+	}
 	for (const name of [...UNSIGNED_ONLY, ...NOT_EMBEDDED]) {
 		if (existsSync(`${app}/${name}`)) {
 			throw new Error(`${app} unexpectedly carries ${name}`);
@@ -117,7 +121,7 @@ async function useContentUuid(): Promise<void> {
 }
 
 async function verifySideload(): Promise<void> {
-	await verifyIpa({ ipa, bundleVersion });
+	await verifyIpa({ ipa, bundleVersion, distribution: "sideload" });
 	const into = (await $`mktemp -d`.text()).trim();
 	try {
 		await $`unzip -q ${ipa} -d ${into}`;

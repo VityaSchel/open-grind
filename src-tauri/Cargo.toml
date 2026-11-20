@@ -12,6 +12,7 @@ edition = "2021"
 
 [workspace]
 members = [
+	"crates/og-nse",
 	"crates/push-client",
 	"crates/relay-protocol",
 	"crates/release-signature",
