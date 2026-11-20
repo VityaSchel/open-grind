@@ -47,7 +47,7 @@
 		"tauri": "tauri",
 		"patch-deps": "bun scripts/patch-deps.ts",
 		"test": "bun run test:unit && bun run test:rust",
-		"test:rust": "bun run patch-deps && cargo test --manifest-path src-tauri/Cargo.toml --lib",
+		"test:rust": "bun run patch-deps && cargo test --manifest-path src-tauri/Cargo.toml --workspace --lib",
 		"test:coverage": "svelte-kit sync && vitest run --coverage",
 		"test:unit": "svelte-kit sync && vitest run",
 		"test:e2e": "playwright test",

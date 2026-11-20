@@ -1,0 +1,164 @@
+use super::{
+	AllowListSnapshot, Anchors, ConfigError, CustomAnchors, Endpoint,
+	OfficialAnchors, ServerConfig, Trust,
+};
+use crate::test_support::{
+	hex, release_key, root_sha256, DIGEST, PROJECT, RELAY_KEY, RELEASE_SEED,
+	VAPID_KEY,
+};
+use crate::PushClient;
+
+fn official(anchors: OfficialAnchors<'_>) -> Result<PushClient, ConfigError> {
+	PushClient::new(&ServerConfig {
+		url: "https://push.opengrind.org",
+		anchors: Anchors::Official(anchors),
+	})
+}
+
+fn valid<'a>(root: &'a str, release: &'a str) -> OfficialAnchors<'a> {
+	OfficialAnchors {
+		attestation_root_sha256: root,
+		release_key: release,
+		bootstrap: AllowListSnapshot {
+			sequence: 1,
+			digests: &[DIGEST],
+		},
+		project_id: PROJECT,
+	}
+}
+
+fn custom(relay_key: &str, vapid_key: &str) -> Result<PushClient, ConfigError> {
+	PushClient::new(&ServerConfig {
+		url: "https://relay.example.org",
+		anchors: Anchors::Custom(CustomAnchors {
+			relay_key,
+			vapid_key,
+		}),
+	})
+}
+
+#[test]
+fn an_origin_url_parses_into_host_port_and_audience() {
+	assert_eq!(
+		Endpoint::parse("https://push.opengrind.org"),
+		Some(Endpoint {
+			origin: "https://push.opengrind.org".to_owned(),
+			authority: "push.opengrind.org".to_owned(),
+			host: "push.opengrind.org".to_owned(),
+			port: 443,
+		})
+	);
+	assert_eq!(
+		Endpoint::parse("https://relay.example.org:8443/"),
+		Some(Endpoint {
+			origin: "https://relay.example.org:8443".to_owned(),
+			authority: "relay.example.org:8443".to_owned(),
+			host: "relay.example.org".to_owned(),
+			port: 8443,
+		})
+	);
+	assert_eq!(
+		Endpoint::parse("https://[::1]:8443").map(|endpoint| endpoint.host),
+		Some("::1".to_owned())
+	);
+}
+
+#[test]
+fn only_a_bare_https_origin_is_a_server_url() {
+	for url in [
+		"http://push.opengrind.org",
+		"push.opengrind.org",
+		"https://push.opengrind.org/v1",
+		"https://push.opengrind.org/?x=1",
+		"https://user@push.opengrind.org",
+		"",
+	] {
+		assert_eq!(Endpoint::parse(url), None, "{url}");
+	}
+}
+
+#[test]
+fn official_anchors_parse() {
+	let root = hex(&root_sha256());
+	let release = release_key(&RELEASE_SEED);
+	assert!(official(valid(&root, &release)).is_ok());
+}
+
+#[test]
+fn each_malformed_official_anchor_is_named() {
+	let root = hex(&root_sha256());
+	let release = release_key(&RELEASE_SEED);
+	let valid = valid(&root, &release);
+	let short_root = "ab".repeat(31);
+	let signed_root = format!("+{}", "a".repeat(63));
+	for malformed_root in [short_root.as_str(), signed_root.as_str()] {
+		assert_eq!(
+			official(OfficialAnchors {
+				attestation_root_sha256: malformed_root,
+				..valid
+			})
+			.err(),
+			Some(ConfigError::AttestationRoot)
+		);
+	}
+	assert_eq!(
+		official(OfficialAnchors {
+			release_key: "RWRelease",
+			..valid
+		})
+		.err(),
+		Some(ConfigError::ReleaseKey)
+	);
+	assert_eq!(
+		official(OfficialAnchors {
+			bootstrap: AllowListSnapshot {
+				sequence: 1,
+				digests: &["sha256:abc"],
+			},
+			..valid
+		})
+		.err(),
+		Some(ConfigError::BootstrapDigest)
+	);
+	assert_eq!(
+		official(OfficialAnchors {
+			project_id: "",
+			..valid
+		})
+		.err(),
+		Some(ConfigError::ProjectId)
+	);
+}
+
+#[test]
+fn custom_anchors_parse_into_the_expected_key_set() {
+	let Ok(Trust::Custom(keys)) =
+		Trust::parse(&Anchors::Custom(CustomAnchors {
+			relay_key: RELAY_KEY,
+			vapid_key: VAPID_KEY,
+		}))
+	else {
+		panic!("custom anchors did not parse");
+	};
+	assert_eq!(keys.relay_key.hex(), RELAY_KEY);
+	assert_eq!(keys.vapid_key.base64url(), VAPID_KEY);
+}
+
+#[test]
+fn malformed_custom_keys_are_named() {
+	assert_eq!(custom("04ff", VAPID_KEY).err(), Some(ConfigError::RelayKey));
+	assert_eq!(custom(RELAY_KEY, "BAAA").err(), Some(ConfigError::VapidKey));
+}
+
+#[test]
+fn a_malformed_url_is_named() {
+	let error = PushClient::new(&ServerConfig {
+		url: "http://relay.example.org",
+		anchors: Anchors::Custom(CustomAnchors {
+			relay_key: RELAY_KEY,
+			vapid_key: VAPID_KEY,
+		}),
+	})
+	.err();
+	assert_eq!(error, Some(ConfigError::Url));
+}

@@ -132,7 +132,7 @@ fn rehash<R: Runtime>(
 	if upto > 0 && digest.hashed() != upto {
 		feed.emit(Progress::new(candidate, upto, Phase::Verifying));
 	}
-	digest.sync(&stage.part(), upto)
+	verify::sync_prehash(digest, &stage.part(), upto)
 }
 
 pub(super) async fn fetch_signature(
