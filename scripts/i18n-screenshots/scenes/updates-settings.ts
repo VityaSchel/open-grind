@@ -193,7 +193,7 @@ export const fdroidAddonAlert: Scene = {
 			drive: async (page) => {
 				await openNotifications(page);
 				await enableNotifications(page);
-				await press(page.getByRole("radio", { name: "Fast Mode" }));
+				await press(page.getByRole("option", { name: "Fast Mode" }));
 				await page.locator(ALERT).waitFor();
 			},
 		},
@@ -291,7 +291,7 @@ export const fastModeFailure: Scene = {
 				await waitForNewToast({
 					page,
 					action: () =>
-						press(page.getByRole("radio", { name: "Fast Mode" })),
+						press(page.getByRole("option", { name: "Fast Mode" })),
 				});
 				await holdToast(page);
 			},
