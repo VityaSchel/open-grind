@@ -84,6 +84,7 @@ fn a_fresh_install_erases_the_push_secrets_and_values_a_previous_install_left()
 	let backends = Backends::new();
 	backends.vault.write("ua_key", b"left over").unwrap();
 	backends.vault.write("auth", b"left over").unwrap();
+	backends.vault.write("app_key", b"left over").unwrap();
 	backends.preferences.put(
 		"push.ledger.instance",
 		Preference::Text("relay-a".to_owned()),

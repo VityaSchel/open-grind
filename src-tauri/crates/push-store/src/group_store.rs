@@ -16,10 +16,11 @@ const MESSAGES: &str = "push.category.messages";
 const TAPS: &str = "push.category.taps";
 const LANGUAGE: &str = "push.language";
 const AUTH: &str = "auth";
+const APP_KEY: &str = "app_key";
 const UA_KEY: &str = "ua_key";
 const SETUP_UA_KEY: &str = "setup_ua_key";
 const SETUP_RELAY_KEY: &str = "setup_relay_key";
-pub(crate) const SECRETS: [&str; 3] = [AUTH, UA_KEY, SETUP_UA_KEY];
+pub(crate) const SECRETS: [&str; 4] = [AUTH, APP_KEY, UA_KEY, SETUP_UA_KEY];
 const PRIVATE_KEY_SIZE: usize = 32;
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
