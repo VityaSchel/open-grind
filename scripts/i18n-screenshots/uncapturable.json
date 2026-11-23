@@ -43,10 +43,6 @@
 		"reason": "Only announced in the visually hidden status region of MediaSlotGrid while the arrow keys move a held tile, so no screenshot shows it.",
 		"explanation": "Screen reader announcement each time an arrow key moves a picked-up photo or video tile one place; {{position}} is its new place and {{total}} is the number of tiles, and it is only read aloud."
 	},
-	"common.media.slots.a11y.removed": {
-		"reason": "Only the accessible name of a tile marked for removal, and no view marks one, so no screenshot shows it.",
-		"explanation": "Screen reader name of a photo or video tile marked for removal in Edit Profile or the album editor; {{label}} is the tile’s usual name, and it is only read aloud, so no screenshot shows it."
-	},
 	"common.media.slots.a11y.reorderHint": {
 		"reason": "Only in the hidden element that aria-describedby points each reorderable tile to, so no screenshot shows it.",
 		"explanation": "Screen reader hint read with each photo or video tile in Edit Profile and the album editor, telling how to move the tile with the keyboard; it is only read aloud, so no screenshot shows it."
