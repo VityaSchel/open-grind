@@ -8,10 +8,13 @@ import app.tauri.plugin.Invoke
 import java.util.concurrent.Executors
 import java.util.concurrent.atomic.AtomicBoolean
 import org.opengrind.push.relay.Enrolled
+import org.opengrind.push.relay.RelayAlarm
 import org.opengrind.push.relay.RelayEnroller
 import org.opengrind.push.relay.RelayEnrollment
 import org.opengrind.push.relay.ServerKeys
 import org.opengrind.push.relay.ServerOutcome
+import org.opengrind.push.relay.SignedEnvelope
+import org.opengrind.push.relay.freshAlarm
 import org.opengrind.push.relay.leavesRecord
 import org.unifiedpush.android.connector.FailedReason
 import org.unifiedpush.android.connector.UnifiedPush
@@ -61,9 +64,16 @@ object RelaySetup {
 	}
 
 	@Synchronized
-	fun messageArrived(instance: String, content: ByteArray): Boolean {
+	fun messageArrived(context: Context, instance: String, content: ByteArray): Boolean {
 		val owner = owner(instance) ?: return false
-		owner.proofArrived(content)
+		val alarm = owner.alarmIn(content)
+		if (alarm == null) {
+			owner.proofArrived(content)
+			return true
+		}
+		RelayAlarms.log(context).record(alarm, received = RelayPairing.nowSeconds())
+		owner.alarmed = true
+		lose(context, owner, RelayContract.ERROR_SERVER_UNVERIFIED)
 		return true
 	}
 
@@ -97,7 +107,7 @@ object RelaySetup {
 			null -> return if (attempt.cancelled) RelayContract.ERROR_CANCELLED else RelayContract.ERROR_TIMED_OUT
 		}
 		val enrolled = RelayEnroller(PushServer, attempt).enroll(enrollment)
-		if (enrolled.leavesRecord) RelayPairing.queueUnenroll(context, enrollment.record)
+		if (enrolled.leavesRecord && !attempt.alarmed) RelayPairing.queueUnenroll(context, enrollment.record)
 		return when (enrolled) {
 			is Enrolled.Ready -> committed(context, attempt, instance, keys, enrollment, enrolled)
 			is Enrolled.Failed -> markerOf(enrolled.outcome)
@@ -126,7 +136,7 @@ object RelaySetup {
 		ready: Enrolled.Ready,
 	): String? {
 		if (attempt !== this.attempt) {
-			RelayPairing.queueUnenroll(context, enrollment.record)
+			if (!attempt.alarmed) RelayPairing.queueUnenroll(context, enrollment.record)
 			return RelayContract.ERROR_CANCELLED
 		}
 		RelayJobService.cancel(context)
@@ -167,9 +177,9 @@ object RelaySetup {
 
 	private fun owner(instance: String): Attempt? = attempt?.takeIf { it.instance == instance }
 
-	private fun lose(context: Context, owner: Attempt) {
+	private fun lose(context: Context, owner: Attempt, marker: String = RelayContract.ERROR_SETUP_LOST) {
 		attempt = null
-		owner.end(RelayContract.ERROR_SETUP_LOST)
+		owner.end(marker)
 		abandon(context, owner.instance)
 	}
 
@@ -220,6 +230,9 @@ object RelaySetup {
 		var instance: String? = null
 
 		@Volatile
+		var alarmed = false
+
+		@Volatile
 		var choosing = false
 			private set
 
@@ -249,6 +262,11 @@ object RelaySetup {
 		}
 
 		fun chooserAbandoned() = offer { if (choice == null) choice = Choice.Abandoned }
+
+		fun alarmIn(content: ByteArray): RelayAlarm? {
+			val key = relayKey ?: return null
+			return SignedEnvelope.split(content)?.freshAlarm(key, RelayPairing.nowSeconds())
+		}
 
 		fun endpointArrived(arrived: RelayEnrollment?): Boolean = synchronized(lock) {
 			when (val current = endpoint) {

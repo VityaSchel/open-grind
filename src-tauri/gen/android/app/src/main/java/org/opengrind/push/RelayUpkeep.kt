@@ -48,10 +48,12 @@ object RelayUpkeep {
 		}
 	}
 
-	private fun killSwitch(context: Context) = RelayKillSwitch(
+	fun killSwitch(context: Context) = RelayKillSwitch(
 		ledger = RelayPairing.ledger(context),
 		registrar = RelayRegistration.registrar(context),
 		shutdown = AndroidShutdown(context),
+		alarms = RelayAlarms.log(context),
+		nowSeconds = RelayPairing::nowSeconds,
 	)
 
 	private class AndroidShutdown(private val context: Context) : RelayShutdown {

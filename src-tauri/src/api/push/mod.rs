@@ -145,19 +145,23 @@ impl RelayBreak {
 pub enum RelayStop {
 	Unverified,
 	Outdated,
+	Alarm,
 }
 
 #[cfg(test)]
 impl RelayStop {
-	pub const ALL: [Self; 2] = [Self::Unverified, Self::Outdated];
+	pub const ALL: [Self; 3] = [Self::Unverified, Self::Outdated, Self::Alarm];
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
 pub struct RelayStatus {
 	pub paired: bool,
 	pub broken: Option<RelayBreak>,
 	#[serde(default)]
 	pub stopped: Option<RelayStop>,
+	#[serde(default)]
+	pub alarm_raised_at: Option<i64>,
 }
 
 #[derive(Debug, Clone, Serialize)]
@@ -508,26 +512,49 @@ mod tests {
 				paired: true,
 				broken: None,
 				stopped: None,
+				alarm_raised_at: None,
 			}
 		);
 		for (wire, stopped) in [
 			("unverified", RelayStop::Unverified),
 			("outdated", RelayStop::Outdated),
+			("alarm", RelayStop::Alarm),
 		] {
 			assert_eq!(
 				serde_json::from_value::<RelayStatus>(serde_json::json!({
 					"paired": false,
 					"broken": "endpoint-changed",
 					"stopped": wire,
+					"alarmRaisedAt": 1_793_000_000,
 				}))
 				.unwrap(),
 				RelayStatus {
 					paired: false,
 					broken: Some(RelayBreak::EndpointChanged),
 					stopped: Some(stopped),
+					alarm_raised_at: Some(1_793_000_000),
 				}
 			);
 		}
+	}
+
+	#[test]
+	fn the_frontend_reads_the_alarm_time_by_its_camel_case_name() {
+		let status = RelayStatus {
+			paired: false,
+			broken: None,
+			stopped: None,
+			alarm_raised_at: Some(1_793_000_000),
+		};
+		assert_eq!(
+			serde_json::to_value(status).unwrap(),
+			serde_json::json!({
+				"paired": false,
+				"broken": null,
+				"stopped": null,
+				"alarmRaisedAt": 1_793_000_000,
+			})
+		);
 	}
 
 	#[test]

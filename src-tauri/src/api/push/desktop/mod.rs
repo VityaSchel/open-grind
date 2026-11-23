@@ -170,6 +170,7 @@ pub async fn relay_status(_app: &AppHandle) -> Result<RelayStatus, PushError> {
 		paired: false,
 		broken: None,
 		stopped: None,
+		alarm_raised_at: None,
 	})
 }
 
@@ -180,6 +181,7 @@ pub async fn relay_maintain(
 		paired: false,
 		broken: None,
 		stopped: None,
+		alarm_raised_at: None,
 	})
 }
 

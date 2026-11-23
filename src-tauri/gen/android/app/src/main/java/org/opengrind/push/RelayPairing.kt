@@ -80,5 +80,5 @@ object RelayPairing {
 		lock = this,
 	)
 
-	private fun nowSeconds(): Long = TimeUnit.MILLISECONDS.toSeconds(System.currentTimeMillis())
+	fun nowSeconds(): Long = TimeUnit.MILLISECONDS.toSeconds(System.currentTimeMillis())
 }

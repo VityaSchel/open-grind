@@ -2,6 +2,7 @@ package org.opengrind.push
 
 import android.content.Context
 import java.util.concurrent.TimeUnit
+import org.opengrind.push.relay.RelayAlarm
 import org.opengrind.push.relay.RelayEnrollment
 import org.opengrind.push.relay.RelayProof
 import org.opengrind.push.relay.RelayPush
@@ -27,7 +28,7 @@ class RelayPushService : PushService() {
 	override fun onMessage(message: PushMessage, instance: String) {
 		if (!message.decrypted) return
 		val context = applicationContext
-		if (RelaySetup.messageArrived(instance, message.content)) return
+		if (RelaySetup.messageArrived(context, instance, message.content)) return
 		if (instance != RelayPairing.instance(context)) return
 		if (RelayUpkeep.proofArrived(instance, message.content)) return
 		receive(context, instance, message.content)
@@ -44,9 +45,10 @@ class RelayPushService : PushService() {
 	}
 
 	private fun receive(context: Context, instance: String, content: ByteArray) {
+		val envelope = SignedEnvelope.split(content) ?: return
+		if (RelayUpkeep.killSwitch(context).fireOn(envelope)) return
 		if (RelayPairing.broken(context) != null) return
 		val pinned = RelayPairing.relayKey(context) ?: return
-		val envelope = SignedEnvelope.split(content) ?: return
 		val message = envelope.message() ?: return
 		if (!envelope.verifiedBy(pinned)) {
 			if (message is RelayResync && message.relayKey != pinned && envelope.verifiedBy(message.relayKey)) {
@@ -58,7 +60,7 @@ class RelayPushService : PushService() {
 		when (message) {
 			is RelayPush -> notify(context, message)
 			is RelayResync -> resync(context, instance, message)
-			is RelayProof -> Unit
+			is RelayProof, is RelayAlarm -> Unit
 		}
 	}
 

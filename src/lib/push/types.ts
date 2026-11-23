@@ -29,7 +29,7 @@ export const relayBreakSchema = z.enum([
 
 export type RelayBreak = z.infer<typeof relayBreakSchema>;
 
-export const relayStopSchema = z.enum(["unverified", "outdated"]);
+export const relayStopSchema = z.enum(["unverified", "outdated", "alarm"]);
 
 export type RelayStop = z.infer<typeof relayStopSchema>;
 
@@ -37,6 +37,7 @@ export const relayStatusSchema = z.object({
 	paired: z.boolean(),
 	broken: relayBreakSchema.nullable(),
 	stopped: relayStopSchema.nullable().default(null),
+	alarmRaisedAt: z.number().int().nullable().default(null),
 });
 
 export type RelayStatus = z.infer<typeof relayStatusSchema>;

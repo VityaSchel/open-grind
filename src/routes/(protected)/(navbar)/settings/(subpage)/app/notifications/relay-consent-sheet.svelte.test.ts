@@ -249,6 +249,7 @@ describe("the push server consent", () => {
 			paired: true,
 			broken: null,
 			stopped: null,
+			alarmRaisedAt: null,
 		});
 		const { relay } = await opened(NotificationsPage);
 

@@ -117,17 +117,31 @@ describe("the push server commands", () => {
 			paired: false,
 			broken: null,
 			stopped: null,
+			alarmRaisedAt: null,
 		});
 		invoke.mockResolvedValue({ paired: true, broken: "endpoint-changed" });
 		expect(await module.relayStatus()).toEqual({
 			paired: true,
 			broken: "endpoint-changed",
 			stopped: null,
+			alarmRaisedAt: null,
 		});
 		expect(invoke).toHaveBeenCalledWith("push_relay_status");
 	});
 
-	it.each(["unverified", "outdated"] as const)(
+	it("reads when the server last raised a security alarm", async () => {
+		invoke.mockResolvedValue({
+			paired: false,
+			broken: null,
+			stopped: null,
+			alarmRaisedAt: 1_793_000_000,
+		});
+		const module = await freshModule();
+
+		expect((await module.relayStatus()).alarmRaisedAt).toBe(1_793_000_000);
+	});
+
+	it.each(["unverified", "outdated", "alarm"] as const)(
 		"maintains the pairing through Android and reads why it stopped (%s)",
 		async (stopped) => {
 			invoke.mockResolvedValue({
@@ -141,6 +155,7 @@ describe("the push server commands", () => {
 				paired: false,
 				broken: "record-gone",
 				stopped,
+				alarmRaisedAt: null,
 			});
 			expect(invoke).toHaveBeenCalledWith("push_relay_maintain");
 		},

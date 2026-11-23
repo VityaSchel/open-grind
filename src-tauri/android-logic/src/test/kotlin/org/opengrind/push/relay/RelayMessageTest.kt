@@ -1,7 +1,9 @@
 package org.opengrind.push.relay
 
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
+import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class RelayMessageTest {
@@ -206,5 +208,80 @@ class RelayMessageTest {
 			assertNull(ts, message("""{"type":"proof",$field"code":"$code"}"""))
 		}
 		assertEquals(4102444800L, message("""{"type":"proof","ts":4102444800,"code":"$code"}""")?.ts)
+	}
+
+	private fun alarmJson(reason: String) = """{"type":"alarm","ts":1793000000,"reason":$reason}"""
+
+	private fun alarm(reason: String) = RelayAlarm(1793000000, reason)
+
+	@Test
+	fun `an alarm carries its timestamp and reason`() {
+		for (reason in listOf("provider:unknown-digest", "decrypt:revoked", "policy:key")) {
+			val parsed = message(alarmJson("\"$reason\""))
+			assertEquals(alarm(reason), parsed)
+			assertEquals(1793000000L, parsed?.ts)
+		}
+		assertEquals(alarm("a.b_c:d-e.0-9"), message(alarmJson("\"a.b_c:d-e.0-9\"")))
+	}
+
+	@Test
+	fun `an alarm reason is one to 64 lowercase ascii bytes`() {
+		val longest = "a".repeat(64)
+		assertEquals(alarm(longest), message(alarmJson("\"$longest\"")))
+		assertEquals(alarm("x"), message(alarmJson("\"x\"")))
+	}
+
+	@Test
+	fun `an alarm with any other reason is not a message`() {
+		val tooLong = "\"${"a".repeat(65)}\""
+		val reasons = listOf(
+			tooLong,
+			"\"\"",
+			"\"Provider:unknown\"",
+			"\"policy key\"",
+			"\"policy/key\"",
+			"\"policé\"",
+			"\"Alert\"",
+			"\"policy:key\\n\"",
+			"null",
+			"42",
+			"true",
+			"[\"policy:key\"]",
+		)
+		for (reason in reasons) {
+			assertNull(reason, message(alarmJson(reason)))
+		}
+		assertNull(message("""{"type":"alarm","ts":1793000000}"""))
+	}
+
+	@Test
+	fun `an alarm without an integer timestamp is not a message`() {
+		for (ts in listOf(null, "1793000000.5", "\"1793000000\"")) {
+			val field = if (ts == null) "" else "\"ts\":$ts,"
+			assertNull(ts, message("""{"type":"alarm",$field"reason":"policy:key"}"""))
+		}
+	}
+
+	@Test
+	fun `an alarm is fresh within an hour either way`() {
+		val now = 1793000000L
+		for (ts in listOf(now, now - 3600, now + 3600)) {
+			assertTrue("$ts", alarmIsFresh(ts, now))
+		}
+		for (ts in listOf(now - 3601, now + 3601)) {
+			assertFalse("$ts", alarmIsFresh(ts, now))
+		}
+	}
+
+	@Test
+	fun `alarm freshness never overflows at the extremes`() {
+		assertFalse(alarmIsFresh(Long.MIN_VALUE, Long.MAX_VALUE))
+		assertFalse(alarmIsFresh(Long.MAX_VALUE, Long.MIN_VALUE))
+		assertFalse(alarmIsFresh(Long.MIN_VALUE, 0))
+		assertFalse(alarmIsFresh(0, Long.MAX_VALUE))
+		assertTrue(alarmIsFresh(Long.MAX_VALUE, Long.MAX_VALUE))
+		assertTrue(alarmIsFresh(Long.MIN_VALUE, Long.MIN_VALUE))
+		assertTrue(alarmIsFresh(Long.MAX_VALUE - 3600, Long.MAX_VALUE))
+		assertTrue(alarmIsFresh(Long.MIN_VALUE + 3600, Long.MIN_VALUE))
 	}
 }
