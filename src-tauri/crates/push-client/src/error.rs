@@ -31,7 +31,6 @@ pub enum VerificationFailure {
 	Claim(Claim),
 	TlsBinding,
 	KeysBinding,
-	AllowListSignature,
 	DigestNotAllowed,
 	KeysMismatch,
 	Alarm,

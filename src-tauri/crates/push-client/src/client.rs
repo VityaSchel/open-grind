@@ -6,7 +6,6 @@ use http::StatusCode;
 use serde_json::Value;
 use tokio::sync::Mutex;
 
-use crate::allow_list::AllowList;
 use crate::attestation::{self, Expectations};
 use crate::config::{
 	trusted_roots, ConfigError, Endpoint, Official, ServerConfig, Trust,
@@ -21,7 +20,6 @@ use crate::wire::{
 };
 
 const ATTESTATION_PATH: &str = "/v1/attestation";
-const ALLOW_LIST_PATH: &str = "/v1/allowlist";
 const KEYS_PATH: &str = "/v1/keys";
 const STATUS_PATH: &str = "/v1/status";
 const ENROLL_PATH: &str = "/v1/enroll";
@@ -180,15 +178,8 @@ impl PushClient {
 		{
 			return Err(VerificationFailure::TlsBinding.into());
 		}
-		if !official.allows(&attested.image_digest) {
-			let signed = fetch(connection, ALLOW_LIST_PATH).await?;
-			official.adopt(AllowList::verify_signed(
-				&signed,
-				&official.release_key,
-			)?);
-			if !official.allows(&attested.image_digest) {
-				return Err(VerificationFailure::DigestNotAllowed.into());
-			}
+		if !official.approved_digests.contains(&attested.image_digest) {
+			return Err(VerificationFailure::DigestNotAllowed.into());
 		}
 		let keys = fetch_keys(connection).await?;
 		if attested.keys_nonce != attestation::keys_nonce(&keys) {

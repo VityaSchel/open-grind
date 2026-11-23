@@ -5,7 +5,6 @@ use std::time::{SystemTime, UNIX_EPOCH};
 
 use base64::engine::general_purpose::{STANDARD, URL_SAFE_NO_PAD};
 use base64::Engine;
-use blake2::{Blake2b512, Digest};
 use boring2::asn1::Asn1Time;
 use boring2::bn::BigNum;
 use boring2::ec::{EcGroup, EcKey};
@@ -21,7 +20,6 @@ use boring2::x509::extension::{
 };
 use boring2::x509::{X509Builder, X509NameBuilder, X509};
 use bytes::Bytes;
-use ed25519_dalek::{Signer as _, SigningKey};
 use http_body_util::{BodyExt, Full};
 use hyper::body::Incoming;
 use hyper::server::conn::http1;
@@ -31,10 +29,7 @@ use hyper_util::rt::TokioIo;
 use serde_json::{json, Value};
 use tokio::net::TcpListener;
 
-use crate::allow_list::FILE_NAME;
-use crate::config::{
-	AllowListSnapshot, Anchors, CustomAnchors, OfficialAnchors, ServerConfig,
-};
+use crate::config::{Anchors, CustomAnchors, OfficialAnchors, ServerConfig};
 use crate::PushClient;
 
 pub(crate) const AUDIENCE: &str = "https://push.opengrind.org";
@@ -53,8 +48,6 @@ pub(crate) const VAPID_KEY: &str = concat!(
 );
 pub(crate) const KEYS_NONCE: &str =
 	"push-keys-v1:DLJFq81XsDntJc8svOCPXNXi3AHTrx4QGMEZBOVIDOk";
-pub(crate) const RELEASE_SEED: [u8; 32] = [7; 32];
-pub(crate) const OTHER_SEED: [u8; 32] = [9; 32];
 pub(crate) const DAY: i64 = 86_400;
 
 pub(crate) fn now() -> i64 {
@@ -306,59 +299,6 @@ pub(crate) fn claims(claims: Claims<'_>) -> Value {
 	})
 }
 
-pub(crate) fn release_key(seed: &[u8; 32]) -> String {
-	let mut bytes = b"Ed".to_vec();
-	bytes.extend_from_slice(&[0; 8]);
-	bytes.extend_from_slice(
-		SigningKey::from_bytes(seed).verifying_key().as_bytes(),
-	);
-	STANDARD.encode(bytes)
-}
-
-pub(crate) fn minisign(content: &[u8], file: &str, seed: &[u8; 32]) -> String {
-	signature_file(b"Ed", content, file, seed)
-}
-
-pub(crate) fn prehashed_minisign(
-	content: &[u8],
-	file: &str,
-	seed: &[u8; 32],
-) -> String {
-	signature_file(b"ED", &Blake2b512::digest(content), file, seed)
-}
-
-fn signature_file(
-	algorithm: &[u8; 2],
-	signed: &[u8],
-	file: &str,
-	seed: &[u8; 32],
-) -> String {
-	let key = SigningKey::from_bytes(seed);
-	let signature = key.sign(signed).to_bytes();
-	let mut blob = algorithm.to_vec();
-	blob.extend_from_slice(&[0; 8]);
-	blob.extend_from_slice(&signature);
-	let trusted = format!("timestamp:1790000000\tfile:{file}");
-	let mut comment = signature.to_vec();
-	comment.extend_from_slice(trusted.as_bytes());
-	format!(
-		"untrusted comment: signature from minisign secret key\n{}\ntrusted comment: {trusted}\n{}\n",
-		STANDARD.encode(blob),
-		STANDARD.encode(key.sign(&comment).to_bytes())
-	)
-}
-
-pub(crate) fn signed_list(list: &str, seed: &[u8; 32]) -> Vec<u8> {
-	json!({"list": list, "signature": minisign(list.as_bytes(), FILE_NAME, seed)})
-		.to_string()
-		.into_bytes()
-}
-
-pub(crate) fn allow_list(sequence: u64, digests: &[&str]) -> Vec<u8> {
-	let list = json!({"sequence": sequence, "digests": digests}).to_string();
-	signed_list(&list, &RELEASE_SEED)
-}
-
 #[derive(Debug, Clone)]
 pub(crate) struct Seen {
 	pub connection: usize,
@@ -583,7 +523,6 @@ pub(crate) struct Attesting {
 	pub digest: &'static str,
 	pub keys: Value,
 	pub alarm: Value,
-	pub allow_list: Vec<u8>,
 	pub pinned_spki: Option<[u8; 32]>,
 }
 
@@ -593,7 +532,6 @@ impl Default for Attesting {
 			digest: DIGEST,
 			keys: json!({"relayKey": RELAY_KEY, "vapidKey": VAPID_KEY}),
 			alarm: Value::Null,
-			allow_list: allow_list(1, &[DIGEST]),
 			pinned_spki: None,
 		}
 	}
@@ -620,7 +558,6 @@ impl Attesting {
 				))
 			}
 			"/v1/keys" => Some(Answer::new(200, self.keys.to_string())),
-			"/v1/allowlist" => Some(Answer::new(200, self.allow_list.clone())),
 			"/v1/status" => Some(Answer::new(
 				200,
 				json!({"enrollments": 10, "alarm": self.alarm}).to_string(),
@@ -632,27 +569,25 @@ impl Attesting {
 
 pub(crate) fn bundled_roots_official_client(
 	url: &str,
-	bootstrap: &[&str],
+	approved_digests: &[&str],
 ) -> PushClient {
 	let root = hex(&root_sha256());
-	let release = release_key(&RELEASE_SEED);
 	PushClient::new(&ServerConfig {
 		url,
 		anchors: Anchors::Official(OfficialAnchors {
 			attestation_root_sha256: &root,
-			release_key: &release,
-			bootstrap: AllowListSnapshot {
-				sequence: 1,
-				digests: bootstrap,
-			},
+			approved_digests,
 			project_id: PROJECT,
 		}),
 	})
 	.unwrap()
 }
 
-pub(crate) fn official_client(url: &str, bootstrap: &[&str]) -> PushClient {
-	bundled_roots_official_client(url, bootstrap)
+pub(crate) fn official_client(
+	url: &str,
+	approved_digests: &[&str],
+) -> PushClient {
+	bundled_roots_official_client(url, approved_digests)
 		.trusting(vec![web_root().0.clone()])
 }
 
