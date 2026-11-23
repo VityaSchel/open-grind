@@ -1,3 +1,5 @@
+#[cfg(test)]
+use std::net::SocketAddr;
 use std::time::{SystemTime, UNIX_EPOCH};
 
 #[cfg(test)]
@@ -233,6 +235,12 @@ impl PushClient {
 		config: &ServerConfig<'_>,
 	) -> Result<PushClient, ConfigError> {
 		PushClient::on_any_origin(config)
+	}
+
+	pub(crate) fn dialing(mut self, address: SocketAddr) -> Self {
+		assert!(address.ip().is_loopback(), "only loopback is dialed");
+		self.endpoint.dialed = Some(address);
+		self
 	}
 
 	pub(crate) fn within(mut self, limits: Limits) -> Self {

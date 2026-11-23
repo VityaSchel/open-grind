@@ -44,6 +44,7 @@ fn an_origin_url_parses_into_host_port_and_audience() {
 			authority: "push.opengrind.org".to_owned(),
 			host: "push.opengrind.org".to_owned(),
 			port: 443,
+			dialed: None,
 		})
 	);
 	assert_eq!(
@@ -53,6 +54,7 @@ fn an_origin_url_parses_into_host_port_and_audience() {
 			authority: "relay.example.org:8443".to_owned(),
 			host: "relay.example.org".to_owned(),
 			port: 8443,
+			dialed: None,
 		})
 	);
 	assert_eq!(
@@ -215,6 +217,27 @@ fn only_tests_can_leave_the_official_origin() {
 	assert_eq!(shipped.matches("on_any_origin(").count(), 2);
 	assert_eq!(test_only.matches("on_any_origin(").count(), 1);
 	assert!(!shipped.contains("unbound"));
+}
+
+#[test]
+fn only_tests_can_dial_another_address() {
+	for (source, uses) in [
+		(include_str!("../config.rs"), 2),
+		(include_str!("../transport.rs"), 1),
+	] {
+		let lines: Vec<&str> = source.lines().map(str::trim).collect();
+		let guarded = lines
+			.windows(2)
+			.filter(|pair| pair[1].contains("dialed"))
+			.filter(|pair| pair[0] == "#[cfg(test)]")
+			.count();
+		assert_eq!(guarded, uses);
+		assert_eq!(source.matches("dialed").count(), uses);
+	}
+	let (shipped, _) = include_str!("../client.rs")
+		.split_once("#[cfg(test)]\nimpl PushClient {")
+		.unwrap();
+	assert!(!shipped.contains("dial"));
 }
 
 #[test]

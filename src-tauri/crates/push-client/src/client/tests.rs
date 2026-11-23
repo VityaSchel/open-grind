@@ -28,6 +28,7 @@ use crate::wire::{
 	Update,
 };
 
+mod compat_server;
 mod kill_switch;
 mod reuse;
 mod rotation;

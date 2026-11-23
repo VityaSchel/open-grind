@@ -1,4 +1,5 @@
 use std::future::Future;
+use std::io;
 use std::ops::RangeInclusive;
 use std::time::Duration;
 
@@ -83,13 +84,18 @@ async fn connect_tcp(
 	endpoint: &Endpoint,
 	limits: Limits,
 ) -> Result<TcpStream, Transient> {
-	timeout(
-		limits.connect,
-		TcpStream::connect((endpoint.host.as_str(), endpoint.port)),
-	)
-	.await
-	.map_err(|_| Transient::Timeout)?
-	.map_err(|_| Transient::Network)
+	timeout(limits.connect, dial(endpoint))
+		.await
+		.map_err(|_| Transient::Timeout)?
+		.map_err(|_| Transient::Network)
+}
+
+async fn dial(endpoint: &Endpoint) -> io::Result<TcpStream> {
+	#[cfg(test)]
+	if let Some(address) = endpoint.dialed {
+		return TcpStream::connect(address).await;
+	}
+	TcpStream::connect((endpoint.host.as_str(), endpoint.port)).await
 }
 
 async fn secured(

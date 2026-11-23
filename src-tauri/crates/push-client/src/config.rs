@@ -1,4 +1,6 @@
 use std::collections::BTreeSet;
+#[cfg(test)]
+use std::net::SocketAddr;
 
 use boring2::x509::X509;
 use http::uri::{Scheme, Uri};
@@ -59,6 +61,8 @@ pub(crate) struct Endpoint {
 	pub authority: String,
 	pub host: String,
 	pub port: u16,
+	#[cfg(test)]
+	pub dialed: Option<SocketAddr>,
 }
 
 pub(crate) struct Official {
@@ -104,6 +108,8 @@ impl Endpoint {
 				.trim_end_matches(']')
 				.to_owned(),
 			port: authority.port_u16().unwrap_or(443),
+			#[cfg(test)]
+			dialed: None,
 		})
 	}
 
