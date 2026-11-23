@@ -9,6 +9,8 @@ mod keys;
 #[cfg(test)]
 mod test_support;
 mod transport;
+#[cfg(test)]
+mod trust_scan;
 mod wire;
 
 pub use client::PushClient;
