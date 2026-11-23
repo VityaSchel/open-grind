@@ -505,6 +505,10 @@ async fn a_custom_servers_retry_time_is_at_most_an_hour() {
 	}
 }
 
+async fn holds_a_connection(client: &PushClient) -> bool {
+	client.connection.lock().await.is_some()
+}
+
 async fn times_out_and_drops_the_connection(at: usize) {
 	let server = MockServer::start(
 		vec![Identity::official()],
@@ -515,6 +519,7 @@ async fn times_out_and_drops_the_connection(at: usize) {
 	let outcome =
 		timeout(WELL_UNDER_THE_DEFAULTS, client.lookup(&record())).await;
 	assert_eq!(outcome, Ok(Err(Transient::Timeout.into())), "{}", CALL[at]);
+	assert!(!holds_a_connection(&client).await, "{}", CALL[at]);
 	assert!(client.lookup(&record()).await.is_ok(), "{}", CALL[at]);
 	assert_eq!(trace(&server), [on(0, &CALL[..=at]), on(1, &CALL)].concat());
 }

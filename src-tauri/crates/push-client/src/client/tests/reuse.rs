@@ -5,8 +5,8 @@ use std::time::Duration;
 use tokio::time::sleep;
 
 use super::{
-	answering, api, checked, official_server, on, record, subscription, trace,
-	CALL,
+	answering, api, checked, holds_a_connection, official_server, on, record,
+	subscription, trace, CALL,
 };
 use crate::client::PushClient;
 use crate::test_support::{
@@ -41,6 +41,7 @@ async fn a_cancelled_call_drops_its_connection_wherever_it_was_stopped() {
 		.await;
 		let client = official_client(&server.url(), &[DIGEST]);
 		cancelled_once_seen(&client, &server, at + 1).await;
+		assert!(!holds_a_connection(&client).await, "{path}");
 		assert!(client.lookup(&record()).await.is_ok(), "{path}");
 		assert_eq!(
 			trace(&server),
@@ -63,8 +64,10 @@ async fn a_call_cancelled_on_a_reused_connection_drops_it() {
 		.await;
 		let client = official_client(&server.url(), &[DIGEST]);
 		assert!(client.lookup(&record()).await.is_ok());
+		assert!(holds_a_connection(&client).await);
 		stuck.store(true, Ordering::SeqCst);
 		cancelled_once_seen(&client, &server, CALL.len() + at + 1).await;
+		assert!(!holds_a_connection(&client).await, "{path}");
 		assert!(client.lookup(&record()).await.is_ok(), "{path}");
 		assert_eq!(
 			trace(&server),
