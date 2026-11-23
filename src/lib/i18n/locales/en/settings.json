@@ -221,7 +221,8 @@
 			"title": "Turn on notifications?",
 			"body": "Open Grind’s server securely processes your Grindr notifications, which can reveal your sexual orientation. Turn notifications off anytime to withdraw consent.",
 			"privacyPolicy": "Privacy Policy",
-			"agree": "Agree and continue"
+			"agree": "Agree and continue",
+			"alarm": "Open Grind’s server raised a security alarm on {{date}}."
 		},
 		"addon": {
 			"title": "Install push notifications add-on",
