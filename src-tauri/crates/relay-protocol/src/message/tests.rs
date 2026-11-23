@@ -1,6 +1,6 @@
 use std::collections::BTreeMap;
 
-use super::{is_registrable_token, RelayMessage};
+use super::{alarm_is_fresh, is_registrable_token, RelayMessage};
 use crate::test_support::{
 	reference_key, resync_json, PUSH_JSON, REFERENCE_PUBLIC,
 };
@@ -341,4 +341,93 @@ fn a_token_with_spaces_control_characters_or_non_ascii_characters_is_not_registr
 	] {
 		assert!(!is_registrable_token(token), "{token:?}");
 	}
+}
+
+fn alarm_json(reason: &str) -> String {
+	format!(r#"{{"type":"alarm","ts":1793000000,"reason":{reason}}}"#)
+}
+
+fn alarm(reason: &str) -> Option<RelayMessage> {
+	Some(RelayMessage::Alarm {
+		ts: 1793000000,
+		reason: reason.to_owned(),
+	})
+}
+
+#[test]
+fn an_alarm_carries_its_timestamp_and_reason() {
+	for reason in ["provider:unknown-digest", "decrypt:revoked", "policy:key"] {
+		let parsed = message(&alarm_json(&format!(r#""{reason}""#)));
+		assert_eq!(parsed, alarm(reason));
+		assert_eq!(parsed.map(|message| message.ts()), Some(1793000000));
+	}
+	assert_eq!(
+		message(&alarm_json(r#""a.b_c:d-e.0-9""#)),
+		alarm("a.b_c:d-e.0-9")
+	);
+}
+
+#[test]
+fn an_alarm_reason_is_one_to_64_lowercase_ascii_bytes() {
+	let longest = "a".repeat(64);
+	assert_eq!(
+		message(&alarm_json(&format!(r#""{longest}""#))),
+		alarm(&longest)
+	);
+	assert_eq!(message(&alarm_json(r#""x""#)), alarm("x"));
+}
+
+#[test]
+fn an_alarm_with_any_other_reason_is_not_a_message() {
+	let too_long = format!(r#""{}""#, "a".repeat(65));
+	for reason in [
+		too_long.as_str(),
+		r#""""#,
+		r#""Provider:unknown""#,
+		r#""policy key""#,
+		r#""policy/key""#,
+		r#""policé""#,
+		r#""Alert""#,
+		r#""policy:key\n""#,
+		"null",
+		"42",
+		"true",
+		r#"["policy:key"]"#,
+	] {
+		assert_eq!(message(&alarm_json(reason)), None, "{reason}");
+	}
+	assert_eq!(message(r#"{"type":"alarm","ts":1793000000}"#), None);
+}
+
+#[test]
+fn an_alarm_without_an_integer_timestamp_is_not_a_message() {
+	for ts in [None, Some("1793000000.5"), Some(r#""1793000000""#)] {
+		let field = ts.map_or(String::new(), |ts| format!(r#""ts":{ts},"#));
+		let json =
+			format!(r#"{{"type":"alarm",{field}"reason":"policy:key"}}"#);
+		assert_eq!(message(&json), None, "{ts:?}");
+	}
+}
+
+#[test]
+fn an_alarm_is_fresh_within_an_hour_either_way() {
+	const NOW: i64 = 1793000000;
+	for ts in [NOW, NOW - 3600, NOW + 3600] {
+		assert!(alarm_is_fresh(ts, NOW), "{ts}");
+	}
+	for ts in [NOW - 3601, NOW + 3601] {
+		assert!(!alarm_is_fresh(ts, NOW), "{ts}");
+	}
+}
+
+#[test]
+fn alarm_freshness_never_overflows_at_the_extremes() {
+	assert!(!alarm_is_fresh(i64::MIN, i64::MAX));
+	assert!(!alarm_is_fresh(i64::MAX, i64::MIN));
+	assert!(!alarm_is_fresh(i64::MIN, 0));
+	assert!(!alarm_is_fresh(0, i64::MAX));
+	assert!(alarm_is_fresh(i64::MAX, i64::MAX));
+	assert!(alarm_is_fresh(i64::MIN, i64::MIN));
+	assert!(alarm_is_fresh(i64::MAX - 3600, i64::MAX));
+	assert!(alarm_is_fresh(i64::MIN + 3600, i64::MIN));
 }
