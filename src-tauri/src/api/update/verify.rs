@@ -4,7 +4,7 @@ use std::path::Path;
 use std::sync::LazyLock;
 
 pub use release_signature::Prehash;
-use release_signature::{Payload, PublicKey, Signed};
+use release_signature::{PublicKey, Signed};
 
 use super::error::UpdateError;
 use crate::hex::hex;
@@ -30,7 +30,7 @@ pub fn verify_digest(
 	Signed {
 		key: &key,
 		signature,
-		payload: Payload::Prehashed { digest },
+		digest,
 		file: expected_file,
 	}
 	.verify()
