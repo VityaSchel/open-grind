@@ -16,7 +16,8 @@ pub use config::{
 	Anchors, ConfigError, CustomAnchors, OfficialAnchors, ServerConfig,
 };
 pub use error::{
-	Claim, Conflict, PushError, RequestFault, Transient, VerificationFailure,
+	Claim, Conflict, GateFailure, PushError, RequestFault, Transient,
+	VerificationFailure,
 };
 pub use keys::{ServerKeys, VapidKey};
 pub use relay_protocol::Credential;

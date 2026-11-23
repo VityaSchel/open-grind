@@ -1,11 +1,7 @@
+use std::future::Future;
 use std::time::Duration;
 
-use boring2::error::ErrorStack;
 use boring2::sha::sha256;
-use boring2::ssl::{
-	ConnectConfiguration, SslConnector, SslMethod, SslVerifyMode, SslVersion,
-};
-use boring2::x509::store::X509StoreBuilder;
 use boring2::x509::X509;
 use bytes::Bytes;
 use http::header::{CACHE_CONTROL, CONTENT_TYPE, HOST, RETRY_AFTER};
@@ -15,9 +11,15 @@ use hyper::client::conn::http1::{self, SendRequest};
 use hyper_util::rt::TokioIo;
 use tokio::net::TcpStream;
 use tokio::time::timeout;
+use tokio_boring2::SslStream;
 
 use crate::config::Endpoint;
 use crate::error::Transient;
+
+mod bounded;
+mod web_pki;
+
+pub(crate) use web_pki::web_pki_roots;
 
 const CONNECT_TIMEOUT: Duration = Duration::from_secs(15);
 const REQUEST_TIMEOUT: Duration = Duration::from_secs(30);
@@ -26,13 +28,6 @@ const MAX_RESPONSE_BYTES: usize = 64 * 1024;
 const ALPN_HTTP1: &[u8] = b"\x08http/1.1";
 const JSON: &str = "application/json";
 const NO_STORE: &str = "no-store";
-
-pub(crate) fn web_pki_roots() -> Vec<X509> {
-	webpki_root_certs::TLS_SERVER_ROOT_CERTS
-		.iter()
-		.filter_map(|der| X509::from_der(der).ok())
-		.collect()
-}
 
 pub(crate) struct Connection {
 	sender: SendRequest<Full<Bytes>>,
@@ -46,25 +41,46 @@ pub(crate) struct Reply {
 	pub body: Bytes,
 }
 
-pub(crate) async fn connect(
+pub(crate) async fn connect_attested(
+	endpoint: &Endpoint,
+	now: i64,
+) -> Result<Connection, Transient> {
+	let tcp = connect_tcp(endpoint).await?;
+	let tls = secured(bounded::handshake(&endpoint.host, now, tcp)).await?;
+	over(tls, endpoint).await
+}
+
+pub(crate) async fn connect_web_pki(
 	endpoint: &Endpoint,
 	roots: &[X509],
 ) -> Result<Connection, Transient> {
-	let tcp = timeout(
+	let tcp = connect_tcp(endpoint).await?;
+	let tls = secured(web_pki::handshake(&endpoint.host, roots, tcp)).await?;
+	over(tls, endpoint).await
+}
+
+async fn connect_tcp(endpoint: &Endpoint) -> Result<TcpStream, Transient> {
+	timeout(
 		CONNECT_TIMEOUT,
 		TcpStream::connect((endpoint.host.as_str(), endpoint.port)),
 	)
 	.await
 	.map_err(|_| Transient::Timeout)?
-	.map_err(|_| Transient::Network)?;
-	let configuration = tls_configuration(roots).map_err(|_| Transient::Tls)?;
-	let tls = timeout(
-		CONNECT_TIMEOUT,
-		tokio_boring2::connect(configuration, &endpoint.host, tcp),
-	)
-	.await
-	.map_err(|_| Transient::Timeout)?
-	.map_err(|_| Transient::Tls)?;
+	.map_err(|_| Transient::Network)
+}
+
+async fn secured(
+	handshake: impl Future<Output = Result<SslStream<TcpStream>, Transient>>,
+) -> Result<SslStream<TcpStream>, Transient> {
+	timeout(CONNECT_TIMEOUT, handshake)
+		.await
+		.map_err(|_| Transient::Timeout)?
+}
+
+async fn over(
+	tls: SslStream<TcpStream>,
+	endpoint: &Endpoint,
+) -> Result<Connection, Transient> {
 	let spki = tls
 		.ssl()
 		.peer_certificate()
@@ -80,21 +96,6 @@ pub(crate) async fn connect(
 		authority: endpoint.authority.clone(),
 		spki_sha256: sha256(&spki),
 	})
-}
-
-fn tls_configuration(
-	roots: &[X509],
-) -> Result<ConnectConfiguration, ErrorStack> {
-	let mut builder = SslConnector::builder(SslMethod::tls_client())?;
-	builder.set_min_proto_version(Some(SslVersion::TLS1_2))?;
-	builder.set_alpn_protos(ALPN_HTTP1)?;
-	let mut store = X509StoreBuilder::new()?;
-	for root in roots {
-		store.add_cert(root.clone())?;
-	}
-	builder.set_cert_store(store.build());
-	builder.set_verify(SslVerifyMode::PEER);
-	Ok(builder.build().configure()?.verify_hostname(true))
 }
 
 fn retry_after(headers: &HeaderMap) -> Option<Duration> {

@@ -1,15 +1,14 @@
 use std::time::{SystemTime, UNIX_EPOCH};
 
+#[cfg(test)]
 use boring2::x509::X509;
 use bytes::Bytes;
 use http::StatusCode;
 use serde_json::Value;
 use tokio::sync::Mutex;
 
-use crate::attestation::{self, Expectations};
-use crate::config::{
-	trusted_roots, ConfigError, Endpoint, Official, ServerConfig, Trust,
-};
+use crate::attestation::{self, Gate};
+use crate::config::{ConfigError, Endpoint, Official, ServerConfig, Trust};
 use crate::error::{
 	classify, transient, PushError, Transient, VerificationFailure,
 };
@@ -31,7 +30,7 @@ const UNENROLL_PATH: &str = "/v1/unenroll";
 pub struct PushClient {
 	endpoint: Endpoint,
 	trust: Trust,
-	roots: Vec<X509>,
+	clock: fn() -> i64,
 	connection: Mutex<Option<Connection>>,
 }
 
@@ -40,7 +39,7 @@ impl PushClient {
 		Ok(PushClient {
 			endpoint: Endpoint::parse(config.url).ok_or(ConfigError::Url)?,
 			trust: Trust::parse(&config.anchors)?,
-			roots: trusted_roots(&config.anchors)?,
+			clock: unix_now,
 			connection: Mutex::new(None),
 		})
 	}
@@ -112,7 +111,12 @@ impl PushClient {
 	) -> Result<T, PushError> {
 		let mut slot = self.connection.lock().await;
 		let mut connection = self.open(slot.take()).await?;
-		let outcome = match self.verify(&mut connection).await {
+		let mut checked = self.verify(&mut connection).await;
+		if checked == Err(VerificationFailure::KeysBinding.into()) {
+			connection = self.connect().await?;
+			checked = self.verify(&mut connection).await;
+		}
+		let outcome = match checked {
 			Ok(keys) => then(&mut connection, keys).await,
 			Err(error) => Err(error),
 		};
@@ -134,7 +138,19 @@ impl PushClient {
 				return Ok(previous);
 			}
 		}
-		transport::connect(&self.endpoint, &self.roots).await
+		self.connect().await
+	}
+
+	async fn connect(&self) -> Result<Connection, Transient> {
+		match &self.trust {
+			Trust::Official(_) => {
+				transport::connect_attested(&self.endpoint, (self.clock)())
+					.await
+			}
+			Trust::Custom(custom) => {
+				transport::connect_web_pki(&self.endpoint, &custom.roots).await
+			}
+		}
 	}
 
 	async fn verify(
@@ -145,9 +161,9 @@ impl PushClient {
 			Trust::Official(official) => {
 				self.attest(official, connection).await
 			}
-			Trust::Custom(expected) => {
+			Trust::Custom(custom) => {
 				let keys = fetch_keys(connection).await?;
-				if keys == *expected {
+				if keys == custom.keys {
 					Ok(keys)
 				} else {
 					Err(VerificationFailure::KeysMismatch.into())
@@ -162,22 +178,15 @@ impl PushClient {
 		connection: &mut Connection,
 	) -> Result<ServerKeys, PushError> {
 		let token = fetch(connection, ATTESTATION_PATH).await?;
-		let token = std::str::from_utf8(&token)
-			.map_err(|_| Transient::MalformedResponse)?;
-		let attested = attestation::verify(
-			token,
-			&Expectations {
-				root_sha256: &official.root_sha256,
-				audience: &self.endpoint.origin,
-				project_id: &official.project_id,
-				now: unix_now(),
-			},
-		)?;
-		if attested.tls_nonce
-			!= attestation::tls_nonce(connection.spki_sha256())
-		{
-			return Err(VerificationFailure::TlsBinding.into());
+		let gated = Gate {
+			root_sha256: &official.root_sha256,
+			audience: &self.endpoint.origin,
+			project_id: &official.project_id,
+			tls_nonce: &attestation::tls_nonce(connection.spki_sha256()),
+			now: (self.clock)(),
 		}
+		.admit(&token)?;
+		let attested = gated.attested()?;
 		if !official.approved_digests.contains(&attested.image_digest) {
 			return Err(VerificationFailure::DigestNotAllowed.into());
 		}
@@ -195,7 +204,14 @@ impl PushClient {
 #[cfg(test)]
 impl PushClient {
 	pub(crate) fn trusting(mut self, roots: Vec<X509>) -> Self {
-		self.roots = roots;
+		if let Trust::Custom(custom) = &mut self.trust {
+			custom.roots = roots;
+		}
+		self
+	}
+
+	pub(crate) fn at(mut self, clock: fn() -> i64) -> Self {
+		self.clock = clock;
 		self
 	}
 }

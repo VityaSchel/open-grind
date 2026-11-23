@@ -14,11 +14,14 @@ use boring2::pkey::{PKey, Private};
 use boring2::rsa::Rsa;
 use boring2::sha::sha256;
 use boring2::sign::Signer;
-use boring2::ssl::{SslAcceptor, SslMethod};
-use boring2::x509::extension::{
-	BasicConstraints, KeyUsage, SubjectAlternativeName,
+use boring2::ssl::{
+	PrivateKeyMethod, PrivateKeyMethodError, SslAcceptor, SslMethod, SslRef,
+	SslSignatureAlgorithm, SslVersion,
 };
-use boring2::x509::{X509Builder, X509NameBuilder, X509};
+use boring2::x509::extension::{
+	BasicConstraints, ExtendedKeyUsage, KeyUsage, SubjectAlternativeName,
+};
+use boring2::x509::{X509Builder, X509Extension, X509NameBuilder, X509};
 use bytes::Bytes;
 use http_body_util::{BodyExt, Full};
 use hyper::body::Incoming;
@@ -341,16 +344,163 @@ impl Answer {
 pub(crate) type Handler =
 	Arc<dyn Fn(&Seen, &[u8; 32]) -> Answer + Send + Sync + 'static>;
 
+pub(crate) fn ca_false() -> X509Extension {
+	BasicConstraints::new().critical().build().unwrap()
+}
+
+pub(crate) fn digital_signature() -> X509Extension {
+	KeyUsage::new()
+		.critical()
+		.digital_signature()
+		.build()
+		.unwrap()
+}
+
+pub(crate) fn server_auth() -> X509Extension {
+	ExtendedKeyUsage::new().server_auth().build().unwrap()
+}
+
+pub(crate) fn names(
+	add: impl FnOnce(&mut SubjectAlternativeName),
+) -> X509Extension {
+	let mut names = SubjectAlternativeName::new();
+	add(&mut names);
+	let builder = X509Builder::new().unwrap();
+	names.build(&builder.x509v3_context(None, None)).unwrap()
+}
+
+pub(crate) fn localhost_only() -> X509Extension {
+	names(|names| {
+		names.dns("localhost");
+	})
+}
+
+pub(crate) struct ServerLeaf {
+	pub valid: (i64, i64),
+	pub signer: Option<PKey<Private>>,
+	pub extensions: Vec<X509Extension>,
+}
+
+impl Default for ServerLeaf {
+	fn default() -> Self {
+		let starts = now() - 3600;
+		ServerLeaf {
+			valid: (starts, starts + 14 * DAY),
+			signer: None,
+			extensions: vec![
+				digital_signature(),
+				server_auth(),
+				ca_false(),
+				localhost_only(),
+			],
+		}
+	}
+}
+
+impl ServerLeaf {
+	pub(crate) fn replacing(
+		replaced: X509Extension,
+		at: ProfileExtension,
+	) -> ServerLeaf {
+		let mut leaf = ServerLeaf::default();
+		leaf.extensions[at as usize] = replaced;
+		leaf
+	}
+
+	pub(crate) fn without(at: ProfileExtension) -> ServerLeaf {
+		let mut leaf = ServerLeaf::default();
+		leaf.extensions.remove(at as usize);
+		leaf
+	}
+
+	pub(crate) fn adding(extension: X509Extension) -> ServerLeaf {
+		let mut leaf = ServerLeaf::default();
+		leaf.extensions.push(extension);
+		leaf
+	}
+
+	pub(crate) fn issue(self, key: &PKey<Private>) -> X509 {
+		let mut name = X509NameBuilder::new().unwrap();
+		name.append_entry_by_nid(Nid::COMMONNAME, "push").unwrap();
+		let name = name.build();
+		let mut builder = X509Builder::new().unwrap();
+		builder.set_version(2).unwrap();
+		let serial = BigNum::from_u32(1).unwrap().to_asn1_integer().unwrap();
+		builder.set_serial_number(&serial).unwrap();
+		builder.set_subject_name(&name).unwrap();
+		builder.set_issuer_name(&name).unwrap();
+		builder.set_pubkey(key).unwrap();
+		builder
+			.set_not_before(&Asn1Time::from_unix(self.valid.0 as _).unwrap())
+			.unwrap();
+		builder
+			.set_not_after(&Asn1Time::from_unix(self.valid.1 as _).unwrap())
+			.unwrap();
+		for extension in self.extensions {
+			builder.append_extension(extension).unwrap();
+		}
+		builder
+			.sign(self.signer.as_ref().unwrap_or(key), MessageDigest::sha256())
+			.unwrap();
+		builder.build()
+	}
+}
+
+#[derive(Clone, Copy)]
+pub(crate) enum ProfileExtension {
+	KeyUsage,
+	ExtendedKeyUsage,
+	BasicConstraints,
+	SubjectAltName,
+}
+
 pub(crate) struct Identity {
 	key: PKey<Private>,
 	certificate: X509,
+	extra_chain: Vec<X509>,
+	signing_key: Option<PKey<Private>>,
+	newest: Option<SslVersion>,
 }
 
 impl Identity {
-	pub(crate) fn self_signed() -> Identity {
+	fn of(key: PKey<Private>, certificate: X509) -> Identity {
+		Identity {
+			key,
+			certificate,
+			extra_chain: Vec::new(),
+			signing_key: None,
+			newest: None,
+		}
+	}
+
+	pub(crate) fn speaking_at_most(mut self, newest: SslVersion) -> Identity {
+		self.newest = Some(newest);
+		self
+	}
+
+	pub(crate) fn official() -> Identity {
+		Identity::leaf(ServerLeaf::default())
+	}
+
+	pub(crate) fn leaf(leaf: ServerLeaf) -> Identity {
 		let key = ec_key();
-		let certificate = issue(Issue::new("push.opengrind.org", &key));
-		Identity { key, certificate }
+		let certificate = leaf.issue(&key);
+		Identity::of(key, certificate)
+	}
+
+	pub(crate) fn followed_by(mut self, certificate: X509) -> Identity {
+		self.extra_chain.push(certificate);
+		self
+	}
+
+	pub(crate) fn signing_with(mut self, key: PKey<Private>) -> Identity {
+		self.signing_key = Some(key);
+		self
+	}
+
+	pub(crate) fn signing_with_its_own_key(mut self) -> Identity {
+		self.signing_key = Some(self.key.clone());
+		self
 	}
 
 	pub(crate) fn web_pki() -> Identity {
@@ -361,7 +511,7 @@ impl Identity {
 			dns: &["localhost"],
 			..Issue::new("localhost", &key)
 		});
-		Identity { key, certificate }
+		Identity::of(key, certificate)
 	}
 
 	pub(crate) fn emulator_host() -> Identity {
@@ -372,7 +522,11 @@ impl Identity {
 			ips: &["10.0.2.2", "127.0.0.1"],
 			..Issue::new("fcm-relay e2e", &key)
 		});
-		Identity { key, certificate }
+		Identity::of(key, certificate)
+	}
+
+	pub(crate) fn certificate(&self) -> &X509 {
+		&self.certificate
 	}
 
 	pub(crate) fn spki_sha256(&self) -> [u8; 32] {
@@ -387,11 +541,62 @@ impl Identity {
 	}
 
 	fn acceptor(&self) -> SslAcceptor {
-		let mut builder =
-			SslAcceptor::mozilla_intermediate_v5(SslMethod::tls()).unwrap();
+		let mut builder = match self.newest {
+			None => SslAcceptor::mozilla_intermediate_v5(SslMethod::tls()),
+			Some(_) => SslAcceptor::mozilla_intermediate(SslMethod::tls()),
+		}
+		.unwrap();
+		if let Some(newest) = self.newest {
+			builder
+				.set_min_proto_version(Some(SslVersion::TLS1))
+				.unwrap();
+			builder.set_max_proto_version(Some(newest)).unwrap();
+		}
 		builder.set_private_key(&self.key).unwrap();
 		builder.set_certificate(&self.certificate).unwrap();
+		for certificate in &self.extra_chain {
+			builder.add_extra_chain_cert(certificate.clone()).unwrap();
+		}
+		if let Some(key) = &self.signing_key {
+			builder.set_private_key_method(SigningKey(key.clone()));
+		}
 		builder.build()
+	}
+}
+
+struct SigningKey(PKey<Private>);
+
+impl PrivateKeyMethod for SigningKey {
+	fn sign(
+		&self,
+		_: &mut SslRef,
+		input: &[u8],
+		algorithm: SslSignatureAlgorithm,
+		output: &mut [u8],
+	) -> Result<usize, PrivateKeyMethodError> {
+		if algorithm != SslSignatureAlgorithm::ECDSA_SECP256R1_SHA256 {
+			return Err(PrivateKeyMethodError::FAILURE);
+		}
+		Signer::new(MessageDigest::sha256(), &self.0)
+			.and_then(|mut signer| signer.sign_oneshot(output, input))
+			.map_err(|_| PrivateKeyMethodError::FAILURE)
+	}
+
+	fn decrypt(
+		&self,
+		_: &mut SslRef,
+		_: &[u8],
+		_: &mut [u8],
+	) -> Result<usize, PrivateKeyMethodError> {
+		Err(PrivateKeyMethodError::FAILURE)
+	}
+
+	fn complete(
+		&self,
+		_: &mut SslRef,
+		_: &mut [u8],
+	) -> Result<usize, PrivateKeyMethodError> {
+		Err(PrivateKeyMethodError::FAILURE)
 	}
 }
 
@@ -428,13 +633,21 @@ impl MockServer {
 		identities: Vec<Identity>,
 		handler: Handler,
 	) -> MockServer {
+		MockServer::accepting(usize::MAX, identities, handler).await
+	}
+
+	pub(crate) async fn accepting(
+		connections: usize,
+		identities: Vec<Identity>,
+		handler: Handler,
+	) -> MockServer {
 		let listener = TcpListener::bind("127.0.0.1:0").await.unwrap();
 		let port = listener.local_addr().unwrap().port();
 		let log = Arc::new(Mutex::new(Vec::new()));
 		let served = log.clone();
 		tokio::spawn(async move {
 			let mut connection = 0;
-			loop {
+			while connection < connections {
 				let Ok((tcp, _)) = listener.accept().await else {
 					return;
 				};
@@ -524,6 +737,8 @@ pub(crate) struct Attesting {
 	pub keys: Value,
 	pub alarm: Value,
 	pub pinned_spki: Option<[u8; 32]>,
+	pub edit: fn(&mut Value),
+	pub mint: fn(&Value) -> String,
 }
 
 impl Default for Attesting {
@@ -533,6 +748,8 @@ impl Default for Attesting {
 			keys: json!({"relayKey": RELAY_KEY, "vapidKey": VAPID_KEY}),
 			alarm: Value::Null,
 			pinned_spki: None,
+			edit: |_| {},
+			mint: token,
 		}
 	}
 }
@@ -547,15 +764,14 @@ impl Attesting {
 			"/v1/attestation" => {
 				let audience = format!("https://{}", seen.header("host")?);
 				let spki = self.pinned_spki.as_ref().unwrap_or(spki);
-				Some(Answer::new(
-					200,
-					token(&claims(Claims {
-						audience: &audience,
-						tls_nonce: crate::attestation::tls_nonce(spki),
-						digest: self.digest,
-						..Claims::default()
-					})),
-				))
+				let mut claims = claims(Claims {
+					audience: &audience,
+					tls_nonce: crate::attestation::tls_nonce(spki),
+					digest: self.digest,
+					..Claims::default()
+				});
+				(self.edit)(&mut claims);
+				Some(Answer::new(200, (self.mint)(&claims)))
 			}
 			"/v1/keys" => Some(Answer::new(200, self.keys.to_string())),
 			"/v1/status" => Some(Answer::new(
@@ -567,7 +783,7 @@ impl Attesting {
 	}
 }
 
-pub(crate) fn bundled_roots_official_client(
+pub(crate) fn official_client(
 	url: &str,
 	approved_digests: &[&str],
 ) -> PushClient {
@@ -581,14 +797,6 @@ pub(crate) fn bundled_roots_official_client(
 		}),
 	})
 	.unwrap()
-}
-
-pub(crate) fn official_client(
-	url: &str,
-	approved_digests: &[&str],
-) -> PushClient {
-	bundled_roots_official_client(url, approved_digests)
-		.trusting(vec![web_root().0.clone()])
 }
 
 pub(crate) fn custom_anchors<'a>(

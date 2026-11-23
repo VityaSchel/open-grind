@@ -63,9 +63,14 @@ pub(crate) struct Official {
 	pub project_id: String,
 }
 
+pub(crate) struct Custom {
+	pub keys: ServerKeys,
+	pub roots: Vec<X509>,
+}
+
 pub(crate) enum Trust {
 	Official(Official),
-	Custom(ServerKeys),
+	Custom(Custom),
 }
 
 pub(crate) fn is_image_digest(digest: &str) -> bool {
@@ -102,31 +107,28 @@ impl Trust {
 	pub(crate) fn parse(anchors: &Anchors<'_>) -> Result<Trust, ConfigError> {
 		match anchors {
 			Anchors::Official(official) => official_trust(official),
-			Anchors::Custom(custom) => Ok(Trust::Custom(ServerKeys {
-				relay_key: RelayKey::from_hex(custom.relay_key)
-					.ok_or(ConfigError::RelayKey)?,
-				vapid_key: VapidKey::from_base64url(custom.vapid_key)
-					.ok_or(ConfigError::VapidKey)?,
+			Anchors::Custom(custom) => Ok(Trust::Custom(Custom {
+				keys: ServerKeys {
+					relay_key: RelayKey::from_hex(custom.relay_key)
+						.ok_or(ConfigError::RelayKey)?,
+					vapid_key: VapidKey::from_base64url(custom.vapid_key)
+						.ok_or(ConfigError::VapidKey)?,
+				},
+				roots: custom_roots(custom)?,
 			})),
 		}
 	}
 }
 
 #[cfg(not(feature = "e2e-root"))]
-pub(crate) fn trusted_roots(_: &Anchors<'_>) -> Result<Vec<X509>, ConfigError> {
+fn custom_roots(_: &CustomAnchors<'_>) -> Result<Vec<X509>, ConfigError> {
 	Ok(web_pki_roots())
 }
 
 #[cfg(feature = "e2e-root")]
-pub(crate) fn trusted_roots(
-	anchors: &Anchors<'_>,
-) -> Result<Vec<X509>, ConfigError> {
+fn custom_roots(anchors: &CustomAnchors<'_>) -> Result<Vec<X509>, ConfigError> {
 	let mut roots = web_pki_roots();
-	if let Anchors::Custom(CustomAnchors {
-		extra_root: Some(root),
-		..
-	}) = anchors
-	{
+	if let Some(root) = anchors.extra_root {
 		roots.push(
 			X509::from_der(root)
 				.or_else(|_| X509::from_pem(root))

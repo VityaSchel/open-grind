@@ -12,19 +12,22 @@ use super::PushClient;
 use crate::config::CustomAnchors;
 use crate::config::{Anchors, ServerConfig};
 use crate::error::{
-	Conflict, PushError, RequestFault, Transient, VerificationFailure,
+	Conflict, GateFailure, PushError, RequestFault, Transient,
+	VerificationFailure,
 };
 #[cfg(feature = "e2e-root")]
-use crate::test_support::{bundled_roots_official_client, local_ca};
+use crate::test_support::local_ca;
 use crate::test_support::{
-	claims, custom_anchors, custom_client, header, mint, official_client, pki,
-	rsa_key, Answer, Attesting, Claims, Identity, MockServer, Seen, DIGEST,
-	NEXT_DIGEST, RELAY_KEY, VAPID_KEY,
+	custom_anchors, custom_client, official_client, Answer, Attesting,
+	Identity, MockServer, Seen, DIGEST, NEXT_DIGEST, RELAY_KEY, VAPID_KEY,
 };
 use crate::wire::{
 	Confirm, Confirmation, Destination, Record, Registration, Subscription,
 	Update,
 };
+
+mod kill_switch;
+mod rotation;
 
 const ENDPOINT: &str = "https://ntfy.sh/upAbCdEf123456?up=1";
 const P256DH: &str = "BCVxsr7N_eNgVRqvHtD0zTZsEc6-VV-JvLexhqUzORcxaOzi6-AYWXvTBHm4bjyPjs7Vd8pZGH6SRpkNtoIAiw4";
@@ -89,7 +92,7 @@ async fn official_server(
 	posts: impl Fn(&Seen) -> Answer + Send + Sync + 'static,
 ) -> MockServer {
 	MockServer::start(
-		vec![Identity::web_pki()],
+		vec![Identity::official()],
 		Arc::new(move |seen, spki| {
 			attesting.answer(seen, spki).unwrap_or_else(|| posts(seen))
 		}),
@@ -234,7 +237,7 @@ async fn a_server_image_outside_the_list_fails_on_its_next_connection() {
 		..Attesting::default()
 	};
 	let server = MockServer::start(
-		vec![Identity::web_pki(), Identity::web_pki()],
+		vec![Identity::official(), Identity::official()],
 		Arc::new(move |seen, spki| {
 			let attesting = if seen.connection == 0 {
 				&approved
@@ -256,18 +259,12 @@ async fn a_server_image_outside_the_list_fails_on_its_next_connection() {
 }
 
 #[tokio::test]
-async fn an_untrusted_certificate_never_reaches_the_token_checks() {
-	let pki = pki();
-	let forged = mint(
-		&header(&[&pki.leaf, &pki.intermediate, &pki.root]),
-		&claims(Claims::default()),
-		&rsa_key(),
-	);
+async fn a_web_pki_certificate_never_reaches_the_token_checks() {
+	let attesting = Attesting::default();
 	let server = MockServer::start(
-		vec![Identity::self_signed()],
-		Arc::new(move |seen, _| match seen.path.as_str() {
-			"/v1/attestation" => Answer::new(200, forged.clone()),
-			_ => api(seen),
+		vec![Identity::web_pki()],
+		Arc::new(move |seen, spki| {
+			attesting.answer(seen, spki).unwrap_or_else(|| api(seen))
 		}),
 	)
 	.await;
@@ -289,44 +286,26 @@ async fn an_official_certificate_for_another_host_is_transient() {
 }
 
 #[tokio::test]
-async fn a_trusted_certificate_whose_key_is_not_the_attested_one_fails_verification(
-) {
-	let server = official_server(
-		Attesting {
-			pinned_spki: Some([9; 32]),
-			..Attesting::default()
-		},
-		api,
-	)
-	.await;
-	let client = official_client(&server.url(), &[DIGEST]);
-	assert_eq!(
-		client.lookup(&record()).await,
-		Err(VerificationFailure::TlsBinding.into())
-	);
-	assert_eq!(server.paths(), ["/v1/attestation"]);
-}
-
-#[tokio::test]
-async fn keys_other_than_the_attested_set_fail_verification() {
-	let relay = RelayKey::from_hex(RELAY_KEY).unwrap();
-	let server = official_server(
-		Attesting {
-			keys: json!({
-				"relayKey": RELAY_KEY,
-				"vapidKey": URL_SAFE_NO_PAD.encode(relay.bytes()),
+async fn a_redirect_is_never_followed() {
+	let elsewhere = official_server(Attesting::default(), api).await;
+	let target = format!("{}/v1/attestation", elsewhere.url());
+	for status in [301, 302, 303, 307, 308] {
+		let target = target.clone();
+		let server = MockServer::start(
+			vec![Identity::official()],
+			Arc::new(move |_, _| {
+				Answer::new(status, "").with("location", &target)
 			}),
-			..Attesting::default()
-		},
-		api,
-	)
-	.await;
-	let client = official_client(&server.url(), &[DIGEST]);
-	assert_eq!(
-		client.enroll(&subscription()).await,
-		Err(VerificationFailure::KeysBinding.into())
-	);
-	assert_eq!(server.paths(), ["/v1/attestation", "/v1/keys"]);
+		)
+		.await;
+		let client = official_client(&server.url(), &[DIGEST]);
+		assert_eq!(
+			client.lookup(&record()).await,
+			Err(Transient::UnexpectedStatus { status }.into())
+		);
+		assert_eq!(server.paths(), ["/v1/attestation"]);
+	}
+	assert!(elsewhere.paths().is_empty());
 }
 
 #[tokio::test]
@@ -374,7 +353,7 @@ async fn outages_and_captive_portals_are_transient() {
 		(
 			"/v1/attestation",
 			Answer::new(200, "<html>Sign in to Wi-Fi</html>"),
-			Transient::MalformedResponse.into(),
+			GateFailure::Malformed.into(),
 		),
 		(
 			"/v1/keys",
@@ -391,7 +370,7 @@ async fn outages_and_captive_portals_are_transient() {
 		let answer = Arc::new(answer);
 		let attesting = Attesting::default();
 		let server = MockServer::start(
-			vec![Identity::web_pki()],
+			vec![Identity::official()],
 			Arc::new(move |seen, spki| {
 				if seen.path == path {
 					Answer {
@@ -431,8 +410,8 @@ async fn a_reused_connection_is_attested_again_before_each_call() {
 #[tokio::test]
 async fn a_restarted_server_with_a_new_tls_key_is_attested_on_the_new_connection(
 ) {
-	let first = Identity::web_pki();
-	let second = Identity::web_pki();
+	let first = Identity::official();
+	let second = Identity::official();
 	assert_ne!(first.spki_sha256(), second.spki_sha256());
 	let attesting = Attesting::default();
 	let server = MockServer::start(
@@ -588,7 +567,7 @@ async fn a_custom_server_with_other_keys_fails_verification_before_any_call() {
 async fn a_custom_server_without_a_trusted_certificate_is_transient() {
 	let server = custom_server(
 		json!({"relayKey": RELAY_KEY, "vapidKey": VAPID_KEY}),
-		Identity::self_signed(),
+		Identity::official(),
 	)
 	.await;
 	let client = custom_client(&server.url());
@@ -668,7 +647,7 @@ async fn the_official_path_never_trusts_the_e2e_root() {
 	let (root, _) = local_ca();
 	let custom = extra_root_custom_client(&url, &root.to_der().unwrap());
 	assert!(custom.keys().await.is_ok());
-	let official = bundled_roots_official_client(&url, &[DIGEST]);
+	let official = official_client(&url, &[DIGEST]);
 	assert_eq!(official.keys().await, Err(Transient::Tls.into()));
 	assert_eq!(server.paths(), ["/v1/keys"]);
 }

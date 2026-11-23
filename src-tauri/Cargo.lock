@@ -4550,6 +4550,7 @@ dependencies = [
  "base64 0.22.1",
  "boring2",
  "bytes",
+ "der 0.7.10",
  "http",
  "http-body-util",
  "hyper",

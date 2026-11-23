@@ -3,29 +3,48 @@ use base64::Engine;
 use boring2::sha::sha256;
 use serde_json::{json, Value};
 
-use super::{tls_nonce, verify, Attested, Expectations};
-use crate::error::{Claim, PushError, Transient, VerificationFailure};
+use super::claims::Attested;
+use super::{tls_nonce, Gate};
+use crate::error::{Claim, GateFailure};
 use crate::test_support::{
 	claims, ec_key, header, issue, mint, now, pki, root_sha256, rsa_key, token,
 	Claims, Issue, AUDIENCE, DAY, DIGEST, KEYS_NONCE, PROJECT,
 };
 
-fn verified(token: &str) -> Result<Attested, PushError> {
-	verify(
-		token,
-		&Expectations {
-			root_sha256: &root_sha256(),
-			audience: AUDIENCE,
-			project_id: PROJECT,
-			now: now(),
-		},
-	)
+const HOUR: i64 = 3600;
+const YEAR: i64 = 365 * DAY;
+
+#[derive(Debug, PartialEq)]
+enum Outcome {
+	Gate(GateFailure),
+	Claim(Claim),
+	Attested(Attested),
 }
 
-fn edited(edit: impl FnOnce(&mut Value)) -> Result<Attested, PushError> {
+fn judged_at(token: &str, now: i64) -> Outcome {
+	let admitted = Gate {
+		root_sha256: &root_sha256(),
+		audience: AUDIENCE,
+		project_id: PROJECT,
+		tls_nonce: &tls_nonce(&[0; 32]),
+		now,
+	}
+	.admit(token.as_bytes());
+	match admitted.map(|gated| gated.attested()) {
+		Err(failure) => Outcome::Gate(failure),
+		Ok(Err(claim)) => Outcome::Claim(claim),
+		Ok(Ok(attested)) => Outcome::Attested(attested),
+	}
+}
+
+fn judged(token: &str) -> Outcome {
+	judged_at(token, now())
+}
+
+fn edited(edit: impl FnOnce(&mut Value)) -> Outcome {
 	let mut claims = claims(Claims::default());
 	edit(&mut claims);
-	verified(&token(&claims))
+	judged(&token(&claims))
 }
 
 fn set(claims: &mut Value, pointer: &str, value: Value) {
@@ -41,21 +60,29 @@ fn remove(claims: &mut Value, parent: &str, name: &str) {
 		.remove(name);
 }
 
-fn claim(claim: Claim) -> Result<Attested, PushError> {
-	Err(claim.into())
+fn spoil_everything_after_the_gate(claims: &mut Value) {
+	claims["iss"] = json!("https://issuer.example");
+	claims["swname"] = json!("GCE");
+	claims["dbgstat"] = json!("enabled");
+	claims["hwmodel"] = json!("GCP_SHIELDED_VM");
+	claims["secboot"] = json!(false);
+	set(claims, "/submods/container/restart_policy", json!("Never"));
+	set(claims, "/submods/container/image_digest", json!("latest"));
 }
 
-fn failure(failure: VerificationFailure) -> Result<Attested, PushError> {
-	Err(failure.into())
+fn gate_only(edit: impl FnOnce(&mut Value)) -> Outcome {
+	edited(|claims| {
+		spoil_everything_after_the_gate(claims);
+		edit(claims);
+	})
 }
 
 #[test]
-fn a_genuine_token_attests_its_digest_and_both_nonces() {
+fn a_genuine_token_attests_its_digest_and_keys_nonce() {
 	assert_eq!(
 		edited(|_| {}),
-		Ok(Attested {
+		Outcome::Attested(Attested {
 			image_digest: DIGEST.to_owned(),
-			tls_nonce: tls_nonce(&[0; 32]),
 			keys_nonce: KEYS_NONCE.to_owned(),
 		})
 	);
@@ -73,7 +100,7 @@ fn the_tls_nonce_is_the_base64url_sha256_of_the_spki() {
 }
 
 #[test]
-fn anything_that_is_not_a_jwt_is_transient() {
+fn anything_that_is_not_a_jwt_fails_the_gate() {
 	let claims = URL_SAFE_NO_PAD.encode(claims(Claims::default()).to_string());
 	let header = URL_SAFE_NO_PAD.encode(r#"{"alg":"RS256"}"#);
 	for text in [
@@ -87,15 +114,24 @@ fn anything_that_is_not_a_jwt_is_transient() {
 		format!("{header}=.{claims}."),
 	] {
 		assert_eq!(
-			verified(&text),
-			Err(Transient::MalformedResponse.into()),
+			judged(&text),
+			Outcome::Gate(GateFailure::Malformed),
 			"{text}"
 		);
 	}
+	let binary = Gate {
+		root_sha256: &root_sha256(),
+		audience: AUDIENCE,
+		project_id: PROJECT,
+		tls_nonce: &tls_nonce(&[0; 32]),
+		now: now(),
+	}
+	.admit(&[0xff, 0xfe]);
+	assert_eq!(binary.err(), Some(GateFailure::Malformed));
 }
 
 #[test]
-fn only_rs256_tokens_are_accepted() {
+fn only_rs256_tokens_pass_the_gate() {
 	let pki = pki();
 	let claims = claims(Claims::default());
 	for alg in [
@@ -108,8 +144,8 @@ fn only_rs256_tokens_are_accepted() {
 		let mut header = header(&[&pki.leaf, &pki.intermediate, &pki.root]);
 		header["alg"] = alg.clone();
 		assert_eq!(
-			verified(&mint(&header, &claims, &pki.leaf_key)),
-			failure(VerificationFailure::Algorithm),
+			judged(&mint(&header, &claims, &pki.leaf_key)),
+			Outcome::Gate(GateFailure::Algorithm),
 			"{alg}"
 		);
 	}
@@ -127,10 +163,33 @@ fn a_chain_ending_in_another_root_fails_the_root_pin() {
 		&claims(Claims::default()),
 		&pki.leaf_key,
 	);
-	assert_eq!(
-		verified(&token),
-		failure(VerificationFailure::AttestationRoot)
+	assert_eq!(judged(&token), Outcome::Gate(GateFailure::AttestationRoot));
+}
+
+#[test]
+fn a_complete_chain_of_another_authority_fails_the_root_pin() {
+	let root_key = ec_key();
+	let root = issue(Issue {
+		authority: true,
+		..Issue::new("Test Attestation Root", &root_key)
+	});
+	let intermediate_key = ec_key();
+	let intermediate = issue(Issue {
+		issuer: Some((&root, &root_key)),
+		authority: true,
+		..Issue::new("Test Attestation Intermediate", &intermediate_key)
+	});
+	let leaf_key = rsa_key();
+	let leaf = issue(Issue {
+		issuer: Some((&intermediate, &intermediate_key)),
+		..Issue::new("Signer", &leaf_key)
+	});
+	let token = mint(
+		&header(&[&leaf, &intermediate, &root]),
+		&claims(Claims::default()),
+		&leaf_key,
 	);
+	assert_eq!(judged(&token), Outcome::Gate(GateFailure::AttestationRoot));
 }
 
 #[test]
@@ -143,41 +202,38 @@ fn the_x5c_holds_exactly_leaf_intermediate_and_root() {
 		vec![&pki.intermediate, &pki.leaf, &pki.root],
 	] {
 		assert_eq!(
-			verified(&mint(&header(&chain), &claims, &pki.leaf_key)),
-			failure(VerificationFailure::CertificateChain)
+			judged(&mint(&header(&chain), &claims, &pki.leaf_key)),
+			Outcome::Gate(GateFailure::CertificateChain)
 		);
 	}
 	let mut missing = header(&[&pki.leaf, &pki.intermediate, &pki.root]);
 	missing.as_object_mut().unwrap().remove("x5c");
 	assert_eq!(
-		verified(&mint(&missing, &claims, &pki.leaf_key)),
-		failure(VerificationFailure::CertificateChain)
+		judged(&mint(&missing, &claims, &pki.leaf_key)),
+		Outcome::Gate(GateFailure::CertificateChain)
 	);
 }
 
 #[test]
 fn x5c_entries_are_standard_base64() {
 	let pki = pki();
-	let x5c: Vec<String> = [&pki.leaf, &pki.intermediate, &pki.root]
-		.iter()
-		.map(|certificate| {
-			URL_SAFE_NO_PAD.encode(certificate.to_der().unwrap())
-		})
-		.collect();
-	let standard: Vec<String> = [&pki.leaf, &pki.intermediate, &pki.root]
-		.iter()
-		.map(|certificate| STANDARD.encode(certificate.to_der().unwrap()))
-		.collect();
-	assert_ne!(x5c, standard);
-	let header = json!({"alg": "RS256", "x5c": x5c});
+	let encode = |engine: &dyn Fn(Vec<u8>) -> String| -> Vec<String> {
+		[&pki.leaf, &pki.intermediate, &pki.root]
+			.iter()
+			.map(|certificate| engine(certificate.to_der().unwrap()))
+			.collect()
+	};
+	let url_safe = encode(&|der| URL_SAFE_NO_PAD.encode(der));
+	assert_ne!(url_safe, encode(&|der| STANDARD.encode(der)));
+	let header = json!({"alg": "RS256", "x5c": url_safe});
 	assert_eq!(
-		verified(&mint(&header, &claims(Claims::default()), &pki.leaf_key)),
-		Err(VerificationFailure::CertificateChain.into())
+		judged(&mint(&header, &claims(Claims::default()), &pki.leaf_key)),
+		Outcome::Gate(GateFailure::CertificateChain)
 	);
 }
 
 #[test]
-fn a_leaf_issued_straight_by_the_root_is_refused() {
+fn a_leaf_issued_straight_by_the_root_fails_the_gate() {
 	let pki = pki();
 	let leaf_key = rsa_key();
 	let leaf = issue(Issue {
@@ -189,14 +245,11 @@ fn a_leaf_issued_straight_by_the_root_is_refused() {
 		&claims(Claims::default()),
 		&leaf_key,
 	);
-	assert_eq!(
-		verified(&token),
-		failure(VerificationFailure::CertificateChain)
-	);
+	assert_eq!(judged(&token), Outcome::Gate(GateFailure::CertificateChain));
 }
 
 #[test]
-fn an_intermediate_from_another_root_is_refused() {
+fn an_intermediate_from_another_root_fails_the_gate() {
 	let pki = pki();
 	let rogue_root_key = ec_key();
 	let rogue_root = issue(Issue {
@@ -218,10 +271,7 @@ fn an_intermediate_from_another_root_is_refused() {
 		&claims(Claims::default()),
 		&pki.leaf_key,
 	);
-	assert_eq!(
-		verified(&token),
-		failure(VerificationFailure::CertificateChain)
-	);
+	assert_eq!(judged(&token), Outcome::Gate(GateFailure::CertificateChain));
 }
 
 #[test]
@@ -241,14 +291,11 @@ fn an_intermediate_that_is_not_a_ca_cannot_issue_the_leaf() {
 		&claims(Claims::default()),
 		&pki.leaf_key,
 	);
-	assert_eq!(
-		verified(&token),
-		failure(VerificationFailure::CertificateChain)
-	);
+	assert_eq!(judged(&token), Outcome::Gate(GateFailure::CertificateChain));
 }
 
 #[test]
-fn a_leaf_outside_its_validity_is_refused() {
+fn a_signer_outside_its_validity_fails_the_gate() {
 	let pki = pki();
 	for valid in [
 		(now() - 30 * DAY, now() - DAY),
@@ -265,14 +312,27 @@ fn a_leaf_outside_its_validity_is_refused() {
 			&pki.leaf_key,
 		);
 		assert_eq!(
-			verified(&token),
-			failure(VerificationFailure::CertificateChain)
+			judged(&token),
+			Outcome::Gate(GateFailure::CertificateChain)
 		);
 	}
 }
 
 #[test]
-fn a_leaf_without_an_rsa_key_is_refused() {
+fn the_chain_is_judged_by_the_given_clock() {
+	let later = now() + 2 * YEAR;
+	let token = token(&claims(Claims {
+		issued: later,
+		..Claims::default()
+	}));
+	assert_eq!(
+		judged_at(&token, later),
+		Outcome::Gate(GateFailure::CertificateChain)
+	);
+}
+
+#[test]
+fn a_signer_without_an_rsa_key_fails_the_gate() {
 	let pki = pki();
 	let ec_leaf_key = ec_key();
 	let leaf = issue(Issue {
@@ -284,25 +344,22 @@ fn a_leaf_without_an_rsa_key_is_refused() {
 		&claims(Claims::default()),
 		&ec_leaf_key,
 	);
-	assert_eq!(
-		verified(&token),
-		failure(VerificationFailure::CertificateChain)
-	);
+	assert_eq!(judged(&token), Outcome::Gate(GateFailure::CertificateChain));
 }
 
 #[test]
-fn a_token_signed_by_any_other_key_is_refused() {
+fn a_token_signed_by_any_other_key_fails_the_gate() {
 	let pki = pki();
 	let token = mint(
 		&header(&[&pki.leaf, &pki.intermediate, &pki.root]),
 		&claims(Claims::default()),
 		&rsa_key(),
 	);
-	assert_eq!(verified(&token), failure(VerificationFailure::Signature));
+	assert_eq!(judged(&token), Outcome::Gate(GateFailure::Signature));
 }
 
 #[test]
-fn an_edited_claim_breaks_the_signature() {
+fn an_edited_claim_or_signature_fails_the_gate() {
 	let genuine = token(&claims(Claims::default()));
 	let mut parts: Vec<&str> = genuine.split('.').collect();
 	let forged = URL_SAFE_NO_PAD.encode(
@@ -314,122 +371,205 @@ fn an_edited_claim_breaks_the_signature() {
 	);
 	parts[1] = &forged;
 	assert_eq!(
-		verified(&parts.join(".")),
-		failure(VerificationFailure::Signature)
+		judged(&parts.join(".")),
+		Outcome::Gate(GateFailure::Signature)
 	);
-	let mut signature = URL_SAFE_NO_PAD
-		.decode(genuine.rsplit_once('.').unwrap().1)
-		.unwrap();
+	let (signed, signature) = genuine.rsplit_once('.').unwrap();
+	let mut signature = URL_SAFE_NO_PAD.decode(signature).unwrap();
 	signature[100] ^= 1;
-	let flipped = format!(
-		"{}.{}",
-		genuine.rsplit_once('.').unwrap().0,
-		URL_SAFE_NO_PAD.encode(signature)
+	let flipped = format!("{signed}.{}", URL_SAFE_NO_PAD.encode(signature));
+	assert_eq!(judged(&flipped), Outcome::Gate(GateFailure::Signature));
+}
+
+#[test]
+fn the_audience_must_name_this_server() {
+	for audience in [
+		json!("https://sts.googleapis.com"),
+		json!("https://push.opengrind.org/"),
+		json!(["https://other.example"]),
+		Value::Null,
+	] {
+		assert_eq!(
+			gate_only(|claims| claims["aud"] = audience.clone()),
+			Outcome::Gate(GateFailure::Audience),
+			"{audience}"
+		);
+	}
+	assert!(matches!(
+		edited(|claims| {
+			claims["aud"] = json!(["https://other.example", AUDIENCE]);
+		}),
+		Outcome::Attested(_)
+	));
+}
+
+#[test]
+fn another_project_never_reaches_the_claims_even_when_they_are_all_bad() {
+	assert_eq!(
+		gate_only(|claims| {
+			set(claims, "/submods/gce/project_id", json!("someone-else"));
+		}),
+		Outcome::Gate(GateFailure::ProjectId)
 	);
-	assert_eq!(verified(&flipped), failure(VerificationFailure::Signature));
+	assert_eq!(
+		gate_only(|claims| remove(claims, "/submods", "gce")),
+		Outcome::Gate(GateFailure::ProjectId)
+	);
+}
+
+#[test]
+fn the_tls_nonce_must_match_this_connection_exactly_once() {
+	let tls = tls_nonce(&[0; 32]);
+	let other = tls_nonce(&[1; 32]);
+	for nonces in [
+		json!([other, KEYS_NONCE]),
+		json!([KEYS_NONCE]),
+		json!([tls, other, KEYS_NONCE]),
+		json!([tls, tls, KEYS_NONCE]),
+		json!(tls),
+		json!([]),
+		Value::Null,
+	] {
+		assert_eq!(
+			gate_only(|claims| claims["eat_nonce"] = nonces.clone()),
+			Outcome::Gate(GateFailure::TlsBinding),
+			"{nonces}"
+		);
+	}
+	assert!(matches!(
+		edited(|claims| {
+			claims["eat_nonce"] = json!([KEYS_NONCE, "ekm-v1:abcdefgh", tls]);
+		}),
+		Outcome::Attested(_)
+	));
+}
+
+#[test]
+fn expiry_allows_five_minutes_of_clock_skew() {
+	assert!(matches!(
+		edited(|claims| claims["exp"] = json!(now() - 290)),
+		Outcome::Attested(_)
+	));
+	for expired in [json!(now() - 310), json!("tomorrow"), Value::Null] {
+		assert_eq!(
+			gate_only(|claims| claims["exp"] = expired.clone()),
+			Outcome::Gate(GateFailure::Expired),
+			"{expired}"
+		);
+	}
+	assert!(matches!(
+		edited(|claims| claims["exp"] = json!(i64::MAX)),
+		Outcome::Attested(_)
+	));
+}
+
+#[test]
+fn not_before_allows_five_minutes_of_clock_skew() {
+	assert!(matches!(
+		edited(|claims| claims["nbf"] = json!(now() + 290)),
+		Outcome::Attested(_)
+	));
+	assert_eq!(
+		gate_only(|claims| claims["nbf"] = json!(now() + 310)),
+		Outcome::Gate(GateFailure::NotYetValid)
+	);
+	assert_eq!(
+		gate_only(|claims| remove(claims, "", "nbf")),
+		Outcome::Gate(GateFailure::NotYetValid)
+	);
+}
+
+#[test]
+fn a_token_is_at_most_two_hours_old_and_not_from_the_future() {
+	let issued = |issued: i64| {
+		edited(|claims| {
+			claims["iat"] = json!(issued);
+			claims["exp"] = json!(now() + HOUR);
+		})
+	};
+	assert!(matches!(
+		issued(now() - 2 * HOUR + 10),
+		Outcome::Attested(_)
+	));
+	for bad in [now() - 2 * HOUR - 10, now() + 310, i64::MIN, i64::MAX] {
+		assert_eq!(
+			gate_only(|claims| {
+				claims["iat"] = json!(bad);
+				claims["exp"] = json!(now() + HOUR);
+			}),
+			Outcome::Gate(GateFailure::IssuedAt),
+			"{bad}"
+		);
+	}
+	assert_eq!(
+		gate_only(|claims| remove(claims, "", "iat")),
+		Outcome::Gate(GateFailure::IssuedAt)
+	);
+}
+
+#[test]
+fn a_wrong_clock_in_either_direction_only_ever_fails_the_gate() {
+	let mut claims = claims(Claims::default());
+	spoil_everything_after_the_gate(&mut claims);
+	let spoiled = token(&claims);
+	for skew in [
+		-10 * YEAR,
+		-YEAR,
+		-DAY,
+		-3 * HOUR,
+		-310,
+		HOUR + 310,
+		3 * HOUR,
+		DAY,
+		YEAR,
+		10 * YEAR,
+		-now(),
+		i64::MAX / 2,
+	] {
+		assert!(
+			matches!(
+				judged_at(&spoiled, now().saturating_add(skew)),
+				Outcome::Gate(_)
+			),
+			"{skew}"
+		);
+	}
+	assert!(matches!(judged(&spoiled), Outcome::Claim(_)));
 }
 
 #[test]
 fn the_issuer_must_be_google_cloud_attestation() {
 	for issuer in [
 		json!("https://portal.trustauthority.intel.com"),
-		json!(null),
+		Value::Null,
 	] {
 		assert_eq!(
 			edited(|claims| claims["iss"] = issuer.clone()),
-			claim(Claim::Issuer)
+			Outcome::Claim(Claim::Issuer)
 		);
 	}
-}
-
-#[test]
-fn the_audience_must_name_this_server() {
-	assert_eq!(
-		edited(|claims| claims["aud"] = json!("https://sts.googleapis.com")),
-		claim(Claim::Audience)
-	);
-	assert_eq!(
-		edited(|claims| claims["aud"] = json!("https://push.opengrind.org/")),
-		claim(Claim::Audience)
-	);
-	assert_eq!(
-		edited(|claims| claims["aud"] = json!(["https://other.example"])),
-		claim(Claim::Audience)
-	);
-	assert!(edited(
-		|claims| claims["aud"] = json!(["https://other.example", AUDIENCE])
-	)
-	.is_ok());
-}
-
-#[test]
-fn expiry_allows_five_minutes_of_clock_skew() {
-	assert!(edited(|claims| claims["exp"] = json!(now() - 290)).is_ok());
-	assert_eq!(
-		edited(|claims| claims["exp"] = json!(now() - 310)),
-		claim(Claim::Expired)
-	);
-	assert_eq!(
-		edited(|claims| claims["exp"] = json!("tomorrow")),
-		claim(Claim::Expired)
-	);
-}
-
-#[test]
-fn not_before_allows_five_minutes_of_clock_skew() {
-	assert!(edited(|claims| claims["nbf"] = json!(now() + 290)).is_ok());
-	assert_eq!(
-		edited(|claims| claims["nbf"] = json!(now() + 310)),
-		claim(Claim::NotYetValid)
-	);
-	assert_eq!(
-		edited(|claims| remove(claims, "", "nbf")),
-		claim(Claim::NotYetValid)
-	);
-}
-
-#[test]
-fn a_token_is_at_most_two_hours_old_and_not_from_the_future() {
-	let age = |issued: i64| {
-		edited(|claims| {
-			claims["iat"] = json!(issued);
-			claims["nbf"] = json!(issued);
-		})
-	};
-	assert!(age(now() - 2 * 3600 + 10).is_ok());
-	assert_eq!(age(now() - 2 * 3600 - 10), claim(Claim::IssuedAt));
-	assert_eq!(age(now() + 310), claim(Claim::NotYetValid));
-	assert_eq!(
-		edited(|claims| claims["iat"] = json!(now() + 310)),
-		claim(Claim::IssuedAt)
-	);
-	assert_eq!(
-		edited(|claims| claims["iat"] = json!(i64::MIN)),
-		claim(Claim::IssuedAt)
-	);
-	assert!(edited(|claims| claims["exp"] = json!(i64::MAX)).is_ok());
 }
 
 #[test]
 fn the_image_must_be_a_production_confidential_space_on_amd_sev() {
 	assert_eq!(
 		edited(|claims| claims["swname"] = json!("GCE")),
-		claim(Claim::SoftwareName)
+		Outcome::Claim(Claim::SoftwareName)
 	);
 	assert_eq!(
 		edited(|claims| claims["dbgstat"] = json!("enabled")),
-		claim(Claim::DebugStatus)
+		Outcome::Claim(Claim::DebugStatus)
 	);
 	for model in ["GCP_INTEL_TDX", "GCP_AMD_SEV_ES", "GCP_SHIELDED_VM"] {
 		assert_eq!(
 			edited(|claims| claims["hwmodel"] = json!(model)),
-			claim(Claim::HardwareModel)
+			Outcome::Claim(Claim::HardwareModel)
 		);
 	}
 	for secboot in [json!(false), json!("true"), Value::Null] {
 		assert_eq!(
 			edited(|claims| claims["secboot"] = secboot.clone()),
-			claim(Claim::SecureBoot)
+			Outcome::Claim(Claim::SecureBoot)
 		);
 	}
 }
@@ -442,7 +582,7 @@ fn the_image_must_be_stable_with_memory_monitoring_off() {
 			"/submods/confidential_space/support_attributes",
 			json!(["LATEST", "USABLE"])
 		)),
-		claim(Claim::SupportAttributes)
+		Outcome::Claim(Claim::SupportAttributes)
 	);
 	assert_eq!(
 		edited(|claims| remove(
@@ -450,7 +590,7 @@ fn the_image_must_be_stable_with_memory_monitoring_off() {
 			"/submods/confidential_space",
 			"support_attributes"
 		)),
-		claim(Claim::SupportAttributes)
+		Outcome::Claim(Claim::SupportAttributes)
 	);
 	assert_eq!(
 		edited(|claims| set(
@@ -458,7 +598,7 @@ fn the_image_must_be_stable_with_memory_monitoring_off() {
 			"/submods/confidential_space/monitoring_enabled/memory",
 			json!(true)
 		)),
-		claim(Claim::MemoryMonitoring)
+		Outcome::Claim(Claim::MemoryMonitoring)
 	);
 	assert_eq!(
 		edited(|claims| remove(
@@ -466,12 +606,12 @@ fn the_image_must_be_stable_with_memory_monitoring_off() {
 			"/submods/confidential_space",
 			"monitoring_enabled"
 		)),
-		claim(Claim::MemoryMonitoring)
+		Outcome::Claim(Claim::MemoryMonitoring)
 	);
 }
 
 #[test]
-fn the_container_must_restart_always_in_the_expected_project() {
+fn the_container_must_restart_always() {
 	for policy in ["Never", "OnFailure"] {
 		assert_eq!(
 			edited(|claims| set(
@@ -479,21 +619,9 @@ fn the_container_must_restart_always_in_the_expected_project() {
 				"/submods/container/restart_policy",
 				json!(policy)
 			)),
-			claim(Claim::RestartPolicy)
+			Outcome::Claim(Claim::RestartPolicy)
 		);
 	}
-	assert_eq!(
-		edited(|claims| set(
-			claims,
-			"/submods/gce/project_id",
-			json!("someone-else")
-		)),
-		claim(Claim::ProjectId)
-	);
-	assert_eq!(
-		edited(|claims| remove(claims, "/submods", "gce")),
-		claim(Claim::ProjectId)
-	);
 }
 
 #[test]
@@ -505,40 +633,19 @@ fn the_image_digest_is_read_as_sha256_hex() {
 				"/submods/container/image_digest",
 				digest.clone()
 			)),
-			claim(Claim::ImageDigest)
+			Outcome::Claim(Claim::ImageDigest)
 		);
 	}
 }
 
 #[test]
-fn exactly_one_nonce_of_each_binding_is_required() {
+fn exactly_one_keys_nonce_is_required_after_the_gate() {
 	let tls = tls_nonce(&[0; 32]);
-	assert_eq!(
-		edited(|claims| claims["eat_nonce"] = json!([KEYS_NONCE])),
-		claim(Claim::Nonce)
-	);
-	assert_eq!(
-		edited(|claims| claims["eat_nonce"] = json!([tls])),
-		claim(Claim::Nonce)
-	);
-	assert_eq!(
-		edited(|claims| claims["eat_nonce"] =
-			json!([tls, tls_nonce(&[1; 32]), KEYS_NONCE])),
-		claim(Claim::Nonce)
-	);
-	assert_eq!(
-		edited(|claims| remove(claims, "", "eat_nonce")),
-		claim(Claim::Nonce)
-	);
-	assert!(edited(|claims| claims["eat_nonce"] =
-		json!([KEYS_NONCE, "ekm-v1:abcdefgh", tls]))
-	.is_ok());
-}
-
-#[test]
-fn a_single_string_eat_nonce_cannot_carry_both_bindings() {
-	assert_eq!(
-		edited(|claims| claims["eat_nonce"] = json!(tls_nonce(&[0; 32]))),
-		claim(Claim::Nonce)
-	);
+	for nonces in [json!([tls]), json!([tls, KEYS_NONCE, KEYS_NONCE])] {
+		assert_eq!(
+			edited(|claims| claims["eat_nonce"] = nonces.clone()),
+			Outcome::Claim(Claim::Nonce),
+			"{nonces}"
+		);
+	}
 }

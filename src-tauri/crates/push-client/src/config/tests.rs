@@ -146,13 +146,13 @@ fn each_malformed_official_anchor_is_named() {
 
 #[test]
 fn custom_anchors_parse_into_the_expected_key_set() {
-	let Ok(Trust::Custom(keys)) =
+	let Ok(Trust::Custom(custom)) =
 		Trust::parse(&Anchors::Custom(custom_anchors(RELAY_KEY, VAPID_KEY)))
 	else {
 		panic!("custom anchors did not parse");
 	};
-	assert_eq!(keys.relay_key.hex(), RELAY_KEY);
-	assert_eq!(keys.vapid_key.base64url(), VAPID_KEY);
+	assert_eq!(custom.keys.relay_key.hex(), RELAY_KEY);
+	assert_eq!(custom.keys.vapid_key.base64url(), VAPID_KEY);
 }
 
 #[test]

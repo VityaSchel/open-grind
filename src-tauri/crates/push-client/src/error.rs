@@ -24,12 +24,7 @@ pub enum RequestFault {
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum VerificationFailure {
-	Algorithm,
-	CertificateChain,
-	AttestationRoot,
-	Signature,
 	Claim(Claim),
-	TlsBinding,
 	KeysBinding,
 	DigestNotAllowed,
 	KeysMismatch,
@@ -39,10 +34,6 @@ pub enum VerificationFailure {
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Claim {
 	Issuer,
-	Audience,
-	Expired,
-	NotYetValid,
-	IssuedAt,
 	Nonce,
 	SoftwareName,
 	DebugStatus,
@@ -52,7 +43,21 @@ pub enum Claim {
 	MemoryMonitoring,
 	ImageDigest,
 	RestartPolicy,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum GateFailure {
+	Malformed,
+	Algorithm,
+	CertificateChain,
+	AttestationRoot,
+	Signature,
+	Expired,
+	NotYetValid,
+	IssuedAt,
+	Audience,
 	ProjectId,
+	TlsBinding,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -60,6 +65,7 @@ pub enum Transient {
 	Network,
 	Timeout,
 	Tls,
+	Gate(GateFailure),
 	RateLimited { retry_after: Option<Duration> },
 	Unavailable { retry_after: Option<Duration> },
 	ServerError { status: u16 },
@@ -90,6 +96,12 @@ impl From<VerificationFailure> for PushError {
 impl From<Claim> for PushError {
 	fn from(claim: Claim) -> PushError {
 		PushError::Verification(VerificationFailure::Claim(claim))
+	}
+}
+
+impl From<GateFailure> for PushError {
+	fn from(failure: GateFailure) -> PushError {
+		PushError::Transient(Transient::Gate(failure))
 	}
 }
 
