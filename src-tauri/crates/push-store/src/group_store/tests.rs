@@ -222,6 +222,8 @@ fn a_store_written_before_app_keys_reads_back_unchanged() {
 		}
 	);
 
+	assert!(!ledger.store().reenroll_requested());
+
 	assert_eq!(shared.contents(), written);
 }
 
@@ -371,6 +373,32 @@ fn forgetting_the_pairing_wipes_the_keys_and_the_ledger_but_keeps_the_settings()
 }
 
 #[test]
+fn a_reenroll_request_waits_for_the_app_to_clear_it() {
+	let shared = Shared::new();
+	assert!(!shared.store().reenroll_requested());
+
+	shared.store().set_reenroll_requested(true);
+	shared.store().set_reenroll_requested(true);
+	assert!(shared.store().reenroll_requested());
+
+	shared.store().set_reenroll_requested(false);
+	assert!(!shared.store().reenroll_requested());
+	assert!(shared.preferences.keys().is_empty());
+}
+
+#[test]
+fn forgetting_the_pairing_drops_its_reenroll_request() {
+	let shared = Shared::new();
+	let ledger = shared.ledger();
+	ledger.commit(&commitment());
+	ledger.store().set_reenroll_requested(true);
+
+	ledger.forget();
+
+	assert!(!shared.store().reenroll_requested());
+}
+
+#[test]
 fn a_key_slot_round_trips_its_private_key_and_auth() {
 	let shared = Shared::new();
 	let keys = generate_keys().unwrap();
@@ -477,6 +505,7 @@ fn erasing_removes_every_push_value_and_secret_and_nothing_else() {
 		.save_ua_keys(KeySlot::Committed, &generate_keys().unwrap())
 		.unwrap();
 	shared.ledger().commit(&commitment());
+	shared.store().set_reenroll_requested(true);
 
 	shared.store().erase().unwrap();
 

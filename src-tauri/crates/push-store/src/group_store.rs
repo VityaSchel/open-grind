@@ -20,6 +20,7 @@ const APP_KEY: &str = "app_key";
 const UA_KEY: &str = "ua_key";
 const SETUP_UA_KEY: &str = "setup_ua_key";
 const SETUP_RELAY_KEY: &str = "setup_relay_key";
+const REENROLL: &str = "reenroll";
 pub(crate) const SECRETS: [&str; 4] = [AUTH, APP_KEY, UA_KEY, SETUP_UA_KEY];
 const PRIVATE_KEY_SIZE: usize = 32;
 
@@ -153,6 +154,21 @@ impl<V: Vault, P: Preferences> GroupStore<V, P> {
 				.preferences
 				.put(LANGUAGE, Preference::Text(language.clone())),
 			None => self.preferences.remove(LANGUAGE),
+		}
+	}
+
+	pub fn reenroll_requested(&self) -> bool {
+		self.preferences
+			.flag(&ledger_key(REENROLL))
+			.unwrap_or(false)
+	}
+
+	pub fn set_reenroll_requested(&self, requested: bool) {
+		let stored = ledger_key(REENROLL);
+		if requested {
+			self.preferences.put(&stored, Preference::Flag(true));
+		} else {
+			self.preferences.remove(&stored);
 		}
 	}
 

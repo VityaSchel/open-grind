@@ -5,8 +5,8 @@ use push_store::{
 	GroupStore, KeySlot, Preferences, PushSettings, Unavailable, Vault,
 };
 use relay_protocol::{
-	decide, open_aes128gcm, Decision, Ledger, Notify, PushKind, RelayMessage,
-	SignedEnvelope,
+	decide, is_fresh, open_aes128gcm, Decision, Ledger, Notify, PushKind,
+	RelayMessage, SignedEnvelope,
 };
 
 use crate::words::Words;
@@ -36,9 +36,11 @@ pub enum Quiet {
 	Undecryptable,
 	Malformed,
 	Unverified,
+	Stale,
 	Repeated,
 	Broken,
 	Resync,
+	Reenroll,
 	Disabled,
 	Ignored,
 	Dismissed(Dismissal),
@@ -125,6 +127,7 @@ pub fn receive<V: Vault, P: Preferences>(
 		ledger: &ledger,
 		settings: &settings,
 		words: &words,
+		now_seconds,
 	})
 	.unwrap_or(Outcome::Original);
 	Handled { outcome, words }
@@ -135,6 +138,7 @@ struct Verifying<'a, V, P> {
 	ledger: &'a Ledger<GroupStore<V, P>>,
 	settings: &'a PushSettings,
 	words: &'a Words,
+	now_seconds: i64,
 }
 
 fn verified<V: Vault, P: Preferences>(
@@ -143,6 +147,7 @@ fn verified<V: Vault, P: Preferences>(
 		ledger,
 		settings,
 		words,
+		now_seconds,
 	}: Verifying<'_, V, P>,
 ) -> Result<Outcome, Unavailable> {
 	let Some(record) = record.and_then(decoded) else {
@@ -176,13 +181,19 @@ fn verified<V: Vault, P: Preferences>(
 	if !relay_key.is_some_and(|key| envelope.verify(&key)) {
 		return Ok(Outcome::Quiet(Quiet::Unverified));
 	}
+	if !is_timely(&message, now_seconds) {
+		return Ok(Outcome::Quiet(Quiet::Stale));
+	}
 	if ledger.seen_before(&envelope.signature_hex()) {
 		return Ok(Outcome::Quiet(Quiet::Repeated));
 	}
 	Ok(match message {
 		RelayMessage::Proof { code, .. } => Outcome::Proof { code },
 		RelayMessage::Resync { .. } => Outcome::Quiet(Quiet::Resync),
-		RelayMessage::Reenroll { .. } => Outcome::Quiet(Quiet::Ignored),
+		RelayMessage::Reenroll { .. } => {
+			store.set_reenroll_requested(true);
+			Outcome::Quiet(Quiet::Reenroll)
+		}
 		RelayMessage::Push { .. } if slot == KeySlot::Setup => {
 			Outcome::Quiet(Quiet::Unpaired)
 		}
@@ -198,6 +209,15 @@ fn verified<V: Vault, P: Preferences>(
 			words,
 		}),
 	})
+}
+
+fn is_timely(message: &RelayMessage, now_seconds: i64) -> bool {
+	match message {
+		RelayMessage::Reenroll { ts } => is_fresh(*ts, now_seconds),
+		RelayMessage::Push { .. }
+		| RelayMessage::Resync { .. }
+		| RelayMessage::Proof { .. } => true,
+	}
 }
 
 fn decoded(record: &str) -> Option<Vec<u8>> {

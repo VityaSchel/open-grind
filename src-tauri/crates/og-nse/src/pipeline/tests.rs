@@ -88,17 +88,21 @@ impl Phone {
 			enabled: true,
 			..PushSettings::default()
 		});
-		Ledger::new(store, || NOW).commit(&RelayCommitment {
+		phone.commit();
+		phone
+	}
+
+	fn commit(&self) {
+		self.ledger().commit(&RelayCommitment {
 			instance: "relay-a".to_owned(),
 			relay_key_hex: REFERENCE_PUBLIC.to_owned(),
 			profile_id: "222".to_owned(),
 			fcm_token: "fid:APA91bX".to_owned(),
 			to: Some("5f2c9a0e".to_owned()),
-			p256dh: phone.keys.p256dh(),
-			credential: Credential::Auth(phone.keys.auth()),
+			p256dh: self.keys.p256dh(),
+			credential: Credential::Auth(self.keys.auth()),
 			resync_ts: NOW,
 		});
-		phone
 	}
 
 	fn in_setup() -> (Phone, UaKeys) {
@@ -120,12 +124,34 @@ impl Phone {
 	}
 
 	fn handle(&self, record: Option<&str>) -> Handled {
-		receive(Delivery {
+		self.handle_at(Arrival {
 			record,
-			group: self.group().open_for_extension(),
 			now_seconds: NOW,
 		})
 	}
+
+	fn handle_at(
+		&self,
+		Arrival {
+			record,
+			now_seconds,
+		}: Arrival<'_>,
+	) -> Handled {
+		receive(Delivery {
+			record,
+			group: self.group().open_for_extension(),
+			now_seconds,
+		})
+	}
+
+	fn receive_at(&self, arrival: Arrival<'_>) -> Outcome {
+		self.handle_at(arrival).outcome
+	}
+}
+
+struct Arrival<'a> {
+	record: Option<&'a str>,
+	now_seconds: i64,
 }
 
 fn sealed(keys: &UaKeys, envelope: &[u8]) -> String {
@@ -412,6 +438,165 @@ fn a_resync_sent_as_an_alert_is_quiet_and_changes_no_token() {
 		Outcome::Quiet(Quiet::Resync)
 	);
 	assert_eq!(phone.ledger().fcm_token().as_deref(), Some("fid:APA91bX"));
+}
+
+#[test]
+fn an_alarm_of_an_earlier_server_is_a_message_of_unknown_type_and_changes_nothing(
+) {
+	let phone = Phone::paired();
+	let stored = || {
+		phone
+			.preferences
+			.keys()
+			.into_iter()
+			.map(|key| (phone.preferences.value(&key), key))
+			.collect::<Vec<_>>()
+	};
+	let preferences_before = stored();
+	let before = phone.ledger().enrollment();
+	let alarm =
+		json!({"type": "alarm", "ts": NOW - 30, "reason": "policy:key"});
+	let record = sealed(&phone.keys, &signed(&alarm));
+
+	for _ in 0..2 {
+		assert_eq!(
+			phone.receive(Some(&record)),
+			Outcome::Quiet(Quiet::Malformed)
+		);
+	}
+	assert_eq!(stored(), preferences_before);
+	let ledger = phone.ledger();
+	assert_eq!(ledger.broken(), None);
+	assert_eq!(ledger.enrollment(), before);
+	assert!(!phone.app().reenroll_requested());
+	assert!(matches!(
+		phone.receive(Some(&pushed(&phone, message_data()))),
+		Outcome::Show(_)
+	));
+}
+
+fn reenroll(ts: i64) -> Value {
+	json!({"type": "reenroll", "ts": ts})
+}
+
+#[test]
+fn a_reenroll_is_quiet_and_flagged_once_however_often_it_is_replayed() {
+	let phone = Phone::paired();
+	let record = sealed(&phone.keys, &signed(&reenroll(NOW)));
+
+	assert_eq!(
+		phone.receive(Some(&record)),
+		Outcome::Quiet(Quiet::Reenroll)
+	);
+	assert!(phone.app().reenroll_requested());
+
+	phone.app().set_reenroll_requested(false);
+	assert_eq!(
+		phone.receive_at(Arrival {
+			record: Some(&record),
+			now_seconds: NOW + 60,
+		}),
+		Outcome::Quiet(Quiet::Repeated)
+	);
+	assert!(!phone.app().reenroll_requested());
+
+	let next = sealed(&phone.keys, &signed(&reenroll(NOW + 1)));
+	assert_eq!(phone.receive(Some(&next)), Outcome::Quiet(Quiet::Reenroll));
+	assert!(phone.app().reenroll_requested());
+}
+
+#[test]
+fn a_reenroll_leaves_the_pairing_and_later_messages_as_they_were() {
+	let phone = Phone::paired();
+	let before = phone.ledger().enrollment();
+
+	phone.receive(Some(&sealed(&phone.keys, &signed(&reenroll(NOW)))));
+
+	let ledger = phone.ledger();
+	assert!(phone.app().reenroll_requested());
+	assert!(ledger.paired());
+	assert_eq!(ledger.broken(), None);
+	assert_eq!(ledger.enrollment(), before);
+	assert_eq!(ledger.fcm_token().as_deref(), Some("fid:APA91bX"));
+	assert!(matches!(
+		phone.receive(Some(&pushed(&phone, message_data()))),
+		Outcome::Show(_)
+	));
+}
+
+#[test]
+fn a_reenroll_more_than_an_hour_from_the_phone_clock_is_refused() {
+	for (ts, outcome) in [
+		(NOW - 3601, Quiet::Stale),
+		(NOW + 3601, Quiet::Stale),
+		(i64::MIN, Quiet::Stale),
+		(i64::MAX, Quiet::Stale),
+		(NOW - 3600, Quiet::Reenroll),
+		(NOW + 3600, Quiet::Reenroll),
+	] {
+		let phone = Phone::paired();
+		let accepted = outcome == Quiet::Reenroll;
+
+		assert_eq!(
+			phone.receive(Some(&sealed(&phone.keys, &signed(&reenroll(ts))))),
+			Outcome::Quiet(outcome),
+			"{ts}"
+		);
+		assert_eq!(phone.app().reenroll_requested(), accepted, "{ts}");
+	}
+}
+
+#[test]
+fn a_reenroll_refused_for_a_wrong_clock_is_taken_once_the_clock_is_right() {
+	let phone = Phone::paired();
+	let record = sealed(&phone.keys, &signed(&reenroll(NOW)));
+
+	assert_eq!(
+		phone.receive_at(Arrival {
+			record: Some(&record),
+			now_seconds: NOW - 86_400,
+		}),
+		Outcome::Quiet(Quiet::Stale)
+	);
+	assert!(!phone.app().reenroll_requested());
+	assert_eq!(
+		phone.receive(Some(&record)),
+		Outcome::Quiet(Quiet::Reenroll)
+	);
+	assert!(phone.app().reenroll_requested());
+}
+
+#[test]
+fn a_reenroll_signed_by_any_key_but_the_pinned_one_is_refused() {
+	let phone = Phone::paired();
+	let forged = signed_by(reenroll(NOW).to_string().as_bytes(), OTHER_SCALAR);
+
+	assert_eq!(
+		phone.receive(Some(&sealed(&phone.keys, &forged))),
+		Outcome::Quiet(Quiet::Unverified)
+	);
+	assert!(!phone.app().reenroll_requested());
+	assert_eq!(
+		phone.receive(Some(&sealed(&phone.keys, &signed(&reenroll(NOW))))),
+		Outcome::Quiet(Quiet::Reenroll)
+	);
+}
+
+#[test]
+fn a_reenroll_without_a_whole_second_ts_is_malformed() {
+	let phone = Phone::paired();
+	for ts in [json!(null), json!("1793000000"), json!(1.5)] {
+		let message = json!({"type": "reenroll", "ts": ts});
+
+		assert_eq!(
+			phone.receive(Some(&sealed(&phone.keys, &signed(&message)))),
+			Outcome::Quiet(Quiet::Malformed),
+			"{message}"
+		);
+	}
+	assert!(!phone.app().reenroll_requested());
+	phone.receive(Some(&sealed(&phone.keys, &signed(&reenroll(NOW)))));
+	assert!(phone.app().reenroll_requested());
 }
 
 #[test]
