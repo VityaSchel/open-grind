@@ -141,11 +141,23 @@ impl RelayBreak {
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "kebab-case")]
+pub enum RelayStop {
+	Unverified,
+	Outdated,
+}
+
+#[cfg(test)]
+impl RelayStop {
+	pub const ALL: [Self; 2] = [Self::Unverified, Self::Outdated];
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 pub struct RelayStatus {
 	pub paired: bool,
 	pub broken: Option<RelayBreak>,
 	#[serde(default)]
-	pub unverified: bool,
+	pub stopped: Option<RelayStop>,
 }
 
 #[derive(Debug, Clone, Serialize)]
@@ -495,22 +507,27 @@ mod tests {
 			RelayStatus {
 				paired: true,
 				broken: None,
-				unverified: false,
+				stopped: None,
 			}
 		);
-		assert_eq!(
-			serde_json::from_value::<RelayStatus>(serde_json::json!({
-				"paired": true,
-				"broken": "endpoint-changed",
-				"unverified": true,
-			}))
-			.unwrap(),
-			RelayStatus {
-				paired: true,
-				broken: Some(RelayBreak::EndpointChanged),
-				unverified: true,
-			}
-		);
+		for (wire, stopped) in [
+			("unverified", RelayStop::Unverified),
+			("outdated", RelayStop::Outdated),
+		] {
+			assert_eq!(
+				serde_json::from_value::<RelayStatus>(serde_json::json!({
+					"paired": false,
+					"broken": "endpoint-changed",
+					"stopped": wire,
+				}))
+				.unwrap(),
+				RelayStatus {
+					paired: false,
+					broken: Some(RelayBreak::EndpointChanged),
+					stopped: Some(stopped),
+				}
+			);
+		}
 	}
 
 	#[test]

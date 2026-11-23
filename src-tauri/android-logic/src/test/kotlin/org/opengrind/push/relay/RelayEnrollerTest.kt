@@ -63,6 +63,7 @@ class RelayEnrollerTest {
 			ServerOutcome.DestinationFull,
 			ServerOutcome.Exists,
 			ServerOutcome.Unverified,
+			ServerOutcome.Outdated,
 			ServerOutcome.Refused,
 		)) {
 			server.calls.clear()
@@ -111,11 +112,13 @@ class RelayEnrollerTest {
 
 	@Test
 	fun `a lookup failing verification leaves no record to send credentials to`() {
-		server.confirm = { registering() }
-		server.lookup = { failed(ServerOutcome.Unverified) }
-		val enrolled = enroller.enroll(enrollment) as Enrolled.Failed
-		assertTrue(enrolled.confirmed)
-		assertFalse(enrolled.leavesRecord)
+		for (outcome in listOf(ServerOutcome.Unverified, ServerOutcome.Outdated)) {
+			server.confirm = { registering() }
+			server.lookup = { failed(outcome) }
+			val enrolled = enroller.enroll(enrollment) as Enrolled.Failed
+			assertTrue(enrolled.confirmed)
+			assertFalse(enrolled.leavesRecord)
+		}
 	}
 
 	@Test

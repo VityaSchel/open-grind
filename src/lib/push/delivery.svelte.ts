@@ -11,6 +11,7 @@ import {
 	addonInstallerAvailable,
 	onAddonInstalled,
 } from "#lib/updates/addon.svelte.ts";
+import { updateApp } from "#lib/updates/app-update.ts";
 import { FCM_COMPONENT } from "#lib/updates/components.ts";
 import { manualInstallHref } from "#lib/updates/manual-install.ts";
 import { relayGone } from "./delivery-dead";
@@ -52,6 +53,7 @@ import type {
 	PushToken,
 	RelayBreak,
 	RelayStatus,
+	RelayStop,
 } from "./types";
 
 const RELAY_STOPPED_TOAST_ID = "push-relay-stopped";
@@ -166,7 +168,7 @@ export async function maintainRelayDelivery({
 }): Promise<void> {
 	const status = await maintainRelay().catch(() => null);
 	if (status === null) return;
-	if (status.unverified) await reportUnverifiedRelay();
+	if (status.stopped !== null) await reportStoppedRelay(status.stopped);
 	else if (followBreaks) await followRelayBreak(status);
 }
 
@@ -310,11 +312,28 @@ async function turnOnRelay({ setUp }: { setUp: boolean }): Promise<boolean> {
 	}
 }
 
-async function reportUnverifiedRelay(): Promise<void> {
+async function reportStoppedRelay(stop: RelayStop): Promise<void> {
 	notificationState.mode = await currentMode().catch(() => "slow" as const);
 	await readFastSource();
-	toast.error(t(pushFailures.relayStoppedUnverified), {
+	switch (stop) {
+		case "unverified":
+			toast.error(t(pushFailures.relayStoppedUnverified), {
+				id: RELAY_STOPPED_TOAST_ID,
+			});
+			return;
+		case "outdated":
+			offerAppUpdate();
+			return;
+	}
+}
+
+function offerAppUpdate(): void {
+	toast.error(t(pushFailures.relayStoppedOutdated), {
 		id: RELAY_STOPPED_TOAST_ID,
+		action: {
+			label: t(pushFailures.relayUpdateAction),
+			onClick: () => void updateApp(),
+		},
 	});
 }
 
@@ -340,6 +359,10 @@ async function abandonRelaySetup(): Promise<false> {
 function reportRelayFailure(error: unknown): void {
 	const reason = pushErrorReason(error);
 	if (reason !== null && SILENT_ENDS.has(reason)) return;
+	if (reason === "relayServerOutdated") {
+		offerAppUpdate();
+		return;
+	}
 	const hint = reason === null ? undefined : RELAY_HINTS.get(reason);
 	if (hint === undefined)
 		showErrorToast({

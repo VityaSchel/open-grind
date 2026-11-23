@@ -38,6 +38,7 @@ pub enum PushError {
 	RelayAccountChanged,
 	RelayServerUnavailable,
 	RelayServerUnverified,
+	RelayServerOutdated,
 	RelayServerRefused,
 	RelayDestinationRejected,
 	RelayDestinationFull,
@@ -80,6 +81,7 @@ impl PushError {
 			Some("relay-account-changed") => Self::RelayAccountChanged,
 			Some("relay-server-unavailable") => Self::RelayServerUnavailable,
 			Some("relay-server-unverified") => Self::RelayServerUnverified,
+			Some("relay-server-outdated") => Self::RelayServerOutdated,
 			Some("relay-server-refused") => Self::RelayServerRefused,
 			Some("relay-destination-rejected") => {
 				Self::RelayDestinationRejected
@@ -176,6 +178,7 @@ mod tests {
 				PushError::RelayServerUnavailable,
 			),
 			("relay-server-unverified", PushError::RelayServerUnverified),
+			("relay-server-outdated", PushError::RelayServerOutdated),
 			("relay-server-refused", PushError::RelayServerRefused),
 			(
 				"relay-destination-rejected",
@@ -284,6 +287,7 @@ mod tests {
 			PushError::RelayAccountChanged,
 			PushError::RelayServerUnavailable,
 			PushError::RelayServerUnverified,
+			PushError::RelayServerOutdated,
 			PushError::RelayServerRefused,
 			PushError::RelayDestinationRejected,
 			PushError::RelayDestinationFull,

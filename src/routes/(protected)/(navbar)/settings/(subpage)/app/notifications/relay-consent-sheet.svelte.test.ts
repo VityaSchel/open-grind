@@ -248,7 +248,7 @@ describe("the push server consent", () => {
 		push.relayStatus.mockResolvedValue({
 			paired: true,
 			broken: null,
-			unverified: false,
+			stopped: null,
 		});
 		const { relay } = await opened(NotificationsPage);
 

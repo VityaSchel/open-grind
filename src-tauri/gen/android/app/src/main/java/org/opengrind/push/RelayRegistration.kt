@@ -28,7 +28,7 @@ object RelayRegistration {
 
 	fun deleteOrphans(context: Context): RelayOutcome = registrar(context).deleteOrphans()
 
-	private fun registrar(context: Context) = RelayRegistrar(RelayPairing.ledger(context), grindr)
+	fun registrar(context: Context) = RelayRegistrar(RelayPairing.ledger(context), grindr)
 
 	private fun answer(call: () -> Int): RelayAnswer =
 		when (runCatching(call).getOrDefault(RETRYABLE)) {

@@ -58,9 +58,7 @@ object RelayPairing {
 
 	fun forget(context: Context, unenroll: Boolean = true): Boolean = ledger(context).forget(unenroll)
 
-	fun noteUnverified(context: Context) = ledger(context).noteUnverified()
-
-	fun takeUnverified(context: Context): Boolean = ledger(context).takeUnverified()
+	fun takeStop(context: Context): RelayStop? = ledger(context).takeStop()
 
 	fun orphans(context: Context): OrphanedTokens? = ledger(context).orphans()
 

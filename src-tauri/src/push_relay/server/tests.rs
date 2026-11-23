@@ -36,6 +36,7 @@ fn every_outcome_kotlin_tells_apart_has_its_own_code() {
 		ServerOutcome::Exists,
 		ServerOutcome::Refused,
 		ServerOutcome::KeysChanged,
+		ServerOutcome::Outdated,
 	];
 	let codes: std::collections::BTreeSet<i32> =
 		outcomes.iter().map(|outcome| outcome.code()).collect();
@@ -47,7 +48,6 @@ fn only_a_verification_failure_reaches_kotlin_as_unverified() {
 	for failure in [
 		VerificationFailure::Signature,
 		VerificationFailure::Claim(Claim::ImageDigest),
-		VerificationFailure::DigestNotAllowed,
 		VerificationFailure::KeysMismatch,
 		VerificationFailure::Alarm,
 	] {
@@ -65,12 +65,25 @@ fn only_a_verification_failure_reaches_kotlin_as_unverified() {
 		PushError::CredentialRejected,
 		PushError::Request(RequestFault::Malformed),
 	] {
-		assert_ne!(
-			ServerReply::failed(error).outcome,
-			ServerOutcome::Unverified.code(),
-			"{error:?} would fire the kill switch"
-		);
+		for kill_switch in [ServerOutcome::Unverified, ServerOutcome::Outdated]
+		{
+			assert_ne!(
+				ServerReply::failed(error).outcome,
+				kill_switch.code(),
+				"{error:?} would fire the kill switch"
+			);
+		}
 	}
+}
+
+#[test]
+fn a_server_image_this_build_does_not_approve_reaches_kotlin_as_outdated() {
+	assert_eq!(
+		wire(&ServerReply::failed(PushError::Verification(
+			VerificationFailure::DigestNotAllowed
+		))),
+		json!({ "outcome": ServerOutcome::Outdated.code() })
+	);
 }
 
 #[test]

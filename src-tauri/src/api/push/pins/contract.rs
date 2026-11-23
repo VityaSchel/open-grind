@@ -1,7 +1,7 @@
 use std::collections::BTreeSet;
 
 use super::{BRIDGE, CONTRACT, FCM_REQUEST, PLUGIN, RELAY_CONTRACT, TYPES_TS};
-use crate::api::push::{PushError, RelayBreak};
+use crate::api::push::{PushError, RelayBreak, RelayStop};
 use crate::pin_support::{
 	addon_gate_verdicts, assert_rejections_classify_as, kotlin_constant,
 	kotlin_package, spaced_match, squashed, MANIFEST,
@@ -12,6 +12,10 @@ const RELAY_CONTRACT_FILE: &str = "RelayContract.kt";
 
 const RELAY_BREAK: &str = include_str!(
 	"../../../../android-logic/src/main/kotlin/org/opengrind/push/RelayBreak.kt"
+);
+
+const RELAY_STOP: &str = include_str!(
+	"../../../../android-logic/src/main/kotlin/org/opengrind/push/RelayStop.kt"
 );
 
 fn kotlin_integer(source: &str, file: &str, name: &str) -> i64 {
@@ -219,6 +223,7 @@ fn every_fast_mode_rejection_classifies_to_its_reason() {
 			PushError::RelayServerUnavailable,
 		),
 		("ERROR_SERVER_UNVERIFIED", PushError::RelayServerUnverified),
+		("ERROR_SERVER_OUTDATED", PushError::RelayServerOutdated),
 		("ERROR_SERVER_REFUSED", PushError::RelayServerRefused),
 		(
 			"ERROR_DESTINATION_REJECTED",
@@ -284,5 +289,39 @@ fn every_break_android_reports_decodes_to_a_relay_break() {
 		kotlin,
 		rust.iter().map(String::as_str).collect(),
 		"RelayBreak.kt reports other breaks than RelayBreak in push/mod.rs decodes, so relay_status would fail on one"
+	);
+}
+
+#[test]
+fn every_stop_android_reports_decodes_and_reaches_the_frontend() {
+	let kotlin: BTreeSet<&str> = RELAY_STOP
+		.split("(\"")
+		.skip(1)
+		.filter_map(|rest| rest.split('"').next())
+		.collect();
+	let rust: Vec<String> = RelayStop::ALL
+		.iter()
+		.map(|stop| {
+			serde_json::to_value(stop)
+				.unwrap()
+				.as_str()
+				.unwrap()
+				.to_owned()
+		})
+		.collect();
+	assert_eq!(
+		kotlin,
+		rust.iter().map(String::as_str).collect(),
+		"RelayStop.kt reports other stops than RelayStop in push/mod.rs decodes, so relay_maintain would fail on one"
+	);
+	let listed = rust
+		.iter()
+		.map(|wire| format!("\"{wire}\""))
+		.collect::<Vec<_>>()
+		.join(",");
+	assert!(
+		squashed(TYPES_TS)
+			.contains(&format!("exportconstrelayStopSchema=z.enum([{listed}])")),
+		"relayStopSchema in types.ts does not list {rust:?}, so the frontend would drop the stop reason"
 	);
 }

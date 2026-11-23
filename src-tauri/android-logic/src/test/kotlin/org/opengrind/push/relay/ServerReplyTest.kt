@@ -21,6 +21,7 @@ class ServerReplyTest {
 			7 to ServerOutcome.Exists,
 			8 to ServerOutcome.Refused,
 			9 to ServerOutcome.KeysChanged,
+			10 to ServerOutcome.Outdated,
 		)) {
 			assertEquals(expected, ServerReply.parse("""{"outcome":$code}""").outcome)
 		}
@@ -40,7 +41,7 @@ class ServerReplyTest {
 
 	@Test
 	fun `an unreadable answer is a refusal and never a verification failure`() {
-		for (json in listOf(null, "", "nope", "{}", """{"outcome":"0"}""", """{"outcome":10}""", "[0]")) {
+		for (json in listOf(null, "", "nope", "{}", """{"outcome":"0"}""", """{"outcome":11}""", "[0]")) {
 			assertSame(ServerReply.refused.outcome, ServerReply.parse(json).outcome)
 		}
 	}

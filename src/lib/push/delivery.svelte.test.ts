@@ -5,6 +5,7 @@ import {
 	account,
 	addon,
 	addonInstalled,
+	appUpdate,
 	failureLabels,
 	freshModule,
 	inFast,
@@ -23,6 +24,7 @@ import {
 
 vi.mock("./index", () => push);
 vi.mock("#lib/updates/addon.svelte.ts", () => addon);
+vi.mock("#lib/updates/app-update.ts", () => appUpdate);
 vi.mock("#lib/api/settings/account.ts", () => account);
 vi.mock("#lib/api/error-toast.ts", () => toasts);
 vi.mock("#lib/app-data/preferences.svelte.ts", () => preferences);

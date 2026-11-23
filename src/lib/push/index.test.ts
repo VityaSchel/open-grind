@@ -116,31 +116,45 @@ describe("the push server commands", () => {
 		expect(await module.relayStatus()).toEqual({
 			paired: false,
 			broken: null,
-			unverified: false,
+			stopped: null,
 		});
 		invoke.mockResolvedValue({ paired: true, broken: "endpoint-changed" });
 		expect(await module.relayStatus()).toEqual({
 			paired: true,
 			broken: "endpoint-changed",
-			unverified: false,
+			stopped: null,
 		});
 		expect(invoke).toHaveBeenCalledWith("push_relay_status");
 	});
 
-	it("maintains the pairing through Android and reads what is left of it", async () => {
+	it.each(["unverified", "outdated"] as const)(
+		"maintains the pairing through Android and reads why it stopped (%s)",
+		async (stopped) => {
+			invoke.mockResolvedValue({
+				paired: false,
+				broken: "record-gone",
+				stopped,
+			});
+			const module = await freshModule();
+
+			expect(await module.maintainRelay()).toEqual({
+				paired: false,
+				broken: "record-gone",
+				stopped,
+			});
+			expect(invoke).toHaveBeenCalledWith("push_relay_maintain");
+		},
+	);
+
+	it("refuses a stop reason Open Grind does not know", async () => {
 		invoke.mockResolvedValue({
-			paired: true,
-			broken: "record-gone",
-			unverified: true,
+			paired: false,
+			broken: null,
+			stopped: "bored",
 		});
 		const module = await freshModule();
 
-		expect(await module.maintainRelay()).toEqual({
-			paired: true,
-			broken: "record-gone",
-			unverified: true,
-		});
-		expect(invoke).toHaveBeenCalledWith("push_relay_maintain");
+		await expect(module.maintainRelay()).rejects.toThrow();
 	});
 
 	it("refuses a break reason Open Grind does not know", async () => {

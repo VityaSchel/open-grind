@@ -114,7 +114,7 @@ pub async fn relay_status(_app: &AppHandle) -> Result<RelayStatus, PushError> {
 	Ok(RelayStatus {
 		paired: false,
 		broken: None,
-		unverified: false,
+		stopped: None,
 	})
 }
 
@@ -124,7 +124,7 @@ pub async fn relay_maintain(
 	Ok(RelayStatus {
 		paired: false,
 		broken: None,
-		unverified: false,
+		stopped: None,
 	})
 }
 

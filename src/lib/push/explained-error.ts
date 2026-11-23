@@ -42,6 +42,8 @@ const reasons = (addon: string): Record<PushErrorReason, string | null> => ({
 		"The push server was set up for another Grindr account.",
 	relayServerUnavailable: "Open Grind’s server isn’t answering.",
 	relayServerUnverified: "Open Grind’s server failed its security check.",
+	relayServerOutdated:
+		"Open Grind’s server runs software this version of Open Grind doesn’t trust yet.",
 	relayServerRefused: "Open Grind’s server refused the setup.",
 	relayDestinationRejected:
 		"Open Grind’s server can’t deliver to the UnifiedPush app.",

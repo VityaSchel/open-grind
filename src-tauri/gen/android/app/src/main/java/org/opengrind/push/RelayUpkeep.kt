@@ -2,6 +2,8 @@ package org.opengrind.push
 
 import android.content.Context
 import java.util.concurrent.Executors
+import org.opengrind.push.relay.RelayKillSwitch
+import org.opengrind.push.relay.RelayShutdown
 import org.opengrind.push.relay.Upkeep
 import org.unifiedpush.android.connector.UnifiedPush
 
@@ -14,11 +16,8 @@ object RelayUpkeep {
 
 	fun maintain(context: Context, forceCheck: Boolean): Upkeep {
 		val moved = moveEndpoint(context)
-		val checked = if (moved == Upkeep.Unverified) moved else RelayPairing.maintenance(context).check(forceCheck)
-		if (checked == Upkeep.Unverified) {
-			stopUnverified(context)
-			return Upkeep.Unverified
-		}
+		val checked = if (moved.stop != null) moved else RelayPairing.maintenance(context).check(forceCheck)
+		if (killSwitch(context).fireOn(checked)) return checked
 		RelayJobService.registerIfDue(context)
 		return if (Upkeep.Retry in setOf(moved, checked)) Upkeep.Retry else Upkeep.Done
 	}
@@ -49,15 +48,27 @@ object RelayUpkeep {
 		}
 	}
 
-	private fun stopUnverified(context: Context) {
-		val instance = RelayPairing.instance(context) ?: return
-		RelayJobService.cancel(context)
-		RelayJobService.cancelUpkeep(context)
-		RelayRegistration.unregisterAll(context)
-		runCatching { UnifiedPush.unregister(context, instance) }
-		if (RelayPairing.forget(context, unenroll = false)) RelayJobService.scheduleOrphanCleanup(context)
-		RelayPairing.noteUnverified(context)
-		if (PushSettings.dropFastSource(context, FastSource.Relay)) PushSchedule.follow(context, PushSettings.mode(context))
+	private fun killSwitch(context: Context) = RelayKillSwitch(
+		ledger = RelayPairing.ledger(context),
+		registrar = RelayRegistration.registrar(context),
+		shutdown = AndroidShutdown(context),
+	)
+
+	private class AndroidShutdown(private val context: Context) : RelayShutdown {
+		override fun cancelJobs() {
+			RelayJobService.cancel(context)
+			RelayJobService.cancelUpkeep(context)
+		}
+
+		override fun unregisterDistributor(instance: String) {
+			runCatching { UnifiedPush.unregister(context, instance) }
+		}
+
+		override fun scheduleOrphanCleanup() = RelayJobService.scheduleOrphanCleanup(context)
+
+		override fun leaveRelay() {
+			if (PushSettings.dropFastSource(context, FastSource.Relay)) PushSchedule.follow(context, PushSettings.mode(context))
+		}
 	}
 
 	private class Move(val instance: String, val waits: RelayWaits)

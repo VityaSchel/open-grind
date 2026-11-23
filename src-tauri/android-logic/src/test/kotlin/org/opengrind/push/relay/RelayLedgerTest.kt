@@ -8,6 +8,7 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 import org.opengrind.push.RelayBreak
 import org.opengrind.push.RelayCommitment
+import org.opengrind.push.RelayStop
 import org.opengrind.push.relay.PairingBench.Companion.DAY
 import org.opengrind.push.relay.PairingBench.Companion.NOW
 import org.opengrind.push.relay.PairingBench.Companion.OTHER_PROFILE
@@ -440,12 +441,14 @@ class RelayLedgerTest {
 	}
 
 	@Test
-	fun `the unverified notice outlives the pairing and is shown once`() {
-		bench.pair("relay-a")
-		ledger.noteUnverified()
-		ledger.forget(unenroll = false)
-		assertTrue(ledger.takeUnverified())
-		assertFalse(ledger.takeUnverified())
+	fun `the stop notice outlives the pairing, keeps its reason and is shown once`() {
+		for (stop in RelayStop.entries) {
+			bench.pair("relay-a")
+			ledger.noteStop(stop)
+			ledger.forget(unenroll = false)
+			assertEquals(stop, ledger.takeStop())
+			assertNull(ledger.takeStop())
+		}
 	}
 
 	@Test

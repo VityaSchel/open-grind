@@ -62,6 +62,8 @@ export const appState = { page: { url: new URL("http://localhost/") } };
 
 export const navigation = { goto: vi.fn<(path: string) => Promise<void>>() };
 
+export const appUpdate = { updateApp: vi.fn<() => Promise<void>>() };
+
 export const account = {
 	registerPushToken: vi.fn<(token: PushToken) => Promise<void>>(),
 	unregisterPushToken: vi.fn<(token: string) => Promise<void>>(),
@@ -112,6 +114,8 @@ export const failureLabels = {
 	relayStoppedAction: "Set up",
 	relayStoppedUnverified:
 		"Fast Mode stopped because Open Grind’s server failed its security check.",
+	relayStoppedOutdated: "Update Open Grind to keep Fast Mode notifications.",
+	relayUpdateAction: "Update",
 };
 
 const stored = { notificationsEnabled: false };
@@ -196,17 +200,17 @@ export async function addonInstalled(): Promise<void> {
 export const paired: RelayStatus = {
 	paired: true,
 	broken: null,
-	unverified: false,
+	stopped: null,
 };
 
 export const unpaired: RelayStatus = {
 	paired: false,
 	broken: null,
-	unverified: false,
+	stopped: null,
 };
 
 export function brokenBy(broken: RelayBreak): RelayStatus {
-	return { paired: true, broken, unverified: false };
+	return { paired: true, broken, stopped: null };
 }
 
 export const pushServer: PushServer = {

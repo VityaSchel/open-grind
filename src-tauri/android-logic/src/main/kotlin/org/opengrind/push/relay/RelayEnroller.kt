@@ -29,6 +29,7 @@ val Enrolled.leavesRecord: Boolean
 
 private val UNREACHABLE_RECORD = setOf(
 	ServerOutcome.Unverified,
+	ServerOutcome.Outdated,
 	ServerOutcome.Gone,
 	ServerOutcome.CredentialRejected,
 )

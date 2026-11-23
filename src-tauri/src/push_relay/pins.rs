@@ -306,6 +306,7 @@ fn the_server_reply_reads_the_outcome_codes_rust_returns() {
 		("EXISTS", ServerOutcome::Exists),
 		("REFUSED", ServerOutcome::Refused),
 		("KEYS_CHANGED", ServerOutcome::KeysChanged),
+		("OUTDATED", ServerOutcome::Outdated),
 	] {
 		assert_eq!(
 			kotlin_integer(SERVER_REPLY, "ServerReply.kt", constant),

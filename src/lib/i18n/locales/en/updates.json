@@ -228,7 +228,9 @@
 			"relayEnrollmentExists": "Open Grind’s server already has this setup. Try again.",
 			"relayStopped": "Fast Mode stopped working. Set it up again.",
 			"relayStoppedUnverified": "Fast Mode stopped because Open Grind’s server failed its security check.",
-			"relayStoppedAction": "Set up"
+			"relayStoppedOutdated": "Update Open Grind to keep Fast Mode notifications.",
+			"relayStoppedAction": "Set up",
+			"relayUpdateAction": "Update"
 		}
 	},
 	"transfers": {

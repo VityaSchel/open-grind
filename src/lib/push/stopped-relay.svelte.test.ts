@@ -4,6 +4,7 @@ import {
 	account,
 	addon,
 	appState,
+	appUpdate,
 	brokenBy,
 	failureLabels,
 	freshModule,
@@ -28,6 +29,7 @@ vi.mock("#lib/app-data/preferences.svelte.ts", () => preferences);
 vi.mock("svelte-sonner", () => sonner);
 vi.mock("$app/navigation", () => navigation);
 vi.mock("$app/state", () => appState);
+vi.mock("#lib/updates/app-update.ts", () => appUpdate);
 
 beforeEach(resetPushMocks);
 
@@ -176,7 +178,10 @@ describe("a push server that stopped working", () => {
 	});
 
 	it("follows Android to Slow Mode and says why when the server failed its security check", async () => {
-		push.maintainRelay.mockResolvedValue({ ...unpaired, unverified: true });
+		push.maintainRelay.mockResolvedValue({
+			...unpaired,
+			stopped: "unverified",
+		});
 		push.currentMode
 			.mockResolvedValueOnce("fast")
 			.mockResolvedValue("slow");
@@ -197,7 +202,10 @@ describe("a push server that stopped working", () => {
 	});
 
 	it("says why Fast Mode stopped after Android already stopped it in the background", async () => {
-		push.maintainRelay.mockResolvedValue({ ...unpaired, unverified: true });
+		push.maintainRelay.mockResolvedValue({
+			...unpaired,
+			stopped: "unverified",
+		});
 		push.currentFastSource.mockResolvedValue(null);
 		const module = await freshModule();
 
@@ -205,6 +213,49 @@ describe("a push server that stopped working", () => {
 
 		expect(hintToast().label).toBe(failureLabels.relayStoppedUnverified);
 		expect(module.notificationSettings.delivery).toBe("slow");
+	});
+
+	it("follows Android to Slow Mode and asks for an update when this version no longer trusts the server", async () => {
+		push.maintainRelay.mockResolvedValue({
+			...unpaired,
+			stopped: "outdated",
+		});
+		push.currentMode
+			.mockResolvedValueOnce("fast")
+			.mockResolvedValue("slow");
+		push.currentFastSource
+			.mockResolvedValueOnce("relay")
+			.mockResolvedValue(null);
+		const module = await freshModule();
+
+		await module.reconcileNotifications();
+
+		expect(module.notificationSettings.delivery).toBe("slow");
+		expect(module.notificationSettings.fastSource).toBeNull();
+		expect(hintToast().label).toBe(failureLabels.relayStoppedOutdated);
+		expect(hintToast().label).not.toBe(
+			failureLabels.relayStoppedUnverified,
+		);
+		expect(push.forgetRelay).not.toHaveBeenCalled();
+		expect(push.unregisterRelay).not.toHaveBeenCalled();
+		expect(push.enableRelay).not.toHaveBeenCalled();
+	});
+
+	it("opens the app update from the outdated toast", async () => {
+		push.maintainRelay.mockResolvedValue({
+			...unpaired,
+			stopped: "outdated",
+		});
+		push.currentFastSource.mockResolvedValue(null);
+		const module = await freshModule();
+
+		await module.reconcileNotifications();
+		const action = hintToast().options?.action;
+
+		expect(action?.label).toBe(failureLabels.relayUpdateAction);
+		expect(appUpdate.updateApp).not.toHaveBeenCalled();
+		action?.onClick();
+		expect(appUpdate.updateApp).toHaveBeenCalledOnce();
 	});
 
 	it("leaves a broken pairing alone while Fast Mode is off", async () => {

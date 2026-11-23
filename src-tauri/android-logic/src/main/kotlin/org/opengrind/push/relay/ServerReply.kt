@@ -9,6 +9,8 @@ sealed interface ServerOutcome {
 
 	data object Unverified : ServerOutcome
 
+	data object Outdated : ServerOutcome
+
 	data object Gone : ServerOutcome
 
 	data object CredentialRejected : ServerOutcome
@@ -49,6 +51,7 @@ class ServerReply(
 		const val EXISTS = 7
 		const val REFUSED = 8
 		const val KEYS_CHANGED = 9
+		const val OUTDATED = 10
 
 		val refused = ServerReply(ServerOutcome.Refused)
 
@@ -78,6 +81,7 @@ class ServerReply(
 			EXISTS -> ServerOutcome.Exists
 			REFUSED -> ServerOutcome.Refused
 			KEYS_CHANGED -> ServerOutcome.KeysChanged
+			OUTDATED -> ServerOutcome.Outdated
 			else -> null
 		}
 

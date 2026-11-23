@@ -14,7 +14,9 @@ type PushFailure =
 	| "relayEnrollmentExists"
 	| "relayStopped"
 	| "relayStoppedUnverified"
-	| "relayStoppedAction";
+	| "relayStoppedOutdated"
+	| "relayStoppedAction"
+	| "relayUpdateAction";
 
 export const pushFailures = {
 	enable: "updates.push.errors.enableFailed",
@@ -30,5 +32,7 @@ export const pushFailures = {
 	relayEnrollmentExists: "updates.push.errors.relayEnrollmentExists",
 	relayStopped: "updates.push.errors.relayStopped",
 	relayStoppedUnverified: "updates.push.errors.relayStoppedUnverified",
+	relayStoppedOutdated: "updates.push.errors.relayStoppedOutdated",
 	relayStoppedAction: "updates.push.errors.relayStoppedAction",
+	relayUpdateAction: "updates.push.errors.relayUpdateAction",
 } as const satisfies Record<PushFailure, PlainMessageKey>;

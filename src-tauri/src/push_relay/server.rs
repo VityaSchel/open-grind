@@ -5,6 +5,7 @@ use std::time::Duration;
 
 use push_client::{
 	Confirmation, Conflict, PushError, Registration, ServerKeys, Transient,
+	VerificationFailure,
 };
 use serde::Serialize;
 
@@ -20,6 +21,7 @@ pub(super) enum ServerOutcome {
 	Exists,
 	Refused,
 	KeysChanged,
+	Outdated,
 }
 
 impl ServerOutcome {
@@ -35,6 +37,7 @@ impl ServerOutcome {
 			Self::Exists => 7,
 			Self::Refused => 8,
 			Self::KeysChanged => 9,
+			Self::Outdated => 10,
 		}
 	}
 }
@@ -110,6 +113,9 @@ impl ServerReply {
 
 fn classified(error: PushError) -> (ServerOutcome, Option<Duration>) {
 	match error {
+		PushError::Verification(VerificationFailure::DigestNotAllowed) => {
+			(ServerOutcome::Outdated, None)
+		}
 		PushError::Verification(_) => (ServerOutcome::Unverified, None),
 		PushError::Transient(transient) => {
 			(ServerOutcome::Retry, retry_after(transient))

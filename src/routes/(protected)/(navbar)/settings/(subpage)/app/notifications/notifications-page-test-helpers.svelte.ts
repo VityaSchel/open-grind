@@ -30,7 +30,7 @@ export const PUSH_SERVER = {
 	privacyPolicy: "https://push.opengrind.org/privacy",
 };
 
-export const UNPAIRED = { paired: false, broken: null, unverified: false };
+export const UNPAIRED = { paired: false, broken: null, stopped: null };
 
 export const token: PushToken = {
 	token: "fid:APA91b",

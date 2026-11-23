@@ -29,10 +29,14 @@ export const relayBreakSchema = z.enum([
 
 export type RelayBreak = z.infer<typeof relayBreakSchema>;
 
+export const relayStopSchema = z.enum(["unverified", "outdated"]);
+
+export type RelayStop = z.infer<typeof relayStopSchema>;
+
 export const relayStatusSchema = z.object({
 	paired: z.boolean(),
 	broken: relayBreakSchema.nullable(),
-	unverified: z.boolean().default(false),
+	stopped: relayStopSchema.nullable().default(null),
 });
 
 export type RelayStatus = z.infer<typeof relayStatusSchema>;
@@ -117,6 +121,7 @@ export const pushErrorSchema = z.object({
 		"relayAccountChanged",
 		"relayServerUnavailable",
 		"relayServerUnverified",
+		"relayServerOutdated",
 		"relayServerRefused",
 		"relayDestinationRejected",
 		"relayDestinationFull",

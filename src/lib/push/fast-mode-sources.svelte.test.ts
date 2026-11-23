@@ -4,6 +4,7 @@ import {
 	account,
 	addon,
 	appState,
+	appUpdate,
 	brokenBy,
 	configuredWith,
 	failureLabels,
@@ -36,6 +37,7 @@ vi.mock("#lib/app-data/preferences.svelte.ts", () => preferences);
 vi.mock("svelte-sonner", () => sonner);
 vi.mock("$app/navigation", () => navigation);
 vi.mock("$app/state", () => appState);
+vi.mock("#lib/updates/app-update.ts", () => appUpdate);
 
 beforeEach(resetPushMocks);
 
@@ -296,6 +298,23 @@ describe("choosing the push server", () => {
 		await agreed(module);
 
 		expect(hintToast().label).toBe(label);
+		expect(hintToast().options?.action).toBeUndefined();
+		expect(toasts.showErrorToast).not.toHaveBeenCalled();
+	});
+
+	it("asks for an app update when this version no longer trusts the server it set up with", async () => {
+		push.enableRelay.mockRejectedValue(pushFailure("relayServerOutdated"));
+		const module = await configuredWith(null);
+
+		await agreed(module);
+		const { label, options } = hintToast();
+		options?.action?.onClick();
+
+		expect(label).toBe(failureLabels.relayStoppedOutdated);
+		expect(options?.action?.label).toBe(failureLabels.relayUpdateAction);
+		expect(appUpdate.updateApp).toHaveBeenCalledOnce();
+		expect(push.registerRelay).not.toHaveBeenCalled();
+		expect(module.notificationSettings.delivery).toBe("slow");
 		expect(toasts.showErrorToast).not.toHaveBeenCalled();
 	});
 

@@ -91,10 +91,15 @@ class RelayMaintenanceTest {
 
 	@Test
 	fun `an endpoint move tells the caller when the server fails verification`() {
-		endpointChanged()
-		server.update = { failed(ServerOutcome.Unverified) }
-		assertEquals(Upkeep.Unverified, maintenance.moveEndpoint(FakeWaits()))
-		assertEquals(RelayBreak.EndpointChanged, ledger.broken())
+		for ((outcome, expected) in listOf(
+			ServerOutcome.Unverified to Upkeep.Unverified,
+			ServerOutcome.Outdated to Upkeep.Outdated,
+		)) {
+			endpointChanged()
+			server.update = { failed(outcome) }
+			assertEquals(expected, maintenance.moveEndpoint(FakeWaits()))
+			assertEquals(RelayBreak.EndpointChanged, ledger.broken())
+		}
 	}
 
 	@Test
@@ -179,6 +184,17 @@ class RelayMaintenanceTest {
 	}
 
 	@Test
+	fun `a server image this build does not approve asks for the kill switch as outdated`() {
+		bench.pair("relay-a")
+		server.check = { failed(ServerOutcome.Outdated) }
+		assertEquals(Upkeep.Outdated, maintenance.check(force = true))
+		server.check = { ServerReply(ServerOutcome.Done) }
+		server.lookup = { failed(ServerOutcome.Outdated) }
+		assertEquals(Upkeep.Outdated, maintenance.check(force = true))
+		assertEquals(null, ledger.broken())
+	}
+
+	@Test
 	fun `server keys that changed break the pairing so the app enrolls again`() {
 		bench.pair("relay-a")
 		server.check = { failed(ServerOutcome.KeysChanged) }
@@ -211,9 +227,11 @@ class RelayMaintenanceTest {
 
 	@Test
 	fun `a server failing verification keeps the record without hammering it`() {
-		ledger.queueUnenroll(record)
-		server.unenroll = { failed(ServerOutcome.Unverified) }
-		assertEquals(RelayOutcome.Done, maintenance.unenrollOrphans())
-		assertEquals(setOf(record), ledger.orphanedRecords())
+		for (outcome in listOf(ServerOutcome.Unverified, ServerOutcome.Outdated)) {
+			ledger.queueUnenroll(record)
+			server.unenroll = { failed(outcome) }
+			assertEquals(RelayOutcome.Done, maintenance.unenrollOrphans())
+			assertEquals(setOf(record), ledger.orphanedRecords())
+		}
 	}
 }

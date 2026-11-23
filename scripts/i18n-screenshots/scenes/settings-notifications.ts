@@ -19,8 +19,8 @@ const CATEGORIES = [
 	{ category: "taps", enabled: true, systemBlocked: false },
 ];
 const ONBOARDED = { onboardingComplete: true };
-const UNPAIRED = { paired: false, broken: null, unverified: false };
-const PAIRED = { paired: true, broken: null, unverified: false };
+const UNPAIRED = { paired: false, broken: null, stopped: null };
+const PAIRED = { paired: true, broken: null, stopped: null };
 const RELAY_SETUP_FAILURES = [
 	["relayNoDistributor", "relay-no-distributor"],
 	["relayActionRequired", "relay-action-required"],
@@ -246,12 +246,34 @@ export const relayUnverified: Scene = {
 	platform: "phone",
 	native: {
 		...ANDROID_PUSH,
-		push_relay_maintain: { answer: { ...UNPAIRED, unverified: true } },
+		push_relay_maintain: { answer: { ...UNPAIRED, stopped: "unverified" } },
 	},
 	preferences: { ...ONBOARDED, notificationsEnabled: true },
 	views: [
 		{
 			id: "settings/notifications/relay-unverified",
+			screen: "settings/notifications",
+			survivesLocaleSwitch: false,
+			drive: async (page) => {
+				await addingToast({
+					page,
+					action: () => openNotifications(page),
+				});
+			},
+		},
+	],
+};
+
+export const relayOutdated: Scene = {
+	platform: "phone",
+	native: {
+		...ANDROID_PUSH,
+		push_relay_maintain: { answer: { ...UNPAIRED, stopped: "outdated" } },
+	},
+	preferences: { ...ONBOARDED, notificationsEnabled: true },
+	views: [
+		{
+			id: "settings/notifications/relay-outdated",
 			screen: "settings/notifications",
 			survivesLocaleSwitch: false,
 			drive: async (page) => {

@@ -236,7 +236,7 @@ class PushPlugin(private val activity: Activity) : Plugin(activity) {
 		val context = activity.applicationContext
 		RelayUpkeep.later {
 			RelayUpkeep.maintain(context, forceCheck = false)
-			invoke.resolve(relayAnswer().apply { put("unverified", RelayPairing.takeUnverified(context)) })
+			invoke.resolve(relayAnswer().apply { put("stopped", RelayPairing.takeStop(context)?.wire ?: JSONObject.NULL) })
 		}
 	}
 

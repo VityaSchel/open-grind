@@ -31,11 +31,7 @@ import {
 
 export * from "./types";
 
-const UNPAIRED: RelayStatus = {
-	paired: false,
-	broken: null,
-	unverified: false,
-};
+const UNPAIRED: RelayStatus = { paired: false, broken: null, stopped: null };
 
 export function pushAvailableHere(): boolean {
 	switch (currentPlatform()) {

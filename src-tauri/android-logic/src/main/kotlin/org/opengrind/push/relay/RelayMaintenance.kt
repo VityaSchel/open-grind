@@ -2,11 +2,13 @@ package org.opengrind.push.relay
 
 import org.opengrind.push.RelayBreak
 import org.opengrind.push.RelayOutcome
+import org.opengrind.push.RelayStop
 
-enum class Upkeep {
+enum class Upkeep(val stop: RelayStop? = null) {
 	Done,
 	Retry,
-	Unverified,
+	Unverified(RelayStop.Unverified),
+	Outdated(RelayStop.Outdated),
 }
 
 class RelayMaintenance(private val ledger: RelayLedger, private val server: PushServerCalls) {
@@ -37,6 +39,7 @@ class RelayMaintenance(private val ledger: RelayLedger, private val server: Push
 			ServerOutcome.Done -> ledger.clearBreak(instance, RelayBreak.RelayKeyChanged)
 			ServerOutcome.KeysChanged -> ledger.markBroken(RelayBreak.RelayKeyChanged, instance)
 			ServerOutcome.Unverified -> return Upkeep.Unverified
+			ServerOutcome.Outdated -> return Upkeep.Outdated
 			else -> return Upkeep.Retry
 		}
 		ledger.recordChecked()
@@ -48,7 +51,7 @@ class RelayMaintenance(private val ledger: RelayLedger, private val server: Push
 		for (record in ledger.orphanedRecords()) {
 			when (server.unenroll(record).outcome) {
 				is ServerOutcome.Retry -> retry = true
-				ServerOutcome.Unverified -> Unit
+				ServerOutcome.Unverified, ServerOutcome.Outdated -> Unit
 				else -> ledger.recordUnenrolled(record)
 			}
 		}
@@ -68,6 +71,7 @@ class RelayMaintenance(private val ledger: RelayLedger, private val server: Push
 			ServerOutcome.Gone -> ledger.markBroken(RelayBreak.RecordGone, instance)
 			ServerOutcome.CredentialRejected -> ledger.markBroken(RelayBreak.CredentialRejected, instance)
 			ServerOutcome.Unverified -> return Upkeep.Unverified
+			ServerOutcome.Outdated -> return Upkeep.Outdated
 			else -> Unit
 		}
 		return Upkeep.Done
@@ -77,6 +81,7 @@ class RelayMaintenance(private val ledger: RelayLedger, private val server: Push
 		val replacement = when (outcome) {
 			is ServerOutcome.Retry -> return Upkeep.Retry
 			ServerOutcome.Unverified -> return Upkeep.Unverified
+			ServerOutcome.Outdated -> return Upkeep.Outdated
 			ServerOutcome.Gone -> RelayBreak.RecordGone
 			ServerOutcome.CredentialRejected -> RelayBreak.CredentialRejected
 			ServerOutcome.Done,

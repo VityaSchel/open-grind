@@ -5,6 +5,7 @@ import org.opengrind.push.PreferenceEdit
 import org.opengrind.push.PreferenceStore
 import org.opengrind.push.RelayBreak
 import org.opengrind.push.RelayCommitment
+import org.opengrind.push.RelayStop
 
 class RelayLedger(
 	private val store: PreferenceStore,
@@ -235,13 +236,14 @@ class RelayLedger(
 		}
 	}
 
-	fun noteUnverified() = synchronized(lock) { store.edit { putBoolean(UNVERIFIED, true) } }
+	fun noteStop(stop: RelayStop) = synchronized(lock) { store.edit { putString(STOP, stop.wire) } }
 
-	fun takeUnverified(): Boolean {
+	fun takeStop(): RelayStop? {
 		synchronized(lock) {
-			if (UNVERIFIED !in store) return false
-			store.edit { remove(UNVERIFIED) }
-			return true
+			if (STOP !in store) return null
+			val stop = RelayStop.of(store.string(STOP)) ?: RelayStop.Unverified
+			store.edit { remove(STOP) }
+			return stop
 		}
 	}
 
@@ -345,7 +347,7 @@ class RelayLedger(
 		const val NEXT_AUTH = "next_auth"
 		const val LAST_RESYNC_TS = "last_resync_ts"
 		const val LAST_CHECK = "last_check"
-		const val UNVERIFIED = "unverified"
+		const val STOP = "stop"
 		const val SEEN = "seen"
 		const val BROKEN = "broken"
 		const val SETUP_INSTANCE = "setup_instance"
@@ -353,7 +355,7 @@ class RelayLedger(
 		const val ORPHANED_PROFILE = "orphaned_profile"
 		const val ORPHANED_RECORDS = "orphaned_records"
 		val ORPHAN_KEYS = setOf(ORPHANED_TOKENS, ORPHANED_PROFILE)
-		val KEPT_KEYS = ORPHAN_KEYS + ORPHANED_RECORDS + UNVERIFIED
+		val KEPT_KEYS = ORPHAN_KEYS + ORPHANED_RECORDS + STOP
 		const val SEEN_SEPARATOR = ","
 		const val RECORD_SEPARATOR = ":"
 		const val FIRST_INSTANCE = "relay-a"
