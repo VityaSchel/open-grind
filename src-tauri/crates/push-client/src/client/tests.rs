@@ -14,14 +14,13 @@ use crate::config::{Anchors, ServerConfig};
 use crate::error::{
 	Conflict, PushError, RequestFault, Transient, VerificationFailure,
 };
-use crate::test_support::{
-	allow_list, claims, custom_anchors, custom_client, header, mint,
-	official_client, pki, rsa_key, signed_list, Answer, Attesting, Claims,
-	Identity, MockServer, Seen, DIGEST, NEXT_DIGEST, OTHER_SEED, RELAY_KEY,
-	VAPID_KEY,
-};
 #[cfg(feature = "e2e-root")]
 use crate::test_support::{bundled_roots_official_client, local_ca};
+use crate::test_support::{
+	claims, custom_anchors, custom_client, header, mint, official_client, pki,
+	rsa_key, Answer, Attesting, Claims, Identity, MockServer, Seen, DIGEST,
+	NEXT_DIGEST, RELAY_KEY, VAPID_KEY,
+};
 use crate::wire::{
 	Confirm, Confirmation, Destination, Record, Registration, Subscription,
 	Update,
@@ -179,40 +178,26 @@ async fn every_call_follows_the_checks_on_the_same_connection() {
 }
 
 #[tokio::test]
-async fn a_digest_outside_the_bootstrap_is_checked_once_against_the_signed_list(
-) {
+async fn a_digest_in_the_compiled_list_passes() {
 	let server = official_server(
 		Attesting {
 			digest: NEXT_DIGEST,
-			allow_list: allow_list(2, &[DIGEST, NEXT_DIGEST]),
 			..Attesting::default()
 		},
 		api,
 	)
 	.await;
-	let client = official_client(&server.url(), &[DIGEST]);
+	let client = official_client(&server.url(), &[DIGEST, NEXT_DIGEST]);
 	client.keys().await.unwrap();
-	client.keys().await.unwrap();
-	assert_eq!(
-		server.paths(),
-		[
-			"/v1/attestation",
-			"/v1/allowlist",
-			"/v1/keys",
-			"/v1/status",
-			"/v1/attestation",
-			"/v1/keys",
-			"/v1/status",
-		]
-	);
+	assert_eq!(server.paths(), CHECKS);
 }
 
 #[tokio::test]
-async fn a_digest_left_out_of_a_newer_signed_list_fails_verification() {
+async fn a_digest_missing_from_the_compiled_list_fails_before_any_other_request(
+) {
 	let server = official_server(
 		Attesting {
 			digest: NEXT_DIGEST,
-			allow_list: allow_list(2, &[DIGEST]),
 			..Attesting::default()
 		},
 		api,
@@ -223,24 +208,38 @@ async fn a_digest_left_out_of_a_newer_signed_list_fails_verification() {
 		client.enroll(&subscription()).await,
 		Err(VerificationFailure::DigestNotAllowed.into())
 	);
-	assert!(!server.paths().contains(&"/v1/enroll".to_owned()));
+	assert_eq!(server.paths(), ["/v1/attestation"]);
 }
 
 #[tokio::test]
-async fn a_newer_signed_list_revokes_a_bootstrap_digest() {
-	let upgraded = Attesting {
+async fn an_empty_compiled_list_fails_every_official_check() {
+	let server = official_server(Attesting::default(), api).await;
+	let client = official_client(&server.url(), &[]);
+	assert_eq!(
+		client.keys().await,
+		Err(VerificationFailure::DigestNotAllowed.into())
+	);
+	assert_eq!(
+		client.lookup(&record()).await,
+		Err(VerificationFailure::DigestNotAllowed.into())
+	);
+	assert_eq!(server.paths(), ["/v1/attestation", "/v1/attestation"]);
+}
+
+#[tokio::test]
+async fn a_server_image_outside_the_list_fails_on_its_next_connection() {
+	let approved = Attesting::default();
+	let replaced = Attesting {
 		digest: NEXT_DIGEST,
-		allow_list: allow_list(2, &[NEXT_DIGEST]),
 		..Attesting::default()
 	};
-	let rolled_back = Attesting::default();
 	let server = MockServer::start(
 		vec![Identity::web_pki(), Identity::web_pki()],
 		Arc::new(move |seen, spki| {
 			let attesting = if seen.connection == 0 {
-				&upgraded
+				&approved
 			} else {
-				&rolled_back
+				&replaced
 			};
 			attesting
 				.answer(seen, spki)
@@ -253,43 +252,6 @@ async fn a_newer_signed_list_revokes_a_bootstrap_digest() {
 	assert_eq!(
 		client.lookup(&record()).await,
 		Err(VerificationFailure::DigestNotAllowed.into())
-	);
-}
-
-#[tokio::test]
-async fn a_replayed_list_no_newer_than_the_bootstrap_widens_nothing() {
-	let server = official_server(
-		Attesting {
-			digest: NEXT_DIGEST,
-			allow_list: allow_list(1, &[DIGEST, NEXT_DIGEST]),
-			..Attesting::default()
-		},
-		api,
-	)
-	.await;
-	let client = official_client(&server.url(), &[DIGEST]);
-	assert_eq!(
-		client.keys().await,
-		Err(VerificationFailure::DigestNotAllowed.into())
-	);
-}
-
-#[tokio::test]
-async fn a_forged_allow_list_fails_verification() {
-	let list = format!(r#"{{"sequence":9,"digests":["{NEXT_DIGEST}"]}}"#);
-	let server = official_server(
-		Attesting {
-			digest: NEXT_DIGEST,
-			allow_list: signed_list(&list, &OTHER_SEED),
-			..Attesting::default()
-		},
-		api,
-	)
-	.await;
-	let client = official_client(&server.url(), &[DIGEST]);
-	assert_eq!(
-		client.keys().await,
-		Err(VerificationFailure::AllowListSignature.into())
 	);
 }
 

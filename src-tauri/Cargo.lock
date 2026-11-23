@@ -4550,16 +4550,13 @@ name = "push-client"
 version = "0.1.0"
 dependencies = [
  "base64 0.22.1",
- "blake2",
  "boring2",
  "bytes",
- "ed25519-dalek",
  "http",
  "http-body-util",
  "hyper",
  "hyper-util",
  "relay-protocol",
- "release-signature",
  "serde",
  "serde_json",
  "tokio",

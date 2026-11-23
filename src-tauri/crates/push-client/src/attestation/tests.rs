@@ -497,7 +497,7 @@ fn the_container_must_restart_always_in_the_expected_project() {
 }
 
 #[test]
-fn the_image_digest_is_read_as_sha256_hex_format_unverified() {
+fn the_image_digest_is_read_as_sha256_hex() {
 	for digest in [json!("sha256:abc"), json!(["sha256:1111"]), Value::Null] {
 		assert_eq!(
 			edited(|claims| set(

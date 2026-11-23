@@ -6,7 +6,6 @@ use blake2::{Blake2b512, Digest};
 use ed25519_dalek::{Signature, VerifyingKey};
 
 const KEY_ALGORITHM: &[u8; 2] = b"Ed";
-const LEGACY: &[u8; 2] = b"Ed";
 const PREHASHED: &[u8; 2] = b"ED";
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -30,7 +29,6 @@ pub enum Rejection {
 	SignatureEncoding,
 	SignatureLength,
 	NotPrehashed,
-	NotLegacy,
 	MissingTrustedComment,
 	MissingGlobalSignature,
 	PayloadMismatch,
@@ -49,9 +47,6 @@ impl fmt::Display for Rejection {
 			Rejection::SignatureLength => "signature line has the wrong length",
 			Rejection::NotPrehashed => {
 				"signature is not a prehashed Ed25519 signature"
-			}
-			Rejection::NotLegacy => {
-				"signature is not a legacy Ed25519 signature"
 			}
 			Rejection::MissingTrustedComment => {
 				"signature has no trusted comment"
@@ -77,32 +72,10 @@ impl fmt::Display for Rejection {
 
 impl std::error::Error for Rejection {}
 
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub enum Payload<'a> {
-	Prehashed { digest: &'a [u8] },
-	Legacy { content: &'a [u8] },
-}
-
-impl Payload<'_> {
-	fn algorithm(&self) -> (&'static [u8; 2], Rejection) {
-		match self {
-			Payload::Prehashed { .. } => (PREHASHED, Rejection::NotPrehashed),
-			Payload::Legacy { .. } => (LEGACY, Rejection::NotLegacy),
-		}
-	}
-
-	fn signed_bytes(&self) -> &[u8] {
-		match self {
-			Payload::Prehashed { digest } => digest,
-			Payload::Legacy { content } => content,
-		}
-	}
-}
-
 pub struct Signed<'a> {
 	pub key: &'a PublicKey,
 	pub signature: &'a str,
-	pub payload: Payload<'a>,
+	pub digest: &'a [u8],
 	pub file: &'a str,
 }
 
@@ -115,9 +88,8 @@ impl Signed<'_> {
 			.map_err(|_| Rejection::SignatureEncoding)?;
 		let blob: [u8; 74] =
 			blob.try_into().map_err(|_| Rejection::SignatureLength)?;
-		let (algorithm, wrong_algorithm) = self.payload.algorithm();
-		if &blob[..2] != algorithm {
-			return Err(wrong_algorithm);
+		if &blob[..2] != PREHASHED {
+			return Err(Rejection::NotPrehashed);
 		}
 		let trusted = lines
 			.next()
@@ -131,11 +103,8 @@ impl Signed<'_> {
 
 		let PublicKey(key) = self.key;
 		let signature: [u8; 64] = blob[10..].try_into().expect("64 bytes");
-		key.verify_strict(
-			self.payload.signed_bytes(),
-			&Signature::from_bytes(&signature),
-		)
-		.map_err(|_| Rejection::PayloadMismatch)?;
+		key.verify_strict(self.digest, &Signature::from_bytes(&signature))
+			.map_err(|_| Rejection::PayloadMismatch)?;
 
 		let mut signed_comment = Vec::with_capacity(64 + trusted.len());
 		signed_comment.extend_from_slice(&signature);

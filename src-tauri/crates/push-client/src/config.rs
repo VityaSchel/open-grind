@@ -1,13 +1,14 @@
-use std::sync::{Mutex, PoisonError};
+use std::collections::BTreeSet;
 
 use boring2::x509::X509;
 use http::uri::{Scheme, Uri};
 use relay_protocol::RelayKey;
-use release_signature::PublicKey;
 
-use crate::allow_list::AllowList;
 use crate::keys::{ServerKeys, VapidKey};
 use crate::transport::web_pki_roots;
+
+const DIGEST_PREFIX: &str = "sha256:";
+const DIGEST_HEX_LENGTH: usize = 64;
 
 #[derive(Debug, Clone, Copy)]
 pub struct ServerConfig<'a> {
@@ -24,15 +25,8 @@ pub enum Anchors<'a> {
 #[derive(Debug, Clone, Copy)]
 pub struct OfficialAnchors<'a> {
 	pub attestation_root_sha256: &'a str,
-	pub release_key: &'a str,
-	pub bootstrap: AllowListSnapshot<'a>,
+	pub approved_digests: &'a [&'a str],
 	pub project_id: &'a str,
-}
-
-#[derive(Debug, Clone, Copy)]
-pub struct AllowListSnapshot<'a> {
-	pub sequence: u64,
-	pub digests: &'a [&'a str],
 }
 
 #[derive(Debug, Clone, Copy)]
@@ -47,8 +41,7 @@ pub struct CustomAnchors<'a> {
 pub enum ConfigError {
 	Url,
 	AttestationRoot,
-	ReleaseKey,
-	BootstrapDigest,
+	ApprovedDigest,
 	ProjectId,
 	RelayKey,
 	VapidKey,
@@ -66,14 +59,20 @@ pub(crate) struct Endpoint {
 
 pub(crate) struct Official {
 	pub root_sha256: [u8; 32],
-	pub release_key: PublicKey,
+	pub approved_digests: BTreeSet<String>,
 	pub project_id: String,
-	pub allow_list: Mutex<AllowList>,
 }
 
 pub(crate) enum Trust {
 	Official(Official),
 	Custom(ServerKeys),
+}
+
+pub(crate) fn is_image_digest(digest: &str) -> bool {
+	digest.strip_prefix(DIGEST_PREFIX).is_some_and(|hex| {
+		hex.len() == DIGEST_HEX_LENGTH
+			&& hex.bytes().all(|b| matches!(b, b'0'..=b'9' | b'a'..=b'f'))
+	})
 }
 
 impl Endpoint {
@@ -96,22 +95,6 @@ impl Endpoint {
 				.to_owned(),
 			port: authority.port_u16().unwrap_or(443),
 		})
-	}
-}
-
-impl Official {
-	pub(crate) fn allows(&self, digest: &str) -> bool {
-		self.allow_list
-			.lock()
-			.unwrap_or_else(PoisonError::into_inner)
-			.allows(digest)
-	}
-
-	pub(crate) fn adopt(&self, fetched: AllowList) {
-		self.allow_list
-			.lock()
-			.unwrap_or_else(PoisonError::into_inner)
-			.adopt(fetched);
 	}
 }
 
@@ -156,19 +139,24 @@ pub(crate) fn trusted_roots(
 fn official_trust(anchors: &OfficialAnchors<'_>) -> Result<Trust, ConfigError> {
 	let root_sha256 = sha256_from_hex(anchors.attestation_root_sha256)
 		.ok_or(ConfigError::AttestationRoot)?;
-	let release_key = PublicKey::from_published(anchors.release_key)
-		.ok_or(ConfigError::ReleaseKey)?;
-	let allow_list =
-		AllowList::new(anchors.bootstrap.sequence, anchors.bootstrap.digests)
-			.ok_or(ConfigError::BootstrapDigest)?;
+	if !anchors
+		.approved_digests
+		.iter()
+		.all(|digest| is_image_digest(digest))
+	{
+		return Err(ConfigError::ApprovedDigest);
+	}
 	if anchors.project_id.is_empty() {
 		return Err(ConfigError::ProjectId);
 	}
 	Ok(Trust::Official(Official {
 		root_sha256,
-		release_key,
+		approved_digests: anchors
+			.approved_digests
+			.iter()
+			.map(|&digest| digest.to_owned())
+			.collect(),
 		project_id: anchors.project_id.to_owned(),
-		allow_list: Mutex::new(allow_list),
 	}))
 }
 

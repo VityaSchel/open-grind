@@ -1,7 +1,7 @@
 use serde_json::Value;
 
 use super::{Expectations, KEYS_NONCE_PREFIX, TLS_NONCE_PREFIX};
-use crate::allow_list::is_image_digest;
+use crate::config::is_image_digest;
 use crate::error::Claim;
 
 const ISSUER: &str = "https://confidentialcomputing.googleapis.com";

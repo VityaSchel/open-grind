@@ -1,14 +1,14 @@
 #[cfg(feature = "e2e-root")]
 use super::CustomAnchors;
 use super::{
-	AllowListSnapshot, Anchors, ConfigError, Endpoint, OfficialAnchors,
+	is_image_digest, Anchors, ConfigError, Endpoint, OfficialAnchors,
 	ServerConfig, Trust,
 };
 #[cfg(feature = "e2e-root")]
 use crate::test_support::local_ca;
 use crate::test_support::{
-	custom_anchors, hex, release_key, root_sha256, DIGEST, PROJECT, RELAY_KEY,
-	RELEASE_SEED, VAPID_KEY,
+	custom_anchors, hex, root_sha256, DIGEST, NEXT_DIGEST, PROJECT, RELAY_KEY,
+	VAPID_KEY,
 };
 use crate::PushClient;
 
@@ -19,14 +19,10 @@ fn official(anchors: OfficialAnchors<'_>) -> Result<PushClient, ConfigError> {
 	})
 }
 
-fn valid<'a>(root: &'a str, release: &'a str) -> OfficialAnchors<'a> {
+fn valid(root: &str) -> OfficialAnchors<'_> {
 	OfficialAnchors {
 		attestation_root_sha256: root,
-		release_key: release,
-		bootstrap: AllowListSnapshot {
-			sequence: 1,
-			digests: &[DIGEST],
-		},
+		approved_digests: &[DIGEST, NEXT_DIGEST],
 		project_id: PROJECT,
 	}
 }
@@ -81,15 +77,51 @@ fn only_a_bare_https_origin_is_a_server_url() {
 #[test]
 fn official_anchors_parse() {
 	let root = hex(&root_sha256());
-	let release = release_key(&RELEASE_SEED);
-	assert!(official(valid(&root, &release)).is_ok());
+	assert!(official(valid(&root)).is_ok());
+	assert!(official(OfficialAnchors {
+		approved_digests: &[],
+		..valid(&root)
+	})
+	.is_ok());
+}
+
+#[test]
+fn a_digest_is_a_lowercase_sha256_reference() {
+	assert!(is_image_digest(DIGEST));
+	for digest in [
+		"",
+		"sha256:",
+		&DIGEST.to_uppercase(),
+		&DIGEST.replace("sha256:", "sha512:"),
+		&DIGEST[..DIGEST.len() - 1],
+		&format!("{DIGEST}1"),
+		&DIGEST.replacen('1', "g", 1),
+	] {
+		assert!(!is_image_digest(digest), "{digest}");
+	}
+}
+
+#[test]
+fn a_malformed_approved_digest_is_a_config_error() {
+	let root = hex(&root_sha256());
+	let uppercase = DIGEST.to_uppercase();
+	for malformed in ["sha256:abc", "latest", uppercase.as_str()] {
+		assert_eq!(
+			official(OfficialAnchors {
+				approved_digests: &[DIGEST, malformed],
+				..valid(&root)
+			})
+			.err(),
+			Some(ConfigError::ApprovedDigest),
+			"{malformed}"
+		);
+	}
 }
 
 #[test]
 fn each_malformed_official_anchor_is_named() {
 	let root = hex(&root_sha256());
-	let release = release_key(&RELEASE_SEED);
-	let valid = valid(&root, &release);
+	let valid = valid(&root);
 	let short_root = "ab".repeat(31);
 	let signed_root = format!("+{}", "a".repeat(63));
 	for malformed_root in [short_root.as_str(), signed_root.as_str()] {
@@ -102,25 +134,6 @@ fn each_malformed_official_anchor_is_named() {
 			Some(ConfigError::AttestationRoot)
 		);
 	}
-	assert_eq!(
-		official(OfficialAnchors {
-			release_key: "RWRelease",
-			..valid
-		})
-		.err(),
-		Some(ConfigError::ReleaseKey)
-	);
-	assert_eq!(
-		official(OfficialAnchors {
-			bootstrap: AllowListSnapshot {
-				sequence: 1,
-				digests: &["sha256:abc"],
-			},
-			..valid
-		})
-		.err(),
-		Some(ConfigError::BootstrapDigest)
-	);
 	assert_eq!(
 		official(OfficialAnchors {
 			project_id: "",
