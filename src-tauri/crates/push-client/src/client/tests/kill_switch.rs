@@ -8,9 +8,9 @@ use crate::error::{
 	Claim, GateFailure, PushError, Transient, VerificationFailure,
 };
 use crate::test_support::{
-	ec_key, header, issue, mint, now, official_client, pki, rsa_key, token,
-	Attesting, Identity, Issue, MockServer, ServerLeaf, DAY, DIGEST,
-	NEXT_DIGEST,
+	ec_key, header, issue, mint, now, official_client, official_client_from,
+	pki, rsa_key, token, Attesting, Identity, Issue, MockServer, ServerLeaf,
+	DAY, DIGEST, NEXT_DIGEST,
 };
 
 const HOUR: i64 = 3600;
@@ -154,6 +154,43 @@ async fn every_gate_failure_is_transient_and_nothing_more_is_sent() {
 }
 
 #[tokio::test]
+async fn a_token_floor_in_the_future_is_transient_and_nothing_more_is_sent() {
+	let spoiled = Attesting {
+		digest: NEXT_DIGEST,
+		edit: spoil_claims,
+		..Attesting::default()
+	};
+	let server = official_server(spoiled, api).await;
+	for floor in [now() + HOUR, i64::MAX] {
+		let client = official_client_from(&server.url(), &[DIGEST], floor);
+		assert_eq!(
+			client.lookup(&record()).await,
+			Err(GateFailure::BeforeFloor.into())
+		);
+	}
+	assert_eq!(server.paths(), ["/v1/attestation", "/v1/attestation"]);
+}
+
+#[tokio::test]
+async fn a_token_older_than_the_floor_is_transient() {
+	let server = official_server(
+		Attesting {
+			edit: |claims| claims["iat"] = json!(now() - 60),
+			..Attesting::default()
+		},
+		api,
+	)
+	.await;
+	let floored =
+		|floor: i64| official_client_from(&server.url(), &[DIGEST], floor);
+	assert_eq!(
+		floored(now() - 30).lookup(&record()).await,
+		Err(GateFailure::BeforeFloor.into())
+	);
+	assert!(floored(now() - 120).lookup(&record()).await.is_ok());
+}
+
+#[tokio::test]
 async fn a_token_relayed_over_another_tls_key_is_transient() {
 	let genuine = Identity::official();
 	let genuine_spki = genuine.spki_sha256();
@@ -241,7 +278,7 @@ async fn a_clock_outside_the_certificate_window_sends_nothing() {
 
 #[tokio::test]
 async fn every_failing_claim_after_the_gate_fails_verification() {
-	let cases: [(Claim, Edit); 10] = [
+	let cases: [(Claim, Edit); 11] = [
 		(Claim::Issuer, |claims| {
 			claims["iss"] = json!("https://issuer.example");
 		}),
@@ -281,23 +318,43 @@ async fn every_failing_claim_after_the_gate_fails_verification() {
 			let tls = claims["eat_nonce"][0].clone();
 			claims["eat_nonce"] = json!([tls]);
 		}),
+		(Claim::Nonce, |claims| {
+			claims["eat_nonce"] = claims["eat_nonce"][0].clone();
+		}),
 	];
 	for (claim, edit) in cases {
-		let server = official_server(
-			Attesting {
-				edit,
-				..Attesting::default()
-			},
-			api,
-		)
-		.await;
-		let client = official_client(&server.url(), &[DIGEST]);
-		assert_eq!(
-			client.lookup(&record()).await,
-			Err(VerificationFailure::Claim(claim).into())
-		);
-		assert_eq!(server.paths(), ["/v1/attestation"], "{claim:?}");
+		fails_on_claim(claim, edit).await;
 	}
+}
+
+async fn fails_on_claim(claim: Claim, edit: Edit) {
+	let server = official_server(
+		Attesting {
+			edit,
+			..Attesting::default()
+		},
+		api,
+	)
+	.await;
+	let client = official_client(&server.url(), &[DIGEST]);
+	assert_eq!(
+		client.lookup(&record()).await,
+		Err(VerificationFailure::Claim(claim).into())
+	);
+	assert_eq!(server.paths(), ["/v1/attestation"], "{claim:?}");
+}
+
+#[tokio::test]
+async fn a_container_override_fails_verification_format_unverified() {
+	fails_on_claim(Claim::EnvOverride, |claims| {
+		claims["submods"]["container"]["env_override"] =
+			json!({"GODEBUG": "1"});
+	})
+	.await;
+	fails_on_claim(Claim::CmdOverride, |claims| {
+		claims["submods"]["container"]["cmd_override"] = json!(["--insecure"]);
+	})
+	.await;
 }
 
 #[tokio::test]

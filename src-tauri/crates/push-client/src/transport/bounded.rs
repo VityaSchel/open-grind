@@ -58,9 +58,14 @@ pub(super) async fn handshake(
 	stream: TcpStream,
 ) -> Result<SslStream<TcpStream>, Transient> {
 	let configuration = configuration(host, now).map_err(|_| Transient::Tls)?;
-	tokio_boring2::connect(configuration, host, stream)
+	let stream = tokio_boring2::connect(configuration, host, stream)
 		.await
-		.map_err(|_| Transient::Tls)
+		.map_err(|_| Transient::Tls)?;
+	if stream.ssl().version2() == Some(SslVersion::TLS1_3) {
+		Ok(stream)
+	} else {
+		Err(Transient::Tls)
+	}
 }
 
 fn configuration(

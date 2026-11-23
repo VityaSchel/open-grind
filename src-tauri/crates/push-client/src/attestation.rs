@@ -34,9 +34,11 @@ fn text<'a>(claims: &'a Value, pointer: &str) -> Option<&'a str> {
 }
 
 fn single_nonce<'a>(claims: &'a Value, prefix: &str) -> Option<&'a str> {
-	let mut matching = claims
-		.get("eat_nonce")?
-		.as_array()?
+	let listed = match claims.get("eat_nonce")? {
+		Value::Array(many) => many.as_slice(),
+		one => std::slice::from_ref(one),
+	};
+	let mut matching = listed
 		.iter()
 		.filter_map(Value::as_str)
 		.filter(|nonce| nonce.starts_with(prefix));

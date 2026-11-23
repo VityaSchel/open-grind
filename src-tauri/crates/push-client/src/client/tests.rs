@@ -6,6 +6,7 @@ use base64::engine::general_purpose::URL_SAFE_NO_PAD;
 use base64::Engine;
 use relay_protocol::{Credential, RelayKey};
 use serde_json::json;
+use tokio::time::timeout;
 
 use super::PushClient;
 #[cfg(feature = "e2e-root")]
@@ -18,15 +19,17 @@ use crate::error::{
 #[cfg(feature = "e2e-root")]
 use crate::test_support::local_ca;
 use crate::test_support::{
-	custom_anchors, custom_client, official_client, Answer, Attesting,
+	custom_anchors, custom_client, official_client, Answer, Attesting, Handler,
 	Identity, MockServer, Seen, DIGEST, NEXT_DIGEST, RELAY_KEY, VAPID_KEY,
 };
+use crate::transport::Limits;
 use crate::wire::{
 	Confirm, Confirmation, Destination, Record, Registration, Subscription,
 	Update,
 };
 
 mod kill_switch;
+mod reuse;
 mod rotation;
 
 const ENDPOINT: &str = "https://ntfy.sh/upAbCdEf123456?up=1";
@@ -35,6 +38,13 @@ const AUTH: &str = "BTBZMqHH6r4Tts7J_aSIgg";
 const CODE: &str = "Zm9vYmFyYmF6cXV4cXV1dQ";
 const FCM_TOKEN: &str = "fQ3x:APA91bH_token-value";
 const CHECKS: [&str; 3] = ["/v1/attestation", "/v1/keys", "/v1/status"];
+const CALL: [&str; 4] =
+	["/v1/attestation", "/v1/keys", "/v1/status", "/v1/lookup"];
+const WELL_UNDER_THE_DEFAULTS: Duration = Duration::from_secs(10);
+const IMPATIENT: Limits = Limits {
+	request: Duration::from_secs(2),
+	..Limits::DEFAULT
+};
 
 fn subscription() -> Subscription {
 	Subscription {
@@ -98,6 +108,36 @@ async fn official_server(
 		}),
 	)
 	.await
+}
+
+fn trace(server: &MockServer) -> Vec<(usize, String)> {
+	server
+		.seen()
+		.into_iter()
+		.map(|seen| (seen.connection, seen.path))
+		.collect()
+}
+
+fn on(connection: usize, paths: &[&str]) -> Vec<(usize, String)> {
+	paths
+		.iter()
+		.map(|path| (connection, path.to_string()))
+		.collect()
+}
+
+fn answering(
+	path: &'static str,
+	answer: Answer,
+	applies: impl Fn(&Seen) -> bool + Send + Sync + 'static,
+) -> Handler {
+	let attesting = Attesting::default();
+	Arc::new(move |seen, spki| {
+		if seen.path == path && applies(seen) {
+			answer.clone()
+		} else {
+			attesting.answer(seen, spki).unwrap_or_else(|| api(seen))
+		}
+	})
 }
 
 fn checked(path: &str) -> Vec<String> {
@@ -344,11 +384,8 @@ async fn outages_and_captive_portals_are_transient() {
 	let cases: [(&str, Answer, PushError); 4] = [
 		(
 			"/v1/attestation",
-			Answer::new(503, "").with("retry-after", "10"),
-			Transient::Unavailable {
-				retry_after: Some(Duration::from_secs(10)),
-			}
-			.into(),
+			Answer::new(500, ""),
+			Transient::ServerError { status: 500 }.into(),
 		),
 		(
 			"/v1/attestation",
@@ -367,26 +404,129 @@ async fn outages_and_captive_portals_are_transient() {
 		),
 	];
 	for (path, answer, expected) in cases {
-		let answer = Arc::new(answer);
-		let attesting = Attesting::default();
 		let server = MockServer::start(
 			vec![Identity::official()],
-			Arc::new(move |seen, spki| {
-				if seen.path == path {
-					Answer {
-						status: answer.status,
-						headers: answer.headers.clone(),
-						body: answer.body.clone(),
-					}
-				} else {
-					attesting.answer(seen, spki).unwrap_or_else(|| api(seen))
-				}
-			}),
+			answering(path, answer, |_| true),
 		)
 		.await;
 		let client = official_client(&server.url(), &[DIGEST]);
 		assert_eq!(client.lookup(&record()).await, Err(expected), "{path}");
 	}
+}
+
+const HUGE: &str = "9223372036854775";
+
+#[tokio::test]
+async fn an_unproven_server_cannot_set_a_retry_time() {
+	for wait in ["1", "10", HUGE] {
+		for (status, expected) in [
+			(429, Transient::RateLimited { retry_after: None }),
+			(503, Transient::Unavailable { retry_after: None }),
+		] {
+			let answer = Answer::new(status, "").with("retry-after", wait);
+			let server = MockServer::start(
+				vec![Identity::official()],
+				answering("/v1/attestation", answer, |_| true),
+			)
+			.await;
+			let client = official_client(&server.url(), &[DIGEST]);
+			assert_eq!(client.lookup(&record()).await, Err(expected.into()));
+			assert_eq!(server.paths(), ["/v1/attestation"]);
+		}
+	}
+}
+
+#[tokio::test]
+async fn an_earlier_proof_does_not_let_a_later_unproven_answer_set_a_retry_time(
+) {
+	let attestations = AtomicUsize::new(0);
+	let answer = Answer::new(503, "").with("retry-after", "10");
+	let server = MockServer::start(
+		vec![Identity::official()],
+		answering("/v1/attestation", answer, move |_| {
+			attestations.fetch_add(1, Ordering::SeqCst) > 0
+		}),
+	)
+	.await;
+	let client = official_client(&server.url(), &[DIGEST]);
+	assert!(client.lookup(&record()).await.is_ok());
+	assert_eq!(
+		client.lookup(&record()).await,
+		Err(Transient::Unavailable { retry_after: None }.into())
+	);
+	assert_eq!(
+		trace(&server),
+		[on(0, &CALL), on(0, &["/v1/attestation"])].concat()
+	);
+}
+
+#[tokio::test]
+async fn a_proven_server_sets_a_retry_time_of_at_most_an_hour() {
+	for path in ["/v1/keys", "/v1/status", "/v1/lookup"] {
+		for (wait, seconds) in
+			[("10", 10), ("3600", 3600), ("3601", 3600), (HUGE, 3600)]
+		{
+			let answer = Answer::new(503, "").with("retry-after", wait);
+			let server = MockServer::start(
+				vec![Identity::official()],
+				answering(path, answer, |_| true),
+			)
+			.await;
+			let client = official_client(&server.url(), &[DIGEST]);
+			assert_eq!(
+				client.lookup(&record()).await,
+				Err(Transient::Unavailable {
+					retry_after: Some(Duration::from_secs(seconds)),
+				}
+				.into()),
+				"{path} {wait}"
+			);
+		}
+	}
+}
+
+#[tokio::test]
+async fn a_custom_servers_retry_time_is_at_most_an_hour() {
+	for path in ["/v1/keys", "/v1/lookup"] {
+		let answer = Answer::new(503, "").with("retry-after", HUGE);
+		let server = MockServer::start(
+			vec![Identity::web_pki()],
+			answering(path, answer, |_| true),
+		)
+		.await;
+		assert_eq!(
+			custom_client(&server.url()).lookup(&record()).await,
+			Err(Transient::Unavailable {
+				retry_after: Some(Duration::from_secs(3600)),
+			}
+			.into()),
+			"{path}"
+		);
+	}
+}
+
+async fn times_out_and_drops_the_connection(at: usize) {
+	let server = MockServer::start(
+		vec![Identity::official()],
+		answering(CALL[at], Answer::never(), |seen| seen.connection == 0),
+	)
+	.await;
+	let client = official_client(&server.url(), &[DIGEST]).within(IMPATIENT);
+	let outcome =
+		timeout(WELL_UNDER_THE_DEFAULTS, client.lookup(&record())).await;
+	assert_eq!(outcome, Ok(Err(Transient::Timeout.into())), "{}", CALL[at]);
+	assert!(client.lookup(&record()).await.is_ok(), "{}", CALL[at]);
+	assert_eq!(trace(&server), [on(0, &CALL[..=at]), on(1, &CALL)].concat());
+}
+
+#[tokio::test]
+async fn a_request_that_never_answers_times_out_and_drops_the_connection() {
+	tokio::join!(
+		times_out_and_drops_the_connection(0),
+		times_out_and_drops_the_connection(1),
+		times_out_and_drops_the_connection(2),
+		times_out_and_drops_the_connection(3),
+	);
 }
 
 #[tokio::test]

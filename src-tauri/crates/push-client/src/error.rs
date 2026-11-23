@@ -43,6 +43,8 @@ pub enum Claim {
 	MemoryMonitoring,
 	ImageDigest,
 	RestartPolicy,
+	EnvOverride,
+	CmdOverride,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -55,6 +57,7 @@ pub enum GateFailure {
 	Expired,
 	NotYetValid,
 	IssuedAt,
+	BeforeFloor,
 	Audience,
 	ProjectId,
 	TlsBinding,
@@ -108,6 +111,20 @@ impl From<GateFailure> for PushError {
 impl From<Transient> for PushError {
 	fn from(transient: Transient) -> PushError {
 		PushError::Transient(transient)
+	}
+}
+
+impl Transient {
+	pub(crate) fn without_retry_after(self) -> Transient {
+		match self {
+			Transient::RateLimited { .. } => {
+				Transient::RateLimited { retry_after: None }
+			}
+			Transient::Unavailable { .. } => {
+				Transient::Unavailable { retry_after: None }
+			}
+			other => other,
+		}
 	}
 }
 

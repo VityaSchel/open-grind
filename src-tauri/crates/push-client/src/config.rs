@@ -7,6 +7,7 @@ use relay_protocol::RelayKey;
 use crate::keys::{ServerKeys, VapidKey};
 use crate::transport::web_pki_roots;
 
+const OFFICIAL_ORIGIN: &str = "https://push.opengrind.org";
 const DIGEST_PREFIX: &str = "sha256:";
 const DIGEST_HEX_LENGTH: usize = 64;
 
@@ -26,6 +27,7 @@ pub enum Anchors<'a> {
 pub struct OfficialAnchors<'a> {
 	pub attestation_root_sha256: &'a str,
 	pub approved_digests: &'a [&'a str],
+	pub tokens_from: i64,
 	pub project_id: &'a str,
 }
 
@@ -40,8 +42,10 @@ pub struct CustomAnchors<'a> {
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum ConfigError {
 	Url,
+	OfficialUrl,
 	AttestationRoot,
 	ApprovedDigest,
+	TokensFrom,
 	ProjectId,
 	RelayKey,
 	VapidKey,
@@ -60,6 +64,7 @@ pub(crate) struct Endpoint {
 pub(crate) struct Official {
 	pub root_sha256: [u8; 32],
 	pub approved_digests: BTreeSet<String>,
+	pub tokens_from: i64,
 	pub project_id: String,
 }
 
@@ -100,6 +105,10 @@ impl Endpoint {
 				.to_owned(),
 			port: authority.port_u16().unwrap_or(443),
 		})
+	}
+
+	pub(crate) fn is_official(&self) -> bool {
+		self.origin == OFFICIAL_ORIGIN
 	}
 }
 
@@ -148,6 +157,9 @@ fn official_trust(anchors: &OfficialAnchors<'_>) -> Result<Trust, ConfigError> {
 	{
 		return Err(ConfigError::ApprovedDigest);
 	}
+	if anchors.tokens_from < 0 {
+		return Err(ConfigError::TokensFrom);
+	}
 	if anchors.project_id.is_empty() {
 		return Err(ConfigError::ProjectId);
 	}
@@ -158,6 +170,7 @@ fn official_trust(anchors: &OfficialAnchors<'_>) -> Result<Trust, ConfigError> {
 			.iter()
 			.map(|&digest| digest.to_owned())
 			.collect(),
+		tokens_from: anchors.tokens_from,
 		project_id: anchors.project_id.to_owned(),
 	}))
 }

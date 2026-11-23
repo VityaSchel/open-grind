@@ -1,8 +1,10 @@
 use std::future::Future;
+use std::ops::RangeInclusive;
 use std::time::Duration;
 
+use boring2::asn1::{Asn1Time, Asn1TimeRef};
 use boring2::sha::sha256;
-use boring2::x509::X509;
+use boring2::x509::{X509Ref, X509};
 use bytes::Bytes;
 use http::header::{CACHE_CONTROL, CONTENT_TYPE, HOST, RETRY_AFTER};
 use http::{HeaderMap, Method, Request, StatusCode};
@@ -21,18 +23,34 @@ mod web_pki;
 
 pub(crate) use web_pki::web_pki_roots;
 
-const CONNECT_TIMEOUT: Duration = Duration::from_secs(15);
-const REQUEST_TIMEOUT: Duration = Duration::from_secs(30);
-const REUSE_TIMEOUT: Duration = Duration::from_secs(5);
+const MAX_RETRY_AFTER: Duration = Duration::from_secs(60 * 60);
 const MAX_RESPONSE_BYTES: usize = 64 * 1024;
+const SECONDS_PER_DAY: i64 = 24 * 60 * 60;
 const ALPN_HTTP1: &[u8] = b"\x08http/1.1";
 const JSON: &str = "application/json";
 const NO_STORE: &str = "no-store";
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(crate) struct Limits {
+	pub connect: Duration,
+	pub request: Duration,
+	pub reuse: Duration,
+}
+
+impl Limits {
+	pub(crate) const DEFAULT: Limits = Limits {
+		connect: Duration::from_secs(15),
+		request: Duration::from_secs(30),
+		reuse: Duration::from_secs(5),
+	};
+}
 
 pub(crate) struct Connection {
 	sender: SendRequest<Full<Bytes>>,
 	authority: String,
 	spki_sha256: [u8; 32],
+	valid: RangeInclusive<i64>,
+	limits: Limits,
 }
 
 pub(crate) struct Reply {
@@ -44,24 +62,29 @@ pub(crate) struct Reply {
 pub(crate) async fn connect_attested(
 	endpoint: &Endpoint,
 	now: i64,
+	limits: Limits,
 ) -> Result<Connection, Transient> {
-	let tcp = connect_tcp(endpoint).await?;
-	let tls = secured(bounded::handshake(&endpoint.host, now, tcp)).await?;
-	over(tls, endpoint).await
+	let tcp = connect_tcp(endpoint, limits).await?;
+	let handshake = bounded::handshake(&endpoint.host, now, tcp);
+	over(secured(handshake, limits).await?, endpoint, limits).await
 }
 
 pub(crate) async fn connect_web_pki(
 	endpoint: &Endpoint,
 	roots: &[X509],
+	limits: Limits,
 ) -> Result<Connection, Transient> {
-	let tcp = connect_tcp(endpoint).await?;
-	let tls = secured(web_pki::handshake(&endpoint.host, roots, tcp)).await?;
-	over(tls, endpoint).await
+	let tcp = connect_tcp(endpoint, limits).await?;
+	let handshake = web_pki::handshake(&endpoint.host, roots, tcp);
+	over(secured(handshake, limits).await?, endpoint, limits).await
 }
 
-async fn connect_tcp(endpoint: &Endpoint) -> Result<TcpStream, Transient> {
+async fn connect_tcp(
+	endpoint: &Endpoint,
+	limits: Limits,
+) -> Result<TcpStream, Transient> {
 	timeout(
-		CONNECT_TIMEOUT,
+		limits.connect,
 		TcpStream::connect((endpoint.host.as_str(), endpoint.port)),
 	)
 	.await
@@ -71,8 +94,9 @@ async fn connect_tcp(endpoint: &Endpoint) -> Result<TcpStream, Transient> {
 
 async fn secured(
 	handshake: impl Future<Output = Result<SslStream<TcpStream>, Transient>>,
+	limits: Limits,
 ) -> Result<SslStream<TcpStream>, Transient> {
-	timeout(CONNECT_TIMEOUT, handshake)
+	timeout(limits.connect, handshake)
 		.await
 		.map_err(|_| Transient::Timeout)?
 }
@@ -80,13 +104,11 @@ async fn secured(
 async fn over(
 	tls: SslStream<TcpStream>,
 	endpoint: &Endpoint,
+	limits: Limits,
 ) -> Result<Connection, Transient> {
-	let spki = tls
-		.ssl()
-		.peer_certificate()
-		.and_then(|certificate| certificate.public_key().ok())
-		.and_then(|key| key.public_key_to_der().ok())
-		.ok_or(Transient::Tls)?;
+	let certificate = tls.ssl().peer_certificate().ok_or(Transient::Tls)?;
+	let spki_sha256 = spki_sha256(&certificate).ok_or(Transient::Tls)?;
+	let valid = validity(&certificate).ok_or(Transient::Tls)?;
 	let (sender, connection) = http1::handshake(TokioIo::new(tls))
 		.await
 		.map_err(|_| Transient::Network)?;
@@ -94,8 +116,24 @@ async fn over(
 	Ok(Connection {
 		sender,
 		authority: endpoint.authority.clone(),
-		spki_sha256: sha256(&spki),
+		spki_sha256,
+		valid,
+		limits,
 	})
+}
+
+fn spki_sha256(certificate: &X509Ref) -> Option<[u8; 32]> {
+	let key = certificate.public_key().ok()?;
+	Some(sha256(&key.public_key_to_der().ok()?))
+}
+
+fn validity(certificate: &X509Ref) -> Option<RangeInclusive<i64>> {
+	Some(unix(certificate.not_before())?..=unix(certificate.not_after())?)
+}
+
+fn unix(time: &Asn1TimeRef) -> Option<i64> {
+	let since = Asn1Time::from_unix(0).ok()?.diff(time).ok()?;
+	Some(i64::from(since.days) * SECONDS_PER_DAY + i64::from(since.secs))
 }
 
 fn retry_after(headers: &HeaderMap) -> Option<Duration> {
@@ -106,7 +144,7 @@ fn retry_after(headers: &HeaderMap) -> Option<Duration> {
 		.trim()
 		.parse()
 		.ok()?;
-	Some(Duration::from_secs(seconds))
+	Some(Duration::from_secs(seconds).min(MAX_RETRY_AFTER))
 }
 
 impl Connection {
@@ -114,11 +152,12 @@ impl Connection {
 		&self.spki_sha256
 	}
 
-	pub(crate) async fn reusable(&mut self) -> bool {
-		matches!(
-			timeout(REUSE_TIMEOUT, self.sender.ready()).await,
-			Ok(Ok(()))
-		)
+	pub(crate) async fn reusable(&mut self, now: i64) -> bool {
+		self.valid.contains(&now)
+			&& matches!(
+				timeout(self.limits.reuse, self.sender.ready()).await,
+				Ok(Ok(()))
+			)
 	}
 
 	pub(crate) async fn get(&mut self, path: &str) -> Result<Reply, Transient> {
@@ -150,7 +189,7 @@ impl Connection {
 		let request = request
 			.body(Full::new(Bytes::from(body.unwrap_or_default())))
 			.map_err(|_| Transient::Network)?;
-		timeout(REQUEST_TIMEOUT, self.exchange(request))
+		timeout(self.limits.request, self.exchange(request))
 			.await
 			.map_err(|_| Transient::Timeout)?
 	}

@@ -3,7 +3,7 @@ use std::path::{Path, PathBuf};
 use std::process::Command;
 
 const THIS_FILE: &str = "src-tauri/crates/push-client/src/trust_scan.rs";
-const UNSCANNED_DIRECTORIES: [&str; 3] = ["target", ".patched", "vendor"];
+const SMALLEST_TREE: usize = 1000;
 
 const RUST: &[&str] = &[
 	"set_custom_verify_callback",
@@ -49,6 +49,21 @@ const RUST: &[&str] = &[
 	"X509TrustManager",
 	"HostnameVerifier",
 	"installCaCert",
+];
+const FFI: &[&str] = &[
+	"SSL_CTX_set_custom_verify",
+	"SSL_set_custom_verify",
+	"SSL_CTX_set_verify",
+	"SSL_set_verify",
+	"SSL_CTX_set_cert_verify_callback",
+	"SSL_VERIFY_NONE",
+	"SSL_CTX_set_cert_store",
+	"SSL_CTX_load_verify_locations",
+	"X509_STORE_add_cert",
+	"X509_STORE_set_verify",
+	"tls_errors_policy",
+	"TLS_ERRORS_POLICY",
+	"allow_tls_certificate",
 ];
 const KOTLIN: &[&str] = &[
 	"TrustManager",
@@ -132,29 +147,33 @@ const KNOWN: &[Known] = &[
 		],
 	},
 	Known {
-		path: "src-tauri/crates/push-client/src/transport/bounded/tests.rs",
+		path: "src-tauri/crates/push-client/src/test_support.rs",
 		why: "parses the certificate fixture",
 		needles: &[("X509::from_der", 1)],
 	},
 ];
 
-fn needles(path: &str) -> &'static [&'static str] {
-	match Path::new(path)
+fn needles(path: &str) -> Vec<&'static str> {
+	let lists: &[&[&str]] = match Path::new(path)
 		.extension()
 		.and_then(|extension| extension.to_str())
 	{
-		Some("rs") => RUST,
-		Some("kt" | "kts" | "java") => KOTLIN,
-		Some("swift" | "m" | "mm" | "h") => APPLE,
-		Some("xml" | "plist") => XML,
+		Some("rs") => &[RUST, FFI],
+		Some("kt" | "kts" | "java" | "gradle") => &[KOTLIN],
+		Some("swift" | "m" | "mm" | "h" | "c" | "cc" | "cpp" | "hpp") => {
+			&[APPLE, FFI]
+		}
+		Some("xml" | "plist") => &[XML],
+		Some("patch" | "diff") => &[RUST, FFI, KOTLIN, APPLE, XML],
 		_ => &[],
-	}
+	};
+	lists.concat()
 }
 
 fn findings(path: &str, source: &str) -> BTreeMap<&'static str, usize> {
 	needles(path)
-		.iter()
-		.map(|needle| (*needle, source.matches(needle).count()))
+		.into_iter()
+		.map(|needle| (needle, source.matches(needle).count()))
 		.filter(|(_, count)| *count > 0)
 		.collect()
 }
@@ -191,20 +210,22 @@ fn tracked_files() -> Vec<String> {
 }
 
 fn is_scanned(path: &str) -> bool {
-	path != THIS_FILE
-		&& !path
-			.split('/')
-			.any(|part| UNSCANNED_DIRECTORIES.contains(&part))
-		&& !needles(path).is_empty()
+	path != THIS_FILE && !needles(path).is_empty()
+}
+
+fn read(path: &str) -> String {
+	let source = std::fs::read(repository().join(path))
+		.unwrap_or_else(|error| panic!("{path} is unreadable: {error}"));
+	String::from_utf8_lossy(&source).into_owned()
 }
 
 fn scanned_sources() -> Vec<(String, String)> {
 	tracked_files()
 		.into_iter()
 		.filter(|path| is_scanned(path))
-		.filter_map(|path| {
-			let source = std::fs::read(repository().join(&path)).ok()?;
-			Some((path, String::from_utf8_lossy(&source).into_owned()))
+		.map(|path| {
+			let source = read(&path);
+			(path, source)
 		})
 		.collect()
 }
@@ -239,19 +260,39 @@ fn nothing_outside_the_known_places_touches_certificate_trust() {
 }
 
 #[test]
+#[should_panic(expected = "src-tauri/missing.rs is unreadable")]
+fn an_unreadable_file_fails_the_scan() {
+	read("src-tauri/missing.rs");
+}
+
+#[test]
+fn the_file_left_out_of_the_scan_is_compiled_only_into_tests() {
+	let source = include_str!("lib.rs");
+	assert_eq!(source.matches("trust_scan").count(), 1);
+	assert!(source.contains("#[cfg(test)]\nmod trust_scan;"));
+}
+
+#[test]
 fn only_the_official_arm_reaches_the_bounded_verifier() {
+	let sources = scanned_sources();
 	let callers = |call: &str| -> Vec<(String, usize)> {
-		scanned_sources()
-			.into_iter()
-			.filter(|(path, _)| !path.contains("tests"))
-			.map(|(path, source)| (path, source.matches(call).count()))
+		sources
+			.iter()
+			.map(|(path, source)| (path.clone(), source.matches(call).count()))
 			.filter(|(_, count)| *count > 0)
 			.collect()
 	};
-	let transport = "src-tauri/crates/push-client/src/transport.rs".to_owned();
-	let client = "src-tauri/crates/push-client/src/client.rs".to_owned();
-	assert_eq!(callers("bounded::"), [(transport.clone(), 1)]);
-	assert_eq!(callers("connect_attested("), [(client, 1), (transport, 1)]);
+	let within =
+		|path: &str| format!("src-tauri/crates/push-client/src/{path}");
+	assert_eq!(callers("bounded::"), [(within("transport.rs"), 1)]);
+	assert_eq!(
+		callers("connect_attested("),
+		[
+			(within("client.rs"), 1),
+			(within("transport.rs"), 1),
+			(within("transport/tests.rs"), 3),
+		]
+	);
 	let source = include_str!("client.rs");
 	let official = source.split("Trust::Official(_) => {").nth(1).unwrap();
 	let arm = official.split('}').next().unwrap();
@@ -267,12 +308,20 @@ fn the_scan_reads_the_whole_repository() {
 			.filter(|(path, _)| path.ends_with(extension))
 			.count()
 	};
+	assert!(tracked_files().len() > SMALLEST_TREE);
 	assert!(read(".rs") > 200);
 	assert!(read(".kt") > 80);
 	assert!(read(".swift") >= 1);
 	assert!(read(".mm") >= 1);
+	assert!(read(".c") >= 1);
 	assert!(read("AndroidManifest.xml") >= 1);
 	assert!(read("Info.plist") >= 1);
+	assert!(read("tests.rs") >= 10);
+	let patches = sources
+		.iter()
+		.filter(|(path, _)| path.starts_with("src-tauri/patches/"))
+		.count();
+	assert!(patches >= 9);
 	assert!(sources.iter().all(|(_, source)| !source.is_empty()));
 }
 
@@ -297,6 +346,14 @@ fn every_kind_of_override_is_found_in_its_language() {
 		),
 		("a.rs", "view.add_ServerCertificateErrorDetected(handler)"),
 		("a.rs", "SecTrustSetAnchorCertificates(trust, anchors)"),
+		("a.rs", "ffi::SSL_CTX_set_custom_verify(ctx, 0, None)"),
+		("a.rs", "ffi::SSL_set_custom_verify(ssl, 0, None)"),
+		("a.rs", "ffi::SSL_CTX_set_verify(ctx, mode, None)"),
+		("a.rs", "ffi::SSL_set_verify(ssl, mode, None)"),
+		("a.rs", "let mode = ffi::SSL_VERIFY_NONE;"),
+		("a.c", "SSL_set_custom_verify(ssl, SSL_VERIFY_NONE, NULL);"),
+		("a.c", "webkit_set_tls_errors_policy(manager, policy);"),
+		("a.h", "#define MODE SSL_VERIFY_NONE"),
 		("a.kt", "object : X509TrustManager {"),
 		("a.kt", "HostnameVerifier { _, _ -> true }"),
 		("a.kt", "connection.sslSocketFactory = factory"),
@@ -311,6 +368,18 @@ fn every_kind_of_override_is_found_in_its_language() {
 		("a.xml", "<trust-anchors><certificates src=\"user\"/>"),
 		("a.xml", "android:networkSecurityConfig=\"@xml/config\""),
 		("a.plist", "<key>NSAllowsArbitraryLoads</key>"),
+		("a.gradle", "TrustManager[] trusting = []"),
+		("a.patch", "+ctx.set_verify_callback(mode, |_, _| true);"),
+		(
+			"a.patch",
+			"+    override fun onReceivedSslError(view: WebView) {",
+		),
+		(
+			"a.patch",
+			"+didReceiveAuthenticationChallenge:(id)challenge",
+		),
+		("a.patch", "+android:networkSecurityConfig=\"@xml/config\""),
+		("a.patch", "+ffi::SSL_CTX_set_custom_verify(ctx, 0, None)"),
 	] {
 		assert!(!findings(path, source).is_empty(), "{path}: {source}");
 	}
@@ -318,15 +387,18 @@ fn every_kind_of_override_is_found_in_its_language() {
 }
 
 #[test]
-fn only_build_output_patches_and_vendored_code_are_left_out() {
-	assert!(is_scanned("src-tauri/src/lib.rs"));
-	assert!(is_scanned("src-tauri/gen/apple/Sources/open-grind/main.mm"));
+fn only_this_file_is_left_out_of_the_scan() {
 	for path in [
+		"src-tauri/src/lib.rs",
+		"src-tauri/src/tests.rs",
+		"src-tauri/tests/a.rs",
 		"src-tauri/target/debug/a.rs",
-		"src-tauri/.patched/wry/src/lib.rs",
 		"src-tauri/vendor/a/b.kt",
-		THIS_FILE,
+		"src-tauri/patches/wry@0.55.1.patch",
+		"src-tauri/gen/apple/Sources/open-grind/main.mm",
 	] {
-		assert!(!is_scanned(path), "{path}");
+		assert!(is_scanned(path), "{path}");
 	}
+	assert!(!is_scanned(THIS_FILE));
+	assert!(tracked_files().contains(&THIS_FILE.to_owned()));
 }

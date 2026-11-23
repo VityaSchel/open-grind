@@ -23,6 +23,7 @@ fn valid(root: &str) -> OfficialAnchors<'_> {
 	OfficialAnchors {
 		attestation_root_sha256: root,
 		approved_digests: &[DIGEST, NEXT_DIGEST],
+		tokens_from: 0,
 		project_id: PROJECT,
 	}
 }
@@ -142,6 +143,78 @@ fn each_malformed_official_anchor_is_named() {
 		.err(),
 		Some(ConfigError::ProjectId)
 	);
+}
+
+#[test]
+fn a_negative_token_floor_is_a_config_error() {
+	let root = hex(&root_sha256());
+	let from = |tokens_from: i64| {
+		official(OfficialAnchors {
+			tokens_from,
+			..valid(&root)
+		})
+		.map(|_| ())
+	};
+	for negative in [-1, i64::MIN] {
+		assert_eq!(from(negative), Err(ConfigError::TokensFrom));
+	}
+	for floor in [0, 1, i64::MAX] {
+		assert_eq!(from(floor), Ok(()));
+	}
+}
+
+#[test]
+fn official_anchors_are_bound_to_the_official_origin() {
+	let root = hex(&root_sha256());
+	let built = |url: &str| {
+		PushClient::new(&ServerConfig {
+			url,
+			anchors: Anchors::Official(valid(&root)),
+		})
+		.map(|_| ())
+	};
+	for url in ["https://push.opengrind.org", "https://push.opengrind.org/"] {
+		assert_eq!(built(url), Ok(()), "{url}");
+	}
+	for url in [
+		"https://push.opengrind.org:443",
+		"https://push.opengrind.org:8443",
+		"https://push.opengrind.org.",
+		"https://PUSH.opengrind.org",
+		"https://www.push.opengrind.org",
+		"https://push.opengrind.org.example.org",
+		"https://opengrind.org",
+		"https://push.example.org",
+		"https://localhost",
+		"https://localhost:8443",
+		"https://127.0.0.1",
+	] {
+		assert_eq!(built(url), Err(ConfigError::OfficialUrl), "{url}");
+	}
+	assert_eq!(built("http://push.opengrind.org"), Err(ConfigError::Url));
+}
+
+#[test]
+fn custom_anchors_are_not_bound_to_an_origin() {
+	for url in ["https://push.opengrind.org", "https://relay.example.org"] {
+		assert!(PushClient::new(&ServerConfig {
+			url,
+			anchors: Anchors::Custom(custom_anchors(RELAY_KEY, VAPID_KEY)),
+		})
+		.is_ok());
+	}
+}
+
+#[test]
+fn only_tests_can_leave_the_official_origin() {
+	let source = include_str!("../client.rs");
+	let (shipped, test_only) = source
+		.split_once("#[cfg(test)]\nimpl PushClient {\n\tpub(crate) fn unbound(")
+		.unwrap();
+	assert!(shipped.contains("\n\tfn on_any_origin("));
+	assert_eq!(shipped.matches("on_any_origin(").count(), 2);
+	assert_eq!(test_only.matches("on_any_origin(").count(), 1);
+	assert!(!shipped.contains("unbound"));
 }
 
 #[test]

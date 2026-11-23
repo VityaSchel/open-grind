@@ -12,6 +12,7 @@ pub(crate) struct Gate<'a> {
 	pub audience: &'a str,
 	pub project_id: &'a str,
 	pub tls_nonce: &'a str,
+	pub tokens_from: i64,
 	pub now: i64,
 }
 
@@ -66,6 +67,10 @@ impl Gate<'_> {
 			issued <= latest
 				&& self.now.saturating_sub(issued) <= MAX_AGE_SECONDS,
 			GateFailure::IssuedAt,
+		)?;
+		require(
+			self.now >= self.tokens_from && issued >= self.tokens_from,
+			GateFailure::BeforeFloor,
 		)
 	}
 }

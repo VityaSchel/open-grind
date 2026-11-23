@@ -4,7 +4,7 @@ use boring2::sha::sha256;
 use serde_json::{json, Value};
 
 use super::claims::Attested;
-use super::{tls_nonce, Gate};
+use super::{single_nonce, tls_nonce, Gate, KEYS_NONCE_PREFIX};
 use crate::error::{Claim, GateFailure};
 use crate::test_support::{
 	claims, ec_key, header, issue, mint, now, pki, root_sha256, rsa_key, token,
@@ -21,20 +21,47 @@ enum Outcome {
 	Attested(Attested),
 }
 
+struct Judge {
+	root_sha256: [u8; 32],
+	tokens_from: i64,
+	now: i64,
+}
+
+impl Default for Judge {
+	fn default() -> Self {
+		Judge {
+			root_sha256: root_sha256(),
+			tokens_from: 0,
+			now: now(),
+		}
+	}
+}
+
+impl Judge {
+	fn judge(&self, token: &str) -> Outcome {
+		let admitted = Gate {
+			root_sha256: &self.root_sha256,
+			audience: AUDIENCE,
+			project_id: PROJECT,
+			tls_nonce: &tls_nonce(&[0; 32]),
+			tokens_from: self.tokens_from,
+			now: self.now,
+		}
+		.admit(token.as_bytes());
+		match admitted.map(|gated| gated.attested()) {
+			Err(failure) => Outcome::Gate(failure),
+			Ok(Err(claim)) => Outcome::Claim(claim),
+			Ok(Ok(attested)) => Outcome::Attested(attested),
+		}
+	}
+}
+
 fn judged_at(token: &str, now: i64) -> Outcome {
-	let admitted = Gate {
-		root_sha256: &root_sha256(),
-		audience: AUDIENCE,
-		project_id: PROJECT,
-		tls_nonce: &tls_nonce(&[0; 32]),
+	Judge {
 		now,
+		..Judge::default()
 	}
-	.admit(token.as_bytes());
-	match admitted.map(|gated| gated.attested()) {
-		Err(failure) => Outcome::Gate(failure),
-		Ok(Err(claim)) => Outcome::Claim(claim),
-		Ok(Ok(attested)) => Outcome::Attested(attested),
-	}
+	.judge(token)
 }
 
 fn judged(token: &str) -> Outcome {
@@ -124,6 +151,7 @@ fn anything_that_is_not_a_jwt_fails_the_gate() {
 		audience: AUDIENCE,
 		project_id: PROJECT,
 		tls_nonce: &tls_nonce(&[0; 32]),
+		tokens_from: 0,
 		now: now(),
 	}
 	.admit(&[0xff, 0xfe]);
@@ -294,27 +322,58 @@ fn an_intermediate_that_is_not_a_ca_cannot_issue_the_leaf() {
 	assert_eq!(judged(&token), Outcome::Gate(GateFailure::CertificateChain));
 }
 
-#[test]
-fn a_signer_outside_its_validity_fails_the_gate() {
+type Window = (i64, i64);
+
+fn with_chain_windows([leaf, intermediate, root]: [Window; 3]) -> Outcome {
 	let pki = pki();
-	for valid in [
-		(now() - 30 * DAY, now() - DAY),
-		(now() + DAY, now() + 30 * DAY),
-	] {
-		let leaf = issue(Issue {
-			issuer: Some((&pki.intermediate, &pki.intermediate_key)),
-			valid,
-			..Issue::new("Signer", &pki.leaf_key)
-		});
-		let token = mint(
-			&header(&[&leaf, &pki.intermediate, &pki.root]),
-			&claims(Claims::default()),
-			&pki.leaf_key,
-		);
-		assert_eq!(
-			judged(&token),
-			Outcome::Gate(GateFailure::CertificateChain)
-		);
+	let root = issue(Issue {
+		authority: true,
+		valid: root,
+		..Issue::new("Windowed Root", &pki.root_key)
+	});
+	let intermediate = issue(Issue {
+		issuer: Some((&root, &pki.root_key)),
+		authority: true,
+		valid: intermediate,
+		..Issue::new("Windowed Intermediate", &pki.intermediate_key)
+	});
+	let leaf = issue(Issue {
+		issuer: Some((&intermediate, &pki.intermediate_key)),
+		valid: leaf,
+		..Issue::new("Windowed Signer", &pki.leaf_key)
+	});
+	let token = mint(
+		&header(&[&leaf, &intermediate, &root]),
+		&claims(Claims::default()),
+		&pki.leaf_key,
+	);
+	Judge {
+		root_sha256: sha256(&root.to_der().unwrap()),
+		..Judge::default()
+	}
+	.judge(&token)
+}
+
+#[test]
+fn each_chain_certificate_outside_its_own_window_fails_the_gate() {
+	let current = (now() - DAY, now() + DAY);
+	assert!(matches!(
+		with_chain_windows([current; 3]),
+		Outcome::Attested(_)
+	));
+	for position in 0..3 {
+		for window in [
+			(now() - 30 * DAY, now() - HOUR),
+			(now() + HOUR, now() + 30 * DAY),
+		] {
+			let mut windows = [current; 3];
+			windows[position] = window;
+			assert_eq!(
+				with_chain_windows(windows),
+				Outcome::Gate(GateFailure::CertificateChain),
+				"{position} {window:?}"
+			);
+		}
 	}
 }
 
@@ -426,7 +485,11 @@ fn the_tls_nonce_must_match_this_connection_exactly_once() {
 		json!([KEYS_NONCE]),
 		json!([tls, other, KEYS_NONCE]),
 		json!([tls, tls, KEYS_NONCE]),
-		json!(tls),
+		json!(other),
+		json!(KEYS_NONCE),
+		json!(7),
+		json!({"0": tls}),
+		json!([[tls]]),
 		json!([]),
 		Value::Null,
 	] {
@@ -442,6 +505,87 @@ fn the_tls_nonce_must_match_this_connection_exactly_once() {
 		}),
 		Outcome::Attested(_)
 	));
+}
+
+#[test]
+fn a_nonce_given_as_a_string_is_a_list_of_one() {
+	let tls = tls_nonce(&[0; 32]);
+	assert_eq!(
+		edited(|claims| claims["eat_nonce"] = json!(tls)),
+		Outcome::Claim(Claim::Nonce)
+	);
+	assert_eq!(
+		gate_only(|claims| claims["eat_nonce"] = json!(tls)),
+		Outcome::Claim(Claim::Issuer)
+	);
+	let keys = json!({"eat_nonce": KEYS_NONCE});
+	assert_eq!(single_nonce(&keys, KEYS_NONCE_PREFIX), Some(KEYS_NONCE));
+	let tls = json!({"eat_nonce": tls});
+	assert_eq!(single_nonce(&tls, KEYS_NONCE_PREFIX), None);
+}
+
+fn floored(tokens_from: i64, now: i64, issued: i64) -> Outcome {
+	let mut claims = claims(Claims::default());
+	spoil_everything_after_the_gate(&mut claims);
+	claims["iat"] = json!(issued);
+	Judge {
+		tokens_from,
+		now,
+		..Judge::default()
+	}
+	.judge(&token(&claims))
+}
+
+#[test]
+fn a_clock_or_token_before_the_floor_fails_the_gate() {
+	let floor = now();
+	let below = Outcome::Gate(GateFailure::BeforeFloor);
+	assert_eq!(floored(floor, floor - 1, floor), below);
+	assert_eq!(floored(floor, floor, floor - 1), below);
+	assert_eq!(floored(floor, floor - 1, floor - 1), below);
+	assert_eq!(floored(floor, floor + HOUR / 2, floor - 1), below);
+}
+
+#[test]
+fn a_clock_and_token_at_the_floor_pass_the_gate() {
+	let floor = now();
+	for (now, issued) in [
+		(floor, floor),
+		(floor + 1, floor),
+		(floor, floor + 1),
+		(floor + 1, floor + 1),
+	] {
+		assert_eq!(
+			floored(floor, now, issued),
+			Outcome::Claim(Claim::Issuer),
+			"{now} {issued}"
+		);
+	}
+}
+
+#[test]
+fn extreme_floors_neither_overflow_nor_reach_the_claims() {
+	let now = now();
+	let below = Outcome::Gate(GateFailure::BeforeFloor);
+	assert_eq!(floored(i64::MAX, now, now), below);
+	for floor in [i64::MIN, 0, 1] {
+		assert_eq!(floored(floor, now, now), Outcome::Claim(Claim::Issuer));
+	}
+	for floor in [i64::MIN, 0, now, i64::MAX] {
+		for (clock, issued) in [
+			(i64::MIN, now),
+			(i64::MAX, now),
+			(now, i64::MIN),
+			(now, i64::MAX),
+			(i64::MIN, i64::MIN),
+			(i64::MAX, i64::MAX),
+		] {
+			assert!(
+				matches!(floored(floor, clock, issued), Outcome::Gate(_)),
+				"{floor} {clock} {issued}"
+			);
+		}
+	}
 }
 
 #[test]
@@ -621,6 +765,90 @@ fn the_container_must_restart_always() {
 			)),
 			Outcome::Claim(Claim::RestartPolicy)
 		);
+	}
+}
+
+const OVERRIDES: [(&str, Claim); 2] = [
+	("env_override", Claim::EnvOverride),
+	("cmd_override", Claim::CmdOverride),
+];
+
+fn overridden(name: &str, value: Value) -> Outcome {
+	edited(|claims| claims["submods"]["container"][name] = value)
+}
+
+#[test]
+fn an_absent_override_is_accepted_format_unverified() {
+	let unedited = claims(Claims::default());
+	for (name, _) in OVERRIDES {
+		let pointer = format!("/submods/container/{name}");
+		assert_eq!(unedited.pointer(&pointer), None);
+	}
+	assert!(matches!(judged(&token(&unedited)), Outcome::Attested(_)));
+}
+
+#[test]
+fn a_null_override_is_accepted_format_unverified() {
+	for (name, _) in OVERRIDES {
+		assert!(matches!(
+			overridden(name, Value::Null),
+			Outcome::Attested(_)
+		));
+	}
+}
+
+#[test]
+fn an_empty_object_override_is_accepted_format_unverified() {
+	for (name, _) in OVERRIDES {
+		assert!(matches!(overridden(name, json!({})), Outcome::Attested(_)));
+	}
+}
+
+#[test]
+fn an_empty_array_override_is_accepted_format_unverified() {
+	for (name, _) in OVERRIDES {
+		assert!(matches!(overridden(name, json!([])), Outcome::Attested(_)));
+	}
+}
+
+#[test]
+fn a_non_empty_override_fails_its_own_claim_format_unverified() {
+	for (name, claim) in OVERRIDES {
+		for filled in [
+			json!({"GODEBUG": "1"}),
+			json!({"": ""}),
+			json!({"GODEBUG": null}),
+			json!(["--insecure"]),
+			json!([""]),
+			json!([null]),
+			json!([[]]),
+		] {
+			assert_eq!(
+				overridden(name, filled.clone()),
+				Outcome::Claim(claim),
+				"{name} {filled}"
+			);
+		}
+	}
+}
+
+#[test]
+fn an_override_of_the_wrong_type_fails_its_own_claim_format_unverified() {
+	for (name, claim) in OVERRIDES {
+		for wrong in [
+			json!(""),
+			json!("GODEBUG=1"),
+			json!(false),
+			json!(true),
+			json!(0),
+			json!(1.5),
+		] {
+			assert_eq!(
+				overridden(name, wrong.clone()),
+				Outcome::Claim(claim),
+				"{name} {wrong}"
+			);
+		}
 	}
 }
 

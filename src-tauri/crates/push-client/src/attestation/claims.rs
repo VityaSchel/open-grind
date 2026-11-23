@@ -59,6 +59,18 @@ impl Gated {
 				== Some(RESTART_POLICY),
 			Claim::RestartPolicy,
 		)?;
+		require(
+			is_absent_or_empty(
+				claims.pointer("/submods/container/env_override"),
+			),
+			Claim::EnvOverride,
+		)?;
+		require(
+			is_absent_or_empty(
+				claims.pointer("/submods/container/cmd_override"),
+			),
+			Claim::CmdOverride,
+		)?;
 		let image_digest = text(claims, "/submods/container/image_digest")
 			.filter(|digest| is_image_digest(digest))
 			.ok_or(Claim::ImageDigest)?;
@@ -68,6 +80,15 @@ impl Gated {
 			image_digest: image_digest.to_owned(),
 			keys_nonce: keys_nonce.to_owned(),
 		})
+	}
+}
+
+fn is_absent_or_empty(value: Option<&Value>) -> bool {
+	match value {
+		None | Some(Value::Null) => true,
+		Some(Value::Object(entries)) => entries.is_empty(),
+		Some(Value::Array(entries)) => entries.is_empty(),
+		Some(_) => false,
 	}
 }
 

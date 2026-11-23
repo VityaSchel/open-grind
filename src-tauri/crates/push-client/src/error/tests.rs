@@ -102,6 +102,26 @@ fn rate_limits_and_outages_are_transient_and_keep_retry_after() {
 }
 
 #[test]
+fn an_unproven_server_cannot_set_a_retry_time() {
+	let wait = Some(Duration::from_secs(10));
+	assert_eq!(
+		Transient::RateLimited { retry_after: wait }.without_retry_after(),
+		Transient::RateLimited { retry_after: None }
+	);
+	assert_eq!(
+		Transient::Unavailable { retry_after: wait }.without_retry_after(),
+		Transient::Unavailable { retry_after: None }
+	);
+	for other in [
+		Transient::Network,
+		Transient::Timeout,
+		Transient::ServerError { status: 500 },
+	] {
+		assert_eq!(other.without_retry_after(), other);
+	}
+}
+
+#[test]
 fn no_server_answer_is_ever_a_verification_failure() {
 	for code in 100..=599 {
 		let Ok(code) = StatusCode::from_u16(code) else {

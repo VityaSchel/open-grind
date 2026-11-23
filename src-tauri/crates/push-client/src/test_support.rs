@@ -1,4 +1,5 @@
 use std::convert::Infallible;
+use std::future::pending;
 use std::sync::atomic::{AtomicU32, Ordering};
 use std::sync::{Arc, Mutex, OnceLock};
 use std::time::{SystemTime, UNIX_EPOCH};
@@ -52,6 +53,30 @@ pub(crate) const VAPID_KEY: &str = concat!(
 pub(crate) const KEYS_NONCE: &str =
 	"push-keys-v1:DLJFq81XsDntJc8svOCPXNXi3AHTrx4QGMEZBOVIDOk";
 pub(crate) const DAY: i64 = 86_400;
+pub(crate) const GO_HOST: &str = "push.opengrind.org";
+pub(crate) const GO_BOOT: i64 = 1_795_521_600;
+const GO_CERTIFICATE: &str = concat!(
+	"3082017c30820123a003020102020101300a06082a8648ce3d040302301d311b30190603",
+	"5504031312707573682e6f70656e6772696e642e6f7267301e170d323631313234313130",
+	"3030305a170d3236313230383131303030305a301d311b30190603550403131270757368",
+	"2e6f70656e6772696e642e6f72673059301306072a8648ce3d020106082a8648ce3d0301",
+	"07034200",
+	"04fec66f519673f6c7afc3ee05afe44d9a2f4735b003e8aeb5e668283e4742f29324f200",
+	"1365fc7ee833651d5401de9dbfaf7fa309044023a0a25768cb948ca01ea3543052300e06",
+	"03551d0f0101ff04040302078030130603551d25040c300a06082b06010505070301300c",
+	"0603551d130101ff04023000301d0603551d11041630148212707573682e6f70656e6772",
+	"696e642e6f7267300a06082a8648ce3d0403020347003044022016d4ea46009e6b7539fc",
+	"429ffadbba2aec47dcd757d39e50ab1ad93b019339b7022022abb1b639b2ed4fc7ee46f7",
+	"501d5f92a0dac7acbf67cfa5721eb5b8289bd4be",
+);
+
+pub(crate) fn go_certificate() -> X509 {
+	let der: Vec<u8> = (0..GO_CERTIFICATE.len())
+		.step_by(2)
+		.map(|at| u8::from_str_radix(&GO_CERTIFICATE[at..at + 2], 16).unwrap())
+		.collect();
+	X509::from_der(&der).unwrap()
+}
 
 pub(crate) fn now() -> i64 {
 	SystemTime::now()
@@ -320,10 +345,12 @@ impl Seen {
 	}
 }
 
+#[derive(Clone)]
 pub(crate) struct Answer {
 	pub status: u16,
 	pub headers: Vec<(&'static str, String)>,
 	pub body: Vec<u8>,
+	pub withheld: bool,
 }
 
 impl Answer {
@@ -332,6 +359,14 @@ impl Answer {
 			status,
 			headers: Vec::new(),
 			body: body.into(),
+			withheld: false,
+		}
+	}
+
+	pub(crate) fn never() -> Answer {
+		Answer {
+			withheld: true,
+			..Answer::new(200, "")
 		}
 	}
 
@@ -459,7 +494,8 @@ pub(crate) struct Identity {
 	certificate: X509,
 	extra_chain: Vec<X509>,
 	signing_key: Option<PKey<Private>>,
-	newest: Option<SslVersion>,
+	oldest: SslVersion,
+	newest: SslVersion,
 }
 
 impl Identity {
@@ -469,12 +505,20 @@ impl Identity {
 			certificate,
 			extra_chain: Vec::new(),
 			signing_key: None,
-			newest: None,
+			oldest: SslVersion::TLS1_2,
+			newest: SslVersion::TLS1_3,
 		}
 	}
 
 	pub(crate) fn speaking_at_most(mut self, newest: SslVersion) -> Identity {
-		self.newest = Some(newest);
+		self.oldest = SslVersion::TLS1;
+		self.newest = newest;
+		self
+	}
+
+	pub(crate) fn speaking_only(mut self, version: SslVersion) -> Identity {
+		self.oldest = version;
+		self.newest = version;
 		self
 	}
 
@@ -541,17 +585,14 @@ impl Identity {
 	}
 
 	fn acceptor(&self) -> SslAcceptor {
-		let mut builder = match self.newest {
-			None => SslAcceptor::mozilla_intermediate_v5(SslMethod::tls()),
-			Some(_) => SslAcceptor::mozilla_intermediate(SslMethod::tls()),
+		let mut builder = if self.newest == SslVersion::TLS1_3 {
+			SslAcceptor::mozilla_intermediate_v5(SslMethod::tls())
+		} else {
+			SslAcceptor::mozilla_intermediate(SslMethod::tls())
 		}
 		.unwrap();
-		if let Some(newest) = self.newest {
-			builder
-				.set_min_proto_version(Some(SslVersion::TLS1))
-				.unwrap();
-			builder.set_max_proto_version(Some(newest)).unwrap();
-		}
+		builder.set_min_proto_version(Some(self.oldest)).unwrap();
+		builder.set_max_proto_version(Some(self.newest)).unwrap();
 		builder.set_private_key(&self.key).unwrap();
 		builder.set_certificate(&self.certificate).unwrap();
 		for certificate in &self.extra_chain {
@@ -696,6 +737,9 @@ impl MockServer {
 								};
 								let answer = handler(&seen, &spki);
 								log.lock().unwrap().push(seen);
+								if answer.withheld {
+									pending::<()>().await;
+								}
 								let mut response =
 									Response::builder().status(answer.status);
 								for (name, value) in answer.headers {
@@ -787,12 +831,21 @@ pub(crate) fn official_client(
 	url: &str,
 	approved_digests: &[&str],
 ) -> PushClient {
+	official_client_from(url, approved_digests, 0)
+}
+
+pub(crate) fn official_client_from(
+	url: &str,
+	approved_digests: &[&str],
+	tokens_from: i64,
+) -> PushClient {
 	let root = hex(&root_sha256());
-	PushClient::new(&ServerConfig {
+	PushClient::unbound(&ServerConfig {
 		url,
 		anchors: Anchors::Official(OfficialAnchors {
 			attestation_root_sha256: &root,
 			approved_digests,
+			tokens_from,
 			project_id: PROJECT,
 		}),
 	})

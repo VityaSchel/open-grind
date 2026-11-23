@@ -1,37 +1,16 @@
 use boring2::nid::Nid;
 use boring2::x509::extension::{BasicConstraints, ExtendedKeyUsage, KeyUsage};
-use boring2::x509::{X509Builder, X509Extension, X509};
+use boring2::x509::{X509Builder, X509Extension};
 
 use super::{check, Refusal};
 use crate::test_support::{
-	ec_key, localhost_only, names, now, ProfileExtension, ServerLeaf, DAY,
+	ca_false, digital_signature, ec_key, go_certificate, localhost_only, names,
+	now, server_auth, ProfileExtension, ServerLeaf, DAY, GO_BOOT, GO_HOST,
 };
 
 const HOST: &str = "localhost";
-const GO_HOST: &str = "push.opengrind.org";
-const GO_BOOT: i64 = 1_795_521_600;
-const GO_CERTIFICATE: &str = concat!(
-	"3082017c30820123a003020102020101300a06082a8648ce3d040302301d311b30190603",
-	"5504031312707573682e6f70656e6772696e642e6f7267301e170d323631313234313130",
-	"3030305a170d3236313230383131303030305a301d311b30190603550403131270757368",
-	"2e6f70656e6772696e642e6f72673059301306072a8648ce3d020106082a8648ce3d0301",
-	"07034200",
-	"04fec66f519673f6c7afc3ee05afe44d9a2f4735b003e8aeb5e668283e4742f29324f200",
-	"1365fc7ee833651d5401de9dbfaf7fa309044023a0a25768cb948ca01ea3543052300e06",
-	"03551d0f0101ff04040302078030130603551d25040c300a06082b06010505070301300c",
-	"0603551d130101ff04023000301d0603551d11041630148212707573682e6f70656e6772",
-	"696e642e6f7267300a06082a8648ce3d0403020347003044022016d4ea46009e6b7539fc",
-	"429ffadbba2aec47dcd757d39e50ab1ad93b019339b7022022abb1b639b2ed4fc7ee46f7",
-	"501d5f92a0dac7acbf67cfa5721eb5b8289bd4be",
-);
 
-fn go_certificate() -> X509 {
-	let der: Vec<u8> = (0..GO_CERTIFICATE.len())
-		.step_by(2)
-		.map(|at| u8::from_str_radix(&GO_CERTIFICATE[at..at + 2], 16).unwrap())
-		.collect();
-	X509::from_der(&der).unwrap()
-}
+type MakeExtension = fn() -> X509Extension;
 
 fn checked(leaf: ServerLeaf) -> Result<(), Refusal> {
 	check(&[&leaf.issue(&ec_key())], HOST, now())
@@ -327,6 +306,63 @@ fn any_extension_outside_the_profile_is_refused() {
 			checked(ServerLeaf::adding(extra)),
 			Err(Refusal::UnknownExtension)
 		);
+	}
+}
+
+fn adding_last(extension: X509Extension) -> Result<(), Refusal> {
+	checked(ServerLeaf::adding(extension))
+}
+
+fn adding_first(extension: X509Extension) -> Result<(), Refusal> {
+	let mut leaf = ServerLeaf::default();
+	leaf.extensions.insert(0, extension);
+	checked(leaf)
+}
+
+fn certificate_signing() -> X509Extension {
+	KeyUsage::new()
+		.critical()
+		.digital_signature()
+		.key_cert_sign()
+		.build()
+		.unwrap()
+}
+
+fn client_auth() -> X509Extension {
+	ExtendedKeyUsage::new().client_auth().build().unwrap()
+}
+
+fn authority() -> X509Extension {
+	BasicConstraints::new().critical().ca().build().unwrap()
+}
+
+fn other_host() -> X509Extension {
+	names(|names| {
+		names.dns("push.opengrind.org");
+	})
+}
+
+#[test]
+fn an_agreeing_duplicate_extension_is_refused() {
+	let duplicates: [MakeExtension; 4] =
+		[digital_signature, server_auth, ca_false, localhost_only];
+	for duplicate in duplicates {
+		assert_eq!(adding_first(duplicate()), Err(Refusal::UnknownExtension));
+		assert_eq!(adding_last(duplicate()), Err(Refusal::UnknownExtension));
+	}
+}
+
+#[test]
+fn a_conflicting_duplicate_extension_is_refused_in_either_order() {
+	let conflicts: [(MakeExtension, Refusal); 4] = [
+		(certificate_signing, Refusal::KeyUsage),
+		(client_auth, Refusal::ExtendedKeyUsage),
+		(authority, Refusal::BasicConstraints),
+		(other_host, Refusal::SubjectAltName),
+	];
+	for (conflicting, refusal) in conflicts {
+		assert_eq!(adding_first(conflicting()), Err(refusal));
+		assert_eq!(adding_last(conflicting()), Err(Refusal::UnknownExtension));
 	}
 }
 

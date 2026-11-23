@@ -13,7 +13,7 @@ use crate::error::{
 	classify, transient, PushError, Transient, VerificationFailure,
 };
 use crate::keys::ServerKeys;
-use crate::transport::{self, Connection, Reply};
+use crate::transport::{self, Connection, Limits, Reply};
 use crate::wire::{
 	self, Confirm, Confirmation, Record, Registration, Subscription, Update,
 };
@@ -31,15 +31,29 @@ pub struct PushClient {
 	endpoint: Endpoint,
 	trust: Trust,
 	clock: fn() -> i64,
+	limits: Limits,
 	connection: Mutex<Option<Connection>>,
 }
 
 impl PushClient {
 	pub fn new(config: &ServerConfig<'_>) -> Result<PushClient, ConfigError> {
+		let client = PushClient::on_any_origin(config)?;
+		match client.trust {
+			Trust::Official(_) if !client.endpoint.is_official() => {
+				Err(ConfigError::OfficialUrl)
+			}
+			_ => Ok(client),
+		}
+	}
+
+	fn on_any_origin(
+		config: &ServerConfig<'_>,
+	) -> Result<PushClient, ConfigError> {
 		Ok(PushClient {
 			endpoint: Endpoint::parse(config.url).ok_or(ConfigError::Url)?,
 			trust: Trust::parse(&config.anchors)?,
 			clock: unix_now,
+			limits: Limits::DEFAULT,
 			connection: Mutex::new(None),
 		})
 	}
@@ -134,7 +148,7 @@ impl PushClient {
 		previous: Option<Connection>,
 	) -> Result<Connection, Transient> {
 		if let Some(mut previous) = previous {
-			if previous.reusable().await {
+			if previous.reusable((self.clock)()).await {
 				return Ok(previous);
 			}
 		}
@@ -144,11 +158,20 @@ impl PushClient {
 	async fn connect(&self) -> Result<Connection, Transient> {
 		match &self.trust {
 			Trust::Official(_) => {
-				transport::connect_attested(&self.endpoint, (self.clock)())
-					.await
+				transport::connect_attested(
+					&self.endpoint,
+					(self.clock)(),
+					self.limits,
+				)
+				.await
 			}
 			Trust::Custom(custom) => {
-				transport::connect_web_pki(&self.endpoint, &custom.roots).await
+				transport::connect_web_pki(
+					&self.endpoint,
+					&custom.roots,
+					self.limits,
+				)
+				.await
 			}
 		}
 	}
@@ -177,12 +200,15 @@ impl PushClient {
 		official: &Official,
 		connection: &mut Connection,
 	) -> Result<ServerKeys, PushError> {
-		let token = fetch(connection, ATTESTATION_PATH).await?;
+		let token = fetch(connection, ATTESTATION_PATH)
+			.await
+			.map_err(Transient::without_retry_after)?;
 		let gated = Gate {
 			root_sha256: &official.root_sha256,
 			audience: &self.endpoint.origin,
 			project_id: &official.project_id,
 			tls_nonce: &attestation::tls_nonce(connection.spki_sha256()),
+			tokens_from: official.tokens_from,
 			now: (self.clock)(),
 		}
 		.admit(&token)?;
@@ -203,6 +229,17 @@ impl PushClient {
 
 #[cfg(test)]
 impl PushClient {
+	pub(crate) fn unbound(
+		config: &ServerConfig<'_>,
+	) -> Result<PushClient, ConfigError> {
+		PushClient::on_any_origin(config)
+	}
+
+	pub(crate) fn within(mut self, limits: Limits) -> Self {
+		self.limits = limits;
+		self
+	}
+
 	pub(crate) fn trusting(mut self, roots: Vec<X509>) -> Self {
 		if let Trust::Custom(custom) = &mut self.trust {
 			custom.roots = roots;

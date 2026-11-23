@@ -6,7 +6,7 @@ use base64::Engine;
 use relay_protocol::RelayKey;
 use serde_json::{json, Value};
 
-use super::{api, record};
+use super::{api, on, record, trace, CALL};
 use crate::error::{GateFailure, PushError, Transient, VerificationFailure};
 use crate::test_support::{
 	official_client, Answer, Attesting, Handler, Identity, MockServer, DIGEST,
@@ -44,21 +44,6 @@ async fn server(
 	MockServer::start(identities, by_connection(attestings)).await
 }
 
-fn trace(server: &MockServer) -> Vec<(usize, String)> {
-	server
-		.seen()
-		.into_iter()
-		.map(|seen| (seen.connection, seen.path))
-		.collect()
-}
-
-fn on(connection: usize, paths: &[&str]) -> Vec<(usize, String)> {
-	paths
-		.iter()
-		.map(|path| (connection, path.to_string()))
-		.collect()
-}
-
 #[tokio::test]
 async fn a_keys_mismatch_is_retried_once_on_a_fresh_connection_and_token() {
 	let server = server(
@@ -70,15 +55,70 @@ async fn a_keys_mismatch_is_retried_once_on_a_fresh_connection_and_token() {
 	assert!(client.lookup(&record()).await.is_ok());
 	assert_eq!(
 		trace(&server),
+		[on(0, &["/v1/attestation", "/v1/keys"]), on(1, &CALL),].concat()
+	);
+}
+
+fn mismatched_from_its_second_call(mismatched_connections: usize) -> Handler {
+	let keys_seen = AtomicUsize::new(0);
+	Arc::new(move |seen, spki| {
+		let reused = seen.path == "/v1/keys"
+			&& keys_seen.fetch_add(1, Ordering::SeqCst) > 0;
+		let attesting = if reused && seen.connection < mismatched_connections {
+			mismatched()
+		} else {
+			Attesting::default()
+		};
+		attesting.answer(seen, spki).unwrap_or_else(|| api(seen))
+	})
+}
+
+#[tokio::test]
+async fn a_keys_mismatch_on_a_reused_connection_is_retried_once_on_a_fresh_one()
+{
+	let server = MockServer::start(
+		vec![Identity::official(), Identity::official()],
+		mismatched_from_its_second_call(1),
+	)
+	.await;
+	let client = official_client(&server.url(), &[DIGEST]);
+	assert!(client.lookup(&record()).await.is_ok());
+	assert!(client.lookup(&record()).await.is_ok());
+	assert_eq!(
+		trace(&server),
 		[
+			on(0, &CALL),
 			on(0, &["/v1/attestation", "/v1/keys"]),
-			on(
-				1,
-				&["/v1/attestation", "/v1/keys", "/v1/status", "/v1/lookup"]
-			),
+			on(1, &CALL),
 		]
 		.concat()
 	);
+}
+
+#[tokio::test]
+async fn a_keys_mismatch_on_a_reused_connection_and_the_fresh_one_fails() {
+	let server = MockServer::start(
+		vec![Identity::official()],
+		mismatched_from_its_second_call(2),
+	)
+	.await;
+	let client = official_client(&server.url(), &[DIGEST]);
+	assert!(client.lookup(&record()).await.is_ok());
+	assert_eq!(
+		client.lookup(&record()).await,
+		Err(VerificationFailure::KeysBinding.into())
+	);
+	assert_eq!(
+		trace(&server),
+		[
+			on(0, &CALL),
+			on(0, &["/v1/attestation", "/v1/keys"]),
+			on(1, &["/v1/attestation", "/v1/keys"]),
+		]
+		.concat()
+	);
+	assert!(client.lookup(&record()).await.is_ok());
+	assert_eq!(trace(&server)[8..], on(2, &CALL));
 }
 
 #[tokio::test]
@@ -242,10 +282,9 @@ async fn a_rotation_on_an_open_connection_is_transient_and_the_next_one_works()
 	);
 	assert!(client.lookup(&record()).await.is_ok());
 
-	let call = ["/v1/attestation", "/v1/keys", "/v1/status", "/v1/lookup"];
 	assert_eq!(
 		trace(&server),
-		[on(0, &call), on(0, &["/v1/attestation"]), on(1, &call)].concat()
+		[on(0, &CALL), on(0, &["/v1/attestation"]), on(1, &CALL)].concat()
 	);
 }
 
