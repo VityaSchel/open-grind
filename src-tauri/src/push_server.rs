@@ -1,13 +1,10 @@
 #[cfg(feature = "push-e2e")]
 use push_client::CustomAnchors;
 #[cfg(not(feature = "push-e2e"))]
-use push_client::{AllowListSnapshot, OfficialAnchors};
+use push_client::OfficialAnchors;
 use push_client::{Anchors, ServerConfig};
 use serde::Serialize;
 use tauri::Url;
-
-#[cfg(not(feature = "push-e2e"))]
-use crate::RELEASE_KEY;
 
 #[cfg(not(feature = "push-e2e"))]
 const CONFIDENTIAL_SPACE_ROOT_SHA256: &str =
@@ -24,11 +21,7 @@ pub const PUSH_SERVER: ServerConfig<'static> = ServerConfig {
 	url: "https://push.opengrind.org",
 	anchors: Anchors::Official(OfficialAnchors {
 		attestation_root_sha256: CONFIDENTIAL_SPACE_ROOT_SHA256,
-		release_key: RELEASE_KEY,
-		bootstrap: AllowListSnapshot {
-			sequence: 0,
-			digests: &[],
-		},
+		approved_digests: &[],
 		project_id: PROJECT_ID,
 	}),
 };
@@ -89,15 +82,6 @@ mod tests {
 	#[test]
 	fn the_compiled_in_server_and_its_anchors_make_a_usable_client() {
 		assert!(PushClient::new(&PUSH_SERVER).is_ok());
-	}
-
-	#[cfg(not(feature = "push-e2e"))]
-	#[test]
-	fn the_official_server_trusts_the_key_releases_are_signed_with() {
-		let Anchors::Official(anchors) = PUSH_SERVER.anchors else {
-			panic!("the official build trusts a custom server");
-		};
-		assert_eq!(anchors.release_key, RELEASE_KEY);
 	}
 
 	#[cfg(feature = "push-e2e")]

@@ -79,9 +79,6 @@ const MIN_WEBKITGTK: (u32, u32) = (2, 42);
 
 pub(crate) const MAIN_WINDOW_LABEL: &str = "main";
 
-pub(crate) const RELEASE_KEY: &str =
-	"RWReleaseOpenGrindurRQcmR+NovOaU5IEU3LM5l6TcXJvOGYw2m4O+";
-
 const OPEN_GRIND_PLATFORM: &str = if cfg!(target_os = "android") {
 	"android"
 } else if cfg!(target_os = "ios") {
