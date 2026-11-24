@@ -56,8 +56,10 @@ enum Flaw {
 	RefusingGoogle,
 	TokenChanges,
 	KeepsRecords,
+	KnowsEveryRecord,
 	NoRotation,
 	MovesOpenConnections,
+	Unavailable,
 	CapturesOnItsOwn,
 	ForgetsPushes,
 }
@@ -209,7 +211,12 @@ impl Relay {
 				}
 			}
 			"/v1/confirm" => json_answer(403, json!({"error": "credential"})),
-			"/v1/lookup" if !self.enrolled.contains(&p256dh) => gone(),
+			"/v1/lookup"
+				if self.flaw != Flaw::KnowsEveryRecord
+					&& !self.enrolled.contains(&p256dh) =>
+			{
+				gone()
+			}
 			"/v1/lookup" => match self.flaw {
 				Flaw::NoFakeGoogle => {
 					json_answer(200, json!({"state": "registering"}))
@@ -323,6 +330,9 @@ async fn mocked(flaw: Flaw) -> Mocked {
 			.collect(),
 		Arc::new(move |seen, spki| {
 			let mut relay = served.lock().unwrap();
+			if relay.flaw == Flaw::Unavailable {
+				return Answer::new(503, "");
+			}
 			relay.newest_connection =
 				relay.newest_connection.max(seen.connection);
 			let moved =
@@ -411,6 +421,11 @@ async fn a_relay_that_does_nothing_fails_the_run_at_the_step_it_skips() {
 			Flaw::CapturesOnItsOwn,
 			"a push was captured before enrolling",
 		),
+		(
+			Flaw::KnowsEveryRecord,
+			"a lookup before enrolling is not Gone",
+		),
+		(Flaw::Unavailable, "enrollment: keys: "),
 	] {
 		let mocked = mocked(flaw).await;
 		let fault = fault(mocked.compat.run().await);
@@ -429,6 +444,18 @@ async fn a_push_captured_for_a_refused_enrollment_is_noticed() {
 	let blind = mocked(Flaw::ForgetsPushes).await;
 	let unproven = fault(blind.compat.refusals().await);
 	assert!(unproven.contains("the refusals show nothing"), "{unproven}");
+}
+
+#[tokio::test]
+async fn a_refusal_of_another_class_is_noticed() {
+	let mocked = mocked(Flaw::Unavailable).await;
+	let other = fault(mocked.compat.refusals().await);
+	assert!(
+		other.starts_with("another root: ")
+			&& other.contains("Unavailable")
+			&& other.contains("instead of Transient(Gate(AttestationRoot))"),
+		"{other}"
+	);
 }
 
 #[tokio::test]
