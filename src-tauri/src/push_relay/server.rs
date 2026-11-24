@@ -142,6 +142,7 @@ fn retry_after(transient: Transient) -> Option<Duration> {
 		Transient::Network
 		| Transient::Timeout
 		| Transient::Tls
+		| Transient::Gate(_)
 		| Transient::ServerError { .. }
 		| Transient::UnexpectedStatus { .. }
 		| Transient::MalformedResponse => None,

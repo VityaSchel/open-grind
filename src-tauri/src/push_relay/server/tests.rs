@@ -1,6 +1,6 @@
 use push_client::{
-	Claim, Confirmation, Conflict, PushError, Registration, RequestFault,
-	ServerKeys, Transient, VapidKey, VerificationFailure,
+	Claim, Confirmation, Conflict, GateFailure, PushError, Registration,
+	RequestFault, ServerKeys, Transient, VapidKey, VerificationFailure,
 };
 use relay_protocol::RelayKey;
 use serde_json::{json, Value};
@@ -11,6 +11,73 @@ const RELAY_KEY: &str = "0460fed4ba255a9d31c961eb74c6356d68c049b8923b61fa6ce6696
 const OTHER_RELAY_KEY: &str = "04dc7cecff045d94a8b74b34e397899baef9c22554d69132621005aeb8ba473a306396e07f1b9f5eb7bc1aa09437b9abf61646722972a80b187d56e600e96f1248";
 const VAPID_KEY: &str = "BGD-1LolWp0xyWHrdMY1bWjASbiSO2H6bOZpYi5g8p-2eQP-EAi4vJmkGunpVii8ZPLxsgwtfp9Rd6PClNRGIpk";
 const TOKEN: &str = "fid:APA91bX";
+
+macro_rules! every {
+	($failures:ident { $($variant:ident),+ $(,)? }) => {{
+		let all = [$($failures::$variant),+];
+		for failure in all {
+			match failure {
+				$($failures::$variant => (),)+
+			}
+		}
+		all
+	}};
+}
+
+fn every_claim() -> [Claim; 12] {
+	every!(Claim {
+		Issuer,
+		Nonce,
+		SoftwareName,
+		DebugStatus,
+		HardwareModel,
+		SecureBoot,
+		SupportAttributes,
+		MemoryMonitoring,
+		ImageDigest,
+		RestartPolicy,
+		EnvOverride,
+		CmdOverride,
+	})
+}
+
+fn every_gate_failure() -> [GateFailure; 12] {
+	every!(GateFailure {
+		Malformed,
+		Algorithm,
+		CertificateChain,
+		AttestationRoot,
+		Signature,
+		Expired,
+		NotYetValid,
+		IssuedAt,
+		BeforeFloor,
+		Audience,
+		ProjectId,
+		TlsBinding,
+	})
+}
+
+fn every_verification_failure() -> Vec<VerificationFailure> {
+	let mut failures = vec![
+		VerificationFailure::KeysBinding,
+		VerificationFailure::DigestNotAllowed,
+		VerificationFailure::KeysMismatch,
+		VerificationFailure::Alarm,
+	];
+	failures.extend(every_claim().map(VerificationFailure::Claim));
+	failures
+}
+
+const fn expected_stop(failure: VerificationFailure) -> ServerOutcome {
+	match failure {
+		VerificationFailure::DigestNotAllowed => ServerOutcome::Outdated,
+		VerificationFailure::Claim(_)
+		| VerificationFailure::KeysBinding
+		| VerificationFailure::KeysMismatch
+		| VerificationFailure::Alarm => ServerOutcome::Unverified,
+	}
+}
 
 fn keys() -> ServerKeys {
 	ServerKeys {
@@ -44,18 +111,34 @@ fn every_outcome_kotlin_tells_apart_has_its_own_code() {
 }
 
 #[test]
-fn only_a_verification_failure_reaches_kotlin_as_unverified() {
-	for failure in [
-		VerificationFailure::Signature,
-		VerificationFailure::Claim(Claim::ImageDigest),
-		VerificationFailure::KeysMismatch,
-		VerificationFailure::Alarm,
-	] {
+fn every_verification_failure_fires_the_kill_switch() {
+	for failure in every_verification_failure() {
 		assert_eq!(
-			ServerReply::failed(PushError::Verification(failure)).outcome,
-			ServerOutcome::Unverified.code()
+			wire(&ServerReply::failed(PushError::Verification(failure))),
+			json!({ "outcome": expected_stop(failure).code() }),
+			"{failure:?}"
 		);
 	}
+}
+
+#[test]
+fn a_token_the_gate_turns_away_is_retried_and_never_fires_the_kill_switch() {
+	for failure in every_gate_failure() {
+		let reply = wire(&ServerReply::failed(failure.into()));
+		assert_eq!(
+			reply,
+			json!({ "outcome": ServerOutcome::Retry.code() }),
+			"{failure:?}"
+		);
+		for kill_switch in [ServerOutcome::Unverified, ServerOutcome::Outdated]
+		{
+			assert_ne!(reply["outcome"], kill_switch.code(), "{failure:?}");
+		}
+	}
+}
+
+#[test]
+fn only_a_verification_failure_reaches_kotlin_as_unverified() {
 	for error in [
 		PushError::Transient(Transient::Network),
 		PushError::Transient(Transient::Tls),

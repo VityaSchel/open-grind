@@ -13,6 +13,9 @@ const CONFIDENTIAL_SPACE_ROOT_SHA256: &str =
 #[cfg(not(feature = "push-e2e"))]
 const PROJECT_ID: &str = "opengrind-push";
 
+#[cfg(not(feature = "push-e2e"))]
+const TOKENS_FROM: i64 = 1_795_392_000;
+
 // WARNING: a push server reads every Grindr notification in plaintext: who
 // wrote, what they wrote, every tap. A build that points this anywhere else
 // trusts whoever runs that server with all of it.
@@ -22,6 +25,7 @@ pub const PUSH_SERVER: ServerConfig<'static> = ServerConfig {
 	anchors: Anchors::Official(OfficialAnchors {
 		attestation_root_sha256: CONFIDENTIAL_SPACE_ROOT_SHA256,
 		approved_digests: &[],
+		tokens_from: TOKENS_FROM,
 		project_id: PROJECT_ID,
 	}),
 };
@@ -56,6 +60,9 @@ pub fn links(url: &str) -> PushServerLinks {
 
 #[cfg(test)]
 mod tests {
+	#[cfg(not(feature = "push-e2e"))]
+	use std::time::{SystemTime, UNIX_EPOCH};
+
 	use push_client::PushClient;
 
 	use super::*;
@@ -70,6 +77,22 @@ mod tests {
 				privacy_policy: "https://push.opengrind.org/privacy".to_owned(),
 			}
 		);
+	}
+
+	#[cfg(not(feature = "push-e2e"))]
+	#[test]
+	fn the_official_server_refuses_tokens_from_before_its_launch() {
+		let Anchors::Official(anchors) = PUSH_SERVER.anchors else {
+			panic!("the release build trusts a custom server");
+		};
+		let now = SystemTime::now()
+			.duration_since(UNIX_EPOCH)
+			.unwrap()
+			.as_secs();
+		let floor = u64::try_from(anchors.tokens_from).unwrap();
+		assert!(floor > 0, "any token however old is accepted");
+		assert!(floor <= now, "no token is accepted yet");
+		assert_eq!(floor, 20_780 * 24 * 60 * 60);
 	}
 
 	#[test]
