@@ -9,6 +9,7 @@ enum class Upkeep(val stop: RelayStop? = null) {
 	Retry,
 	Unverified(RelayStop.Unverified),
 	Outdated(RelayStop.Outdated),
+	Gone,
 }
 
 class RelayMaintenance(
@@ -30,7 +31,7 @@ class RelayMaintenance(
 				ledger.endpointMoved(instance, next, moved.fcmToken)
 				Upkeep.Done
 			}
-			is Enrolled.Failed -> settled(instance, moved.outcome)
+			is Enrolled.Failed -> settled(instance, next, moved.outcome)
 			Enrolled.ProofMissing, is Enrolled.Cancelled -> Upkeep.Retry
 		}
 	}
@@ -73,7 +74,7 @@ class RelayMaintenance(
 				RecordState.Rejected -> ledger.markBroken(RelayBreak.RecordGone, instance)
 				RecordState.Registering, null -> Unit
 			}
-			ServerOutcome.Gone -> ledger.markBroken(RelayBreak.RecordGone, instance)
+			ServerOutcome.Gone -> return if (ledger.enrollment() == enrollment) Upkeep.Gone else Upkeep.Done
 			ServerOutcome.CredentialRejected -> ledger.markBroken(RelayBreak.CredentialRejected, instance)
 			ServerOutcome.Unverified -> return Upkeep.Unverified
 			ServerOutcome.Outdated -> return Upkeep.Outdated
@@ -82,12 +83,12 @@ class RelayMaintenance(
 		return Upkeep.Done
 	}
 
-	private fun settled(instance: String, outcome: ServerOutcome): Upkeep {
+	private fun settled(instance: String, next: RelayEnrollment, outcome: ServerOutcome): Upkeep {
 		val replacement = when (outcome) {
 			is ServerOutcome.Retry -> return Upkeep.Retry
 			ServerOutcome.Unverified -> return Upkeep.Unverified
 			ServerOutcome.Outdated -> return Upkeep.Outdated
-			ServerOutcome.Gone -> RelayBreak.RecordGone
+			ServerOutcome.Gone -> return if (ledger.adoptEndpoint(instance, next)) Upkeep.Gone else Upkeep.Done
 			ServerOutcome.CredentialRejected -> RelayBreak.CredentialRejected
 			ServerOutcome.Done,
 			ServerOutcome.DestinationRejected,

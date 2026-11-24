@@ -34,7 +34,11 @@ private val UNREACHABLE_RECORD = setOf(
 	ServerOutcome.CredentialRejected,
 )
 
-class RelayEnroller(private val server: PushServerCalls, private val waits: EnrollmentWaits) {
+class RelayEnroller(
+	private val server: PushServerCalls,
+	private val waits: EnrollmentWaits,
+	private val sendWindowMs: Long = SEND_WINDOW_MS,
+) {
 	fun enroll(enrollment: RelayEnrollment): Enrolled = proven({ server.enroll(enrollment) }) { proof ->
 		val reply = retrying(window = CONFIRM_WINDOW_MS) { server.confirm(enrollment, proof.code) }
 			?: return@proven Enrolled.Cancelled(confirmed = false)
@@ -58,7 +62,7 @@ class RelayEnroller(private val server: PushServerCalls, private val waits: Enro
 		}
 
 	private fun proven(send: () -> ServerReply, then: (RelayProof) -> Enrolled): Enrolled {
-		val sent = retrying(window = SEND_WINDOW_MS, call = send) ?: return Enrolled.Cancelled(confirmed = false)
+		val sent = retrying(window = sendWindowMs, call = send) ?: return Enrolled.Cancelled(confirmed = false)
 		if (sent.outcome != ServerOutcome.Done) return Enrolled.Failed(sent.outcome, confirmed = false)
 		val proof = waits.proof(PROOF_WAIT_MS)
 		return when {

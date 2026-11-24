@@ -150,6 +150,23 @@ class RelayLedgerTest {
 	}
 
 	@Test
+	fun `a registration is due until its token is registered and every retired one is deleted`() {
+		assertFalse(ledger.registrationDue())
+		bench.pair("relay-a", token = "id:a")
+		assertTrue(ledger.registrationDue())
+		ledger.recordRegistered("id:a")
+		assertFalse(ledger.registrationDue())
+		ledger.acceptResync("relay-a", ts = NOW + 10, fcmToken = "id:b")
+		ledger.recordRegistered("id:b")
+		assertTrue(ledger.registrationDue())
+		ledger.retire()
+		assertFalse(ledger.registrationDue())
+		ledger.unretire()
+		ledger.recordDeleted("id:a")
+		assertFalse(ledger.registrationDue())
+	}
+
+	@Test
 	fun `a resync with the same token only advances the timestamp`() {
 		bench.pair("relay-a", token = "id:a")
 		ledger.recordRegistered("id:a")

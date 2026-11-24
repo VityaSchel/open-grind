@@ -38,6 +38,11 @@ class RelayLedger(
 	fun pendingDelete(ofProfile: String? = null): Set<String> =
 		synchronized(lock) { if (pairedAs(ofProfile)) store.strings(PENDING_DELETE) else emptySet() }
 
+	fun registrationDue(): Boolean = synchronized(lock) {
+		val token = store.string(FCM_TOKEN) ?: return@synchronized false
+		!retiring() && (token !in store.strings(REGISTERED) || store.strings(PENDING_DELETE).isNotEmpty())
+	}
+
 	fun everyToken(): Set<String> = synchronized(lock) {
 		val deleted = store.string(DELETED_TOKEN)
 		val current = store.string(FCM_TOKEN)?.takeIf { it != deleted }
@@ -142,11 +147,7 @@ class RelayLedger(
 			if (store.string(INSTANCE) != instance || broken() != RelayBreak.EndpointChanged) return false
 			if (nextEnrollment() != moved) return false
 			store.edit {
-				putString(TO, moved.to)
-				putString(P256DH, moved.p256dh)
-				putString(AUTH, moved.auth)
-				removeNextEnrollment()
-				remove(BROKEN)
+				enrolledAt(moved)
 				if (fcmToken != null) replaceToken(fcmToken)
 			}
 			return true
@@ -250,6 +251,49 @@ class RelayLedger(
 	}
 
 	fun retiring(): Boolean = synchronized(lock) { store.boolean(RETIRING, fallback = false) }
+
+	fun target(): RelayTarget? = synchronized(lock) {
+		RelayTarget(
+			instance = instance() ?: return@synchronized null,
+			profileId = profileId() ?: return@synchronized null,
+			relayKey = relayKey() ?: return@synchronized null,
+			enrollment = enrollment() ?: return@synchronized null,
+		).takeIf(::serves)
+	}
+
+	fun serves(target: RelayTarget): Boolean = synchronized(lock) {
+		owns(target) && BROKEN !in store && RETIRING !in store && UNFINISHED_STOP !in store
+	}
+
+	fun reenrolled(target: RelayTarget, fcmToken: String, proofTs: Long?): Boolean {
+		synchronized(lock) {
+			if (!serves(target)) return false
+			store.edit {
+				replaceToken(fcmToken)
+				if (proofTs != null) {
+					val last = store.long(LAST_RESYNC_TS, fallback = 0L)
+					putLong(LAST_RESYNC_TS, maxOf(last, clampedResyncTs(proofTs, nowSeconds())))
+				}
+			}
+			return true
+		}
+	}
+
+	fun abandon(target: RelayTarget) {
+		synchronized(lock) {
+			if (enrollment()?.record == target.enrollment.record || STOP in store || UNFINISHED_STOP in store) return
+			queueUnenroll(target.enrollment.record)
+		}
+	}
+
+	fun adoptEndpoint(instance: String, next: RelayEnrollment): Boolean {
+		synchronized(lock) {
+			if (store.string(INSTANCE) != instance || broken() != RelayBreak.EndpointChanged) return false
+			if (nextEnrollment() != next) return false
+			store.edit { enrolledAt(next) }
+			return true
+		}
+	}
 
 	fun reenrollRun(): ReenrollRun? = synchronized(lock) {
 		if (REENROLL_SINCE !in store) return@synchronized null
@@ -404,6 +448,20 @@ class RelayLedger(
 		remove(DELETED_TOKEN)
 		putStrings(REGISTERED, store.strings(REGISTERED) - setOfNotNull(replaced))
 		putStrings(PENDING_DELETE, store.strings(PENDING_DELETE) + setOfNotNull(undeleted) - fcmToken)
+	}
+
+	private fun owns(target: RelayTarget): Boolean =
+		store.string(INSTANCE) == target.instance &&
+			store.string(PROFILE_ID) == target.profileId &&
+			relayKey() == target.relayKey &&
+			enrollment() == target.enrollment
+
+	private fun PreferenceEdit.enrolledAt(endpoint: RelayEnrollment) {
+		putString(TO, endpoint.to)
+		putString(P256DH, endpoint.p256dh)
+		putString(AUTH, endpoint.auth)
+		removeNextEnrollment()
+		remove(BROKEN)
 	}
 
 	private fun PreferenceEdit.removeNextEnrollment() {

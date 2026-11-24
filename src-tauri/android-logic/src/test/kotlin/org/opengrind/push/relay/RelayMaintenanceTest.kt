@@ -1,6 +1,7 @@
 package org.opengrind.push.relay
 
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
 import org.opengrind.push.MemoryPreferences
@@ -107,7 +108,6 @@ class RelayMaintenanceTest {
 	@Test
 	fun `an endpoint move the server refuses turns into the break the app acts on`() {
 		for ((outcome, expected) in listOf(
-			ServerOutcome.Gone to RelayBreak.RecordGone,
 			ServerOutcome.CredentialRejected to RelayBreak.CredentialRejected,
 			ServerOutcome.DestinationRejected to RelayBreak.Unregistered,
 			ServerOutcome.DestinationFull to RelayBreak.Unregistered,
@@ -214,9 +214,8 @@ class RelayMaintenanceTest {
 	}
 
 	@Test
-	fun `a record the server lost or refuses breaks the pairing`() {
+	fun `a record the server rejected breaks the pairing`() {
 		for ((reply, expected) in listOf(
-			failed(ServerOutcome.Gone) to RelayBreak.RecordGone,
 			ServerReply(ServerOutcome.Done, state = RecordState.Rejected) to RelayBreak.RecordGone,
 			failed(ServerOutcome.CredentialRejected) to RelayBreak.CredentialRejected,
 		)) {
@@ -225,6 +224,49 @@ class RelayMaintenanceTest {
 			assertEquals(Upkeep.Done, maintenance.check(force = true))
 			assertEquals(expected, ledger.broken())
 		}
+	}
+
+	@Test
+	fun `a record the server lost breaks nothing and asks for a new enrollment`() {
+		bench.pair("relay-a")
+		server.lookup = { failed(ServerOutcome.Gone) }
+		assertEquals(Upkeep.Gone, maintenance.check(force = true))
+		assertNull(ledger.broken())
+		assertNull(Upkeep.Gone.stop)
+	}
+
+	@Test
+	fun `a record lost by a pairing that was replaced meanwhile asks for nothing`() {
+		bench.pair("relay-a")
+		server.lookup = {
+			bench.pair("relay-b")
+			failed(ServerOutcome.Gone)
+		}
+		assertEquals(Upkeep.Done, maintenance.check(force = true))
+	}
+
+	@Test
+	fun `an endpoint move whose record is gone takes the new endpoint and asks for a new enrollment`() {
+		endpointChanged()
+		val next = ledger.nextEnrollment()
+		server.update = { failed(ServerOutcome.Gone) }
+		assertEquals(Upkeep.Gone, maintenance.moveEndpoint(FakeWaits()))
+		assertNull(ledger.broken())
+		assertEquals(next, ledger.enrollment())
+		assertNull(ledger.nextEnrollment())
+	}
+
+	@Test
+	fun `a second endpoint change during a move whose record is gone is moved to instead`() {
+		endpointChanged()
+		val later = RelayFixtures.enrollment(to = "https://up.example.net/later")
+		server.update = {
+			ledger.endpointChanged("relay-a", later)
+			failed(ServerOutcome.Gone)
+		}
+		assertEquals(Upkeep.Done, maintenance.moveEndpoint(FakeWaits()))
+		assertEquals(RelayBreak.EndpointChanged, ledger.broken())
+		assertEquals(later, ledger.nextEnrollment())
 	}
 
 	@Test
