@@ -131,6 +131,17 @@ class RelaySignOutTest {
 		assertNull(ledger.orphans())
 	}
 
+	@Test
+	fun `nothing is registered once a pairing is being torn down`() {
+		bench.pair("relay-a", token = PAIRED)
+		ledger.recordRegistered(PAIRED)
+		ledger.retire()
+		assertEquals(RelayOutcome.Done, teardown())
+		ledger.acceptResync("relay-a", ts = bench.now + 1, fcmToken = OTHER)
+		assertEquals(RelayOutcome.Done, registrar.register())
+		assertEquals(listOf("unregister $PAIRED $PROFILE"), grindr.calls)
+	}
+
 	@Test(timeout = 20_000)
 	fun `a delete Grindr never answers does not hold sign-out up`() {
 		alarmed(ALARMED)

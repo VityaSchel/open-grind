@@ -32,9 +32,12 @@ object RelayRegistration {
 
 	fun register(context: Context): RelayOutcome = registrar(context).register()
 
-	fun unregisterAllPromptly(context: Context, answered: (RelayOutcome) -> Unit) = waiters.execute {
-		val registrar = registrar(context)
-		answered(queuedCalls.within(RelayRegistrar.PROMPT_LIMIT_MS, registrar::unregisterAll) ?: RelayOutcome.Failed)
+	fun unregisterAllPromptly(context: Context, answered: (RelayOutcome) -> Unit) {
+		RelayPairing.ledger(context).retire()
+		waiters.execute {
+			val registrar = registrar(context)
+			answered(queuedCalls.within(RelayRegistrar.PROMPT_LIMIT_MS, registrar::unregisterAll) ?: RelayOutcome.Failed)
+		}
 	}
 
 	fun deleteOrphans(context: Context): RelayOutcome = registrar(context).deleteOrphans()

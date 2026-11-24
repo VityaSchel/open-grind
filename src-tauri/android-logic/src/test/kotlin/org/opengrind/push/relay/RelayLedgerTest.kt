@@ -105,6 +105,51 @@ class RelayLedgerTest {
 	}
 
 	@Test
+	fun `a replaced token stays tracked although its registration was never answered`() {
+		bench.pair("relay-a", token = "id:a")
+		assertTrue(ledger.acceptResync("relay-a", ts = NOW + 10, fcmToken = "id:b"))
+		assertEquals(setOf("id:a"), ledger.pendingDelete())
+		assertEquals(setOf("id:a", "id:b"), ledger.everyToken())
+	}
+
+	@Test
+	fun `a token that comes back is no longer up for deletion`() {
+		bench.pair("relay-a", token = "id:a")
+		ledger.recordRegistered("id:a")
+		ledger.acceptResync("relay-a", ts = NOW + 10, fcmToken = "id:b")
+		ledger.acceptResync("relay-a", ts = NOW + 20, fcmToken = "id:a")
+		assertEquals("id:a", ledger.fcmToken())
+		assertEquals(setOf("id:b"), ledger.pendingDelete())
+	}
+
+	@Test
+	fun `a token Grindr already deleted is not deleted again once replaced`() {
+		bench.pair("relay-a", token = "id:a")
+		ledger.recordRegistered("id:a")
+		ledger.recordDeleted("id:a")
+		ledger.acceptResync("relay-a", ts = NOW + 10, fcmToken = "id:b")
+		assertEquals(emptySet<String>(), ledger.pendingDelete())
+		assertEquals(setOf("id:b"), ledger.everyToken())
+	}
+
+	@Test
+	fun `a pairing being torn down stays so until it ends, the app starts again or a new one begins`() {
+		ledger.retire()
+		assertFalse(ledger.retiring())
+		bench.pair("relay-a")
+		ledger.retire()
+		assertTrue(ledger.retiring())
+		ledger.unretire()
+		assertFalse(ledger.retiring())
+		ledger.retire()
+		bench.pair("relay-b")
+		assertFalse(ledger.retiring())
+		ledger.retire()
+		ledger.forget()
+		assertFalse(ledger.retiring())
+	}
+
+	@Test
 	fun `a resync with the same token only advances the timestamp`() {
 		bench.pair("relay-a", token = "id:a")
 		ledger.recordRegistered("id:a")

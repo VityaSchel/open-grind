@@ -78,6 +78,7 @@ class PushPlugin(private val activity: Activity) : Plugin(activity) {
 		offerDeeplink(activity.intent)
 		runCatching { RelaySetup.cancel(activity.applicationContext) }
 		RelayUpkeep.resumeKillSwitch(activity.applicationContext)
+		runCatching { RelayPairing.ledger(activity).unretire() }
 		runCatching { noticeMissingDistributor() }
 		runCatching { resumeOrphanCleanup() }
 		runCatching { if (RelayPairing.paired(activity)) RelayJobService.scheduleDailyCheck(activity) }

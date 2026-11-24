@@ -17,6 +17,7 @@ interface RelayTokenRegistry {
 
 class RelayRegistrar(private val ledger: RelayLedger, private val registry: RelayTokenRegistry) {
 	fun register(): RelayOutcome {
+		if (ledger.retiring()) return RelayOutcome.Done
 		deleteOrphans()
 		val instance = ledger.instance() ?: return RelayOutcome.Unpaired
 		if (!ledger.paired() || ledger.broken() != null) return RelayOutcome.Unpaired

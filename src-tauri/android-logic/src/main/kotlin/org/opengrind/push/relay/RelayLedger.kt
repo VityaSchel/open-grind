@@ -78,6 +78,7 @@ class RelayLedger(
 				remove(SETUP_INSTANCE)
 				remove(UNENROLLS_BARRED)
 				remove(UNFINISHED_STOP)
+				remove(RETIRING)
 			}
 			return previous?.takeIf { it != commitment.instance }
 		}
@@ -231,6 +232,22 @@ class RelayLedger(
 		}
 	}
 
+	fun retire() {
+		synchronized(lock) {
+			if (INSTANCE !in store) return
+			store.edit { putBoolean(RETIRING, true) }
+		}
+	}
+
+	fun unretire() {
+		synchronized(lock) {
+			if (RETIRING !in store) return
+			store.edit { remove(RETIRING) }
+		}
+	}
+
+	fun retiring(): Boolean = synchronized(lock) { store.boolean(RETIRING, fallback = false) }
+
 	fun checkDue(intervalSeconds: Long): Boolean =
 		synchronized(lock) { nowSeconds() - store.long(LAST_CHECK, fallback = 0L) >= intervalSeconds }
 
@@ -336,14 +353,13 @@ class RelayLedger(
 	}
 
 	private fun PreferenceEdit.replaceToken(fcmToken: String) {
-		val replaced = store.string(FCM_TOKEN)?.takeIf { it != fcmToken }
-		val registered = store.strings(REGISTERED)
+		val replaced = store.string(FCM_TOKEN)
+		if (replaced == fcmToken) return
+		val undeleted = replaced?.takeIf { it != store.string(DELETED_TOKEN) }
 		putString(FCM_TOKEN, fcmToken)
-		if (replaced != null) remove(DELETED_TOKEN)
-		if (replaced != null && replaced in registered) {
-			putStrings(REGISTERED, registered - replaced)
-			putStrings(PENDING_DELETE, store.strings(PENDING_DELETE) + replaced)
-		}
+		remove(DELETED_TOKEN)
+		putStrings(REGISTERED, store.strings(REGISTERED) - setOfNotNull(replaced))
+		putStrings(PENDING_DELETE, store.strings(PENDING_DELETE) + setOfNotNull(undeleted) - fcmToken)
 	}
 
 	private fun PreferenceEdit.removeNextEnrollment() {
@@ -379,6 +395,7 @@ class RelayLedger(
 		const val LAST_CHECK = "last_check"
 		const val STOP = "stop"
 		const val UNFINISHED_STOP = "unfinished_stop"
+		const val RETIRING = "retiring"
 		const val SEEN = "seen"
 		const val BROKEN = "broken"
 		const val SETUP_INSTANCE = "setup_instance"
