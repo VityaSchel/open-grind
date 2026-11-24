@@ -3,6 +3,7 @@ package org.opengrind.push.relay
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
 import org.junit.Test
+import org.opengrind.push.MemoryPreferences
 import org.opengrind.push.RelayBreak
 import org.opengrind.push.RelayOutcome
 import org.opengrind.push.relay.FakeServer.Companion.failed
@@ -15,7 +16,8 @@ class RelayMaintenanceTest {
 	private val bench = PairingBench()
 	private val ledger = bench.ledger
 	private val server = FakeServer()
-	private val maintenance = RelayMaintenance(ledger, server)
+	private val alarms = RelayAlarmLog(MemoryPreferences())
+	private val maintenance = RelayMaintenance(ledger, server, alarms)
 	private val record = RelayRecord(P256DH, AUTH)
 	private val other = RelayRecord(SMALL_P256DH, AUTH)
 
@@ -223,6 +225,20 @@ class RelayMaintenanceTest {
 			assertEquals(Upkeep.Done, maintenance.check(force = true))
 			assertEquals(expected, ledger.broken())
 		}
+	}
+
+	@Test
+	fun `a server that raised an alarm is sent no queued unenroll until the user pairs with it again`() {
+		ledger.queueUnenroll(record)
+		alarms.record(RelayAlarm(ts = PairingBench.NOW, reason = "policy:key"), received = PairingBench.NOW)
+		assertEquals(RelayOutcome.Done, maintenance.unenrollOrphans())
+		assertEquals(emptyList<String>(), server.calls)
+		assertEquals(setOf(record), ledger.orphanedRecords())
+
+		bench.pair("relay-b")
+		assertEquals(RelayOutcome.Done, maintenance.unenrollOrphans())
+		assertEquals(listOf("unenroll"), server.calls)
+		assertEquals(emptySet<RelayRecord>(), ledger.orphanedRecords())
 	}
 
 	@Test

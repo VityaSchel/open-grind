@@ -3,6 +3,7 @@ use jni::objects::{JClass, JString};
 use jni::sys::jint;
 use jni::JNIEnv;
 
+use super::guard::settle;
 use super::{Call, Lookup, Outcome};
 use crate::state;
 use crate::storage::{self, AuthStorage, DeviceStorage, StorageBackend};
@@ -83,7 +84,7 @@ fn settled(call: Call, token: &str, profile_id: &str) -> Outcome {
 		.enable_all()
 		.build();
 	match runtime {
-		Ok(runtime) => runtime.block_on(send(&client, call, token)),
+		Ok(runtime) => runtime.block_on(send(&client, call, token, profile_id)),
 		Err(e) => {
 			tracing::warn!("[relay] no runtime: {e}");
 			Outcome::Retry
@@ -91,7 +92,12 @@ fn settled(call: Call, token: &str, profile_id: &str) -> Outcome {
 	}
 }
 
-async fn send(client: &GrindrClient, call: Call, token: &str) -> Outcome {
+async fn send(
+	client: &GrindrClient,
+	call: Call,
+	token: &str,
+	profile_id: &str,
+) -> Outcome {
 	let Some(planned) = call.request(token) else {
 		tracing::warn!("[relay] the token is not a registration pair");
 		return Outcome::Retry;
@@ -100,17 +106,9 @@ async fn send(client: &GrindrClient, call: Call, token: &str) -> Outcome {
 	if let Some(body) = &planned.body {
 		request = request.json(body);
 	}
-	match request.send().await {
-		Ok(response) => {
-			let outcome = call.settled_by(response.status);
-			if outcome != Outcome::Done {
-				tracing::warn!("[relay] {call:?} answered {}", response.status);
-			}
-			outcome
-		}
-		Err(_) => {
-			tracing::warn!("[relay] {call:?} did not reach Grindr");
-			Outcome::Retry
-		}
-	}
+	let sessions = client.session_receiver();
+	settle(call, sessions, profile_id, async {
+		request.send().await.ok().map(|response| response.status)
+	})
+	.await
 }

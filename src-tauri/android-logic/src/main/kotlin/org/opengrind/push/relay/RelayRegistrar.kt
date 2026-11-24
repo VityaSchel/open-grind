@@ -42,12 +42,24 @@ class RelayRegistrar(private val ledger: RelayLedger, private val registry: Rela
 		return if (pairedDeletion == RelayOutcome.Done) orphanDeletion else pairedDeletion
 	}
 
-	fun deleteOrphans(): RelayOutcome {
+	fun deleteOrphans(): RelayOutcome = deleteOrphansBy { token, profileId -> registry.unregister(token, profileId) }
+
+	fun deleteOrphansPromptly(calls: BoundedCalls, nowMs: () -> Long): RelayOutcome {
+		val countdown = Countdown(PROMPT_LIMIT_MS, nowMs)
+		return deleteOrphansBy { token, profileId ->
+			val leftMs = countdown.leftMs()
+			if (leftMs == 0L) return RelayOutcome.Failed
+			calls.within(leftMs) { registry.unregister(token, profileId) } ?: RelayAnswer.Retryable
+		}
+	}
+
+	private inline fun deleteOrphansBy(unregister: (token: String, profileId: String) -> RelayAnswer): RelayOutcome {
 		val orphans = ledger.orphans() ?: return RelayOutcome.Done
 		var undeleted = false
 		for (token in orphans.tokens) {
-			when (registry.unregister(token, orphans.profileId)) {
-				RelayAnswer.Accepted -> ledger.orphanDeleted(token)
+			if (!ledger.orphaned(token, orphans.profileId)) continue
+			when (unregister(token, orphans.profileId)) {
+				RelayAnswer.Accepted -> ledger.orphanDeleted(token, orphans.profileId)
 				RelayAnswer.AccountChanged -> {
 					ledger.dropOrphans(ofProfile = orphans.profileId)
 					return RelayOutcome.Done
@@ -73,5 +85,9 @@ class RelayRegistrar(private val ledger: RelayLedger, private val registry: Rela
 	private fun accountChanged(instance: String): RelayOutcome {
 		ledger.markBroken(RelayBreak.AccountChanged, instance)
 		return RelayOutcome.AccountChanged
+	}
+
+	companion object {
+		const val PROMPT_LIMIT_MS = 20_000L
 	}
 }

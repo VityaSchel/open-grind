@@ -1,7 +1,9 @@
 package org.opengrind.push
 
 import android.content.Context
+import android.os.SystemClock
 import java.util.concurrent.Executors
+import org.opengrind.push.relay.BoundedCalls
 import org.opengrind.push.relay.RelayAnswer
 import org.opengrind.push.relay.RelayRegistrar
 import org.opengrind.push.relay.RelayTokenRegistry
@@ -12,6 +14,8 @@ object RelayRegistration {
 	private const val ACCOUNT_CHANGED = 2
 
 	private val worker = Executors.newSingleThreadExecutor { task -> Thread(task, "opengrind-relay") }
+
+	private val promptCalls = BoundedCalls(Executors.newCachedThreadPool { task -> Thread(task, "opengrind-relay-prompt") })
 
 	private val grindr = object : RelayTokenRegistry {
 		override fun register(token: String, profileId: String) = answer { RelayGrindr.nativeRegister(token, profileId) }
@@ -27,6 +31,9 @@ object RelayRegistration {
 	fun unregisterAll(context: Context): RelayOutcome = registrar(context).unregisterAll()
 
 	fun deleteOrphans(context: Context): RelayOutcome = registrar(context).deleteOrphans()
+
+	fun deleteOrphansPromptly(context: Context): RelayOutcome =
+		registrar(context).deleteOrphansPromptly(promptCalls, SystemClock::elapsedRealtime)
 
 	fun registrar(context: Context) = RelayRegistrar(RelayPairing.ledger(context), grindr)
 

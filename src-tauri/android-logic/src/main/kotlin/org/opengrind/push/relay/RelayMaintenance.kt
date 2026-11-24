@@ -11,7 +11,11 @@ enum class Upkeep(val stop: RelayStop? = null) {
 	Outdated(RelayStop.Outdated),
 }
 
-class RelayMaintenance(private val ledger: RelayLedger, private val server: PushServerCalls) {
+class RelayMaintenance(
+	private val ledger: RelayLedger,
+	private val server: PushServerCalls,
+	private val alarms: RelayAlarmLog,
+) {
 	fun moveEndpoint(waits: EnrollmentWaits): Upkeep {
 		if (ledger.broken() != RelayBreak.EndpointChanged) return Upkeep.Done
 		val instance = ledger.instance() ?: return Upkeep.Done
@@ -47,6 +51,7 @@ class RelayMaintenance(private val ledger: RelayLedger, private val server: Push
 	}
 
 	fun unenrollOrphans(): RelayOutcome {
+		if (alarms.latest() != null && !ledger.paired()) return RelayOutcome.Done
 		var retry = false
 		for (record in ledger.orphanedRecords()) {
 			when (server.unenroll(record).outcome) {

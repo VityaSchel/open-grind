@@ -6,6 +6,7 @@ import android.app.job.JobScheduler
 import android.app.job.JobService
 import android.content.ComponentName
 import android.content.Context
+import android.os.Build
 import java.util.concurrent.TimeUnit
 import org.opengrind.push.relay.Upkeep
 
@@ -69,7 +70,10 @@ class RelayJobService : JobService() {
 			if (due(context)) schedule(context)
 		}
 
-		fun scheduleOrphanCleanup(context: Context) = scheduleJob(context, ORPHAN_JOB_ID)
+		fun scheduleOrphanCleanup(context: Context, expedited: Boolean = false) {
+			if (expedited && scheduledExpedited(context, ORPHAN_JOB_ID)) return
+			scheduleJob(context, ORPHAN_JOB_ID)
+		}
 
 		fun cancelOrphanCleanup(context: Context) = cancelJob(context, ORPHAN_JOB_ID)
 
@@ -89,12 +93,21 @@ class RelayJobService : JobService() {
 		fun cancelUpkeep(context: Context) = UPKEEP_JOB_IDS.forEach { cancelJob(context, it) }
 
 		private fun scheduleJob(context: Context, jobId: Int) {
-			val job = JobInfo.Builder(jobId, ComponentName(context, RelayJobService::class.java))
+			context.getSystemService(JobScheduler::class.java).schedule(onNetwork(context, jobId).build())
+		}
+
+		private fun scheduledExpedited(context: Context, jobId: Int): Boolean {
+			if (Build.VERSION.SDK_INT < Build.VERSION_CODES.S) return false
+			return runCatching {
+				val job = onNetwork(context, jobId).setExpedited(true).build()
+				context.getSystemService(JobScheduler::class.java).schedule(job) == JobScheduler.RESULT_SUCCESS
+			}.getOrDefault(false)
+		}
+
+		private fun onNetwork(context: Context, jobId: Int) =
+			JobInfo.Builder(jobId, ComponentName(context, RelayJobService::class.java))
 				.setRequiredNetworkType(JobInfo.NETWORK_TYPE_ANY)
 				.setPersisted(true)
-				.build()
-			context.getSystemService(JobScheduler::class.java).schedule(job)
-		}
 
 		private fun cancelJob(context: Context, jobId: Int) {
 			context.getSystemService(JobScheduler::class.java).cancel(jobId)

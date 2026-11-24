@@ -62,7 +62,8 @@ object RelayPairing {
 
 	fun orphans(context: Context): OrphanedTokens? = ledger(context).orphans()
 
-	fun orphanDeleted(context: Context, token: String) = ledger(context).orphanDeleted(token)
+	fun orphanDeleted(context: Context, token: String, profileId: String) =
+		ledger(context).orphanDeleted(token, profileId)
 
 	fun dropOrphans(context: Context, ofProfile: String? = null) = ledger(context).dropOrphans(ofProfile)
 
@@ -70,7 +71,7 @@ object RelayPairing {
 
 	fun queueUnenroll(context: Context, record: RelayRecord) = ledger(context).queueUnenroll(record)
 
-	fun maintenance(context: Context) = RelayMaintenance(ledger(context), PushServer)
+	fun maintenance(context: Context) = RelayMaintenance(ledger(context), PushServer, RelayAlarms.log(context))
 
 	internal fun ledger(context: Context) = RelayLedger(
 		store = SharedPreferenceStore(

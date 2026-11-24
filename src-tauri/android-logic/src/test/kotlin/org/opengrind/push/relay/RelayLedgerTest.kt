@@ -321,12 +321,15 @@ class RelayLedgerTest {
 		bench.pair("relay-a", token = "id:t0")
 		bench.pair("relay-b", token = "id:t1")
 		ledger.forget()
-		ledger.orphanDeleted("id:t0")
+		ledger.orphanDeleted("id:t0", PROFILE)
 		assertEquals(setOf("id:t1"), ledger.orphans()?.tokens)
 		val writes = bench.store.writes
-		ledger.orphanDeleted("id:unknown")
+		ledger.orphanDeleted("id:unknown", PROFILE)
+		ledger.orphanDeleted("id:t1", OTHER_PROFILE)
 		assertEquals(writes, bench.store.writes)
-		ledger.orphanDeleted("id:t1")
+		assertTrue(ledger.orphaned("id:t1", PROFILE))
+		assertFalse(ledger.orphaned("id:t1", OTHER_PROFILE))
+		ledger.orphanDeleted("id:t1", PROFILE)
 		assertNull(ledger.orphans())
 		assertEquals(setOf("orphaned_records"), bench.store.values.keys)
 	}

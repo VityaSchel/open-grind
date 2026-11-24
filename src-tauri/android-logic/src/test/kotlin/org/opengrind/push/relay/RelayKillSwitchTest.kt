@@ -16,13 +16,14 @@ class RelayKillSwitchTest {
 	private val bench = PairingBench()
 	private val ledger = bench.ledger
 	private val server = FakeServer()
-	private val maintenance = RelayMaintenance(ledger, server)
-	private val log = mutableListOf<String>()
 	private val alarms = RelayAlarmLog(MemoryPreferences())
+	private val maintenance = RelayMaintenance(ledger, server, alarms)
+	private val log = mutableListOf<String>()
+	private val shutdown = LoggingShutdown(log)
 	private val killSwitch = RelayKillSwitch(
 		ledger = ledger,
 		registrar = bench.registrar,
-		shutdown = LoggingShutdown(log),
+		shutdown = shutdown,
 		alarms = alarms,
 		nowSeconds = { bench.now },
 	)
@@ -114,7 +115,13 @@ class RelayKillSwitchTest {
 		pairedAndRegistered()
 		assertTrue(killSwitch.fireOn(signedAlarm()))
 		assertEquals(
-			listOf("cancel jobs", "unregister distributor relay-a", "schedule orphan cleanup", "leave relay"),
+			listOf(
+				"cancel jobs",
+				"unregister distributor relay-a",
+				"schedule expedited orphan cleanup",
+				"leave relay",
+				"attempt",
+			),
 			log,
 		)
 		assertNull(ledger.instance())
@@ -123,17 +130,47 @@ class RelayKillSwitchTest {
 	}
 
 	@Test
-	fun `an alarm leaves the Grindr delete to the orphan job and sends the server nothing`() {
+	fun `an alarm deletes the token at Grindr at once, after everything else stopped`() {
+		pairedAndRegistered()
+		shutdown.attempt = { bench.registrar.deleteOrphansPromptly(BoundedCalls { it.run() }) { 0L } }
+		killSwitch.fireOn(signedAlarm())
+		assertEquals(listOf("leave relay", "attempt", "grindr delete $TOKEN"), log.takeLast(3))
+		assertNull(ledger.orphans())
+	}
+
+	@Test
+	fun `a process killed before the attempt leaves the token to the job it already scheduled`() {
 		pairedAndRegistered()
 		killSwitch.fireOn(signedAlarm())
 		assertEquals(emptyList<String>(), bench.grindr.calls)
+		assertTrue("schedule expedited orphan cleanup" in log)
 		assertEquals(setOf(TOKEN), ledger.orphans()?.tokens)
-		assertEquals(emptySet<RelayRecord>(), ledger.orphanedRecords())
 
 		assertEquals(RelayOutcome.Done, bench.registrar.deleteOrphans())
 		assertEquals(listOf("unregister $TOKEN $PROFILE"), bench.grindr.calls)
+		assertNull(ledger.orphans())
+	}
+
+	@Test
+	fun `an alarm sends the server nothing, not even an unenroll queued before it`() {
+		val queued = RelayRecord(RelayFixtures.SMALL_P256DH, RelayFixtures.AUTH)
+		ledger.queueUnenroll(queued)
+		pairedAndRegistered()
+		shutdown.attempt = { bench.registrar.deleteOrphansPromptly(BoundedCalls { it.run() }) { 0L } }
+		killSwitch.fireOn(signedAlarm())
+		assertEquals(RelayOutcome.Done, bench.registrar.deleteOrphans())
 		assertEquals(RelayOutcome.Done, maintenance.unenrollOrphans())
 		assertEquals(emptyList<String>(), server.calls)
+		assertEquals(setOf(queued), ledger.orphanedRecords())
+	}
+
+	@Test
+	fun `an alarm with no token left at Grindr attempts nothing`() {
+		pairedAndRegistered()
+		ledger.recordDeleted(TOKEN)
+		killSwitch.fireOn(signedAlarm())
+		assertEquals(listOf("cancel jobs", "unregister distributor relay-a", "leave relay"), log)
+		assertEquals(emptyList<String>(), bench.grindr.calls)
 	}
 
 	@Test
@@ -183,6 +220,8 @@ class RelayKillSwitchTest {
 	}
 
 	private class LoggingShutdown(private val log: MutableList<String>) : RelayShutdown {
+		var attempt: () -> Unit = {}
+
 		override fun cancelJobs() {
 			log += "cancel jobs"
 		}
@@ -191,12 +230,17 @@ class RelayKillSwitchTest {
 			log += "unregister distributor $instance"
 		}
 
-		override fun scheduleOrphanCleanup() {
-			log += "schedule orphan cleanup"
+		override fun scheduleOrphanCleanup(expedited: Boolean) {
+			log += if (expedited) "schedule expedited orphan cleanup" else "schedule orphan cleanup"
 		}
 
 		override fun leaveRelay() {
 			log += "leave relay"
+		}
+
+		override fun deleteOrphansPromptly() {
+			log += "attempt"
+			attempt()
 		}
 	}
 

@@ -66,11 +66,15 @@ object RelayUpkeep {
 			runCatching { UnifiedPush.unregister(context, instance) }
 		}
 
-		override fun scheduleOrphanCleanup() = RelayJobService.scheduleOrphanCleanup(context)
+		override fun scheduleOrphanCleanup(expedited: Boolean) =
+			RelayJobService.scheduleOrphanCleanup(context, expedited)
 
 		override fun leaveRelay() {
 			if (PushSettings.dropFastSource(context, FastSource.Relay)) PushSchedule.follow(context, PushSettings.mode(context))
 		}
+
+		override fun deleteOrphansPromptly() =
+			RelayRegistration.later { RelayRegistration.deleteOrphansPromptly(context) }
 	}
 
 	private class Move(val instance: String, val waits: RelayWaits)

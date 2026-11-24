@@ -46,7 +46,7 @@ internal class FakeGrindr : RelayTokenRegistry {
 	}
 
 	override fun unregister(token: String, profileId: String): RelayAnswer {
-		calls += "unregister $token $profileId"
+		synchronized(calls) { calls += "unregister $token $profileId" }
 		return unregisterAnswer(token)
 	}
 }

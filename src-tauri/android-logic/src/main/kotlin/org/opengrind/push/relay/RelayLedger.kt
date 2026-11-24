@@ -277,9 +277,13 @@ class RelayLedger(
 		}
 	}
 
-	fun orphanDeleted(token: String) {
+	fun orphaned(token: String, profileId: String): Boolean = synchronized(lock) {
+		store.string(ORPHANED_PROFILE) == profileId && token in store.strings(ORPHANED_TOKENS)
+	}
+
+	fun orphanDeleted(token: String, profileId: String) {
 		synchronized(lock) {
-			if (token !in store.strings(ORPHANED_TOKENS)) return
+			if (!orphaned(token, profileId)) return
 			store.edit { withoutOrphan(token) }
 		}
 	}

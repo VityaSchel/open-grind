@@ -7,9 +7,11 @@ interface RelayShutdown {
 
 	fun unregisterDistributor(instance: String)
 
-	fun scheduleOrphanCleanup()
+	fun scheduleOrphanCleanup(expedited: Boolean)
 
 	fun leaveRelay()
+
+	fun deleteOrphansPromptly()
 }
 
 class RelayKillSwitch(
@@ -21,7 +23,7 @@ class RelayKillSwitch(
 ) {
 	fun fireOn(upkeep: Upkeep): Boolean {
 		val stop = upkeep.stop ?: return false
-		stop(stop, deleteAtGrindrNow = true)
+		stop(stop, deleteFirst = true)
 		return true
 	}
 
@@ -31,16 +33,17 @@ class RelayKillSwitch(
 		val alarm = envelope.freshAlarm(pinned, nowSeconds()) ?: return true
 		if (ledger.seenBefore(envelope.signatureHex())) return true
 		alarms.record(alarm, received = nowSeconds())
-		stop(RelayStop.Alarm, deleteAtGrindrNow = false)
+		stop(RelayStop.Alarm, deleteFirst = false)
+		if (ledger.orphans() != null) shutdown.deleteOrphansPromptly()
 		return true
 	}
 
-	private fun stop(stop: RelayStop, deleteAtGrindrNow: Boolean) {
+	private fun stop(stop: RelayStop, deleteFirst: Boolean) {
 		val instance = ledger.instance() ?: return
 		shutdown.cancelJobs()
-		if (deleteAtGrindrNow) registrar.unregisterAll()
+		if (deleteFirst) registrar.unregisterAll()
 		shutdown.unregisterDistributor(instance)
-		if (ledger.forget(unenroll = false)) shutdown.scheduleOrphanCleanup()
+		if (ledger.forget(unenroll = false)) shutdown.scheduleOrphanCleanup(expedited = !deleteFirst)
 		ledger.noteStop(stop)
 		shutdown.leaveRelay()
 	}
