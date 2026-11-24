@@ -11,6 +11,7 @@ class RelayLedger(
 	private val store: PreferenceStore,
 	private val nowSeconds: () -> Long,
 	private val lock: Any = Any(),
+	private val onTokensDropped: (Int) -> Unit = {},
 ) {
 	fun instance(): String? = synchronized(lock) { store.string(INSTANCE) }
 
@@ -34,7 +35,8 @@ class RelayLedger(
 
 	fun registered(): Set<String> = synchronized(lock) { store.strings(REGISTERED) }
 
-	fun pendingDelete(): Set<String> = synchronized(lock) { store.strings(PENDING_DELETE) }
+	fun pendingDelete(ofProfile: String? = null): Set<String> =
+		synchronized(lock) { if (pairedAs(ofProfile)) store.strings(PENDING_DELETE) else emptySet() }
 
 	fun everyToken(): Set<String> = synchronized(lock) {
 		val deleted = store.string(DELETED_TOKEN)
@@ -79,9 +81,9 @@ class RelayLedger(
 		}
 	}
 
-	fun markBroken(reason: RelayBreak, instance: String, relayKeyHex: String? = null) {
+	fun markBroken(reason: RelayBreak, instance: String, relayKeyHex: String? = null, ofProfile: String? = null) {
 		synchronized(lock) {
-			if (store.string(INSTANCE) != instance || BROKEN in store) return
+			if (store.string(INSTANCE) != instance || BROKEN in store || !pairedAs(ofProfile)) return
 			if (relayKeyHex != null && store.string(RELAY_KEY) != relayKeyHex) return
 			store.edit { putString(BROKEN, reason.wire) }
 		}
@@ -183,9 +185,9 @@ class RelayLedger(
 		}
 	}
 
-	fun recordRegistered(token: String) {
+	fun recordRegistered(token: String, ofProfile: String? = null) {
 		synchronized(lock) {
-			if (store.string(INSTANCE) == null) return
+			if (!pairedAs(ofProfile)) return
 			val key = if (store.string(FCM_TOKEN) == token) REGISTERED else PENDING_DELETE
 			store.edit {
 				putStrings(key, store.strings(key) + token)
@@ -194,9 +196,9 @@ class RelayLedger(
 		}
 	}
 
-	fun recordDeleted(token: String) {
+	fun recordDeleted(token: String, ofProfile: String? = null) {
 		synchronized(lock) {
-			if (store.string(INSTANCE) == null) return
+			if (!pairedAs(ofProfile)) return
 			store.edit {
 				putStrings(REGISTERED, store.strings(REGISTERED) - token)
 				putStrings(PENDING_DELETE, store.strings(PENDING_DELETE) - token)
@@ -212,13 +214,12 @@ class RelayLedger(
 			val profileId = store.string(PROFILE_ID)
 			val undeleted = everyToken()
 			val enrolled = enrollment()?.record?.takeIf { unenroll }
+			if (profileId != null && undeleted.isNotEmpty() && profileId != store.string(ORPHANED_PROFILE)) dropOrphans()
 			store.edit {
 				pairingKeys.forEach { key -> remove(key) }
 				if (profileId != null && undeleted.isNotEmpty()) {
-					val sameProfile = store.string(ORPHANED_PROFILE) == profileId
-					val earlier = if (sameProfile) store.strings(ORPHANED_TOKENS) else emptySet()
 					putString(ORPHANED_PROFILE, profileId)
-					putStrings(ORPHANED_TOKENS, earlier + undeleted)
+					putStrings(ORPHANED_TOKENS, store.strings(ORPHANED_TOKENS) + undeleted)
 				}
 				if (enrolled != null) putStrings(ORPHANED_RECORDS, store.strings(ORPHANED_RECORDS) + entryOf(enrolled))
 			}
@@ -292,12 +293,17 @@ class RelayLedger(
 		synchronized(lock) {
 			if (ORPHAN_KEYS.none { it in store }) return
 			if (ofProfile != null && store.string(ORPHANED_PROFILE) != ofProfile) return
+			val dropped = store.strings(ORPHANED_TOKENS).size
 			store.edit {
 				remove(ORPHANED_TOKENS)
 				remove(ORPHANED_PROFILE)
 			}
+			if (dropped > 0) onTokensDropped(dropped)
 		}
 	}
+
+	private fun pairedAs(ofProfile: String?): Boolean =
+		INSTANCE in store && (ofProfile == null || store.string(PROFILE_ID) == ofProfile)
 
 	private fun PreferenceEdit.withoutOrphan(token: String) {
 		val orphans = store.strings(ORPHANED_TOKENS)

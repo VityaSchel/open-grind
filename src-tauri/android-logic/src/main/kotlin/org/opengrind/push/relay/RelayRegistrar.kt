@@ -25,11 +25,12 @@ class RelayRegistrar(private val ledger: RelayLedger, private val registry: Rela
 		ledger.registrationStarting(token)
 		return when (registry.register(token, profileId)) {
 			RelayAnswer.Accepted -> {
-				ledger.recordRegistered(token)
-				val retired = deleteEach(instance = instance, profileId = profileId, tokens = ledger.pendingDelete())
-				if (retired == RelayOutcome.AccountChanged) retired else RelayOutcome.Done
+				ledger.recordRegistered(token, ofProfile = profileId)
+				val retired = ledger.pendingDelete(ofProfile = profileId)
+				val deletion = deleteEach(instance = instance, profileId = profileId, tokens = retired)
+				if (deletion == RelayOutcome.AccountChanged) deletion else RelayOutcome.Done
 			}
-			RelayAnswer.AccountChanged -> accountChanged(instance)
+			RelayAnswer.AccountChanged -> accountChanged(instance = instance, profileId = profileId)
 			RelayAnswer.Retryable -> RelayOutcome.Failed
 		}
 	}
@@ -74,16 +75,16 @@ class RelayRegistrar(private val ledger: RelayLedger, private val registry: Rela
 		var undeleted = false
 		for (token in tokens) {
 			when (registry.unregister(token, profileId)) {
-				RelayAnswer.Accepted -> ledger.recordDeleted(token)
-				RelayAnswer.AccountChanged -> return accountChanged(instance)
+				RelayAnswer.Accepted -> ledger.recordDeleted(token, ofProfile = profileId)
+				RelayAnswer.AccountChanged -> return accountChanged(instance = instance, profileId = profileId)
 				RelayAnswer.Retryable -> undeleted = true
 			}
 		}
 		return if (undeleted) RelayOutcome.Failed else RelayOutcome.Done
 	}
 
-	private fun accountChanged(instance: String): RelayOutcome {
-		ledger.markBroken(RelayBreak.AccountChanged, instance)
+	private fun accountChanged(instance: String, profileId: String): RelayOutcome {
+		ledger.markBroken(RelayBreak.AccountChanged, instance, ofProfile = profileId)
 		return RelayOutcome.AccountChanged
 	}
 

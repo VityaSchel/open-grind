@@ -6,7 +6,8 @@ import org.opengrind.push.RelayCommitment
 internal class PairingBench {
 	val store = MemoryPreferences()
 	var now = NOW
-	val ledger = RelayLedger(store, nowSeconds = { now })
+	val dropped = mutableListOf<Int>()
+	val ledger = RelayLedger(store, nowSeconds = { now }, onTokensDropped = { dropped += it })
 	val grindr = FakeGrindr()
 	val registrar = RelayRegistrar(ledger, grindr)
 

@@ -185,9 +185,8 @@ class PushPlugin(private val activity: Activity) : Plugin(activity) {
 
 	@Command
 	fun unregisterRelay(invoke: Invoke) {
-		val context = activity.applicationContext
-		RelayRegistration.later {
-			when (RelayRegistration.unregisterAll(context)) {
+		RelayRegistration.unregisterAllPromptly(activity.applicationContext) { outcome ->
+			when (outcome) {
 				RelayOutcome.AccountChanged -> invoke.reject(RelayContract.ERROR_ACCOUNT_CHANGED)
 				RelayOutcome.Done, RelayOutcome.Failed, RelayOutcome.Unpaired -> invoke.resolve()
 			}

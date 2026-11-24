@@ -15,7 +15,11 @@ object RelayRegistration {
 
 	private val worker = Executors.newSingleThreadExecutor { task -> Thread(task, "opengrind-relay") }
 
-	private val promptCalls = BoundedCalls(Executors.newCachedThreadPool { task -> Thread(task, "opengrind-relay-prompt") })
+	private val waiters = Executors.newCachedThreadPool { task -> Thread(task, "opengrind-relay-prompt") }
+
+	private val promptCalls = BoundedCalls(waiters)
+
+	private val queuedCalls = BoundedCalls(worker)
 
 	private val grindr = object : RelayTokenRegistry {
 		override fun register(token: String, profileId: String) = answer { RelayGrindr.nativeRegister(token, profileId) }
@@ -28,7 +32,10 @@ object RelayRegistration {
 
 	fun register(context: Context): RelayOutcome = registrar(context).register()
 
-	fun unregisterAll(context: Context): RelayOutcome = registrar(context).unregisterAll()
+	fun unregisterAllPromptly(context: Context, answered: (RelayOutcome) -> Unit) = waiters.execute {
+		val registrar = registrar(context)
+		answered(queuedCalls.within(RelayRegistrar.PROMPT_LIMIT_MS, registrar::unregisterAll) ?: RelayOutcome.Failed)
+	}
 
 	fun deleteOrphans(context: Context): RelayOutcome = registrar(context).deleteOrphans()
 

@@ -5,7 +5,7 @@ const order: string[] = [];
 const { goto, callMethod, caches, preferences, markers, push } = vi.hoisted(
 	() => ({
 		goto: vi.fn(() => Promise.resolve()),
-		callMethod: vi.fn(() => Promise.resolve(null)),
+		callMethod: vi.fn<(method: string) => Promise<unknown>>(),
 		caches: { clearAccountCaches: vi.fn() },
 		preferences: {
 			clearAccountPreferences: vi.fn(() => Promise.resolve()),
@@ -40,14 +40,20 @@ async function freshModule() {
 	return await import("./sign-out");
 }
 
+let sessionAfterSignOut: () => Promise<unknown>;
+
 beforeEach(() => {
 	vi.clearAllMocks();
 	order.length = 0;
+	sessionAfterSignOut = () => Promise.resolve({ profileId: null });
+	push.dropRelayOrphans.mockResolvedValue(undefined);
+	push.forgetRelay.mockResolvedValue(undefined);
 	push.pushAvailableHere.mockReturnValue(true);
 	push.fastModeOptions.mockReturnValue(["addon", "relay"]);
 	push.fcmServiceInstalled.mockResolvedValue(false);
-	callMethod.mockImplementation(() => {
-		order.push("sign_out");
+	callMethod.mockImplementation((method) => {
+		if (method === "current_session") return sessionAfterSignOut();
+		order.push(method);
 		return Promise.resolve(null);
 	});
 	push.deletePushToken.mockImplementation(() => {
@@ -180,6 +186,58 @@ describe("signing out", () => {
 		await module.clearAccountState();
 
 		expect(push.dropRelayOrphans).toHaveBeenCalledOnce();
+	});
+
+	it("drops the leftover tokens after signing out offline", async () => {
+		const module = await freshModule();
+		module.onSignOut(() => Promise.reject(new Error("offline")));
+
+		await module.signOut();
+
+		expect(push.dropRelayOrphans).toHaveBeenCalledOnce();
+		expect(preferences.clearAccountPreferences).toHaveBeenCalled();
+	});
+
+	it("keeps the leftover tokens for the cleanup job while a session remains", async () => {
+		callMethod.mockImplementation((method) =>
+			method === "current_session"
+				? Promise.resolve({ profileId: 101 })
+				: Promise.reject(new Error("no client")),
+		);
+		const module = await freshModule();
+
+		await module.signOut();
+
+		expect(push.forgetRelay).toHaveBeenCalledOnce();
+		expect(push.dropRelayOrphans).not.toHaveBeenCalled();
+		expect(preferences.clearAccountPreferences).toHaveBeenCalled();
+	});
+
+	it("keeps the leftover tokens when it cannot tell whether a session remains", async () => {
+		sessionAfterSignOut = () => Promise.reject(new Error("ipc"));
+		const module = await freshModule();
+
+		await module.signOut();
+
+		expect(push.dropRelayOrphans).not.toHaveBeenCalled();
+		expect(preferences.clearAccountPreferences).toHaveBeenCalled();
+	});
+
+	it("drops the leftover tokens before another account can sign in", async () => {
+		const module = await freshModule();
+		push.dropRelayOrphans.mockImplementation(() => {
+			order.push("dropRelayOrphans");
+			return Promise.resolve();
+		});
+
+		await module.signOut({ destination: "/auth/sign-in/google" });
+		order.push("second account");
+
+		expect(order).toEqual([
+			"sign_out",
+			"dropRelayOrphans",
+			"second account",
+		]);
 	});
 
 	it("clears the account even when the leftover fcm-relay tokens cannot be dropped", async () => {

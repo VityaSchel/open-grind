@@ -13,6 +13,7 @@ class BoundedCalls(private val threads: Executor) {
 		return try {
 			task.get(limitMs.coerceAtLeast(0L), TimeUnit.MILLISECONDS)
 		} catch (e: TimeoutException) {
+			task.cancel(false)
 			null
 		} catch (e: ExecutionException) {
 			null

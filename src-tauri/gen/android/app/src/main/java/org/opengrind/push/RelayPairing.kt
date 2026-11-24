@@ -1,6 +1,7 @@
 package org.opengrind.push
 
 import android.content.Context
+import android.util.Log
 import java.util.concurrent.TimeUnit
 import org.opengrind.push.relay.RelayEnrollment
 import org.opengrind.push.relay.RelayKey
@@ -10,6 +11,7 @@ import org.opengrind.push.relay.RelayRecord
 
 object RelayPairing {
 	private const val PREFERENCES = "org.opengrind.push.relay"
+	private const val TAG = "PushRelay"
 
 	fun instance(context: Context): String? = ledger(context).instance()
 
@@ -79,6 +81,7 @@ object RelayPairing {
 		),
 		nowSeconds = ::nowSeconds,
 		lock = this,
+		onTokensDropped = { count -> Log.w(TAG, "gave up on $count push server tokens still registered at Grindr") },
 	)
 
 	fun nowSeconds(): Long = TimeUnit.MILLISECONDS.toSeconds(System.currentTimeMillis())

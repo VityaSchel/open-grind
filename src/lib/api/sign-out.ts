@@ -1,6 +1,7 @@
 import { goto } from "$app/navigation";
 
 import { clearAccountCaches } from "#lib/api/account-caches.ts";
+import { signedInProfileId } from "#lib/api/current-session.ts";
 import { callMethod } from "#lib/api/methods.ts";
 import { clearAccountPreferences } from "#lib/app-data/preferences.svelte.ts";
 import { inboxLastViewed } from "#lib/chat/inbox-last-viewed.svelte.ts";
@@ -59,7 +60,7 @@ export async function clearAccountState(): Promise<void> {
 			await forgetRelay().catch((error: unknown) => {
 				console.error("Failed to forget the fcm-relay pairing", error);
 			});
-			await dropRelayOrphans().catch((error: unknown) => {
+			await dropUndeletableRelayOrphans().catch((error: unknown) => {
 				console.error(
 					"Failed to drop the leftover fcm-relay tokens",
 					error,
@@ -78,5 +79,18 @@ export async function clearAccountState(): Promise<void> {
 		await clearAccountPreferences();
 	} catch (error) {
 		console.error(error);
+	}
+}
+
+async function dropUndeletableRelayOrphans(): Promise<void> {
+	if (await aSessionMayRemain()) return;
+	await dropRelayOrphans();
+}
+
+async function aSessionMayRemain(): Promise<boolean> {
+	try {
+		return (await signedInProfileId()) !== null;
+	} catch {
+		return true;
 	}
 }
