@@ -22,6 +22,7 @@ sealed interface RelayMessage {
 				"resync" -> resync(ts, root)
 				"proof" -> proof(ts, root)
 				"alarm" -> alarm(ts, root)
+				"reenroll" -> RelayReenroll(ts)
 				else -> null
 			}
 		}
@@ -77,7 +78,9 @@ data class RelayProof(override val ts: Long, val code: String) : RelayMessage
 
 data class RelayAlarm(override val ts: Long, val reason: String) : RelayMessage
 
-fun alarmIsFresh(ts: Long, nowSeconds: Long): Boolean {
+data class RelayReenroll(override val ts: Long) : RelayMessage
+
+fun isFresh(ts: Long, nowSeconds: Long): Boolean {
 	val distance = if (nowSeconds >= ts) (nowSeconds - ts).toULong() else (ts - nowSeconds).toULong()
 	return distance <= RESYNC_SKEW_SECONDS.toULong()
 }

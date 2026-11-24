@@ -6,6 +6,7 @@ import org.opengrind.push.relay.RelayAlarm
 import org.opengrind.push.relay.RelayEnrollment
 import org.opengrind.push.relay.RelayProof
 import org.opengrind.push.relay.RelayPush
+import org.opengrind.push.relay.RelayReenroll
 import org.opengrind.push.relay.RelayResync
 import org.opengrind.push.relay.SignedEnvelope
 import org.unifiedpush.android.connector.FailedReason
@@ -60,7 +61,7 @@ class RelayPushService : PushService() {
 		when (message) {
 			is RelayPush -> notify(context, message)
 			is RelayResync -> resync(context, instance, message)
-			is RelayProof, is RelayAlarm -> Unit
+			is RelayProof, is RelayAlarm, is RelayReenroll -> Unit
 		}
 	}
 

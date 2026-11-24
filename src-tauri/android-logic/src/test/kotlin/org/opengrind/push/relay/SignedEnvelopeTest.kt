@@ -165,6 +165,16 @@ class SignedEnvelopeTest {
 	}
 
 	@Test
+	fun `a signed reenroll splits verifies and decodes`() {
+		val json = """{"type":"reenroll","ts":1793000000}""".toByteArray()
+		val key = RelayFixtures.privateKey(RelayFixtures.REFERENCE_SCALAR)
+		val envelope = SignedEnvelope.split(json + RelayFixtures.rawSignature(json, key))!!
+		assertTrue(envelope.verifiedBy(reference))
+		assertFalse(envelope.verifiedBy(RelayFixtures.smallKey))
+		assertEquals(RelayReenroll(1793000000), envelope.message())
+	}
+
+	@Test
 	fun `split accepts more than 64 and at most 2816 bytes`() {
 		assertNull(SignedEnvelope.split(ByteArray(0)))
 		assertNull(SignedEnvelope.split(ByteArray(64)))

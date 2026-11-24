@@ -75,5 +75,5 @@ class RelayKillSwitch(
 
 fun SignedEnvelope.freshAlarm(key: RelayKey, nowSeconds: Long): RelayAlarm? {
 	val alarm = message() as? RelayAlarm ?: return null
-	return alarm.takeIf { alarmIsFresh(it.ts, nowSeconds) && verifiedBy(key) }
+	return alarm.takeIf { isFresh(it.ts, nowSeconds) && verifiedBy(key) }
 }

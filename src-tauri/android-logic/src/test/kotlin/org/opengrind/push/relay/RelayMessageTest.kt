@@ -263,25 +263,45 @@ class RelayMessageTest {
 	}
 
 	@Test
-	fun `an alarm is fresh within an hour either way`() {
-		val now = 1793000000L
-		for (ts in listOf(now, now - 3600, now + 3600)) {
-			assertTrue("$ts", alarmIsFresh(ts, now))
-		}
-		for (ts in listOf(now - 3601, now + 3601)) {
-			assertFalse("$ts", alarmIsFresh(ts, now))
+	fun `a reenroll carries only its timestamp`() {
+		val parsed = message("""{"type":"reenroll","ts":1793000000}""")
+		assertEquals(RelayReenroll(1793000000), parsed)
+		assertEquals(1793000000L, parsed?.ts)
+	}
+
+	@Test
+	fun `a reenroll ignores unknown fields`() {
+		val json = """{"type":"reenroll","ts":7,"reason":"upgrade","data":{"x":"y"},"fcmToken":"f:x"}"""
+		assertEquals(RelayReenroll(7), message(json))
+	}
+
+	@Test
+	fun `a reenroll without an integer timestamp is not a message`() {
+		for (ts in listOf("", "\"ts\":1793000000.5,", "\"ts\":\"1793000000\",", "\"ts\":null,", "\"ts\":true,")) {
+			assertNull(ts, message("""{"type":"reenroll",$ts"x":1}"""))
 		}
 	}
 
 	@Test
-	fun `alarm freshness never overflows at the extremes`() {
-		assertFalse(alarmIsFresh(Long.MIN_VALUE, Long.MAX_VALUE))
-		assertFalse(alarmIsFresh(Long.MAX_VALUE, Long.MIN_VALUE))
-		assertFalse(alarmIsFresh(Long.MIN_VALUE, 0))
-		assertFalse(alarmIsFresh(0, Long.MAX_VALUE))
-		assertTrue(alarmIsFresh(Long.MAX_VALUE, Long.MAX_VALUE))
-		assertTrue(alarmIsFresh(Long.MIN_VALUE, Long.MIN_VALUE))
-		assertTrue(alarmIsFresh(Long.MAX_VALUE - 3600, Long.MAX_VALUE))
-		assertTrue(alarmIsFresh(Long.MIN_VALUE + 3600, Long.MIN_VALUE))
+	fun `a message is fresh within an hour either way`() {
+		val now = 1793000000L
+		for (ts in listOf(now, now - 3600, now + 3600)) {
+			assertTrue("$ts", isFresh(ts, now))
+		}
+		for (ts in listOf(now - 3601, now + 3601)) {
+			assertFalse("$ts", isFresh(ts, now))
+		}
+	}
+
+	@Test
+	fun `freshness never overflows at the extremes`() {
+		assertFalse(isFresh(Long.MIN_VALUE, Long.MAX_VALUE))
+		assertFalse(isFresh(Long.MAX_VALUE, Long.MIN_VALUE))
+		assertFalse(isFresh(Long.MIN_VALUE, 0))
+		assertFalse(isFresh(0, Long.MAX_VALUE))
+		assertTrue(isFresh(Long.MAX_VALUE, Long.MAX_VALUE))
+		assertTrue(isFresh(Long.MIN_VALUE, Long.MIN_VALUE))
+		assertTrue(isFresh(Long.MAX_VALUE - 3600, Long.MAX_VALUE))
+		assertTrue(isFresh(Long.MIN_VALUE + 3600, Long.MIN_VALUE))
 	}
 }
