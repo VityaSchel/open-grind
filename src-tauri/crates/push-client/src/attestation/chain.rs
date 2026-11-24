@@ -10,7 +10,7 @@ use boring2::x509::store::X509StoreBuilder;
 use boring2::x509::{X509StoreContext, X509};
 use serde_json::Value;
 
-use crate::error::VerificationFailure;
+use crate::error::GateFailure;
 
 const CHAIN_LENGTH: usize = 3;
 
@@ -18,21 +18,21 @@ pub(super) fn leaf_key(
 	x5c: Option<&Value>,
 	root_sha256: &[u8; 32],
 	now: i64,
-) -> Result<PKey<Public>, VerificationFailure> {
+) -> Result<PKey<Public>, GateFailure> {
 	let [leaf, intermediate, root] =
-		decode(x5c).ok_or(VerificationFailure::CertificateChain)?;
+		decode(x5c).ok_or(GateFailure::CertificateChain)?;
 	if sha256(&root) != *root_sha256 {
-		return Err(VerificationFailure::AttestationRoot);
+		return Err(GateFailure::AttestationRoot);
 	}
 	let certificate = |der: &[u8]| {
-		X509::from_der(der).map_err(|_| VerificationFailure::CertificateChain)
+		X509::from_der(der).map_err(|_| GateFailure::CertificateChain)
 	};
 	let leaf = certificate(&leaf)?;
 	let key = leaf
 		.public_key()
 		.ok()
 		.filter(|key| key.id() == Id::RSA)
-		.ok_or(VerificationFailure::CertificateChain)?;
+		.ok_or(GateFailure::CertificateChain)?;
 	let chained = chains_to_root(
 		&leaf,
 		certificate(&intermediate)?,
@@ -42,7 +42,7 @@ pub(super) fn leaf_key(
 	if matches!(chained, Ok(true)) {
 		Ok(key)
 	} else {
-		Err(VerificationFailure::CertificateChain)
+		Err(GateFailure::CertificateChain)
 	}
 }
 

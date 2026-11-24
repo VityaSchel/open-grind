@@ -1,6 +1,6 @@
 use std::collections::BTreeMap;
 
-use super::{alarm_is_fresh, is_registrable_token, RelayMessage};
+use super::{is_fresh, is_registrable_token, RelayMessage};
 use crate::test_support::{
 	reference_key, resync_json, PUSH_JSON, REFERENCE_PUBLIC,
 };
@@ -410,24 +410,46 @@ fn an_alarm_without_an_integer_timestamp_is_not_a_message() {
 }
 
 #[test]
-fn an_alarm_is_fresh_within_an_hour_either_way() {
-	const NOW: i64 = 1793000000;
-	for ts in [NOW, NOW - 3600, NOW + 3600] {
-		assert!(alarm_is_fresh(ts, NOW), "{ts}");
-	}
-	for ts in [NOW - 3601, NOW + 3601] {
-		assert!(!alarm_is_fresh(ts, NOW), "{ts}");
+fn a_reenroll_carries_only_its_timestamp() {
+	let parsed = message(r#"{"type":"reenroll","ts":1793000000}"#);
+	assert_eq!(parsed, Some(RelayMessage::Reenroll { ts: 1793000000 }));
+	assert_eq!(parsed.map(|message| message.ts()), Some(1793000000));
+}
+
+#[test]
+fn a_reenroll_ignores_unknown_fields() {
+	let json = r#"{"type":"reenroll","ts":7,"reason":"upgrade","data":{"x":"y"},"fcmToken":"f:x"}"#;
+	assert_eq!(message(json), Some(RelayMessage::Reenroll { ts: 7 }));
+}
+
+#[test]
+fn a_reenroll_without_an_integer_timestamp_is_not_a_message() {
+	for ts in [None, Some("1793000000.5"), Some(r#""1793000000""#)] {
+		let field = ts.map_or(String::new(), |ts| format!(r#","ts":{ts}"#));
+		let json = format!(r#"{{"type":"reenroll"{field}}}"#);
+		assert_eq!(message(&json), None, "{ts:?}");
 	}
 }
 
 #[test]
-fn alarm_freshness_never_overflows_at_the_extremes() {
-	assert!(!alarm_is_fresh(i64::MIN, i64::MAX));
-	assert!(!alarm_is_fresh(i64::MAX, i64::MIN));
-	assert!(!alarm_is_fresh(i64::MIN, 0));
-	assert!(!alarm_is_fresh(0, i64::MAX));
-	assert!(alarm_is_fresh(i64::MAX, i64::MAX));
-	assert!(alarm_is_fresh(i64::MIN, i64::MIN));
-	assert!(alarm_is_fresh(i64::MAX - 3600, i64::MAX));
-	assert!(alarm_is_fresh(i64::MIN + 3600, i64::MIN));
+fn a_message_is_fresh_within_an_hour_either_way() {
+	const NOW: i64 = 1793000000;
+	for ts in [NOW, NOW - 3600, NOW + 3600] {
+		assert!(is_fresh(ts, NOW), "{ts}");
+	}
+	for ts in [NOW - 3601, NOW + 3601] {
+		assert!(!is_fresh(ts, NOW), "{ts}");
+	}
+}
+
+#[test]
+fn freshness_never_overflows_at_the_extremes() {
+	assert!(!is_fresh(i64::MIN, i64::MAX));
+	assert!(!is_fresh(i64::MAX, i64::MIN));
+	assert!(!is_fresh(i64::MIN, 0));
+	assert!(!is_fresh(0, i64::MAX));
+	assert!(is_fresh(i64::MAX, i64::MAX));
+	assert!(is_fresh(i64::MIN, i64::MIN));
+	assert!(is_fresh(i64::MAX - 3600, i64::MAX));
+	assert!(is_fresh(i64::MIN + 3600, i64::MIN));
 }

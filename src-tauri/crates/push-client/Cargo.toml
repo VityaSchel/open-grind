@@ -16,6 +16,7 @@ e2e-root = []
 base64 = "0.22"
 boring2 = "4.15.11"
 bytes = "1"
+der = { version = "0.7", features = ["oid"] }
 http = "1"
 http-body-util = "0.1"
 hyper = { version = "1", features = ["client", "http1"] }

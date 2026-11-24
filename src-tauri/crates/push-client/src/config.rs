@@ -1,4 +1,6 @@
 use std::collections::BTreeSet;
+#[cfg(test)]
+use std::net::SocketAddr;
 
 use boring2::x509::X509;
 use http::uri::{Scheme, Uri};
@@ -7,6 +9,7 @@ use relay_protocol::RelayKey;
 use crate::keys::{ServerKeys, VapidKey};
 use crate::transport::web_pki_roots;
 
+const OFFICIAL_ORIGIN: &str = "https://push.opengrind.org";
 const DIGEST_PREFIX: &str = "sha256:";
 const DIGEST_HEX_LENGTH: usize = 64;
 
@@ -26,6 +29,7 @@ pub enum Anchors<'a> {
 pub struct OfficialAnchors<'a> {
 	pub attestation_root_sha256: &'a str,
 	pub approved_digests: &'a [&'a str],
+	pub tokens_from: i64,
 	pub project_id: &'a str,
 }
 
@@ -40,8 +44,10 @@ pub struct CustomAnchors<'a> {
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum ConfigError {
 	Url,
+	OfficialUrl,
 	AttestationRoot,
 	ApprovedDigest,
+	TokensFrom,
 	ProjectId,
 	RelayKey,
 	VapidKey,
@@ -55,17 +61,25 @@ pub(crate) struct Endpoint {
 	pub authority: String,
 	pub host: String,
 	pub port: u16,
+	#[cfg(test)]
+	pub dialed: Option<SocketAddr>,
 }
 
 pub(crate) struct Official {
 	pub root_sha256: [u8; 32],
 	pub approved_digests: BTreeSet<String>,
+	pub tokens_from: i64,
 	pub project_id: String,
+}
+
+pub(crate) struct Custom {
+	pub keys: ServerKeys,
+	pub roots: Vec<X509>,
 }
 
 pub(crate) enum Trust {
 	Official(Official),
-	Custom(ServerKeys),
+	Custom(Custom),
 }
 
 pub(crate) fn is_image_digest(digest: &str) -> bool {
@@ -94,7 +108,13 @@ impl Endpoint {
 				.trim_end_matches(']')
 				.to_owned(),
 			port: authority.port_u16().unwrap_or(443),
+			#[cfg(test)]
+			dialed: None,
 		})
+	}
+
+	pub(crate) fn is_official(&self) -> bool {
+		self.origin == OFFICIAL_ORIGIN
 	}
 }
 
@@ -102,31 +122,28 @@ impl Trust {
 	pub(crate) fn parse(anchors: &Anchors<'_>) -> Result<Trust, ConfigError> {
 		match anchors {
 			Anchors::Official(official) => official_trust(official),
-			Anchors::Custom(custom) => Ok(Trust::Custom(ServerKeys {
-				relay_key: RelayKey::from_hex(custom.relay_key)
-					.ok_or(ConfigError::RelayKey)?,
-				vapid_key: VapidKey::from_base64url(custom.vapid_key)
-					.ok_or(ConfigError::VapidKey)?,
+			Anchors::Custom(custom) => Ok(Trust::Custom(Custom {
+				keys: ServerKeys {
+					relay_key: RelayKey::from_hex(custom.relay_key)
+						.ok_or(ConfigError::RelayKey)?,
+					vapid_key: VapidKey::from_base64url(custom.vapid_key)
+						.ok_or(ConfigError::VapidKey)?,
+				},
+				roots: custom_roots(custom)?,
 			})),
 		}
 	}
 }
 
 #[cfg(not(feature = "e2e-root"))]
-pub(crate) fn trusted_roots(_: &Anchors<'_>) -> Result<Vec<X509>, ConfigError> {
+fn custom_roots(_: &CustomAnchors<'_>) -> Result<Vec<X509>, ConfigError> {
 	Ok(web_pki_roots())
 }
 
 #[cfg(feature = "e2e-root")]
-pub(crate) fn trusted_roots(
-	anchors: &Anchors<'_>,
-) -> Result<Vec<X509>, ConfigError> {
+fn custom_roots(anchors: &CustomAnchors<'_>) -> Result<Vec<X509>, ConfigError> {
 	let mut roots = web_pki_roots();
-	if let Anchors::Custom(CustomAnchors {
-		extra_root: Some(root),
-		..
-	}) = anchors
-	{
+	if let Some(root) = anchors.extra_root {
 		roots.push(
 			X509::from_der(root)
 				.or_else(|_| X509::from_pem(root))
@@ -146,6 +163,9 @@ fn official_trust(anchors: &OfficialAnchors<'_>) -> Result<Trust, ConfigError> {
 	{
 		return Err(ConfigError::ApprovedDigest);
 	}
+	if anchors.tokens_from < 0 {
+		return Err(ConfigError::TokensFrom);
+	}
 	if anchors.project_id.is_empty() {
 		return Err(ConfigError::ProjectId);
 	}
@@ -156,6 +176,7 @@ fn official_trust(anchors: &OfficialAnchors<'_>) -> Result<Trust, ConfigError> {
 			.iter()
 			.map(|&digest| digest.to_owned())
 			.collect(),
+		tokens_from: anchors.tokens_from,
 		project_id: anchors.project_id.to_owned(),
 	}))
 }

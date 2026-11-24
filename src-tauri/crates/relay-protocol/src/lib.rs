@@ -19,7 +19,7 @@ pub use ledger::{
 	Edit, Enrollment, Ledger, OrphanedTokens, RelayBreak, RelayCommitment,
 	Store,
 };
-pub use message::{alarm_is_fresh, is_registrable_token, RelayMessage};
+pub use message::{is_fresh, is_registrable_token, RelayMessage};
 pub use payload::{
 	conversation_posted_id, decide, tap_posted_id, Decision, Notify, PushKind,
 	PushText, Wording,

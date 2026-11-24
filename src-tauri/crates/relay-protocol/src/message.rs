@@ -30,6 +30,9 @@ pub enum RelayMessage {
 		ts: i64,
 		reason: String,
 	},
+	Reenroll {
+		ts: i64,
+	},
 }
 
 impl RelayMessage {
@@ -47,6 +50,7 @@ impl RelayMessage {
 			"resync" => resync(ts, &root),
 			"proof" => proof(ts, &root),
 			"alarm" => alarm(ts, &root),
+			"reenroll" => Some(RelayMessage::Reenroll { ts }),
 			_ => None,
 		}
 	}
@@ -56,7 +60,8 @@ impl RelayMessage {
 			RelayMessage::Push { ts, .. }
 			| RelayMessage::Resync { ts, .. }
 			| RelayMessage::Proof { ts, .. }
-			| RelayMessage::Alarm { ts, .. } => *ts,
+			| RelayMessage::Alarm { ts, .. }
+			| RelayMessage::Reenroll { ts } => *ts,
 		}
 	}
 }
@@ -103,7 +108,7 @@ fn is_alarm_reason(reason: &str) -> bool {
 		)
 }
 
-pub fn alarm_is_fresh(ts: i64, now_seconds: i64) -> bool {
+pub fn is_fresh(ts: i64, now_seconds: i64) -> bool {
 	now_seconds.abs_diff(ts) <= RESYNC_SKEW_SECONDS.unsigned_abs()
 }
 

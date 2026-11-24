@@ -229,6 +229,21 @@ fn a_signed_alarm_splits_verifies_and_decodes() {
 }
 
 #[test]
+fn a_signed_reenroll_splits_verifies_and_decodes() {
+	let json = r#"{"type":"reenroll","ts":1793000000}"#;
+	let key = private_key(&bytes(REFERENCE_SCALAR));
+	let plaintext =
+		[json.as_bytes(), &raw_signature(json.as_bytes(), &key)].concat();
+	let envelope = SignedEnvelope::split(&plaintext).unwrap();
+	assert!(envelope.verify(&reference_key()));
+	assert!(!envelope.verify(&small_key()));
+	assert_eq!(
+		envelope.message(),
+		Some(RelayMessage::Reenroll { ts: 1793000000 })
+	);
+}
+
+#[test]
 fn split_accepts_more_than_64_and_at_most_2816_bytes() {
 	assert_eq!(SignedEnvelope::split(&[]), None);
 	assert_eq!(SignedEnvelope::split(&[0; 64]), None);

@@ -1,4 +1,5 @@
 use std::convert::Infallible;
+use std::future::pending;
 use std::sync::atomic::{AtomicU32, Ordering};
 use std::sync::{Arc, Mutex, OnceLock};
 use std::time::{SystemTime, UNIX_EPOCH};
@@ -14,11 +15,14 @@ use boring2::pkey::{PKey, Private};
 use boring2::rsa::Rsa;
 use boring2::sha::sha256;
 use boring2::sign::Signer;
-use boring2::ssl::{SslAcceptor, SslMethod};
-use boring2::x509::extension::{
-	BasicConstraints, KeyUsage, SubjectAlternativeName,
+use boring2::ssl::{
+	PrivateKeyMethod, PrivateKeyMethodError, SslAcceptor, SslMethod, SslRef,
+	SslSignatureAlgorithm, SslVersion,
 };
-use boring2::x509::{X509Builder, X509NameBuilder, X509};
+use boring2::x509::extension::{
+	BasicConstraints, ExtendedKeyUsage, KeyUsage, SubjectAlternativeName,
+};
+use boring2::x509::{X509Builder, X509Extension, X509NameBuilder, X509};
 use bytes::Bytes;
 use http_body_util::{BodyExt, Full};
 use hyper::body::Incoming;
@@ -38,6 +42,8 @@ pub(crate) const DIGEST: &str =
 	"sha256:1111111111111111111111111111111111111111111111111111111111111111";
 pub(crate) const NEXT_DIGEST: &str =
 	"sha256:2222222222222222222222222222222222222222222222222222222222222222";
+pub(crate) const UNLISTED_DIGEST: &str =
+	"sha256:dddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddd";
 pub(crate) const RELAY_KEY: &str = concat!(
 	"046b17d1f2e12c4247f8bce6e563a440f277037d812deb33a0f4a13945d898c296",
 	"4fe342e2fe1a7f9b8ee7eb4a7c0f9e162bce33576b315ececbb6406837bf51f5",
@@ -49,6 +55,30 @@ pub(crate) const VAPID_KEY: &str = concat!(
 pub(crate) const KEYS_NONCE: &str =
 	"push-keys-v1:DLJFq81XsDntJc8svOCPXNXi3AHTrx4QGMEZBOVIDOk";
 pub(crate) const DAY: i64 = 86_400;
+pub(crate) const GO_HOST: &str = "push.opengrind.org";
+pub(crate) const GO_BOOT: i64 = 1_795_521_600;
+const GO_CERTIFICATE: &str = concat!(
+	"3082017c30820123a003020102020101300a06082a8648ce3d040302301d311b30190603",
+	"5504031312707573682e6f70656e6772696e642e6f7267301e170d323631313234313130",
+	"3030305a170d3236313230383131303030305a301d311b30190603550403131270757368",
+	"2e6f70656e6772696e642e6f72673059301306072a8648ce3d020106082a8648ce3d0301",
+	"07034200",
+	"04fec66f519673f6c7afc3ee05afe44d9a2f4735b003e8aeb5e668283e4742f29324f200",
+	"1365fc7ee833651d5401de9dbfaf7fa309044023a0a25768cb948ca01ea3543052300e06",
+	"03551d0f0101ff04040302078030130603551d25040c300a06082b06010505070301300c",
+	"0603551d130101ff04023000301d0603551d11041630148212707573682e6f70656e6772",
+	"696e642e6f7267300a06082a8648ce3d0403020347003044022016d4ea46009e6b7539fc",
+	"429ffadbba2aec47dcd757d39e50ab1ad93b019339b7022022abb1b639b2ed4fc7ee46f7",
+	"501d5f92a0dac7acbf67cfa5721eb5b8289bd4be",
+);
+
+pub(crate) fn go_certificate() -> X509 {
+	let der: Vec<u8> = (0..GO_CERTIFICATE.len())
+		.step_by(2)
+		.map(|at| u8::from_str_radix(&GO_CERTIFICATE[at..at + 2], 16).unwrap())
+		.collect();
+	X509::from_der(&der).unwrap()
+}
 
 pub(crate) fn now() -> i64 {
 	SystemTime::now()
@@ -299,6 +329,58 @@ pub(crate) fn claims(claims: Claims<'_>) -> Value {
 	})
 }
 
+pub(crate) fn debug_image_claims(filling: Claims<'_>) -> Value {
+	json!({
+		"aud": filling.audience,
+		"exp": filling.issued + 3600,
+		"iat": filling.issued,
+		"iss": "https://confidentialcomputing.googleapis.com",
+		"nbf": filling.issued,
+		"sub": "https://www.googleapis.com/compute/v1/projects/synthetic/zones/synthetic/instances/synthetic",
+		"eat_nonce": [filling.tls_nonce, filling.keys_nonce],
+		"eat_profile": "https://cloud.google.com/confidential-computing/confidential-space/docs/reference/token-claims",
+		"secboot": true,
+		"oemid": 11129,
+		"hwmodel": "GCP_AMD_SEV",
+		"swname": "CONFIDENTIAL_SPACE",
+		"swversion": ["990100"],
+		"dbgstat": "enabled",
+		"submods": {
+			"confidential_space": {
+				"monitoring_enabled": {"memory": false}
+			},
+			"container": {
+				"image_reference": "registry.example/synthetic@sha256:synthetic",
+				"image_digest": filling.digest,
+				"restart_policy": "Always",
+				"image_id": "sha256:synthetic",
+				"env": {
+					"HOSTNAME": "synthetic",
+					"PATH": "/synthetic/bin",
+					"SSL_CERT_FILE": "/synthetic/certificates"
+				},
+				"args": ["/synthetic"]
+			},
+			"gce": {
+				"zone": "synthetic-zone",
+				"project_id": PROJECT,
+				"project_number": "100000000001",
+				"instance_name": "synthetic",
+				"instance_id": "1000000000000000001"
+			}
+		},
+		"google_service_accounts": ["synthetic@service-account.example"]
+	})
+}
+
+pub(crate) fn production_claims(filling: Claims<'_>) -> Value {
+	let mut claims = debug_image_claims(filling);
+	claims["dbgstat"] = json!("disabled-since-boot");
+	claims["submods"]["confidential_space"]["support_attributes"] =
+		json!(["LATEST", "STABLE", "USABLE"]);
+	claims
+}
+
 #[derive(Debug, Clone)]
 pub(crate) struct Seen {
 	pub connection: usize,
@@ -317,10 +399,12 @@ impl Seen {
 	}
 }
 
+#[derive(Clone)]
 pub(crate) struct Answer {
 	pub status: u16,
 	pub headers: Vec<(&'static str, String)>,
 	pub body: Vec<u8>,
+	pub withheld: bool,
 }
 
 impl Answer {
@@ -329,6 +413,14 @@ impl Answer {
 			status,
 			headers: Vec::new(),
 			body: body.into(),
+			withheld: false,
+		}
+	}
+
+	pub(crate) fn never() -> Answer {
+		Answer {
+			withheld: true,
+			..Answer::new(200, "")
 		}
 	}
 
@@ -341,16 +433,172 @@ impl Answer {
 pub(crate) type Handler =
 	Arc<dyn Fn(&Seen, &[u8; 32]) -> Answer + Send + Sync + 'static>;
 
+pub(crate) fn ca_false() -> X509Extension {
+	BasicConstraints::new().critical().build().unwrap()
+}
+
+pub(crate) fn digital_signature() -> X509Extension {
+	KeyUsage::new()
+		.critical()
+		.digital_signature()
+		.build()
+		.unwrap()
+}
+
+pub(crate) fn server_auth() -> X509Extension {
+	ExtendedKeyUsage::new().server_auth().build().unwrap()
+}
+
+pub(crate) fn names(
+	add: impl FnOnce(&mut SubjectAlternativeName),
+) -> X509Extension {
+	let mut names = SubjectAlternativeName::new();
+	add(&mut names);
+	let builder = X509Builder::new().unwrap();
+	names.build(&builder.x509v3_context(None, None)).unwrap()
+}
+
+pub(crate) fn localhost_only() -> X509Extension {
+	names(|names| {
+		names.dns("localhost");
+	})
+}
+
+pub(crate) struct ServerLeaf {
+	pub valid: (i64, i64),
+	pub signer: Option<PKey<Private>>,
+	pub extensions: Vec<X509Extension>,
+}
+
+impl Default for ServerLeaf {
+	fn default() -> Self {
+		let starts = now() - 3600;
+		ServerLeaf {
+			valid: (starts, starts + 14 * DAY),
+			signer: None,
+			extensions: vec![
+				digital_signature(),
+				server_auth(),
+				ca_false(),
+				localhost_only(),
+			],
+		}
+	}
+}
+
+impl ServerLeaf {
+	pub(crate) fn replacing(
+		replaced: X509Extension,
+		at: ProfileExtension,
+	) -> ServerLeaf {
+		let mut leaf = ServerLeaf::default();
+		leaf.extensions[at as usize] = replaced;
+		leaf
+	}
+
+	pub(crate) fn without(at: ProfileExtension) -> ServerLeaf {
+		let mut leaf = ServerLeaf::default();
+		leaf.extensions.remove(at as usize);
+		leaf
+	}
+
+	pub(crate) fn adding(extension: X509Extension) -> ServerLeaf {
+		let mut leaf = ServerLeaf::default();
+		leaf.extensions.push(extension);
+		leaf
+	}
+
+	pub(crate) fn issue(self, key: &PKey<Private>) -> X509 {
+		let mut name = X509NameBuilder::new().unwrap();
+		name.append_entry_by_nid(Nid::COMMONNAME, "push").unwrap();
+		let name = name.build();
+		let mut builder = X509Builder::new().unwrap();
+		builder.set_version(2).unwrap();
+		let serial = BigNum::from_u32(1).unwrap().to_asn1_integer().unwrap();
+		builder.set_serial_number(&serial).unwrap();
+		builder.set_subject_name(&name).unwrap();
+		builder.set_issuer_name(&name).unwrap();
+		builder.set_pubkey(key).unwrap();
+		builder
+			.set_not_before(&Asn1Time::from_unix(self.valid.0 as _).unwrap())
+			.unwrap();
+		builder
+			.set_not_after(&Asn1Time::from_unix(self.valid.1 as _).unwrap())
+			.unwrap();
+		for extension in self.extensions {
+			builder.append_extension(extension).unwrap();
+		}
+		builder
+			.sign(self.signer.as_ref().unwrap_or(key), MessageDigest::sha256())
+			.unwrap();
+		builder.build()
+	}
+}
+
+#[derive(Clone, Copy)]
+pub(crate) enum ProfileExtension {
+	KeyUsage,
+	ExtendedKeyUsage,
+	BasicConstraints,
+	SubjectAltName,
+}
+
 pub(crate) struct Identity {
 	key: PKey<Private>,
 	certificate: X509,
+	extra_chain: Vec<X509>,
+	signing_key: Option<PKey<Private>>,
+	oldest: SslVersion,
+	newest: SslVersion,
 }
 
 impl Identity {
-	pub(crate) fn self_signed() -> Identity {
+	fn of(key: PKey<Private>, certificate: X509) -> Identity {
+		Identity {
+			key,
+			certificate,
+			extra_chain: Vec::new(),
+			signing_key: None,
+			oldest: SslVersion::TLS1_2,
+			newest: SslVersion::TLS1_3,
+		}
+	}
+
+	pub(crate) fn speaking_at_most(mut self, newest: SslVersion) -> Identity {
+		self.oldest = SslVersion::TLS1;
+		self.newest = newest;
+		self
+	}
+
+	pub(crate) fn speaking_only(mut self, version: SslVersion) -> Identity {
+		self.oldest = version;
+		self.newest = version;
+		self
+	}
+
+	pub(crate) fn official() -> Identity {
+		Identity::leaf(ServerLeaf::default())
+	}
+
+	pub(crate) fn leaf(leaf: ServerLeaf) -> Identity {
 		let key = ec_key();
-		let certificate = issue(Issue::new("push.opengrind.org", &key));
-		Identity { key, certificate }
+		let certificate = leaf.issue(&key);
+		Identity::of(key, certificate)
+	}
+
+	pub(crate) fn followed_by(mut self, certificate: X509) -> Identity {
+		self.extra_chain.push(certificate);
+		self
+	}
+
+	pub(crate) fn signing_with(mut self, key: PKey<Private>) -> Identity {
+		self.signing_key = Some(key);
+		self
+	}
+
+	pub(crate) fn signing_with_its_own_key(mut self) -> Identity {
+		self.signing_key = Some(self.key.clone());
+		self
 	}
 
 	pub(crate) fn web_pki() -> Identity {
@@ -361,7 +609,7 @@ impl Identity {
 			dns: &["localhost"],
 			..Issue::new("localhost", &key)
 		});
-		Identity { key, certificate }
+		Identity::of(key, certificate)
 	}
 
 	pub(crate) fn emulator_host() -> Identity {
@@ -372,7 +620,11 @@ impl Identity {
 			ips: &["10.0.2.2", "127.0.0.1"],
 			..Issue::new("fcm-relay e2e", &key)
 		});
-		Identity { key, certificate }
+		Identity::of(key, certificate)
+	}
+
+	pub(crate) fn certificate(&self) -> &X509 {
+		&self.certificate
 	}
 
 	pub(crate) fn spki_sha256(&self) -> [u8; 32] {
@@ -387,11 +639,59 @@ impl Identity {
 	}
 
 	fn acceptor(&self) -> SslAcceptor {
-		let mut builder =
-			SslAcceptor::mozilla_intermediate_v5(SslMethod::tls()).unwrap();
+		let mut builder = if self.newest == SslVersion::TLS1_3 {
+			SslAcceptor::mozilla_intermediate_v5(SslMethod::tls())
+		} else {
+			SslAcceptor::mozilla_intermediate(SslMethod::tls())
+		}
+		.unwrap();
+		builder.set_min_proto_version(Some(self.oldest)).unwrap();
+		builder.set_max_proto_version(Some(self.newest)).unwrap();
 		builder.set_private_key(&self.key).unwrap();
 		builder.set_certificate(&self.certificate).unwrap();
+		for certificate in &self.extra_chain {
+			builder.add_extra_chain_cert(certificate.clone()).unwrap();
+		}
+		if let Some(key) = &self.signing_key {
+			builder.set_private_key_method(SigningKey(key.clone()));
+		}
 		builder.build()
+	}
+}
+
+struct SigningKey(PKey<Private>);
+
+impl PrivateKeyMethod for SigningKey {
+	fn sign(
+		&self,
+		_: &mut SslRef,
+		input: &[u8],
+		algorithm: SslSignatureAlgorithm,
+		output: &mut [u8],
+	) -> Result<usize, PrivateKeyMethodError> {
+		if algorithm != SslSignatureAlgorithm::ECDSA_SECP256R1_SHA256 {
+			return Err(PrivateKeyMethodError::FAILURE);
+		}
+		Signer::new(MessageDigest::sha256(), &self.0)
+			.and_then(|mut signer| signer.sign_oneshot(output, input))
+			.map_err(|_| PrivateKeyMethodError::FAILURE)
+	}
+
+	fn decrypt(
+		&self,
+		_: &mut SslRef,
+		_: &[u8],
+		_: &mut [u8],
+	) -> Result<usize, PrivateKeyMethodError> {
+		Err(PrivateKeyMethodError::FAILURE)
+	}
+
+	fn complete(
+		&self,
+		_: &mut SslRef,
+		_: &mut [u8],
+	) -> Result<usize, PrivateKeyMethodError> {
+		Err(PrivateKeyMethodError::FAILURE)
 	}
 }
 
@@ -428,13 +728,21 @@ impl MockServer {
 		identities: Vec<Identity>,
 		handler: Handler,
 	) -> MockServer {
+		MockServer::accepting(usize::MAX, identities, handler).await
+	}
+
+	pub(crate) async fn accepting(
+		connections: usize,
+		identities: Vec<Identity>,
+		handler: Handler,
+	) -> MockServer {
 		let listener = TcpListener::bind("127.0.0.1:0").await.unwrap();
 		let port = listener.local_addr().unwrap().port();
 		let log = Arc::new(Mutex::new(Vec::new()));
 		let served = log.clone();
 		tokio::spawn(async move {
 			let mut connection = 0;
-			loop {
+			while connection < connections {
 				let Ok((tcp, _)) = listener.accept().await else {
 					return;
 				};
@@ -483,6 +791,9 @@ impl MockServer {
 								};
 								let answer = handler(&seen, &spki);
 								log.lock().unwrap().push(seen);
+								if answer.withheld {
+									pending::<()>().await;
+								}
 								let mut response =
 									Response::builder().status(answer.status);
 								for (name, value) in answer.headers {
@@ -524,6 +835,9 @@ pub(crate) struct Attesting {
 	pub keys: Value,
 	pub alarm: Value,
 	pub pinned_spki: Option<[u8; 32]>,
+	pub shape: fn(Claims<'_>) -> Value,
+	pub edit: fn(&mut Value),
+	pub mint: fn(&Value) -> String,
 }
 
 impl Default for Attesting {
@@ -533,6 +847,9 @@ impl Default for Attesting {
 			keys: json!({"relayKey": RELAY_KEY, "vapidKey": VAPID_KEY}),
 			alarm: Value::Null,
 			pinned_spki: None,
+			shape: claims,
+			edit: |_| {},
+			mint: token,
 		}
 	}
 }
@@ -547,15 +864,14 @@ impl Attesting {
 			"/v1/attestation" => {
 				let audience = format!("https://{}", seen.header("host")?);
 				let spki = self.pinned_spki.as_ref().unwrap_or(spki);
-				Some(Answer::new(
-					200,
-					token(&claims(Claims {
-						audience: &audience,
-						tls_nonce: crate::attestation::tls_nonce(spki),
-						digest: self.digest,
-						..Claims::default()
-					})),
-				))
+				let mut claims = (self.shape)(Claims {
+					audience: &audience,
+					tls_nonce: crate::attestation::tls_nonce(spki),
+					digest: self.digest,
+					..Claims::default()
+				});
+				(self.edit)(&mut claims);
+				Some(Answer::new(200, (self.mint)(&claims)))
 			}
 			"/v1/keys" => Some(Answer::new(200, self.keys.to_string())),
 			"/v1/status" => Some(Answer::new(
@@ -567,28 +883,29 @@ impl Attesting {
 	}
 }
 
-pub(crate) fn bundled_roots_official_client(
-	url: &str,
-	approved_digests: &[&str],
-) -> PushClient {
-	let root = hex(&root_sha256());
-	PushClient::new(&ServerConfig {
-		url,
-		anchors: Anchors::Official(OfficialAnchors {
-			attestation_root_sha256: &root,
-			approved_digests,
-			project_id: PROJECT,
-		}),
-	})
-	.unwrap()
-}
-
 pub(crate) fn official_client(
 	url: &str,
 	approved_digests: &[&str],
 ) -> PushClient {
-	bundled_roots_official_client(url, approved_digests)
-		.trusting(vec![web_root().0.clone()])
+	official_client_from(url, approved_digests, 0)
+}
+
+pub(crate) fn official_client_from(
+	url: &str,
+	approved_digests: &[&str],
+	tokens_from: i64,
+) -> PushClient {
+	let root = hex(&root_sha256());
+	PushClient::unbound(&ServerConfig {
+		url,
+		anchors: Anchors::Official(OfficialAnchors {
+			attestation_root_sha256: &root,
+			approved_digests,
+			tokens_from,
+			project_id: PROJECT,
+		}),
+	})
+	.unwrap()
 }
 
 pub(crate) fn custom_anchors<'a>(

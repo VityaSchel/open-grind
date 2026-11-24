@@ -9,6 +9,8 @@ mod keys;
 #[cfg(test)]
 mod test_support;
 mod transport;
+#[cfg(test)]
+mod trust_scan;
 mod wire;
 
 pub use client::PushClient;
@@ -16,7 +18,8 @@ pub use config::{
 	Anchors, ConfigError, CustomAnchors, OfficialAnchors, ServerConfig,
 };
 pub use error::{
-	Claim, Conflict, PushError, RequestFault, Transient, VerificationFailure,
+	Claim, Conflict, GateFailure, PushError, RequestFault, Transient,
+	VerificationFailure,
 };
 pub use keys::{ServerKeys, VapidKey};
 pub use relay_protocol::Credential;

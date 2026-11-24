@@ -12,9 +12,6 @@ pub(super) struct Jwt<'a> {
 pub(super) fn parse(token: &str) -> Option<Jwt<'_>> {
 	let (signed, signature) = token.rsplit_once('.')?;
 	let (header, claims) = signed.split_once('.')?;
-	if claims.contains('.') {
-		return None;
-	}
 	Some(Jwt {
 		header: object(header)?,
 		claims: Value::Object(object(claims)?),

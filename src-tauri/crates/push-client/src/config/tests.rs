@@ -23,6 +23,7 @@ fn valid(root: &str) -> OfficialAnchors<'_> {
 	OfficialAnchors {
 		attestation_root_sha256: root,
 		approved_digests: &[DIGEST, NEXT_DIGEST],
+		tokens_from: 0,
 		project_id: PROJECT,
 	}
 }
@@ -43,6 +44,7 @@ fn an_origin_url_parses_into_host_port_and_audience() {
 			authority: "push.opengrind.org".to_owned(),
 			host: "push.opengrind.org".to_owned(),
 			port: 443,
+			dialed: None,
 		})
 	);
 	assert_eq!(
@@ -52,6 +54,7 @@ fn an_origin_url_parses_into_host_port_and_audience() {
 			authority: "relay.example.org:8443".to_owned(),
 			host: "relay.example.org".to_owned(),
 			port: 8443,
+			dialed: None,
 		})
 	);
 	assert_eq!(
@@ -145,14 +148,107 @@ fn each_malformed_official_anchor_is_named() {
 }
 
 #[test]
+fn a_negative_token_floor_is_a_config_error() {
+	let root = hex(&root_sha256());
+	let from = |tokens_from: i64| {
+		official(OfficialAnchors {
+			tokens_from,
+			..valid(&root)
+		})
+		.map(|_| ())
+	};
+	for negative in [-1, i64::MIN] {
+		assert_eq!(from(negative), Err(ConfigError::TokensFrom));
+	}
+	for floor in [0, 1, i64::MAX] {
+		assert_eq!(from(floor), Ok(()));
+	}
+}
+
+#[test]
+fn official_anchors_are_bound_to_the_official_origin() {
+	let root = hex(&root_sha256());
+	let built = |url: &str| {
+		PushClient::new(&ServerConfig {
+			url,
+			anchors: Anchors::Official(valid(&root)),
+		})
+		.map(|_| ())
+	};
+	for url in ["https://push.opengrind.org", "https://push.opengrind.org/"] {
+		assert_eq!(built(url), Ok(()), "{url}");
+	}
+	for url in [
+		"https://push.opengrind.org:443",
+		"https://push.opengrind.org:8443",
+		"https://push.opengrind.org.",
+		"https://PUSH.opengrind.org",
+		"https://www.push.opengrind.org",
+		"https://push.opengrind.org.example.org",
+		"https://opengrind.org",
+		"https://push.example.org",
+		"https://localhost",
+		"https://localhost:8443",
+		"https://127.0.0.1",
+	] {
+		assert_eq!(built(url), Err(ConfigError::OfficialUrl), "{url}");
+	}
+	assert_eq!(built("http://push.opengrind.org"), Err(ConfigError::Url));
+}
+
+#[test]
+fn custom_anchors_are_not_bound_to_an_origin() {
+	for url in ["https://push.opengrind.org", "https://relay.example.org"] {
+		assert!(PushClient::new(&ServerConfig {
+			url,
+			anchors: Anchors::Custom(custom_anchors(RELAY_KEY, VAPID_KEY)),
+		})
+		.is_ok());
+	}
+}
+
+#[test]
+fn only_tests_can_leave_the_official_origin() {
+	let source = include_str!("../client.rs");
+	let (shipped, test_only) = source
+		.split_once("#[cfg(test)]\nimpl PushClient {\n\tpub(crate) fn unbound(")
+		.unwrap();
+	assert!(shipped.contains("\n\tfn on_any_origin("));
+	assert_eq!(shipped.matches("on_any_origin(").count(), 2);
+	assert_eq!(test_only.matches("on_any_origin(").count(), 1);
+	assert!(!shipped.contains("unbound"));
+}
+
+#[test]
+fn only_tests_can_dial_another_address() {
+	for (source, uses) in [
+		(include_str!("../config.rs"), 2),
+		(include_str!("../transport.rs"), 1),
+	] {
+		let lines: Vec<&str> = source.lines().map(str::trim).collect();
+		let guarded = lines
+			.windows(2)
+			.filter(|pair| pair[1].contains("dialed"))
+			.filter(|pair| pair[0] == "#[cfg(test)]")
+			.count();
+		assert_eq!(guarded, uses);
+		assert_eq!(source.matches("dialed").count(), uses);
+	}
+	let (shipped, _) = include_str!("../client.rs")
+		.split_once("#[cfg(test)]\nimpl PushClient {")
+		.unwrap();
+	assert!(!shipped.contains("dial"));
+}
+
+#[test]
 fn custom_anchors_parse_into_the_expected_key_set() {
-	let Ok(Trust::Custom(keys)) =
+	let Ok(Trust::Custom(custom)) =
 		Trust::parse(&Anchors::Custom(custom_anchors(RELAY_KEY, VAPID_KEY)))
 	else {
 		panic!("custom anchors did not parse");
 	};
-	assert_eq!(keys.relay_key.hex(), RELAY_KEY);
-	assert_eq!(keys.vapid_key.base64url(), VAPID_KEY);
+	assert_eq!(custom.keys.relay_key.hex(), RELAY_KEY);
+	assert_eq!(custom.keys.vapid_key.base64url(), VAPID_KEY);
 }
 
 #[test]
