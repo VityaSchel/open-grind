@@ -79,6 +79,8 @@ class RelayLedger(
 				remove(UNENROLLS_BARRED)
 				remove(UNFINISHED_STOP)
 				remove(RETIRING)
+				remove(REENROLL_SINCE)
+				remove(REENROLL_TRIES)
 			}
 			return previous?.takeIf { it != commitment.instance }
 		}
@@ -159,10 +161,11 @@ class RelayLedger(
 		}
 	}
 
+	fun seen(signatureHex: String): Boolean = synchronized(lock) { signatureHex in seenRing() }
+
 	fun seenBefore(signatureHex: String): Boolean {
 		synchronized(lock) {
-			val ring = store.string(SEEN)?.split(SEEN_SEPARATOR)?.filter(String::isNotEmpty).orEmpty()
-			val seen = SeenSignatures.remember(ring, signatureHex)
+			val seen = SeenSignatures.remember(seenRing(), signatureHex)
 			if (!seen.repeated) store.edit { putString(SEEN, seen.ring.joinToString(SEEN_SEPARATOR)) }
 			return seen.repeated
 		}
@@ -247,6 +250,44 @@ class RelayLedger(
 	}
 
 	fun retiring(): Boolean = synchronized(lock) { store.boolean(RETIRING, fallback = false) }
+
+	fun reenrollRun(): ReenrollRun? = synchronized(lock) {
+		if (REENROLL_SINCE !in store) return@synchronized null
+		ReenrollRun(
+			number = store.long(REENROLL_NUMBER, 0L),
+			since = store.long(REENROLL_SINCE, 0L),
+			tries = store.long(REENROLL_TRIES, 0L),
+		)
+	}
+
+	fun beginReenroll() {
+		synchronized(lock) {
+			if (INSTANCE !in store) return
+			store.edit {
+				putLong(REENROLL_NUMBER, store.long(REENROLL_NUMBER, 0L) + 1)
+				putLong(REENROLL_SINCE, nowSeconds())
+				putLong(REENROLL_TRIES, 0L)
+			}
+		}
+	}
+
+	fun reenrollTried(run: ReenrollRun) {
+		synchronized(lock) {
+			if (reenrollRun()?.number != run.number) return
+			store.edit { putLong(REENROLL_TRIES, run.tries + 1) }
+		}
+	}
+
+	fun endReenroll(run: ReenrollRun): Boolean {
+		synchronized(lock) {
+			if (reenrollRun()?.number != run.number) return false
+			store.edit {
+				remove(REENROLL_SINCE)
+				remove(REENROLL_TRIES)
+			}
+			return true
+		}
+	}
 
 	fun checkDue(intervalSeconds: Long): Boolean =
 		synchronized(lock) { nowSeconds() - store.long(LAST_CHECK, fallback = 0L) >= intervalSeconds }
@@ -337,6 +378,9 @@ class RelayLedger(
 		}
 	}
 
+	private fun seenRing(): List<String> =
+		store.string(SEEN)?.split(SEEN_SEPARATOR)?.filter(String::isNotEmpty).orEmpty()
+
 	private fun pairedAs(ofProfile: String?): Boolean =
 		INSTANCE in store && (ofProfile == null || store.string(PROFILE_ID) == ofProfile)
 
@@ -396,6 +440,9 @@ class RelayLedger(
 		const val STOP = "stop"
 		const val UNFINISHED_STOP = "unfinished_stop"
 		const val RETIRING = "retiring"
+		const val REENROLL_NUMBER = "reenroll_number"
+		const val REENROLL_SINCE = "reenroll_since"
+		const val REENROLL_TRIES = "reenroll_tries"
 		const val SEEN = "seen"
 		const val BROKEN = "broken"
 		const val SETUP_INSTANCE = "setup_instance"
