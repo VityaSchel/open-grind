@@ -272,7 +272,7 @@ pub async fn push_play_services(app: AppHandle) -> Result<bool, AppError> {
 
 #[tauri::command]
 pub fn push_server() -> PushServerLinks {
-	links(PUSH_SERVER.url)
+	links(&PUSH_SERVER)
 }
 
 #[tauri::command]

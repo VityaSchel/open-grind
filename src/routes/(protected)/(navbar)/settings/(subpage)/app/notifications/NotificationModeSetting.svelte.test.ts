@@ -28,7 +28,7 @@ vi.mock("#lib/app-data/preferences.svelte.ts", async (importOriginal) => ({
 
 const PUSH_SERVER = {
 	host: "push.opengrind.org",
-	privacyPolicy: "https://push.opengrind.org/privacy",
+	privacyPolicy: "https://opengrind.org/privacy#push-opengrind-org",
 };
 
 function option(name: RegExp): HTMLElement {

@@ -38,7 +38,7 @@ const RELAY_SETUP_FAILURES = [
 ] as const;
 const PUSH_SERVER = {
 	host: "push.opengrind.org",
-	privacyPolicy: "https://push.opengrind.org/privacy",
+	privacyPolicy: "https://opengrind.org/privacy#push-opengrind-org",
 };
 
 function pushRejection(reason: string): NativeOverride {

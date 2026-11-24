@@ -102,7 +102,7 @@ describe("the push server consent", () => {
 
 	it.each([
 		["Learn more", "https://opengrind.org/guides/push-service"],
-		["Privacy Policy", "https://push.opengrind.org/privacy"],
+		["Privacy Policy", "https://opengrind.org/privacy#push-opengrind-org"],
 	])("opens %s in the browser", async (name, href) => {
 		const { sheet } = await consent();
 

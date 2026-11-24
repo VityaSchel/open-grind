@@ -27,7 +27,7 @@ export class PushFailure extends Error {
 
 export const PUSH_SERVER = {
 	host: "push.opengrind.org",
-	privacyPolicy: "https://push.opengrind.org/privacy",
+	privacyPolicy: "https://opengrind.org/privacy#push-opengrind-org",
 };
 
 export const UNPAIRED = {

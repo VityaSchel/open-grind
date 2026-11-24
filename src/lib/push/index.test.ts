@@ -94,7 +94,7 @@ describe("the push server commands", () => {
 	it("reads the host and privacy policy of the server the app is built for", async () => {
 		const server = {
 			host: "push.opengrind.org",
-			privacyPolicy: "https://push.opengrind.org/privacy",
+			privacyPolicy: "https://opengrind.org/privacy#push-opengrind-org",
 		};
 		invoke.mockResolvedValue(server);
 		const module = await freshModule();
