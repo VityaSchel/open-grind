@@ -56,6 +56,45 @@ class RelayEnrollerTest {
 		assertEquals(listOf(2_000L, 4_000L, 8_000L, 16_000L, 16_000L), waits.pauses)
 	}
 
+	@Test(timeout = 10_000)
+	fun `a server wait no window can hold ends the enrollment at once`() {
+		for (bootedFor in listOf(0L, 5_000_000L)) {
+			for (afterMs in listOf(
+				Long.MAX_VALUE,
+				Long.MAX_VALUE - 1,
+				Long.MAX_VALUE - bootedFor,
+				Long.MAX_VALUE - RelayEnroller.SEND_WINDOW_MS,
+				ServerReply.MAX_SERVER_WAIT_MS,
+				RelayEnroller.SEND_WINDOW_MS + 1,
+			)) {
+				waits.now = bootedFor
+				server.calls.clear()
+				server.enroll = { retry(afterMs = afterMs) }
+				val enrolled = enroller.enroll(enrollment) as Enrolled.Failed
+				assertEquals(ServerOutcome.Retry(afterMs = afterMs), enrolled.outcome)
+				assertEquals(emptyList<Long>(), waits.pauses)
+				assertEquals(1, server.calls.size)
+			}
+		}
+	}
+
+	@Test
+	fun `a server wait of zero or less falls back to the backoff`() {
+		for (afterMs in listOf(0L, -1L, Long.MIN_VALUE)) {
+			waits.pauses.clear()
+			server.enroll = sequence(retry(afterMs), retry(afterMs), ServerReply(ServerOutcome.Done))
+			assertTrue(enroller.enroll(enrollment) is Enrolled.Ready)
+			assertEquals(listOf(2_000L, 4_000L), waits.pauses)
+		}
+	}
+
+	@Test
+	fun `a server wait is never shorter than a second`() {
+		server.enroll = sequence(retry(afterMs = 1), ServerReply(ServerOutcome.Done))
+		assertTrue(enroller.enroll(enrollment) is Enrolled.Ready)
+		assertEquals(listOf(RelayEnroller.MIN_SERVER_WAIT_MS), waits.pauses)
+	}
+
 	@Test
 	fun `every refusal of the enrollment ends it before any code is awaited`() {
 		for (outcome in listOf(

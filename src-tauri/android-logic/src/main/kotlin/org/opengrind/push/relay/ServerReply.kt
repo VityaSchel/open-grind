@@ -53,6 +53,8 @@ class ServerReply(
 		const val KEYS_CHANGED = 9
 		const val OUTDATED = 10
 
+		const val MAX_SERVER_WAIT_MS = 10L * 60L * 1000L
+
 		val refused = ServerReply(ServerOutcome.Refused)
 
 		fun parse(json: String?): ServerReply {
@@ -72,7 +74,7 @@ class ServerReply(
 
 		private fun outcome(root: JSONObject): ServerOutcome? = when (root.opt("outcome")) {
 			DONE -> ServerOutcome.Done
-			RETRY -> ServerOutcome.Retry(afterMs = (root.opt("retryAfterMs") as? Number)?.toLong()?.takeIf { it >= 0 })
+			RETRY -> ServerOutcome.Retry(afterMs = serverWaitMs(root.opt("retryAfterMs")))
 			UNVERIFIED -> ServerOutcome.Unverified
 			GONE -> ServerOutcome.Gone
 			CREDENTIAL_REJECTED -> ServerOutcome.CredentialRejected
@@ -83,6 +85,16 @@ class ServerReply(
 			KEYS_CHANGED -> ServerOutcome.KeysChanged
 			OUTDATED -> ServerOutcome.Outdated
 			else -> null
+		}
+
+		private fun serverWaitMs(value: Any?): Long? {
+			val asked = when (value) {
+				is Int -> value.toLong()
+				is Long -> value
+				is Number -> value.toDouble().toLong()
+				else -> return null
+			}
+			return asked.takeIf { it > 0 }?.coerceAtMost(MAX_SERVER_WAIT_MS)
 		}
 
 		private fun keys(root: JSONObject): ServerKeys? {

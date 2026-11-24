@@ -40,6 +40,50 @@ class ServerReplyTest {
 	}
 
 	@Test
+	fun `a server wait is capped, including one too large for a Long`() {
+		for (wait in listOf(
+			"600000",
+			"600001",
+			"9223372036854775807",
+			"9223372036854775808",
+			"18446744073709551615",
+			"1e30",
+		)) {
+			assertEquals(
+				wait,
+				ServerOutcome.Retry(afterMs = ServerReply.MAX_SERVER_WAIT_MS),
+				ServerReply.parse("""{"outcome":1,"retryAfterMs":$wait}""").outcome,
+			)
+		}
+		assertEquals(
+			ServerOutcome.Retry(afterMs = 599_999),
+			ServerReply.parse("""{"outcome":1,"retryAfterMs":599999}""").outcome,
+		)
+	}
+
+	@Test
+	fun `a server wait that is not a positive number counts as none`() {
+		val waits = listOf(
+			"0",
+			"-1",
+			"-9223372036854775808",
+			"-9223372036854775809",
+			"-1e30",
+			"0.4",
+			"null",
+			"true",
+			"\"10\"",
+		)
+		for (wait in waits) {
+			assertEquals(
+				wait,
+				ServerOutcome.Retry(afterMs = null),
+				ServerReply.parse("""{"outcome":1,"retryAfterMs":$wait}""").outcome,
+			)
+		}
+	}
+
+	@Test
 	fun `an unreadable answer is a refusal and never a verification failure`() {
 		for (json in listOf(null, "", "nope", "{}", """{"outcome":"0"}""", """{"outcome":11}""", "[0]")) {
 			assertSame(ServerReply.refused.outcome, ServerReply.parse(json).outcome)

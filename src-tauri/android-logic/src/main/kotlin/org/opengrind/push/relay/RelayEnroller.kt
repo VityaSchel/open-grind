@@ -86,14 +86,14 @@ class RelayEnroller(private val server: PushServerCalls, private val waits: Enro
 	}
 
 	private fun retrying(window: Long, call: () -> ServerReply): ServerReply? {
-		val deadline = waits.nowMs() + window
+		val countdown = Countdown(window, waits::nowMs)
 		var backoff = FIRST_BACKOFF_MS
 		while (true) {
 			val reply = call()
 			val retry = reply.outcome as? ServerOutcome.Retry ?: return reply
-			val wait = retry.afterMs ?: backoff
+			val wait = retry.afterMs?.takeIf { it > 0 }?.coerceAtLeast(MIN_SERVER_WAIT_MS) ?: backoff
 			backoff = minOf(backoff * 2, MAX_BACKOFF_MS)
-			if (waits.nowMs() + wait > deadline) return reply
+			if (wait > countdown.leftMs()) return reply
 			if (!waits.pause(wait)) return null
 		}
 	}
@@ -104,6 +104,7 @@ class RelayEnroller(private val server: PushServerCalls, private val waits: Enro
 		const val PROOF_WAIT_MS = 60_000L
 		const val FIRST_BACKOFF_MS = 2_000L
 		const val MAX_BACKOFF_MS = 16_000L
+		const val MIN_SERVER_WAIT_MS = 1_000L
 		val LOOKUP_DELAYS_MS = listOf(2_000L, 4_000L, 8_000L, 16_000L, 32_000L)
 	}
 }
