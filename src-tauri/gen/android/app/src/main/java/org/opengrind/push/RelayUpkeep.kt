@@ -10,42 +10,58 @@ import org.unifiedpush.android.connector.UnifiedPush
 object RelayUpkeep {
 	private val worker = Executors.newSingleThreadExecutor { task -> Thread(task, "opengrind-relay-upkeep") }
 
-	private var moving: Move? = null
+	private var flying: Flight? = null
 
 	fun later(task: () -> Unit) = worker.execute { task() }
 
+	fun opened(context: Context): Upkeep {
+		if (RelayPairing.ledger(context).checkPutOff()) return Upkeep.Done
+		return maintain(context, forceCheck = false)
+	}
+
 	fun maintain(context: Context, forceCheck: Boolean): Upkeep {
 		val moved = moveEndpoint(context)
-		val checked = if (moved.stop != null) moved else RelayPairing.maintenance(context).check(forceCheck)
+		val settled = moved.stop != null || moved == Upkeep.Gone
+		val checked = if (settled) moved else RelayPairing.maintenance(context).check(forceCheck)
 		if (killSwitch(context).fireOn(checked)) return checked
 		RelayJobService.registerIfDue(context)
+		if (checked == Upkeep.Gone) return checked
 		return if (Upkeep.Retry in setOf(moved, checked)) Upkeep.Retry else Upkeep.Done
 	}
 
 	@Synchronized
 	fun proofArrived(instance: String, content: ByteArray): Boolean {
-		val move = moving?.takeIf { it.instance == instance } ?: return false
-		return move.waits.proofArrived(content)
+		val flight = flying?.takeIf { it.instance == instance } ?: return false
+		return flight.waits.proofArrived(content)
 	}
 
 	@Synchronized
 	fun stop() {
-		moving?.waits?.cancel()
+		flying?.waits?.cancel()
+	}
+
+	@Synchronized
+	fun yieldReenrollment() {
+		flying?.takeIf { it.yields }?.waits?.cancel()
+	}
+
+	fun <T> fly(instance: String, waits: RelayWaits, yields: Boolean, run: () -> T): T {
+		val flight = Flight(instance, waits, yields)
+		synchronized(this) {
+			flying?.waits?.cancel()
+			flying = flight
+		}
+		try {
+			return run()
+		} finally {
+			synchronized(this) { if (flying === flight) flying = null }
+		}
 	}
 
 	private fun moveEndpoint(context: Context): Upkeep {
 		val instance = RelayPairing.instance(context) ?: return Upkeep.Done
 		val waits = RelayWaits().apply { relayKey = RelayPairing.relayKey(context) }
-		val move = Move(instance, waits)
-		synchronized(this) {
-			moving?.waits?.cancel()
-			moving = move
-		}
-		try {
-			return RelayPairing.maintenance(context).moveEndpoint(waits)
-		} finally {
-			synchronized(this) { if (moving === move) moving = null }
-		}
+		return fly(instance, waits, yields = false) { RelayPairing.maintenance(context).moveEndpoint(waits) }
 	}
 
 	fun resumeKillSwitch(context: Context) {
@@ -65,6 +81,7 @@ object RelayUpkeep {
 		override fun cancelJobs() {
 			RelayJobService.cancel(context)
 			RelayJobService.cancelUpkeep(context)
+			stop()
 		}
 
 		override fun unregisterDistributor(instance: String) {
@@ -81,5 +98,5 @@ object RelayUpkeep {
 			RelayRegistration.later { RelayRegistration.deleteOrphansPromptly(context) }
 	}
 
-	private class Move(val instance: String, val waits: RelayWaits)
+	private class Flight(val instance: String, val waits: RelayWaits, val yields: Boolean)
 }

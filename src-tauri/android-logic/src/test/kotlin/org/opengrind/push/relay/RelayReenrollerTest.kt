@@ -201,9 +201,14 @@ class RelayReenrollerTest {
 
 	@Test
 	fun `a late resync of the old enrollment does not bring its token back`() {
+		val proof = RelayProof(ts = device.now + 500, code = RelayFixtures.PROOF_CODE)
+		process.waits.proof = proof
 		process.hourlyCheck()
-		assertFalse(ledger.acceptResync("relay-a", ts = process.waits.proof!!.ts, fcmToken = OLD))
-		assertEquals("id:new1", ledger.fcmToken())
+		for (ts in listOf(proof.ts - 400, proof.ts)) {
+			assertFalse(ledger.acceptResync("relay-a", ts = ts, fcmToken = OLD))
+			assertEquals("id:new1", ledger.fcmToken())
+		}
+		assertTrue(ledger.acceptResync("relay-a", ts = proof.ts + 1, fcmToken = "id:new2"))
 	}
 
 	@Test
@@ -284,6 +289,43 @@ class RelayReenrollerTest {
 		process.jobRuns()
 		assertEquals("id:new1", ledger.fcmToken())
 		assertEquals(mapOf("id:new1" to PROFILE), device.grindr.live)
+	}
+
+	@Test
+	fun `opening the app after a crash restart enrolls again at once`() {
+		process.appOpens()
+		assertEquals("id:new1", ledger.fcmToken())
+		assertEquals(mapOf("id:new1" to PROFILE), device.grindr.live)
+	}
+
+	@Test
+	fun `opening the app over and over while enrollment is closed asks to enroll once per fifteen minutes`() {
+		answering("enroll" to retry(afterMs = 30_000))
+		repeat(60 * 60) {
+			process.appOpens()
+			device.now += 1
+		}
+		assertEquals(4, server.calls.count { it == "enroll" })
+	}
+
+	@Test
+	fun `opening the app and the hourly check at once enroll once`() {
+		device.now += 3_600
+		process.appOpens()
+		process.hourlyCheck()
+		assertEquals(1, server.calls.count { it == "enroll" })
+		assertEquals(mapOf("id:new1" to PROFILE), device.grindr.live)
+	}
+
+	@Test
+	fun `the hourly check keeps the run a wake began and the backoff it has reached`() {
+		process.flow.woken()
+		answering("enroll" to retry())
+		process.jobRuns()
+		val run = ledger.reenrollRun()!!
+		assertEquals(1L, run.tries)
+		process.hourlyCheck()
+		assertEquals(run.copy(tries = 2L), ledger.reenrollRun())
 	}
 
 	@Test

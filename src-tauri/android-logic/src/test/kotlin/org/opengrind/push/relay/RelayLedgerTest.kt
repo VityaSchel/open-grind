@@ -167,6 +167,52 @@ class RelayLedgerTest {
 	}
 
 	@Test
+	fun `a new enrollment is committed only to the exact pairing it was made for`() {
+		bench.pair("relay-a", token = "id:t0")
+		val target = ledger.target()!!
+		for (other in listOf(
+			target.copy(instance = "relay-b"),
+			target.copy(profileId = OTHER_PROFILE),
+			target.copy(relayKey = RelayFixtures.smallKey),
+			target.copy(enrollment = RelayFixtures.enrollment(to = "https://up.example.net/other")),
+		)) {
+			assertFalse("$other", ledger.reenrolled(other, "id:t1", proofTs = null))
+			assertFalse("$other", ledger.serves(other))
+		}
+		assertEquals("id:t0", ledger.fcmToken())
+		assertTrue(ledger.reenrolled(target, "id:t1", proofTs = null))
+		assertEquals("id:t1", ledger.fcmToken())
+	}
+
+	@Test
+	fun `a new enrollment is not committed to a pairing that ended or is ending meanwhile`() {
+		for (end in listOf<() -> Unit>(
+			{ ledger.markBroken(RelayBreak.EndpointChanged, "relay-a") },
+			{ ledger.retire() },
+			{ ledger.beginStop(RelayStop.Alarm) },
+			{ ledger.forget() },
+		)) {
+			bench.pair("relay-a", token = "id:t0")
+			val target = ledger.target()!!
+			end()
+			val token = ledger.fcmToken()
+			assertFalse(ledger.reenrolled(target, "id:t1", proofTs = null))
+			assertEquals(token, ledger.fcmToken())
+		}
+	}
+
+	@Test
+	fun `a check is put off for ten minutes at most, however long the server asks`() {
+		bench.pair("relay-a")
+		ledger.putOffCheck(PairingBench.DAY)
+		assertTrue(ledger.checkPutOff())
+		bench.now += 10 * 60 - 1
+		assertTrue(ledger.checkPutOff())
+		bench.now += 1
+		assertFalse(ledger.checkPutOff())
+	}
+
+	@Test
 	fun `a resync with the same token only advances the timestamp`() {
 		bench.pair("relay-a", token = "id:a")
 		ledger.recordRegistered("id:a")
@@ -604,6 +650,11 @@ class RelayLedgerTest {
 		assertFalse(ledger.checkDue(1))
 		bench.now += 1
 		assertTrue(ledger.checkDue(1))
+		ledger.recordChecked()
+		ledger.putOffCheck(60)
+		bench.pair("relay-b")
+		assertTrue(ledger.checkDue(1))
+		assertFalse(ledger.checkPutOff())
 	}
 
 	@Test

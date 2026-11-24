@@ -33,6 +33,7 @@ object RelaySetup {
 	fun begin(activity: Activity, profileId: String, invoke: Invoke) {
 		val context = activity.applicationContext
 		cancel(context)
+		RelayUpkeep.yieldReenrollment()
 		if (UnifiedPush.getDistributors(context).isEmpty()) {
 			return invoke.reject(RelayContract.ERROR_NO_DISTRIBUTOR)
 		}
@@ -40,6 +41,9 @@ object RelaySetup {
 		attempt = started
 		worker.execute { finish(context, started, failureOf { setUp(activity, context, started) }) }
 	}
+
+	@Synchronized
+	fun inProgress(): Boolean = attempt != null
 
 	@Synchronized
 	fun resumed() {
@@ -151,7 +155,7 @@ object RelaySetup {
 			),
 		)
 		replaced?.let { runCatching { UnifiedPush.unregister(context, it) } }
-		RelayJobService.scheduleDailyCheck(context)
+		RelayJobService.scheduleHourlyCheck(context)
 		attempt.instance = null
 		return null
 	}

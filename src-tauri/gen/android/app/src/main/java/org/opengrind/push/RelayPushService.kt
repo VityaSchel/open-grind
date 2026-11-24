@@ -23,6 +23,7 @@ class RelayPushService : PushService() {
 		val arrived = endpoint.pubKeySet?.let { keys -> RelayEnrollment.of(endpoint.url, keys.pubKey, keys.auth) }
 		if (arrived != null && arrived == RelayPairing.enrollment(context)) return
 		RelayPairing.endpointChanged(context, instance, arrived)
+		RelayUpkeep.yieldReenrollment()
 		RelayJobService.scheduleEndpointMove(context)
 	}
 
@@ -48,6 +49,7 @@ class RelayPushService : PushService() {
 	private fun receive(context: Context, instance: String, content: ByteArray) {
 		val envelope = SignedEnvelope.split(content) ?: return
 		if (RelayUpkeep.killSwitch(context).fireOn(envelope)) return
+		if (RelayReenrollment.takes(context, envelope)) return
 		if (RelayPairing.broken(context) != null) return
 		val pinned = RelayPairing.relayKey(context) ?: return
 		val message = envelope.message() ?: return

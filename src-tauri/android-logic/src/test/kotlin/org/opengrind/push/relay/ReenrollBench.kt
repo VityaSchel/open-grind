@@ -145,6 +145,8 @@ internal class ReenrollDevice {
 	}
 }
 
+private const val HOUR = 3_600L
+
 internal class ReenrollProcess(private val device: ReenrollDevice, private val killBefore: Int? = null) {
 	var steps = 0
 		private set
@@ -163,7 +165,17 @@ internal class ReenrollProcess(private val device: ReenrollDevice, private val k
 	val maintenance = RelayMaintenance(ledger, server, alarms)
 
 	fun hourlyCheck() {
-		val upkeep = maintenance.check(force = true)
+		device.now += HOUR
+		check(force = true)
+	}
+
+	fun appOpens() {
+		if (ledger.checkPutOff()) return
+		check(force = false)
+	}
+
+	private fun check(force: Boolean) {
+		val upkeep = maintenance.check(force)
 		if (killSwitch.fireOn(upkeep)) return
 		if (upkeep == Upkeep.Gone) flow.recordGone()
 		device.drain()

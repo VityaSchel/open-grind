@@ -18,6 +18,7 @@ class RelayJobService : JobService() {
 			ORPHAN_JOB_ID -> startOrphanCleanup(params)
 			CHECK_JOB_ID -> startUpkeep(params, forceCheck = true)
 			MOVE_JOB_ID -> startUpkeep(params, forceCheck = false)
+			REENROLL_JOB_ID -> startReenrollment(params)
 			else -> false
 		}
 	}
@@ -52,7 +53,19 @@ class RelayJobService : JobService() {
 		if (!RelayPairing.paired(this)) return false
 		val context = applicationContext
 		RelayUpkeep.later {
-			jobFinished(params, RelayUpkeep.maintain(context, forceCheck) == Upkeep.Retry)
+			val upkeep = RelayUpkeep.maintain(context, forceCheck)
+			if (upkeep == Upkeep.Gone) RelayReenrollment.recordGone(context)
+			jobFinished(params, upkeep == Upkeep.Retry)
+		}
+		return true
+	}
+
+	private fun startReenrollment(params: JobParameters): Boolean {
+		if (!RelayPairing.paired(this)) return false
+		val context = applicationContext
+		RelayUpkeep.later {
+			RelayReenrollment.tryNow(context)
+			jobFinished(params, false)
 		}
 		return true
 	}
@@ -62,15 +75,19 @@ class RelayJobService : JobService() {
 		private const val ORPHAN_JOB_ID = 4714
 		private const val CHECK_JOB_ID = 4715
 		private const val MOVE_JOB_ID = 4716
-		private val UPKEEP_JOB_IDS = setOf(CHECK_JOB_ID, MOVE_JOB_ID)
-		private val CHECK_PERIOD_MS = TimeUnit.DAYS.toMillis(1)
+		private const val REENROLL_JOB_ID = 4717
+		private val UPKEEP_JOB_IDS = setOf(CHECK_JOB_ID, MOVE_JOB_ID, REENROLL_JOB_ID)
+		private val CHECK_PERIOD_MS = TimeUnit.HOURS.toMillis(1)
+		private val CHECK_FLEX_MS = TimeUnit.MINUTES.toMillis(30)
 
 		fun schedule(context: Context) = scheduleJob(context, REGISTER_JOB_ID)
 
 		fun cancel(context: Context) = cancelJob(context, REGISTER_JOB_ID)
 
-		fun registerIfDue(context: Context) {
-			if (due(context)) schedule(context)
+		fun registerIfDue(context: Context): Boolean {
+			if (!due(context)) return false
+			schedule(context)
+			return true
 		}
 
 		fun scheduleOrphanCleanup(context: Context, expedited: Boolean = false) {
@@ -82,12 +99,20 @@ class RelayJobService : JobService() {
 
 		fun scheduleEndpointMove(context: Context) = scheduleJob(context, MOVE_JOB_ID)
 
-		fun scheduleDailyCheck(context: Context) {
+		fun scheduleReenrollment(context: Context, delayMs: Long) {
+			val job = onNetwork(context, REENROLL_JOB_ID).setMinimumLatency(delayMs).build()
+			context.getSystemService(JobScheduler::class.java).schedule(job)
+		}
+
+		fun cancelReenrollment(context: Context) = cancelJob(context, REENROLL_JOB_ID)
+
+		fun scheduleHourlyCheck(context: Context) {
 			val scheduler = context.getSystemService(JobScheduler::class.java)
-			if (scheduler.getPendingJob(CHECK_JOB_ID) != null) return
+			val pending = scheduler.getPendingJob(CHECK_JOB_ID)
+			if (pending?.intervalMillis == CHECK_PERIOD_MS && pending.flexMillis == CHECK_FLEX_MS) return
 			val job = JobInfo.Builder(CHECK_JOB_ID, ComponentName(context, RelayJobService::class.java))
 				.setRequiredNetworkType(JobInfo.NETWORK_TYPE_ANY)
-				.setPeriodic(CHECK_PERIOD_MS)
+				.setPeriodic(CHECK_PERIOD_MS, CHECK_FLEX_MS)
 				.setPersisted(true)
 				.build()
 			scheduler.schedule(job)
@@ -116,13 +141,11 @@ class RelayJobService : JobService() {
 			context.getSystemService(JobScheduler::class.java).cancel(jobId)
 		}
 
-		private fun due(context: Context): Boolean {
-			val token = RelayPairing.fcmToken(context) ?: return false
-			return PushSettings.mode(context) == PushMode.Fast &&
+		private fun due(context: Context): Boolean =
+			PushSettings.mode(context) == PushMode.Fast &&
 				PushSettings.fastSource(context) == FastSource.Relay &&
 				PushSettings.notificationsEnabled(context) &&
 				RelayPairing.broken(context) == null &&
-				token !in RelayPairing.registered(context)
-		}
+				RelayPairing.ledger(context).registrationDue()
 	}
 }

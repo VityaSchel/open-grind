@@ -1,6 +1,7 @@
 package org.opengrind.push.relay
 
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
@@ -8,6 +9,7 @@ import org.opengrind.push.MemoryPreferences
 import org.opengrind.push.RelayBreak
 import org.opengrind.push.RelayOutcome
 import org.opengrind.push.relay.FakeServer.Companion.failed
+import org.opengrind.push.relay.FakeServer.Companion.ready
 import org.opengrind.push.relay.FakeServer.Companion.retry
 import org.opengrind.push.relay.RelayFixtures.AUTH
 import org.opengrind.push.relay.RelayFixtures.P256DH
@@ -150,7 +152,7 @@ class RelayMaintenanceTest {
 	}
 
 	@Test
-	fun `a foreground check runs at most every six hours`() {
+	fun `a check from opening the app runs at most every fifteen minutes`() {
 		bench.pair("relay-a")
 		assertEquals(Upkeep.Done, maintenance.check(force = false))
 		server.calls.clear()
@@ -163,11 +165,12 @@ class RelayMaintenanceTest {
 	}
 
 	@Test
-	fun `an unreachable server is checked again on the next chance`() {
+	fun `an unreachable server is checked again on the next chance a minute later`() {
 		bench.pair("relay-a")
 		server.check = { retry(afterMs = 10_000) }
 		assertEquals(Upkeep.Retry, maintenance.check(force = false))
 		server.check = { ServerReply(ServerOutcome.Done) }
+		bench.now += RelayMaintenance.CHECK_SPACING_SECONDS
 		assertEquals(Upkeep.Done, maintenance.check(force = false))
 	}
 
@@ -177,6 +180,7 @@ class RelayMaintenanceTest {
 		for (outcome in listOf(ServerOutcome.Retry(null), ServerOutcome.Refused, ServerOutcome.Gone)) {
 			server.check = { failed(outcome) }
 			assertEquals(Upkeep.Retry, maintenance.check(force = true))
+			bench.now += RelayMaintenance.CHECK_SPACING_SECONDS
 		}
 		server.check = { failed(ServerOutcome.Unverified) }
 		assertEquals(Upkeep.Unverified, maintenance.check(force = true))
@@ -224,6 +228,124 @@ class RelayMaintenanceTest {
 			assertEquals(Upkeep.Done, maintenance.check(force = true))
 			assertEquals(expected, ledger.broken())
 		}
+	}
+
+	private fun opens() = maintenance.check(force = false)
+
+	private fun hourly() = maintenance.check(force = true)
+
+	@Test
+	fun `the fifteen minutes are not used up by a check that did not get through`() {
+		assertEquals(15 * 60L, RelayMaintenance.CHECK_INTERVAL_SECONDS)
+		bench.pair("relay-a")
+		for (fail in listOf<() -> Unit>(
+			{ server.check = { retry() } },
+			{ server.check = { failed(ServerOutcome.Refused) } },
+			{ server.lookup = { retry() } },
+		)) {
+			server.check = { ServerReply(ServerOutcome.Done) }
+			server.lookup = { ready("id:t1") }
+			bench.now += RelayMaintenance.CHECK_INTERVAL_SECONDS
+			fail()
+			assertEquals(Upkeep.Retry, opens())
+			server.check = { ServerReply(ServerOutcome.Done) }
+			server.lookup = { ready("id:t1") }
+			bench.now += RelayMaintenance.CHECK_SPACING_SECONDS
+			server.calls.clear()
+			assertEquals(Upkeep.Done, opens())
+			assertEquals(listOf("check", "lookup"), server.calls)
+		}
+	}
+
+	@Test
+	fun `opening the app over and over asks a healthy server once per fifteen minutes`() {
+		bench.pair("relay-a")
+		repeat(60 * 60) {
+			opens()
+			bench.now += 1
+		}
+		assertEquals(4, server.calls.count { it == "check" })
+		assertEquals(4, server.calls.count { it == "lookup" })
+	}
+
+	@Test
+	fun `opening the app over and over asks a failing server at most once a minute and no sooner than it asked`() {
+		for ((reply, most) in listOf(retry() to 60, retry(afterMs = 5_000) to 60, retry(afterMs = 300_000) to 12)) {
+			bench.pair("relay-a")
+			ledger.forget()
+			bench.pair("relay-a")
+			bench.now += RelayMaintenance.CHECK_INTERVAL_SECONDS
+			server.calls.clear()
+			server.check = { reply }
+			repeat(60 * 60) {
+				opens()
+				bench.now += 1
+			}
+			assertEquals(most, server.calls.size)
+		}
+	}
+
+	@Test
+	fun `the hourly check runs although the app checked a few minutes ago`() {
+		bench.pair("relay-a")
+		opens()
+		server.calls.clear()
+		bench.now += 5 * 60
+		assertEquals(Upkeep.Done, hourly())
+		assertEquals(listOf("check", "lookup"), server.calls)
+	}
+
+	@Test
+	fun `opening the app and the hourly check at once run once, whichever comes first`() {
+		for (order in listOf(listOf(::opens, ::hourly), listOf(::hourly, ::opens))) {
+			bench.pair("relay-a")
+			bench.now += RelayMaintenance.CHECK_INTERVAL_SECONDS
+			server.calls.clear()
+			order.forEach { it() }
+			assertEquals(listOf("check", "lookup"), server.calls)
+		}
+	}
+
+	@Test
+	fun `an hourly check right after one that failed asks nothing and is tried again`() {
+		bench.pair("relay-a")
+		server.check = { retry() }
+		opens()
+		server.calls.clear()
+		assertEquals(Upkeep.Retry, hourly())
+		assertEquals(emptyList<String>(), server.calls)
+		bench.now += RelayMaintenance.CHECK_SPACING_SECONDS
+		server.check = { ServerReply(ServerOutcome.Done) }
+		assertEquals(Upkeep.Done, hourly())
+		assertEquals(listOf("check", "lookup"), server.calls)
+	}
+
+	@Test
+	fun `a clock set back stops no check`() {
+		bench.pair("relay-a")
+		opens()
+		bench.now -= PairingBench.DAY
+		server.calls.clear()
+		assertEquals(Upkeep.Done, opens())
+		assertEquals(listOf("check", "lookup"), server.calls)
+		server.check = { retry() }
+		bench.now += PairingBench.DAY
+		opens()
+		bench.now -= 2 * PairingBench.DAY
+		server.check = { ServerReply(ServerOutcome.Done) }
+		server.calls.clear()
+		assertEquals(Upkeep.Done, opens())
+		assertEquals(listOf("check", "lookup"), server.calls)
+	}
+
+	@Test
+	fun `a check whose endpoint move was put off is put off too`() {
+		endpointChanged()
+		server.update = { retry(afterMs = 300_000) }
+		assertEquals(Upkeep.Retry, maintenance.moveEndpoint(FakeWaits()))
+		assertTrue(ledger.checkPutOff())
+		bench.now += 300
+		assertFalse(ledger.checkPutOff())
 	}
 
 	@Test

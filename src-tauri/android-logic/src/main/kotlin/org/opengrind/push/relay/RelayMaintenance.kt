@@ -39,16 +39,16 @@ class RelayMaintenance(
 	fun check(force: Boolean): Upkeep {
 		val instance = ledger.instance() ?: return Upkeep.Done
 		val pinned = ledger.relayKey() ?: return Upkeep.Done
-		if (!force && !ledger.checkDue(CHECK_INTERVAL_SECONDS)) return Upkeep.Done
-		when (server.check(pinned).outcome) {
+		if (!ledger.checkDue(if (force) CHECK_SPACING_SECONDS else CHECK_INTERVAL_SECONDS)) return Upkeep.Done
+		if (ledger.checkPutOff()) return Upkeep.Retry
+		when (val outcome = server.check(pinned).outcome) {
 			ServerOutcome.Done -> ledger.clearBreak(instance, RelayBreak.RelayKeyChanged)
 			ServerOutcome.KeysChanged -> ledger.markBroken(RelayBreak.RelayKeyChanged, instance)
 			ServerOutcome.Unverified -> return Upkeep.Unverified
 			ServerOutcome.Outdated -> return Upkeep.Outdated
-			else -> return Upkeep.Retry
+			else -> return putOff(outcome)
 		}
-		ledger.recordChecked()
-		return lookedUp(instance)
+		return lookedUp(instance).also { if (it != Upkeep.Retry) ledger.recordChecked() }
 	}
 
 	fun unenrollOrphans(): RelayOutcome {
@@ -78,14 +78,21 @@ class RelayMaintenance(
 			ServerOutcome.CredentialRejected -> ledger.markBroken(RelayBreak.CredentialRejected, instance)
 			ServerOutcome.Unverified -> return Upkeep.Unverified
 			ServerOutcome.Outdated -> return Upkeep.Outdated
+			is ServerOutcome.Retry -> return putOff(reply.outcome)
 			else -> Unit
 		}
 		return Upkeep.Done
 	}
 
+	private fun putOff(outcome: ServerOutcome): Upkeep {
+		val askedSeconds = (outcome as? ServerOutcome.Retry)?.afterMs?.let { it / MS_PER_SECOND } ?: 0L
+		ledger.putOffCheck(maxOf(askedSeconds, CHECK_SPACING_SECONDS))
+		return Upkeep.Retry
+	}
+
 	private fun settled(instance: String, next: RelayEnrollment, outcome: ServerOutcome): Upkeep {
 		val replacement = when (outcome) {
-			is ServerOutcome.Retry -> return Upkeep.Retry
+			is ServerOutcome.Retry -> return putOff(outcome)
 			ServerOutcome.Unverified -> return Upkeep.Unverified
 			ServerOutcome.Outdated -> return Upkeep.Outdated
 			ServerOutcome.Gone -> return if (ledger.adoptEndpoint(instance, next)) Upkeep.Gone else Upkeep.Done
@@ -103,6 +110,8 @@ class RelayMaintenance(
 	}
 
 	companion object {
-		const val CHECK_INTERVAL_SECONDS = 6 * 60 * 60L
+		const val CHECK_INTERVAL_SECONDS = 15 * 60L
+		const val CHECK_SPACING_SECONDS = 60L
+		private const val MS_PER_SECOND = 1_000L
 	}
 }

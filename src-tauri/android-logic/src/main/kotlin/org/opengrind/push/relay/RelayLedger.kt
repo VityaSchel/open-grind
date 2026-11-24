@@ -86,6 +86,8 @@ class RelayLedger(
 				remove(RETIRING)
 				remove(REENROLL_SINCE)
 				remove(REENROLL_TRIES)
+				remove(LAST_CHECK)
+				remove(CHECK_PUT_OFF_UNTIL)
 			}
 			return previous?.takeIf { it != commitment.instance }
 		}
@@ -333,13 +335,28 @@ class RelayLedger(
 		}
 	}
 
-	fun checkDue(intervalSeconds: Long): Boolean =
-		synchronized(lock) { nowSeconds() - store.long(LAST_CHECK, fallback = 0L) >= intervalSeconds }
+	fun checkDue(intervalSeconds: Long): Boolean = synchronized(lock) {
+		val sinceSeconds = nowSeconds() - store.long(LAST_CHECK, fallback = 0L)
+		sinceSeconds < 0 || sinceSeconds >= intervalSeconds
+	}
+
+	fun putOffCheck(seconds: Long) {
+		synchronized(lock) {
+			if (INSTANCE !in store) return
+			store.edit { putLong(CHECK_PUT_OFF_UNTIL, nowSeconds() + minOf(seconds, MAX_PUT_OFF_SECONDS)) }
+		}
+	}
+
+	fun checkPutOff(): Boolean =
+		synchronized(lock) { store.long(CHECK_PUT_OFF_UNTIL, fallback = 0L) - nowSeconds() in 1..MAX_PUT_OFF_SECONDS }
 
 	fun recordChecked() {
 		synchronized(lock) {
 			if (INSTANCE !in store) return
-			store.edit { putLong(LAST_CHECK, nowSeconds()) }
+			store.edit {
+				putLong(LAST_CHECK, nowSeconds())
+				remove(CHECK_PUT_OFF_UNTIL)
+			}
 		}
 	}
 
@@ -495,6 +512,8 @@ class RelayLedger(
 		const val NEXT_AUTH = "next_auth"
 		const val LAST_RESYNC_TS = "last_resync_ts"
 		const val LAST_CHECK = "last_check"
+		const val CHECK_PUT_OFF_UNTIL = "check_put_off_until"
+		const val MAX_PUT_OFF_SECONDS = 10 * 60L
 		const val STOP = "stop"
 		const val UNFINISHED_STOP = "unfinished_stop"
 		const val RETIRING = "retiring"

@@ -20,6 +20,7 @@ import app.tauri.plugin.Plugin
 import org.json.JSONObject
 import org.opengrind.addon.AddonGate
 import org.opengrind.addon.AddonLaunchCheck
+import org.opengrind.push.relay.Upkeep
 import org.unifiedpush.android.connector.UnifiedPush
 
 private const val NOTIFICATION_ALIAS = "postNotification"
@@ -81,7 +82,7 @@ class PushPlugin(private val activity: Activity) : Plugin(activity) {
 		runCatching { RelayPairing.ledger(activity).unretire() }
 		runCatching { noticeMissingDistributor() }
 		runCatching { resumeOrphanCleanup() }
-		runCatching { if (RelayPairing.paired(activity)) RelayJobService.scheduleDailyCheck(activity) }
+		runCatching { if (RelayPairing.paired(activity)) RelayJobService.scheduleHourlyCheck(activity) }
 		runCatching { PushSchedule.follow(activity, PushSettings.mode(activity)) }
 	}
 
@@ -206,6 +207,7 @@ class PushPlugin(private val activity: Activity) : Plugin(activity) {
 		val context = activity.applicationContext
 		RelayJobService.cancel(context)
 		RelayJobService.cancelUpkeep(context)
+		RelayUpkeep.yieldReenrollment()
 		RelaySetup.cancel(context)
 		RelayPairing.instance(context)?.let { committed ->
 			runCatching { UnifiedPush.unregister(context, committed) }
@@ -236,8 +238,9 @@ class PushPlugin(private val activity: Activity) : Plugin(activity) {
 		noticeMissingDistributor()
 		val context = activity.applicationContext
 		RelayUpkeep.later {
-			RelayUpkeep.maintain(context, forceCheck = false)
+			val upkeep = RelayUpkeep.opened(context)
 			invoke.resolve(relayAnswer().apply { put("stopped", RelayPairing.takeStop(context)?.wire ?: JSONObject.NULL) })
+			if (upkeep == Upkeep.Gone) RelayReenrollment.recordGone(context)
 		}
 	}
 
