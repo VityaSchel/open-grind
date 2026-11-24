@@ -50,7 +50,6 @@ object RelayUpkeep {
 
 	fun killSwitch(context: Context) = RelayKillSwitch(
 		ledger = RelayPairing.ledger(context),
-		registrar = RelayRegistration.registrar(context),
 		shutdown = AndroidShutdown(context),
 		alarms = RelayAlarms.log(context),
 		nowSeconds = RelayPairing::nowSeconds,
@@ -66,8 +65,7 @@ object RelayUpkeep {
 			runCatching { UnifiedPush.unregister(context, instance) }
 		}
 
-		override fun scheduleOrphanCleanup(expedited: Boolean) =
-			RelayJobService.scheduleOrphanCleanup(context, expedited)
+		override fun scheduleOrphanCleanup() = RelayJobService.scheduleOrphanCleanup(context, expedited = true)
 
 		override fun leaveRelay() {
 			if (PushSettings.dropFastSource(context, FastSource.Relay)) PushSchedule.follow(context, PushSettings.mode(context))

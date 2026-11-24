@@ -1,5 +1,9 @@
 package org.opengrind.push.relay
 
+import java.util.Collections
+import java.util.concurrent.CountDownLatch
+import java.util.concurrent.Executors
+import java.util.concurrent.TimeUnit
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
@@ -22,7 +26,6 @@ class RelayKillSwitchTest {
 	private val shutdown = LoggingShutdown(log)
 	private val killSwitch = RelayKillSwitch(
 		ledger = ledger,
-		registrar = bench.registrar,
 		shutdown = shutdown,
 		alarms = alarms,
 		nowSeconds = { bench.now },
@@ -33,6 +36,7 @@ class RelayKillSwitchTest {
 			log += "grindr delete $token"
 			RelayAnswer.Accepted
 		}
+		shutdown.attempt = { bench.registrar.deleteOrphansPromptly(BoundedCalls { it.run() }) { 0L } }
 	}
 
 	private fun failedCheck(outcome: ServerOutcome): Upkeep {
@@ -53,11 +57,19 @@ class RelayKillSwitchTest {
 		)) {
 			assertTrue(killSwitch.fireOn(failedCheck(outcome)))
 			assertEquals(
-				listOf("cancel jobs", "grindr delete $TOKEN", "unregister distributor relay-a", "leave relay"),
+				listOf(
+					"cancel jobs",
+					"unregister distributor relay-a",
+					"schedule orphan cleanup",
+					"leave relay",
+					"attempt",
+					"grindr delete $TOKEN",
+				),
 				log,
 			)
 			assertNull(ledger.instance())
 			assertEquals(emptySet<String>(), ledger.everyToken())
+			assertNull(ledger.orphans())
 			assertEquals(stop, ledger.takeStop())
 		}
 	}
@@ -79,7 +91,13 @@ class RelayKillSwitchTest {
 			bench.grindr.unregisterAnswer = { RelayAnswer.Retryable }
 			assertTrue(killSwitch.fireOn(upkeep))
 			assertEquals(
-				listOf("cancel jobs", "unregister distributor relay-a", "schedule orphan cleanup", "leave relay"),
+				listOf(
+					"cancel jobs",
+					"unregister distributor relay-a",
+					"schedule orphan cleanup",
+					"leave relay",
+					"attempt",
+				),
 				log,
 			)
 			assertEquals(setOf(TOKEN), ledger.orphans()?.tokens)
@@ -118,9 +136,10 @@ class RelayKillSwitchTest {
 			listOf(
 				"cancel jobs",
 				"unregister distributor relay-a",
-				"schedule expedited orphan cleanup",
+				"schedule orphan cleanup",
 				"leave relay",
 				"attempt",
+				"grindr delete $TOKEN",
 			),
 			log,
 		)
@@ -132,7 +151,6 @@ class RelayKillSwitchTest {
 	@Test
 	fun `an alarm deletes the token at Grindr at once, after everything else stopped`() {
 		pairedAndRegistered()
-		shutdown.attempt = { bench.registrar.deleteOrphansPromptly(BoundedCalls { it.run() }) { 0L } }
 		killSwitch.fireOn(signedAlarm())
 		assertEquals(listOf("leave relay", "attempt", "grindr delete $TOKEN"), log.takeLast(3))
 		assertNull(ledger.orphans())
@@ -140,10 +158,11 @@ class RelayKillSwitchTest {
 
 	@Test
 	fun `a process killed before the attempt leaves the token to the job it already scheduled`() {
+		shutdown.attempt = {}
 		pairedAndRegistered()
 		killSwitch.fireOn(signedAlarm())
 		assertEquals(emptyList<String>(), bench.grindr.calls)
-		assertTrue("schedule expedited orphan cleanup" in log)
+		assertTrue("schedule orphan cleanup" in log)
 		assertEquals(setOf(TOKEN), ledger.orphans()?.tokens)
 
 		assertEquals(RelayOutcome.Done, bench.registrar.deleteOrphans())
@@ -156,7 +175,6 @@ class RelayKillSwitchTest {
 		val queued = RelayRecord(RelayFixtures.SMALL_P256DH, RelayFixtures.AUTH)
 		ledger.queueUnenroll(queued)
 		pairedAndRegistered()
-		shutdown.attempt = { bench.registrar.deleteOrphansPromptly(BoundedCalls { it.run() }) { 0L } }
 		killSwitch.fireOn(signedAlarm())
 		assertEquals(RelayOutcome.Done, bench.registrar.deleteOrphans())
 		assertEquals(RelayOutcome.Done, maintenance.unenrollOrphans())
@@ -164,13 +182,61 @@ class RelayKillSwitchTest {
 		assertEquals(setOf(queued), ledger.orphanedRecords())
 	}
 
+	private val stops = listOf<() -> Boolean>(
+		{ killSwitch.fireOn(Upkeep.Unverified) },
+		{ killSwitch.fireOn(Upkeep.Outdated) },
+		{ killSwitch.fireOn(signedAlarm()) },
+	)
+
 	@Test
-	fun `an alarm with no token left at Grindr attempts nothing`() {
-		pairedAndRegistered()
-		ledger.recordDeleted(TOKEN)
-		killSwitch.fireOn(signedAlarm())
-		assertEquals(listOf("cancel jobs", "unregister distributor relay-a", "leave relay"), log)
-		assertEquals(emptyList<String>(), bench.grindr.calls)
+	fun `a stop with no token left at Grindr attempts nothing`() {
+		for (fire in stops) {
+			log.clear()
+			pairedAndRegistered()
+			ledger.recordDeleted(TOKEN)
+			assertTrue(fire())
+			assertEquals(listOf("cancel jobs", "unregister distributor relay-a", "leave relay"), log)
+			assertEquals(emptyList<String>(), bench.grindr.calls)
+		}
+	}
+
+	@Test(timeout = 20_000)
+	fun `a registration in flight when Fast Mode stops cannot land after the delete`() {
+		val worker = Executors.newSingleThreadExecutor()
+		val waiters = Executors.newCachedThreadPool()
+		val registered = Collections.synchronizedSet(mutableSetOf<String>())
+		shutdown.attempt = {
+			worker.execute { bench.registrar.deleteOrphansPromptly(BoundedCalls(waiters)) { 0L } }
+		}
+		try {
+			for (fire in stops) {
+				val sent = CountDownLatch(1)
+				val answered = CountDownLatch(1)
+				bench.grindr.registerAnswer = { token ->
+					sent.countDown()
+					answered.await()
+					registered.add(token)
+					RelayAnswer.Accepted
+				}
+				bench.grindr.unregisterAnswer = { token ->
+					registered.remove(token)
+					RelayAnswer.Accepted
+				}
+				bench.pair("relay-a", token = TOKEN)
+				worker.execute { bench.registrar.register() }
+				assertTrue(sent.await(5, TimeUnit.SECONDS))
+
+				assertTrue(fire())
+				assertNull(ledger.instance())
+				answered.countDown()
+				worker.submit {}.get(5, TimeUnit.SECONDS)
+				assertEquals(emptySet<String>(), registered)
+				assertNull(ledger.orphans())
+			}
+		} finally {
+			worker.shutdownNow()
+			waiters.shutdownNow()
+		}
 	}
 
 	@Test
@@ -230,8 +296,8 @@ class RelayKillSwitchTest {
 			log += "unregister distributor $instance"
 		}
 
-		override fun scheduleOrphanCleanup(expedited: Boolean) {
-			log += if (expedited) "schedule expedited orphan cleanup" else "schedule orphan cleanup"
+		override fun scheduleOrphanCleanup() {
+			log += "schedule orphan cleanup"
 		}
 
 		override fun leaveRelay() {
