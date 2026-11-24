@@ -8,9 +8,10 @@ use crate::error::{
 	Claim, GateFailure, PushError, Transient, VerificationFailure,
 };
 use crate::test_support::{
-	ec_key, header, issue, mint, now, official_client, official_client_from,
-	pki, rsa_key, token, Attesting, Identity, Issue, MockServer, ServerLeaf,
-	DAY, DIGEST, NEXT_DIGEST,
+	debug_image_claims, ec_key, header, issue, mint, now, official_client,
+	official_client_from, pki, production_claims, rsa_key, token, Attesting,
+	Identity, Issue, MockServer, ServerLeaf, DAY, DIGEST, NEXT_DIGEST,
+	UNLISTED_DIGEST,
 };
 
 const HOUR: i64 = 3600;
@@ -345,7 +346,7 @@ async fn fails_on_claim(claim: Claim, edit: Edit) {
 }
 
 #[tokio::test]
-async fn a_container_override_fails_verification_format_unverified() {
+async fn a_container_override_fails_verification() {
 	fails_on_claim(Claim::EnvOverride, |claims| {
 		claims["submods"]["container"]["env_override"] =
 			json!({"GODEBUG": "1"});
@@ -355,6 +356,61 @@ async fn a_container_override_fails_verification_format_unverified() {
 		claims["submods"]["container"]["cmd_override"] = json!(["--insecure"]);
 	})
 	.await;
+}
+
+#[tokio::test]
+async fn a_captured_token_of_another_project_is_transient_and_nothing_more_is_sent(
+) {
+	let dev = Attesting {
+		shape: debug_image_claims,
+		digest: UNLISTED_DIGEST,
+		edit: |claims| {
+			set(claims, "/submods/gce/project_id", json!("another-project"));
+		},
+		..Attesting::default()
+	};
+	let server = official_server(dev, api).await;
+	let client = official_client(&server.url(), &[DIGEST]);
+	assert_eq!(
+		client.lookup(&record()).await,
+		Err(GateFailure::ProjectId.into())
+	);
+	assert_eq!(server.paths(), ["/v1/attestation"]);
+}
+
+#[tokio::test]
+async fn a_captured_debug_token_of_this_project_fails_verification() {
+	let debug = Attesting {
+		shape: debug_image_claims,
+		..Attesting::default()
+	};
+	let server = official_server(debug, api).await;
+	let client = official_client(&server.url(), &[DIGEST]);
+	assert_eq!(
+		client.lookup(&record()).await,
+		Err(VerificationFailure::Claim(Claim::DebugStatus).into())
+	);
+	assert_eq!(server.paths(), ["/v1/attestation"]);
+}
+
+#[tokio::test]
+async fn the_captured_shape_with_production_differences_is_accepted_format_unverified(
+) {
+	let production = |digest| Attesting {
+		shape: production_claims,
+		digest,
+		..Attesting::default()
+	};
+	let listed = official_server(production(DIGEST), api).await;
+	let client = official_client(&listed.url(), &[DIGEST]);
+	assert!(client.lookup(&record()).await.is_ok());
+
+	let unlisted = official_server(production(UNLISTED_DIGEST), api).await;
+	let client = official_client(&unlisted.url(), &[DIGEST]);
+	assert_eq!(
+		client.lookup(&record()).await,
+		Err(VerificationFailure::DigestNotAllowed.into())
+	);
 }
 
 #[tokio::test]

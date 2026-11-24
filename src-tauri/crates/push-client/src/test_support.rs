@@ -42,6 +42,8 @@ pub(crate) const DIGEST: &str =
 	"sha256:1111111111111111111111111111111111111111111111111111111111111111";
 pub(crate) const NEXT_DIGEST: &str =
 	"sha256:2222222222222222222222222222222222222222222222222222222222222222";
+pub(crate) const UNLISTED_DIGEST: &str =
+	"sha256:dddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddd";
 pub(crate) const RELAY_KEY: &str = concat!(
 	"046b17d1f2e12c4247f8bce6e563a440f277037d812deb33a0f4a13945d898c296",
 	"4fe342e2fe1a7f9b8ee7eb4a7c0f9e162bce33576b315ececbb6406837bf51f5",
@@ -325,6 +327,58 @@ pub(crate) fn claims(claims: Claims<'_>) -> Value {
 			}
 		}
 	})
+}
+
+pub(crate) fn debug_image_claims(filling: Claims<'_>) -> Value {
+	json!({
+		"aud": filling.audience,
+		"exp": filling.issued + 3600,
+		"iat": filling.issued,
+		"iss": "https://confidentialcomputing.googleapis.com",
+		"nbf": filling.issued,
+		"sub": "https://www.googleapis.com/compute/v1/projects/synthetic/zones/synthetic/instances/synthetic",
+		"eat_nonce": [filling.tls_nonce, filling.keys_nonce],
+		"eat_profile": "https://cloud.google.com/confidential-computing/confidential-space/docs/reference/token-claims",
+		"secboot": true,
+		"oemid": 11129,
+		"hwmodel": "GCP_AMD_SEV",
+		"swname": "CONFIDENTIAL_SPACE",
+		"swversion": ["990100"],
+		"dbgstat": "enabled",
+		"submods": {
+			"confidential_space": {
+				"monitoring_enabled": {"memory": false}
+			},
+			"container": {
+				"image_reference": "registry.example/synthetic@sha256:synthetic",
+				"image_digest": filling.digest,
+				"restart_policy": "Always",
+				"image_id": "sha256:synthetic",
+				"env": {
+					"HOSTNAME": "synthetic",
+					"PATH": "/synthetic/bin",
+					"SSL_CERT_FILE": "/synthetic/certificates"
+				},
+				"args": ["/synthetic"]
+			},
+			"gce": {
+				"zone": "synthetic-zone",
+				"project_id": PROJECT,
+				"project_number": "100000000001",
+				"instance_name": "synthetic",
+				"instance_id": "1000000000000000001"
+			}
+		},
+		"google_service_accounts": ["synthetic@service-account.example"]
+	})
+}
+
+pub(crate) fn production_claims(filling: Claims<'_>) -> Value {
+	let mut claims = debug_image_claims(filling);
+	claims["dbgstat"] = json!("disabled-since-boot");
+	claims["submods"]["confidential_space"]["support_attributes"] =
+		json!(["LATEST", "STABLE", "USABLE"]);
+	claims
 }
 
 #[derive(Debug, Clone)]
@@ -781,6 +835,7 @@ pub(crate) struct Attesting {
 	pub keys: Value,
 	pub alarm: Value,
 	pub pinned_spki: Option<[u8; 32]>,
+	pub shape: fn(Claims<'_>) -> Value,
 	pub edit: fn(&mut Value),
 	pub mint: fn(&Value) -> String,
 }
@@ -792,6 +847,7 @@ impl Default for Attesting {
 			keys: json!({"relayKey": RELAY_KEY, "vapidKey": VAPID_KEY}),
 			alarm: Value::Null,
 			pinned_spki: None,
+			shape: claims,
 			edit: |_| {},
 			mint: token,
 		}
@@ -808,7 +864,7 @@ impl Attesting {
 			"/v1/attestation" => {
 				let audience = format!("https://{}", seen.header("host")?);
 				let spki = self.pinned_spki.as_ref().unwrap_or(spki);
-				let mut claims = claims(Claims {
+				let mut claims = (self.shape)(Claims {
 					audience: &audience,
 					tls_nonce: crate::attestation::tls_nonce(spki),
 					digest: self.digest,

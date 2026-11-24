@@ -7,8 +7,9 @@ use super::claims::Attested;
 use super::{single_nonce, tls_nonce, Gate, KEYS_NONCE_PREFIX};
 use crate::error::{Claim, GateFailure};
 use crate::test_support::{
-	claims, ec_key, header, issue, mint, now, pki, root_sha256, rsa_key, token,
-	Claims, Issue, AUDIENCE, DAY, DIGEST, KEYS_NONCE, PROJECT,
+	claims, debug_image_claims, ec_key, header, issue, mint, now, pki,
+	production_claims, root_sha256, rsa_key, token, Claims, Issue, AUDIENCE,
+	DAY, DIGEST, KEYS_NONCE, PROJECT, UNLISTED_DIGEST,
 };
 
 const HOUR: i64 = 3600;
@@ -777,14 +778,104 @@ fn overridden(name: &str, value: Value) -> Outcome {
 	edited(|claims| claims["submods"]["container"][name] = value)
 }
 
+fn captured(edit: impl FnOnce(&mut Value)) -> Outcome {
+	let mut claims = debug_image_claims(Claims {
+		digest: UNLISTED_DIGEST,
+		..Claims::default()
+	});
+	edit(&mut claims);
+	judged(&token(&claims))
+}
+
+fn as_production(edit: impl FnOnce(&mut Value)) -> Outcome {
+	let mut claims = production_claims(Claims::default());
+	edit(&mut claims);
+	judged(&token(&claims))
+}
+
 #[test]
-fn an_absent_override_is_accepted_format_unverified() {
-	let unedited = claims(Claims::default());
+fn the_captured_shape_with_production_differences_passes_format_unverified() {
+	assert_eq!(
+		as_production(|_| {}),
+		Outcome::Attested(Attested {
+			image_digest: DIGEST.to_owned(),
+			keys_nonce: KEYS_NONCE.to_owned(),
+		})
+	);
+}
+
+#[test]
+fn a_debug_image_as_captured_fails_on_its_debug_claims() {
+	assert_eq!(captured(|_| {}), Outcome::Claim(Claim::DebugStatus));
+	assert_eq!(
+		captured(|claims| claims["dbgstat"] = json!("disabled-since-boot")),
+		Outcome::Claim(Claim::SupportAttributes)
+	);
+	assert_eq!(
+		captured(|claims| {
+			claims["submods"]["confidential_space"]["support_attributes"] =
+				json!(["STABLE"]);
+		}),
+		Outcome::Claim(Claim::DebugStatus)
+	);
+}
+
+#[test]
+fn a_captured_token_of_another_project_never_reaches_its_claims() {
+	let dev = debug_image_claims(Claims::default());
+	assert_eq!(dev["aud"], AUDIENCE);
+	for project in [json!("another-project"), json!(""), Value::Null] {
+		assert_eq!(
+			captured(|claims| {
+				set(claims, "/submods/gce/project_id", project.clone());
+			}),
+			Outcome::Gate(GateFailure::ProjectId),
+			"{project}"
+		);
+	}
+}
+
+#[test]
+fn an_absent_override_is_accepted() {
+	let dev = debug_image_claims(Claims::default());
 	for (name, _) in OVERRIDES {
 		let pointer = format!("/submods/container/{name}");
-		assert_eq!(unedited.pointer(&pointer), None);
+		assert_eq!(dev.pointer(&pointer), None);
 	}
-	assert!(matches!(judged(&token(&unedited)), Outcome::Attested(_)));
+	assert!(matches!(as_production(|_| {}), Outcome::Attested(_)));
+}
+
+#[test]
+fn the_images_own_env_and_args_are_not_overrides() {
+	let dev = debug_image_claims(Claims::default());
+	let container = &dev["submods"]["container"];
+	assert_eq!(container["env"].as_object().unwrap().len(), 3);
+	assert_eq!(container["args"].as_array().unwrap().len(), 1);
+	assert!(matches!(
+		as_production(|claims| {
+			claims["submods"]["container"]["env"]["GODEBUG"] = json!("1");
+			claims["submods"]["container"]["args"] = json!(["/a", "--b"]);
+		}),
+		Outcome::Attested(_)
+	));
+}
+
+#[test]
+fn the_software_version_is_not_checked() {
+	let dev = debug_image_claims(Claims::default());
+	for fixture in [&dev, &claims(Claims::default())] {
+		let [Value::String(_)] =
+			fixture["swversion"].as_array().unwrap().as_slice()
+		else {
+			panic!("swversion is one string in a list");
+		};
+	}
+	for version in [json!(["1"]), json!([]), json!("1"), Value::Null] {
+		assert!(matches!(
+			as_production(|claims| claims["swversion"] = version),
+			Outcome::Attested(_)
+		));
+	}
 }
 
 #[test]
@@ -812,7 +903,7 @@ fn an_empty_array_override_is_accepted_format_unverified() {
 }
 
 #[test]
-fn a_non_empty_override_fails_its_own_claim_format_unverified() {
+fn a_non_empty_override_fails_its_own_claim() {
 	for (name, claim) in OVERRIDES {
 		for filled in [
 			json!({"GODEBUG": "1"}),
@@ -833,7 +924,7 @@ fn a_non_empty_override_fails_its_own_claim_format_unverified() {
 }
 
 #[test]
-fn an_override_of_the_wrong_type_fails_its_own_claim_format_unverified() {
+fn an_override_of_the_wrong_type_fails_its_own_claim() {
 	for (name, claim) in OVERRIDES {
 		for wrong in [
 			json!(""),
