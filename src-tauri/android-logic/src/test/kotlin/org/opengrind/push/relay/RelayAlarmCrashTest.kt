@@ -40,6 +40,7 @@ class RelayAlarmCrashTest {
 				),
 			)
 			paired.recordRegistered(TOKEN)
+			paired.queueUnenroll(RelayRecord(RelayFixtures.SMALL_P256DH, RelayFixtures.AUTH))
 		}
 	}
 
@@ -116,6 +117,7 @@ class RelayAlarmCrashTest {
 		assertNotNull(label, after.alarms.latest())
 		assertEquals(label, emptySet<String>(), device.tokensAtGrindr)
 		assertNull(label, after.ledger.orphans())
+		assertEquals(label, emptySet<RelayRecord>(), after.ledger.orphanedRecords())
 		for (effect in listOf("unregister distributor relay-a", "cancel jobs", "leave relay")) {
 			assertTrue("$label: $effect", effect in device.effects)
 		}
@@ -127,7 +129,7 @@ class RelayAlarmCrashTest {
 	@Test
 	fun `an alarm that is never interrupted stops the pairing`() {
 		val device = Device()
-		assertTrue(stepsOf(device) { killSwitch.fireOn(alarm) } >= 9)
+		assertTrue(stepsOf(device) { killSwitch.fireOn(alarm) } >= 10)
 		assertStopped(device, "uninterrupted")
 	}
 
@@ -176,6 +178,19 @@ class RelayAlarmCrashTest {
 				again++
 			}
 			assertTrue("the restart after step $kill was never killed", again > 1)
+		}
+	}
+
+	@Test
+	fun `no unenroll reaches the server that raised the alarm, even before the next start has run`() {
+		val steps = stepsOf(Device()) { killSwitch.fireOn(alarm) }
+		for (kill in 2..steps) {
+			val device = Device()
+			runsToTheEnd { Process(device, killBefore = kill).killSwitch.fireOn(alarm) }
+			val job = Process(device)
+			val server = FakeServer()
+			RelayMaintenance(job.ledger, server, job.alarms).unenrollOrphans()
+			assertEquals("killed before step $kill of $steps", emptyList<String>(), server.calls)
 		}
 	}
 

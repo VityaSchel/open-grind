@@ -228,17 +228,43 @@ class RelayMaintenanceTest {
 	}
 
 	@Test
-	fun `a server that raised an alarm is sent no queued unenroll until the user pairs with it again`() {
+	fun `an alarm not yet acted on holds every queued unenroll back`() {
 		ledger.queueUnenroll(record)
 		alarms.record(RelayAlarm(ts = PairingBench.NOW, reason = "policy:key"), received = PairingBench.NOW)
 		assertEquals(RelayOutcome.Done, maintenance.unenrollOrphans())
 		assertEquals(emptyList<String>(), server.calls)
-		assertEquals(setOf(record), ledger.orphanedRecords())
+	}
 
+	@Test
+	fun `an unenroll queued before an alarm is never sent, not even once the user pairs again`() {
+		ledger.queueUnenroll(record)
+		ledger.barUnenrolls()
 		bench.pair("relay-b")
 		assertEquals(RelayOutcome.Done, maintenance.unenrollOrphans())
-		assertEquals(listOf("unenroll"), server.calls)
-		assertEquals(emptySet<RelayRecord>(), ledger.orphanedRecords())
+		assertEquals(emptyList<String>(), server.calls)
+	}
+
+	@Test
+	fun `an alarm while unenrolls are being sent stops the ones left`() {
+		val second = RelayRecord(RelayFixtures.SMALL_P256DH, RelayFixtures.AUTH)
+		for (raise in listOf<() -> Unit>(
+			{ ledger.barUnenrolls() },
+			{ alarms.record(RelayAlarm(ts = PairingBench.NOW, reason = "policy:key"), received = PairingBench.NOW) },
+		)) {
+			server.calls.clear()
+			ledger.queueUnenroll(record)
+			ledger.queueUnenroll(second)
+			server.unenroll = {
+				raise()
+				ServerReply(ServerOutcome.Done)
+			}
+			assertEquals(RelayOutcome.Done, maintenance.unenrollOrphans())
+			assertEquals(listOf("unenroll"), server.calls)
+			bench.pair("relay-a")
+			ledger.barUnenrolls()
+			bench.pair("relay-a")
+			alarms.settle()
+		}
 	}
 
 	@Test

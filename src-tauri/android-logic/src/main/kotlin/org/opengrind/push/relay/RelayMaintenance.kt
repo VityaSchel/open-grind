@@ -51,9 +51,9 @@ class RelayMaintenance(
 	}
 
 	fun unenrollOrphans(): RelayOutcome {
-		if (alarms.latest() != null && !ledger.paired()) return RelayOutcome.Done
 		var retry = false
 		for (record in ledger.orphanedRecords()) {
+			if (alarms.unsettled() || record !in ledger.orphanedRecords()) continue
 			when (server.unenroll(record).outcome) {
 				is ServerOutcome.Retry -> retry = true
 				ServerOutcome.Unverified, ServerOutcome.Outdated -> Unit

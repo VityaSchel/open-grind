@@ -73,9 +73,7 @@ object RelaySetup {
 
 	@Synchronized
 	fun abortForAlarm(context: Context) {
-		val aborted = attempt ?: return
-		aborted.alarmed = true
-		lose(context, aborted, RelayContract.ERROR_SERVER_UNVERIFIED)
+		attempt?.let { lose(context, it, RelayContract.ERROR_SERVER_UNVERIFIED) }
 	}
 
 	@Synchronized
@@ -108,7 +106,7 @@ object RelaySetup {
 			null -> return if (attempt.cancelled) RelayContract.ERROR_CANCELLED else RelayContract.ERROR_TIMED_OUT
 		}
 		val enrolled = RelayEnroller(PushServer, attempt).enroll(enrollment)
-		if (enrolled.leavesRecord && !attempt.alarmed) RelayPairing.queueUnenroll(context, enrollment.record)
+		if (enrolled.leavesRecord) RelayPairing.queueUnenroll(context, enrollment.record)
 		return when (enrolled) {
 			is Enrolled.Ready -> committed(context, attempt, instance, keys, enrollment, enrolled)
 			is Enrolled.Failed -> markerOf(enrolled.outcome)
@@ -137,7 +135,7 @@ object RelaySetup {
 		ready: Enrolled.Ready,
 	): String? {
 		if (attempt !== this.attempt) {
-			if (!attempt.alarmed) RelayPairing.queueUnenroll(context, enrollment.record)
+			RelayPairing.queueUnenroll(context, enrollment.record)
 			return RelayContract.ERROR_CANCELLED
 		}
 		RelayJobService.cancel(context)
@@ -229,9 +227,6 @@ object RelaySetup {
 
 		@Volatile
 		var instance: String? = null
-
-		@Volatile
-		var alarmed = false
 
 		@Volatile
 		var choosing = false

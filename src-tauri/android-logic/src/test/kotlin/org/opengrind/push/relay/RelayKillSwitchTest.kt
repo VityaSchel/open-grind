@@ -180,7 +180,7 @@ class RelayKillSwitchTest {
 		assertEquals(RelayOutcome.Done, bench.registrar.deleteOrphans())
 		assertEquals(RelayOutcome.Done, maintenance.unenrollOrphans())
 		assertEquals(emptyList<String>(), server.calls)
-		assertEquals(setOf(queued), ledger.orphanedRecords())
+		assertEquals(emptySet<RelayRecord>(), ledger.orphanedRecords())
 	}
 
 	private val stops = listOf<() -> Boolean>(
@@ -271,11 +271,13 @@ class RelayKillSwitchTest {
 
 	@Test
 	fun `an alarm during a first setup aborts it and notes no stop`() {
+		ledger.queueUnenroll(RelayFixtures.enrollment().record)
 		killSwitch.raise(RelayAlarm(ts = bench.now, reason = REASON))
 		assertEquals(listOf("abort setup", "cancel jobs", "leave relay"), log)
 		assertEquals(AlarmRecord(REASON, ts = bench.now, received = bench.now), alarms.latest())
 		assertFalse(alarms.unsettled())
 		assertNull(ledger.takeStop())
+		assertEquals(emptySet<RelayRecord>(), ledger.orphanedRecords())
 	}
 
 	@Test

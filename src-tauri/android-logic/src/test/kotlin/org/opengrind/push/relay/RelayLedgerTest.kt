@@ -458,6 +458,26 @@ class RelayLedgerTest {
 	}
 
 	@Test
+	fun `barring unenrolls drops the queued ones and takes no more until the next pairing`() {
+		val queued = RelayFixtures.enrollment().record
+		ledger.queueUnenroll(queued)
+		ledger.barUnenrolls()
+		assertEquals(emptySet<RelayRecord>(), ledger.orphanedRecords())
+		assertFalse(ledger.orphansPending())
+
+		ledger.queueUnenroll(queued)
+		ledger.forget()
+		ledger.dropOrphans()
+		ledger.queueUnenroll(queued)
+		assertEquals(emptySet<RelayRecord>(), ledger.orphanedRecords())
+
+		bench.pair("relay-a")
+		assertEquals(emptySet<RelayRecord>(), ledger.orphanedRecords())
+		ledger.forget()
+		assertEquals(setOf(RelayFixtures.enrollment().record), ledger.orphanedRecords())
+	}
+
+	@Test
 	fun `the user turning Fast Mode off leaves no stop notice`() {
 		bench.pair("relay-a")
 		ledger.forget()

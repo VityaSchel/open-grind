@@ -43,6 +43,7 @@ class RelayKillSwitch(
 
 	fun finishAlarm() {
 		if (!alarms.unsettled()) return
+		ledger.barUnenrolls()
 		shutdown.abortSetup()
 		stop(RelayStop.Alarm)
 		alarms.settle()
