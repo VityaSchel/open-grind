@@ -77,6 +77,7 @@ class RelayLedger(
 				remove(BROKEN)
 				remove(SETUP_INSTANCE)
 				remove(UNENROLLS_BARRED)
+				remove(UNFINISHED_STOP)
 			}
 			return previous?.takeIf { it != commitment.instance }
 		}
@@ -214,11 +215,12 @@ class RelayLedger(
 			if (pairingKeys.isEmpty()) return orphansPending()
 			val profileId = store.string(PROFILE_ID)
 			val undeleted = everyToken()
-			val enrolled = enrollment()?.record?.takeIf { stop == null }
+			val stopped = stop ?: unfinishedStop()
+			val enrolled = enrollment()?.record?.takeIf { stopped == null && UNENROLLS_BARRED !in store }
 			if (profileId != null && undeleted.isNotEmpty() && profileId != store.string(ORPHANED_PROFILE)) dropOrphans()
 			store.edit {
 				pairingKeys.forEach { key -> remove(key) }
-				if (stop != null) putString(STOP, stop.wire)
+				if (stopped != null) putString(STOP, stopped.wire)
 				if (profileId != null && undeleted.isNotEmpty()) {
 					putString(ORPHANED_PROFILE, profileId)
 					putStrings(ORPHANED_TOKENS, store.strings(ORPHANED_TOKENS) + undeleted)
@@ -239,10 +241,16 @@ class RelayLedger(
 		}
 	}
 
+	fun beginStop(stop: RelayStop) = synchronized(lock) { store.edit { putString(UNFINISHED_STOP, stop.wire) } }
+
+	fun unfinishedStop(): RelayStop? = synchronized(lock) { store.string(UNFINISHED_STOP)?.let(::stopOf) }
+
+	fun endStop() = synchronized(lock) { store.edit { remove(UNFINISHED_STOP) } }
+
 	fun takeStop(): RelayStop? {
 		synchronized(lock) {
 			if (STOP !in store) return null
-			val stop = RelayStop.of(store.string(STOP)) ?: RelayStop.Unverified
+			val stop = stopOf(store.string(STOP))
 			store.edit { remove(STOP) }
 			return stop
 		}
@@ -344,6 +352,8 @@ class RelayLedger(
 		remove(NEXT_AUTH)
 	}
 
+	private fun stopOf(wire: String?): RelayStop = RelayStop.of(wire) ?: RelayStop.Unverified
+
 	private fun entryOf(record: RelayRecord): String = "${record.p256dh}$RECORD_SEPARATOR${record.auth}"
 
 	private fun recordOf(entry: String): RelayRecord? {
@@ -368,6 +378,7 @@ class RelayLedger(
 		const val LAST_RESYNC_TS = "last_resync_ts"
 		const val LAST_CHECK = "last_check"
 		const val STOP = "stop"
+		const val UNFINISHED_STOP = "unfinished_stop"
 		const val SEEN = "seen"
 		const val BROKEN = "broken"
 		const val SETUP_INSTANCE = "setup_instance"
@@ -376,7 +387,7 @@ class RelayLedger(
 		const val ORPHANED_RECORDS = "orphaned_records"
 		const val UNENROLLS_BARRED = "unenrolls_barred"
 		val ORPHAN_KEYS = setOf(ORPHANED_TOKENS, ORPHANED_PROFILE)
-		val KEPT_KEYS = ORPHAN_KEYS + ORPHANED_RECORDS + UNENROLLS_BARRED + STOP
+		val KEPT_KEYS = ORPHAN_KEYS + ORPHANED_RECORDS + UNENROLLS_BARRED + STOP + UNFINISHED_STOP
 		const val SEEN_SEPARATOR = ","
 		const val RECORD_SEPARATOR = ":"
 		const val FIRST_INSTANCE = "relay-a"

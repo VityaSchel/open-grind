@@ -24,7 +24,9 @@ class RelayKillSwitch(
 ) {
 	fun fireOn(upkeep: Upkeep): Boolean {
 		val stop = upkeep.stop ?: return false
-		if (ledger.instance() != null) stop(stop)
+		if (ledger.instance() == null) return true
+		ledger.beginStop(stop)
+		finishStop()
 		return true
 	}
 
@@ -41,12 +43,22 @@ class RelayKillSwitch(
 		finishAlarm()
 	}
 
-	fun finishAlarm() {
+	fun resume() {
+		finishAlarm()
+		finishStop()
+	}
+
+	private fun finishAlarm() {
 		if (!alarms.unsettled()) return
 		ledger.barUnenrolls()
 		shutdown.abortSetup()
 		stop(RelayStop.Alarm)
 		alarms.settle()
+	}
+
+	private fun finishStop() {
+		stop(ledger.unfinishedStop() ?: return)
+		ledger.endStop()
 	}
 
 	private fun stop(stop: RelayStop) {

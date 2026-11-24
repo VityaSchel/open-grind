@@ -478,6 +478,54 @@ class RelayLedgerTest {
 	}
 
 	@Test
+	fun `an unfinished stop outlives the pairing it stops and ends with the next one`() {
+		for (stop in RelayStop.entries) {
+			bench.pair("relay-a")
+			ledger.beginStop(stop)
+			ledger.forget(stop)
+			ledger.dropOrphans()
+			assertEquals(stop, ledger.unfinishedStop())
+			ledger.endStop()
+			assertNull(ledger.unfinishedStop())
+
+			ledger.beginStop(stop)
+			bench.pair("relay-a")
+			assertNull(ledger.unfinishedStop())
+		}
+	}
+
+	@Test
+	fun `turning Fast Mode off while a failed check's stop is unfinished keeps that server's credential`() {
+		for (stop in listOf(RelayStop.Unverified, RelayStop.Outdated)) {
+			bench.pair("relay-a")
+			ledger.beginStop(stop)
+			ledger.forget()
+			assertEquals(emptySet<RelayRecord>(), ledger.orphanedRecords())
+			assertEquals(stop, ledger.takeStop())
+			assertEquals(stop, ledger.unfinishedStop())
+			ledger.endStop()
+		}
+	}
+
+	@Test
+	fun `turning Fast Mode off while unenrolls are barred queues nothing`() {
+		bench.pair("relay-a")
+		ledger.barUnenrolls()
+		ledger.forget()
+		assertEquals(emptySet<RelayRecord>(), ledger.orphanedRecords())
+		assertEquals(setOf("id:t1"), ledger.orphans()?.tokens)
+		assertNull(ledger.takeStop())
+	}
+
+	@Test
+	fun `turning Fast Mode off with nothing stopped or barred still queues the unenroll`() {
+		bench.pair("relay-a")
+		ledger.forget()
+		assertEquals(setOf(RelayFixtures.enrollment().record), ledger.orphanedRecords())
+		assertNull(ledger.takeStop())
+	}
+
+	@Test
 	fun `the user turning Fast Mode off leaves no stop notice`() {
 		bench.pair("relay-a")
 		ledger.forget()

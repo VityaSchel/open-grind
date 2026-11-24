@@ -77,7 +77,7 @@ class PushPlugin(private val activity: Activity) : Plugin(activity) {
 		super.load(webView)
 		offerDeeplink(activity.intent)
 		runCatching { RelaySetup.cancel(activity.applicationContext) }
-		RelayUpkeep.finishAlarm(activity.applicationContext)
+		RelayUpkeep.resumeKillSwitch(activity.applicationContext)
 		runCatching { noticeMissingDistributor() }
 		runCatching { resumeOrphanCleanup() }
 		runCatching { if (RelayPairing.paired(activity)) RelayJobService.scheduleDailyCheck(activity) }

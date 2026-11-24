@@ -48,8 +48,8 @@ object RelayUpkeep {
 		}
 	}
 
-	fun finishAlarm(context: Context) {
-		runCatching { killSwitch(context).finishAlarm() }
+	fun resumeKillSwitch(context: Context) {
+		runCatching { killSwitch(context).resume() }
 	}
 
 	fun killSwitch(context: Context) = RelayKillSwitch(

@@ -12,7 +12,7 @@ import org.opengrind.push.relay.Upkeep
 
 class RelayJobService : JobService() {
 	override fun onStartJob(params: JobParameters): Boolean {
-		RelayUpkeep.finishAlarm(applicationContext)
+		RelayUpkeep.resumeKillSwitch(applicationContext)
 		return when (params.jobId) {
 			REGISTER_JOB_ID -> startRegistration(params)
 			ORPHAN_JOB_ID -> startOrphanCleanup(params)

@@ -109,6 +109,26 @@ class RelayKillSwitchTest {
 	}
 
 	@Test
+	fun `a verification failure already acted on leaves a pairing made after it alone`() {
+		for (outcome in listOf(ServerOutcome.Unverified, ServerOutcome.Outdated)) {
+			killSwitch.fireOn(failedCheck(outcome))
+			bench.pair("relay-a", token = TOKEN)
+			log.clear()
+			killSwitch.resume()
+			assertEquals(emptyList<String>(), log)
+			assertEquals("relay-a", ledger.instance())
+		}
+	}
+
+	@Test
+	fun `a verification failure with nothing paired leaves nothing to resume`() {
+		assertTrue(killSwitch.fireOn(Upkeep.Unverified))
+		killSwitch.resume()
+		assertEquals(emptyList<String>(), log)
+		assertNull(ledger.unfinishedStop())
+	}
+
+	@Test
 	fun `a healthy or retried upkeep leaves the pairing alone`() {
 		bench.pair("relay-a", token = TOKEN)
 		for (upkeep in listOf(Upkeep.Done, Upkeep.Retry)) {
@@ -295,7 +315,7 @@ class RelayKillSwitchTest {
 		killSwitch.fireOn(signedAlarm())
 		bench.pair("relay-a", token = TOKEN)
 		log.clear()
-		killSwitch.finishAlarm()
+		killSwitch.resume()
 		assertEquals(emptyList<String>(), log)
 		assertEquals("relay-a", ledger.instance())
 		assertEquals(AlarmRecord(REASON, ts = bench.now, received = bench.now), alarms.latest())
