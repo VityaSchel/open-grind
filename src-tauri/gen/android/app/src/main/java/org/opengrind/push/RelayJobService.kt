@@ -11,12 +11,15 @@ import java.util.concurrent.TimeUnit
 import org.opengrind.push.relay.Upkeep
 
 class RelayJobService : JobService() {
-	override fun onStartJob(params: JobParameters): Boolean = when (params.jobId) {
-		REGISTER_JOB_ID -> startRegistration(params)
-		ORPHAN_JOB_ID -> startOrphanCleanup(params)
-		CHECK_JOB_ID -> startUpkeep(params, forceCheck = true)
-		MOVE_JOB_ID -> startUpkeep(params, forceCheck = false)
-		else -> false
+	override fun onStartJob(params: JobParameters): Boolean {
+		RelayUpkeep.finishAlarm(applicationContext)
+		return when (params.jobId) {
+			REGISTER_JOB_ID -> startRegistration(params)
+			ORPHAN_JOB_ID -> startOrphanCleanup(params)
+			CHECK_JOB_ID -> startUpkeep(params, forceCheck = true)
+			MOVE_JOB_ID -> startUpkeep(params, forceCheck = false)
+			else -> false
+		}
 	}
 
 	override fun onStopJob(params: JobParameters): Boolean {

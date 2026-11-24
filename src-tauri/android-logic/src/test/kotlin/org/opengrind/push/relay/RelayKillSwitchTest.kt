@@ -58,8 +58,8 @@ class RelayKillSwitchTest {
 			assertTrue(killSwitch.fireOn(failedCheck(outcome)))
 			assertEquals(
 				listOf(
-					"cancel jobs",
 					"unregister distributor relay-a",
+					"cancel jobs",
 					"schedule orphan cleanup",
 					"leave relay",
 					"attempt",
@@ -92,8 +92,8 @@ class RelayKillSwitchTest {
 			assertTrue(killSwitch.fireOn(upkeep))
 			assertEquals(
 				listOf(
-					"cancel jobs",
 					"unregister distributor relay-a",
+					"cancel jobs",
 					"schedule orphan cleanup",
 					"leave relay",
 					"attempt",
@@ -134,8 +134,9 @@ class RelayKillSwitchTest {
 		assertTrue(killSwitch.fireOn(signedAlarm()))
 		assertEquals(
 			listOf(
-				"cancel jobs",
+				"abort setup",
 				"unregister distributor relay-a",
+				"cancel jobs",
 				"schedule orphan cleanup",
 				"leave relay",
 				"attempt",
@@ -195,7 +196,7 @@ class RelayKillSwitchTest {
 			pairedAndRegistered()
 			ledger.recordDeleted(TOKEN)
 			assertTrue(fire())
-			assertEquals(listOf("cancel jobs", "unregister distributor relay-a", "leave relay"), log)
+			assertEquals(listOf("unregister distributor relay-a", "cancel jobs", "leave relay"), log - "abort setup")
 			assertEquals(emptyList<String>(), bench.grindr.calls)
 		}
 	}
@@ -240,24 +241,62 @@ class RelayKillSwitchTest {
 	}
 
 	@Test
-	fun `an unsigned, foreign, stale or replayed alarm is ignored silently`() {
+	fun `an unsigned, foreign or stale alarm is ignored silently`() {
 		val unsigned = RelayFixtures.unsigned(alarmJson(bench.now))
-		val replayed = signedAlarm()
 		for ((key, envelope) in listOf(
 			RelayFixtures.REFERENCE_PUBLIC to unsigned,
 			RelayFixtures.SMALL_PUBLIC to signedAlarm(),
 			RelayFixtures.REFERENCE_PUBLIC to signedAlarm(ts = bench.now - 3601),
 			RelayFixtures.REFERENCE_PUBLIC to signedAlarm(ts = bench.now + 3601),
-			RelayFixtures.REFERENCE_PUBLIC to replayed,
 		)) {
 			bench.pair("relay-a", key = key, token = TOKEN)
-			if (envelope === replayed) ledger.seenBefore(replayed.signatureHex())
 			assertTrue(killSwitch.fireOn(envelope))
 			assertEquals("relay-a", ledger.instance())
 		}
 		assertEquals(emptyList<String>(), log)
 		assertNull(alarms.latest())
+		assertFalse(alarms.unsettled())
 		assertNull(ledger.takeStop())
+	}
+
+	@Test
+	fun `an alarm seen before still stops a pairing that outlived it`() {
+		val alarm = signedAlarm()
+		pairedAndRegistered()
+		ledger.seenBefore(alarm.signatureHex())
+		assertTrue(killSwitch.fireOn(alarm))
+		assertNull(ledger.instance())
+		assertEquals(RelayStop.Alarm, ledger.takeStop())
+	}
+
+	@Test
+	fun `an alarm during a first setup aborts it and notes no stop`() {
+		killSwitch.raise(RelayAlarm(ts = bench.now, reason = REASON))
+		assertEquals(listOf("abort setup", "cancel jobs", "leave relay"), log)
+		assertEquals(AlarmRecord(REASON, ts = bench.now, received = bench.now), alarms.latest())
+		assertFalse(alarms.unsettled())
+		assertNull(ledger.takeStop())
+	}
+
+	@Test
+	fun `an alarm during a new setup stops the pairing it would have replaced`() {
+		pairedAndRegistered()
+		killSwitch.raise(RelayAlarm(ts = bench.now, reason = REASON))
+		assertNull(ledger.instance())
+		assertEquals(listOf("abort setup", "unregister distributor relay-a"), log.take(2))
+		assertEquals(RelayStop.Alarm, ledger.takeStop())
+	}
+
+	@Test
+	fun `an alarm already acted on leaves a pairing made after it alone`() {
+		pairedAndRegistered()
+		killSwitch.fireOn(signedAlarm())
+		bench.pair("relay-a", token = TOKEN)
+		log.clear()
+		killSwitch.finishAlarm()
+		assertEquals(emptyList<String>(), log)
+		assertEquals("relay-a", ledger.instance())
+		assertEquals(AlarmRecord(REASON, ts = bench.now, received = bench.now), alarms.latest())
 	}
 
 	@Test
@@ -287,6 +326,10 @@ class RelayKillSwitchTest {
 
 	private class LoggingShutdown(private val log: MutableList<String>) : RelayShutdown {
 		var attempt: () -> Unit = {}
+
+		override fun abortSetup() {
+			log += "abort setup"
+		}
 
 		override fun cancelJobs() {
 			log += "cancel jobs"

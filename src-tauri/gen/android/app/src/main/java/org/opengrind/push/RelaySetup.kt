@@ -67,14 +67,15 @@ object RelaySetup {
 	fun messageArrived(context: Context, instance: String, content: ByteArray): Boolean {
 		val owner = owner(instance) ?: return false
 		val alarm = owner.alarmIn(content)
-		if (alarm == null) {
-			owner.proofArrived(content)
-			return true
-		}
-		RelayAlarms.log(context).record(alarm, received = RelayPairing.nowSeconds())
-		owner.alarmed = true
-		lose(context, owner, RelayContract.ERROR_SERVER_UNVERIFIED)
+		if (alarm == null) owner.proofArrived(content) else RelayUpkeep.killSwitch(context).raise(alarm)
 		return true
+	}
+
+	@Synchronized
+	fun abortForAlarm(context: Context) {
+		val aborted = attempt ?: return
+		aborted.alarmed = true
+		lose(context, aborted, RelayContract.ERROR_SERVER_UNVERIFIED)
 	}
 
 	@Synchronized

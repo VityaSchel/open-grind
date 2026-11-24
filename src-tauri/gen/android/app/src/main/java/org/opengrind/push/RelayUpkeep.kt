@@ -48,6 +48,10 @@ object RelayUpkeep {
 		}
 	}
 
+	fun finishAlarm(context: Context) {
+		runCatching { killSwitch(context).finishAlarm() }
+	}
+
 	fun killSwitch(context: Context) = RelayKillSwitch(
 		ledger = RelayPairing.ledger(context),
 		shutdown = AndroidShutdown(context),
@@ -56,6 +60,8 @@ object RelayUpkeep {
 	)
 
 	private class AndroidShutdown(private val context: Context) : RelayShutdown {
+		override fun abortSetup() = RelaySetup.abortForAlarm(context)
+
 		override fun cancelJobs() {
 			RelayJobService.cancel(context)
 			RelayJobService.cancelUpkeep(context)

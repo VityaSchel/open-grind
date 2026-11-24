@@ -3,6 +3,8 @@ package org.opengrind.push.relay
 import org.opengrind.push.RelayStop
 
 interface RelayShutdown {
+	fun abortSetup()
+
 	fun cancelJobs()
 
 	fun unregisterDistributor(instance: String)
@@ -21,7 +23,8 @@ class RelayKillSwitch(
 	private val nowSeconds: () -> Long,
 ) {
 	fun fireOn(upkeep: Upkeep): Boolean {
-		stop(upkeep.stop ?: return false)
+		val stop = upkeep.stop ?: return false
+		if (ledger.instance() != null) stop(stop)
 		return true
 	}
 
@@ -29,18 +32,29 @@ class RelayKillSwitch(
 		if (envelope.message() !is RelayAlarm) return false
 		val pinned = ledger.relayKey() ?: return true
 		val alarm = envelope.freshAlarm(pinned, nowSeconds()) ?: return true
-		if (ledger.seenBefore(envelope.signatureHex())) return true
-		alarms.record(alarm, received = nowSeconds())
-		stop(RelayStop.Alarm)
+		raise(alarm)
 		return true
 	}
 
+	fun raise(alarm: RelayAlarm) {
+		alarms.record(alarm, received = nowSeconds())
+		finishAlarm()
+	}
+
+	fun finishAlarm() {
+		if (!alarms.unsettled()) return
+		shutdown.abortSetup()
+		stop(RelayStop.Alarm)
+		alarms.settle()
+	}
+
 	private fun stop(stop: RelayStop) {
-		val instance = ledger.instance() ?: return
+		ledger.instance()?.let { instance ->
+			shutdown.unregisterDistributor(instance)
+			ledger.forget(stop)
+		}
 		shutdown.cancelJobs()
-		shutdown.unregisterDistributor(instance)
-		if (ledger.forget(unenroll = false)) shutdown.scheduleOrphanCleanup()
-		ledger.noteStop(stop)
+		if (ledger.orphansPending()) shutdown.scheduleOrphanCleanup()
 		shutdown.leaveRelay()
 		if (ledger.orphans() != null) shutdown.deleteOrphansPromptly()
 	}

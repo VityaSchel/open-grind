@@ -438,20 +438,30 @@ class RelayLedgerTest {
 
 	@Test
 	fun `forgetting after a failed verification keeps no credential for that server`() {
-		bench.pair("relay-a")
-		ledger.forget(unenroll = false)
-		assertEquals(emptySet<RelayRecord>(), ledger.orphanedRecords())
+		for (stop in RelayStop.entries) {
+			bench.pair("relay-a")
+			ledger.forget(stop)
+			assertEquals(emptySet<RelayRecord>(), ledger.orphanedRecords())
+		}
 	}
 
 	@Test
 	fun `the stop notice outlives the pairing, keeps its reason and is shown once`() {
 		for (stop in RelayStop.entries) {
 			bench.pair("relay-a")
-			ledger.noteStop(stop)
-			ledger.forget(unenroll = false)
+			val writes = bench.store.writes
+			ledger.forget(stop)
+			assertEquals(1, bench.store.writes - writes)
 			assertEquals(stop, ledger.takeStop())
 			assertNull(ledger.takeStop())
 		}
+	}
+
+	@Test
+	fun `the user turning Fast Mode off leaves no stop notice`() {
+		bench.pair("relay-a")
+		ledger.forget()
+		assertNull(ledger.takeStop())
 	}
 
 	@Test

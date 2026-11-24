@@ -14,18 +14,25 @@ class RelayAlarmLog(private val store: PreferenceStore, private val lock: Any = 
 	fun record(alarm: RelayAlarm, received: Long) {
 		synchronized(lock) {
 			val kept = latest()
-			if (kept != null && kept.ts > alarm.ts) return
 			store.edit {
-				putString(REASON, alarm.reason)
-				putLong(TS, alarm.ts)
-				putLong(RECEIVED, received)
+				putBoolean(UNSETTLED, true)
+				if (kept == null || kept.ts <= alarm.ts) {
+					putString(REASON, alarm.reason)
+					putLong(TS, alarm.ts)
+					putLong(RECEIVED, received)
+				}
 			}
 		}
 	}
+
+	fun unsettled(): Boolean = synchronized(lock) { store.boolean(UNSETTLED, fallback = false) }
+
+	fun settle() = synchronized(lock) { store.edit { remove(UNSETTLED) } }
 
 	private companion object {
 		const val REASON = "reason"
 		const val TS = "ts"
 		const val RECEIVED = "received"
+		const val UNSETTLED = "unsettled"
 	}
 }

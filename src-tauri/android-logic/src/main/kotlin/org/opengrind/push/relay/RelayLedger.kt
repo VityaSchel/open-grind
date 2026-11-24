@@ -207,16 +207,17 @@ class RelayLedger(
 		}
 	}
 
-	fun forget(unenroll: Boolean = true): Boolean {
+	fun forget(stop: RelayStop? = null): Boolean {
 		synchronized(lock) {
 			val pairingKeys = store.keys - KEPT_KEYS
 			if (pairingKeys.isEmpty()) return orphansPending()
 			val profileId = store.string(PROFILE_ID)
 			val undeleted = everyToken()
-			val enrolled = enrollment()?.record?.takeIf { unenroll }
+			val enrolled = enrollment()?.record?.takeIf { stop == null }
 			if (profileId != null && undeleted.isNotEmpty() && profileId != store.string(ORPHANED_PROFILE)) dropOrphans()
 			store.edit {
 				pairingKeys.forEach { key -> remove(key) }
+				if (stop != null) putString(STOP, stop.wire)
 				if (profileId != null && undeleted.isNotEmpty()) {
 					putString(ORPHANED_PROFILE, profileId)
 					putStrings(ORPHANED_TOKENS, store.strings(ORPHANED_TOKENS) + undeleted)
@@ -236,8 +237,6 @@ class RelayLedger(
 			store.edit { putLong(LAST_CHECK, nowSeconds()) }
 		}
 	}
-
-	fun noteStop(stop: RelayStop) = synchronized(lock) { store.edit { putString(STOP, stop.wire) } }
 
 	fun takeStop(): RelayStop? {
 		synchronized(lock) {

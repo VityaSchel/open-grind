@@ -58,7 +58,7 @@ object RelayPairing {
 
 	fun recordDeleted(context: Context, token: String) = ledger(context).recordDeleted(token)
 
-	fun forget(context: Context, unenroll: Boolean = true): Boolean = ledger(context).forget(unenroll)
+	fun forget(context: Context): Boolean = ledger(context).forget()
 
 	fun takeStop(context: Context): RelayStop? = ledger(context).takeStop()
 

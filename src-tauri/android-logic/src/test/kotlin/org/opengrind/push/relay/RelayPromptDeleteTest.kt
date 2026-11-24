@@ -11,6 +11,7 @@ import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
 import org.opengrind.push.RelayOutcome
+import org.opengrind.push.RelayStop
 import org.opengrind.push.relay.PairingBench.Companion.OTHER_PROFILE
 import org.opengrind.push.relay.PairingBench.Companion.PROFILE
 import org.opengrind.push.relay.RelayRegistrar.Companion.PROMPT_LIMIT_MS
@@ -36,7 +37,7 @@ class RelayPromptDeleteTest {
 			bench.pair("relay-a", token = token, profileId = profileId)
 			ledger.recordRegistered(token)
 		}
-		ledger.forget(unenroll = false)
+		ledger.forget(RelayStop.Alarm)
 	}
 
 	@Test

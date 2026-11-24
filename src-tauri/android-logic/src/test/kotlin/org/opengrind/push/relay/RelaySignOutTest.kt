@@ -40,8 +40,7 @@ class RelaySignOutTest {
 	private fun alarmed(token: String) {
 		bench.pair("relay-a", token = token)
 		ledger.recordRegistered(token)
-		ledger.forget(unenroll = false)
-		ledger.noteStop(RelayStop.Alarm)
+		ledger.forget(RelayStop.Alarm)
 	}
 
 	private fun teardown(limitMs: Long = 5_000): RelayOutcome? = queuedCalls.within(limitMs, registrar::unregisterAll)
