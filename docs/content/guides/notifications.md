@@ -27,7 +27,7 @@ Slow Mode doesn't notify about received taps, because Grindr marks you online ev
 
 ### Fast Mode {#android-fast-mode}
 
-Fast Mode on Android **shows notifications instantly**. Tap "Configure" under "Fast Mode" in Notifications settings to choose how notifications arrive: through the [FCM service add-on](#android-fcm-service-add-on) or through [fcm-relay + UnifiedPush](#android-fcm-relay). Once one is set up, that button reads "FCM service" or "fcm-relay" instead.
+Fast Mode on Android **shows notifications instantly**. Choose how they arrive in Notifications settings: through the [FCM service add-on](#android-fcm-service-add-on) or through [push.opengrind.org + UnifiedPush](#android-push-server). The add-on is only listed on phones with Google Play services or microG.
 
 #### FCM service add-on {#android-fcm-service-add-on}
 
@@ -35,37 +35,31 @@ The add-on uses closed-source Google's Firebase services, which requires install
 
 To enable Fast Mode with the add-on:
 
-1. Tap the button under "Fast Mode" in Notifications settings
-2. Choose "FCM service add-on" and tap "Continue"
+1. Choose "FCM service add-on" in Notifications settings and tap "Continue"
    - If your version of Open Grind allows direct add-on downloads, it will be downloaded & installed automatically, in which case you can skip the remaining steps
    - Otherwise (e.g. when Open Grind was installed from Google Play), download and install the add-on manually:
-3. Open [fcm-service add-on releases](https://git.opengrind.org/open-grind/fcm-service/releases) page
-4. Download `open-grind-fcm-service-<version>-android.apk` and open it; Android asks your browser for permission to install apps once
-5. Return to Open Grind and choose "FCM service add-on" again to turn Fast Mode on
+2. Open [fcm-service add-on releases](https://git.opengrind.org/open-grind/fcm-service/releases) page
+3. Download `open-grind-fcm-service-<version>-android.apk` and open it; Android asks your browser for permission to install apps once
+4. Return to Open Grind and choose "FCM service add-on" again to turn Fast Mode on
 
-#### fcm-relay + UnifiedPush {#android-fcm-relay}
+#### push.opengrind.org + UnifiedPush {#android-push-server}
 
-For advanced users. Notifications come from your own fcm-relay through a UnifiedPush distributor, without Google Play services or microG on the phone.
+Notifications come from Open Grind's server through a UnifiedPush app, without Google Play services or microG on the phone. See [how the server works, what it can see and its limits](/guides/push-service).
 
-Requirements:
+Requires a [UnifiedPush distributor](https://unifiedpush.org/users/distributors/) app, such as [ntfy](https://unifiedpush.org/users/distributors/ntfy/), installed and set up first.
 
-- A [UnifiedPush distributor](https://unifiedpush.org/users/distributors/) app, such as [ntfy](https://unifiedpush.org/users/distributors/ntfy/), installed and set up first
-- A self-hosted [fcm-relay](https://git.opengrind.org/open-grind/fcm-relay) 1.1.0 or newer, one per Grindr account
+To enable Fast Mode with push.opengrind.org:
 
-To enable Fast Mode with fcm-relay:
-
-1. Tap the button under "Fast Mode" in Notifications settings
-2. Choose "fcm-relay + UnifiedPush"
-3. If Android asks, choose your distributor
-4. Tap "Save" or "Share" to get `config.json`
-5. Put it where fcm-relay reads its config (see [fcm-relay's usage](https://git.opengrind.org/open-grind/fcm-relay#usage)) and restart fcm-relay
-6. Tap "Done"
-7. Find `verification code 123-456` in the fcm-relay log and type the code in Open Grind
+1. Choose "push.opengrind.org + UnifiedPush" in Notifications settings
+2. Read what the server processes and tap "Agree and continue"
+3. If Android asks, choose your UnifiedPush app
+4. Wait for the setup to finish, up to a few minutes
 
 Notes:
 
-- A new config is needed after signing out, switching accounts, reinstalling Open Grind, changing the distributor or losing fcm-relay's `state.json`. Open Grind switches to Slow Mode until you configure fcm-relay + UnifiedPush again.
-- `config.json` contains private keys. Copy it to the fcm-relay machine directly, not through chats or cloud services.
+- Turning notifications off, choosing another option or signing out deletes your phone's record from the server. Choosing push.opengrind.org + UnifiedPush again asks for your consent again.
+- Open Grind switches to Slow Mode if you remove the UnifiedPush app, or if the server fails a security check.
+- Notifications [pause after the server restarts](/guides/push-service#when-notifications-pause), until Open Grind signs up again by itself.
 - Notifications about received taps work, as with the add-on.
 
 ## Windows
