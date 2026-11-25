@@ -12,7 +12,7 @@ import org.opengrind.push.relay.Upkeep
 
 class RelayJobService : JobService() {
 	override fun onStartJob(params: JobParameters): Boolean {
-		RelayUpkeep.resumeKillSwitch(applicationContext)
+		RelayUpkeep.settled(applicationContext)
 		return when (params.jobId) {
 			REGISTER_JOB_ID -> startRegistration(params)
 			ORPHAN_JOB_ID -> startOrphanCleanup(params)
@@ -76,9 +76,11 @@ class RelayJobService : JobService() {
 		private const val CHECK_JOB_ID = 4715
 		private const val MOVE_JOB_ID = 4716
 		private const val REENROLL_JOB_ID = 4717
+		private const val STOP_RETRY_JOB_ID = 4718
 		private val UPKEEP_JOB_IDS = setOf(CHECK_JOB_ID, MOVE_JOB_ID, REENROLL_JOB_ID)
 		private val CHECK_PERIOD_MS = TimeUnit.HOURS.toMillis(1)
 		private val CHECK_FLEX_MS = TimeUnit.MINUTES.toMillis(30)
+		private val STOP_RETRY_MS = TimeUnit.MINUTES.toMillis(15)
 
 		fun schedule(context: Context) = scheduleJob(context, REGISTER_JOB_ID)
 
@@ -98,6 +100,14 @@ class RelayJobService : JobService() {
 		fun cancelOrphanCleanup(context: Context) = cancelJob(context, ORPHAN_JOB_ID)
 
 		fun scheduleEndpointMove(context: Context) = scheduleJob(context, MOVE_JOB_ID)
+
+		fun scheduleStopRetry(context: Context) {
+			val job = JobInfo.Builder(STOP_RETRY_JOB_ID, ComponentName(context, RelayJobService::class.java))
+				.setMinimumLatency(STOP_RETRY_MS)
+				.setPersisted(true)
+				.build()
+			context.getSystemService(JobScheduler::class.java).schedule(job)
+		}
 
 		fun scheduleReenrollment(context: Context, delayMs: Long) {
 			val job = onNetwork(context, REENROLL_JOB_ID).setMinimumLatency(delayMs).build()

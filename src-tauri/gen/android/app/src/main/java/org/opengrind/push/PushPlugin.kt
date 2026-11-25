@@ -78,7 +78,7 @@ class PushPlugin(private val activity: Activity) : Plugin(activity) {
 		super.load(webView)
 		offerDeeplink(activity.intent)
 		runCatching { RelaySetup.cancel(activity.applicationContext) }
-		RelayUpkeep.resumeKillSwitch(activity.applicationContext)
+		RelayUpkeep.settled(activity.applicationContext)
 		runCatching { RelayPairing.ledger(activity).unretire() }
 		runCatching { noticeMissingDistributor() }
 		runCatching { resumeOrphanCleanup() }

@@ -147,22 +147,36 @@ internal class ReenrollDevice {
 
 private const val HOUR = 3_600L
 
-internal class ReenrollProcess(private val device: ReenrollDevice, private val killBefore: Int? = null) {
+internal class ReenrollProcess(
+	private val device: ReenrollDevice,
+	private val killBefore: Int? = null,
+	private val fails: (effect: String) -> Boolean = { false },
+) {
+	val unfinished = mutableListOf<Exception>()
 	var steps = 0
 		private set
 	var onStep: (step: Int, sending: Boolean) -> Unit = { _, _ -> }
 
 	val waits = FakeWaits()
+	val setupWaits = FakeWaits()
 	val ledger = RelayLedger(Killable(device.pairing), nowSeconds = { device.now })
 	val alarms = RelayAlarmLog(Killable(device.alarms))
-	val registrar = RelayRegistrar(ledger, SteppedGrindr())
+	val registrar = RelayRegistrar(ledger, SteppedGrindr(), settled = { killSwitch.settled() })
 	val plan = ReenrollPlan(ledger, nowSeconds = { device.now }, random = { 0.5 })
-	private val server = SteppedServer()
-	val reenroller = RelayReenroller(ledger, alarms, server, waits, setupInProgress = { device.setupInProgress })
-	val killSwitch = RelayKillSwitch(ledger, Shutdown(), alarms, nowSeconds = { device.now })
+	val killSwitch: RelayKillSwitch =
+		RelayKillSwitch(ledger, Shutdown(), alarms, nowSeconds = { device.now }, onUnfinished = { unfinished += it })
+	val server: PushServerCalls = StopGate(SteppedServer(), killSwitch)
+	val reenroller = RelayReenroller(
+		ledger = ledger,
+		alarms = alarms,
+		server = server,
+		waits = waits,
+		setupInProgress = { device.setupInProgress },
+		settled = killSwitch::settled,
+	)
 	val flow = ReenrollFlow(ledger, plan, Steps(), reenroller::attempt)
 	val wake = ReenrollWake(ledger, alarms, flow, nowSeconds = { device.now })
-	val maintenance = RelayMaintenance(ledger, server, alarms)
+	val maintenance = RelayMaintenance(ledger, server, alarms, settled = killSwitch::settled)
 
 	fun hourlyCheck() {
 		device.now += HOUR
@@ -267,22 +281,30 @@ internal class ReenrollProcess(private val device: ReenrollDevice, private val k
 	}
 
 	private inner class Shutdown : RelayShutdown {
-		override fun abortSetup() = step()
+		private fun effect(name: String) {
+			step()
+			if (fails(name)) throw IllegalStateException(name)
+		}
+
+		override fun abortSetup() {
+			effect("abort setup")
+			setupWaits.cancelled = true
+		}
 
 		override fun cancelJobs() {
-			step()
+			effect("cancel jobs")
 			device.scheduledMs = null
 			waits.cancelled = true
 		}
 
-		override fun unregisterDistributor(instance: String) = step()
+		override fun unregisterDistributor(instance: String) = effect("unregister distributor")
 
-		override fun scheduleOrphanCleanup() = step()
+		override fun scheduleOrphanCleanup() = effect("schedule orphan cleanup")
 
-		override fun leaveRelay() = step()
+		override fun leaveRelay() = effect("leave relay")
 
 		override fun deleteOrphansPromptly() {
-			step()
+			effect("attempt")
 			device.worker += { registrar.deleteOrphans() }
 		}
 	}

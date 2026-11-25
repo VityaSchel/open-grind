@@ -16,8 +16,10 @@ class RelayMaintenance(
 	private val ledger: RelayLedger,
 	private val server: PushServerCalls,
 	private val alarms: RelayAlarmLog,
+	private val settled: () -> Boolean = { !alarms.unsettled() },
 ) {
 	fun moveEndpoint(waits: EnrollmentWaits): Upkeep {
+		if (!settled()) return Upkeep.Retry
 		if (ledger.broken() != RelayBreak.EndpointChanged) return Upkeep.Done
 		val instance = ledger.instance() ?: return Upkeep.Done
 		val current = ledger.enrollment()
@@ -37,6 +39,7 @@ class RelayMaintenance(
 	}
 
 	fun check(force: Boolean): Upkeep {
+		if (!settled()) return Upkeep.Retry
 		val instance = ledger.instance() ?: return Upkeep.Done
 		val pinned = ledger.relayKey() ?: return Upkeep.Done
 		if (!ledger.checkDue(if (force) CHECK_SPACING_SECONDS else CHECK_INTERVAL_SECONDS)) return Upkeep.Done

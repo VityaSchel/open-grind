@@ -1,6 +1,7 @@
 package org.opengrind.push
 
 import android.content.Context
+import android.util.Log
 import java.util.concurrent.Executors
 import org.opengrind.push.relay.RelayKillSwitch
 import org.opengrind.push.relay.RelayShutdown
@@ -8,6 +9,8 @@ import org.opengrind.push.relay.Upkeep
 import org.unifiedpush.android.connector.UnifiedPush
 
 object RelayUpkeep {
+	private const val TAG = "PushRelay"
+
 	private val worker = Executors.newSingleThreadExecutor { task -> Thread(task, "opengrind-relay-upkeep") }
 
 	private var flying: Flight? = null
@@ -15,11 +18,13 @@ object RelayUpkeep {
 	fun later(task: () -> Unit) = worker.execute { task() }
 
 	fun opened(context: Context): Upkeep {
+		if (!settled(context)) return Upkeep.Retry
 		if (RelayPairing.ledger(context).checkPutOff()) return Upkeep.Done
 		return maintain(context, forceCheck = false)
 	}
 
 	fun maintain(context: Context, forceCheck: Boolean): Upkeep {
+		if (!settled(context)) return Upkeep.Retry
 		val moved = moveEndpoint(context)
 		val settled = moved.stop != null || moved == Upkeep.Gone
 		val checked = if (settled) moved else RelayPairing.maintenance(context).check(forceCheck)
@@ -64,15 +69,19 @@ object RelayUpkeep {
 		return fly(instance, waits, yields = false) { RelayPairing.maintenance(context).moveEndpoint(waits) }
 	}
 
-	fun resumeKillSwitch(context: Context) {
-		runCatching { killSwitch(context).resume() }
-	}
+	fun settled(context: Context): Boolean = runCatching { killSwitch(context).settled() }
+		.onFailure { Log.e(TAG, "could not stop using the push server", it) }
+		.getOrDefault(false)
 
 	fun killSwitch(context: Context) = RelayKillSwitch(
 		ledger = RelayPairing.ledger(context),
 		shutdown = AndroidShutdown(context),
 		alarms = RelayAlarms.log(context),
 		nowSeconds = RelayPairing::nowSeconds,
+		onUnfinished = { failure ->
+			Log.e(TAG, "could not stop using the push server yet", failure)
+			runCatching { RelayJobService.scheduleStopRetry(context) }
+		},
 	)
 
 	private class AndroidShutdown(private val context: Context) : RelayShutdown {

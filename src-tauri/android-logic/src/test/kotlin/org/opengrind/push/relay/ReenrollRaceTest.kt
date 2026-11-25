@@ -165,7 +165,7 @@ class ReenrollRaceTest {
 			assertEquals(label, device.server.inFlight, device.server.sentAfterCutoff.size)
 			assertEquals(label, tokenAtAlarm, process.ledger.fcmToken())
 			device.tearingDown = true
-			process.killSwitch.resume()
+			process.killSwitch.settled()
 			device.drain()
 			process.registrar.deleteOrphans()
 			assertNull(label, process.ledger.instance())

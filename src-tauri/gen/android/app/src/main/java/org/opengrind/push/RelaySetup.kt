@@ -34,6 +34,7 @@ object RelaySetup {
 		val context = activity.applicationContext
 		cancel(context)
 		RelayUpkeep.yieldReenrollment()
+		if (!RelayUpkeep.settled(context)) return invoke.reject(RelayContract.ERROR_SERVER_UNAVAILABLE)
 		if (UnifiedPush.getDistributors(context).isEmpty()) {
 			return invoke.reject(RelayContract.ERROR_NO_DISTRIBUTOR)
 		}
@@ -95,7 +96,8 @@ object RelaySetup {
 	}
 
 	private fun setUp(activity: Activity, context: Context, attempt: Attempt): String? {
-		val reply = PushServer.keys()
+		val server = PushServer.calls(context)
+		val reply = server.keys()
 		val keys = reply.keys?.takeIf { reply.outcome == ServerOutcome.Done } ?: return markerOf(reply.outcome)
 		attempt.relayKey = keys.relayKey
 		when (attempt.chooseDistributor(activity)) {
@@ -109,7 +111,7 @@ object RelaySetup {
 			is Endpoint.Failed -> return endpoint.marker
 			null -> return if (attempt.cancelled) RelayContract.ERROR_CANCELLED else RelayContract.ERROR_TIMED_OUT
 		}
-		val enrolled = RelayEnroller(PushServer, attempt).enroll(enrollment)
+		val enrolled = RelayEnroller(server, attempt).enroll(enrollment)
 		if (enrolled.leavesRecord) RelayPairing.queueUnenroll(context, enrollment.record)
 		return when (enrolled) {
 			is Enrolled.Ready -> committed(context, attempt, instance, keys, enrollment, enrolled)

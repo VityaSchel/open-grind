@@ -73,7 +73,12 @@ object RelayPairing {
 
 	fun queueUnenroll(context: Context, record: RelayRecord) = ledger(context).queueUnenroll(record)
 
-	fun maintenance(context: Context) = RelayMaintenance(ledger(context), PushServer, RelayAlarms.log(context))
+	fun maintenance(context: Context) = RelayMaintenance(
+		ledger = ledger(context),
+		server = PushServer.calls(context),
+		alarms = RelayAlarms.log(context),
+		settled = { RelayUpkeep.settled(context) },
+	)
 
 	internal fun ledger(context: Context) = RelayLedger(
 		store = SharedPreferenceStore(

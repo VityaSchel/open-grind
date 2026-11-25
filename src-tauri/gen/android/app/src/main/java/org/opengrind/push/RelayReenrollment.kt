@@ -35,9 +35,10 @@ object RelayReenrollment {
 		val reenroller = RelayReenroller(
 			ledger = RelayPairing.ledger(context),
 			alarms = RelayAlarms.log(context),
-			server = PushServer,
+			server = PushServer.calls(context),
 			waits = waits,
 			setupInProgress = RelaySetup::inProgress,
+			settled = { RelayUpkeep.settled(context) },
 		)
 		return RelayUpkeep.fly(instance, waits, yields = true, run = reenroller::attempt)
 	}

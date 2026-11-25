@@ -236,7 +236,6 @@ class RelayReenrollerTest {
 			{ ledger.markBroken(RelayBreak.Unregistered, "relay-a") },
 			{ ledger.retire() },
 			{ ledger.beginStop(RelayStop.Unverified) },
-			{ process.alarms.record(RelayAlarm(ts = device.now, reason = "policy:key"), received = device.now) },
 		)) {
 			undo()
 			assertEquals(Reenrollment.Over, attempt())
@@ -244,7 +243,6 @@ class RelayReenrollerTest {
 			ledger.clearBreak("relay-a", RelayBreak.Unregistered)
 			ledger.unretire()
 			ledger.endStop()
-			process.alarms.settle()
 		}
 	}
 

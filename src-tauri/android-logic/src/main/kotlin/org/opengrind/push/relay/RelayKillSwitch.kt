@@ -21,12 +21,13 @@ class RelayKillSwitch(
 	private val shutdown: RelayShutdown,
 	private val alarms: RelayAlarmLog,
 	private val nowSeconds: () -> Long,
+	private val onUnfinished: (Exception) -> Unit = {},
 ) {
 	fun fireOn(upkeep: Upkeep): Boolean {
 		val stop = upkeep.stop ?: return false
 		if (ledger.instance() == null) return true
 		ledger.beginStop(stop)
-		finishStop()
+		settled()
 		return true
 	}
 
@@ -40,12 +41,19 @@ class RelayKillSwitch(
 
 	fun raise(alarm: RelayAlarm) {
 		alarms.record(alarm, received = nowSeconds())
-		finishAlarm()
+		settled()
 	}
 
-	fun resume() {
-		finishAlarm()
-		finishStop()
+	fun unfinished(): Boolean = alarms.unsettled() || ledger.unfinishedStop() != null
+
+	fun settled(): Boolean {
+		try {
+			finishAlarm()
+			finishStop()
+		} catch (e: Exception) {
+			onUnfinished(e)
+		}
+		return !unfinished()
 	}
 
 	private fun finishAlarm() {

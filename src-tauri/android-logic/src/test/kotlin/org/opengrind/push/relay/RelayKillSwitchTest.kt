@@ -114,7 +114,7 @@ class RelayKillSwitchTest {
 			killSwitch.fireOn(failedCheck(outcome))
 			bench.pair("relay-a", token = TOKEN)
 			log.clear()
-			killSwitch.resume()
+			killSwitch.settled()
 			assertEquals(emptyList<String>(), log)
 			assertEquals("relay-a", ledger.instance())
 		}
@@ -123,7 +123,7 @@ class RelayKillSwitchTest {
 	@Test
 	fun `a verification failure with nothing paired leaves nothing to resume`() {
 		assertTrue(killSwitch.fireOn(Upkeep.Unverified))
-		killSwitch.resume()
+		killSwitch.settled()
 		assertEquals(emptyList<String>(), log)
 		assertNull(ledger.unfinishedStop())
 	}
@@ -315,7 +315,7 @@ class RelayKillSwitchTest {
 		killSwitch.fireOn(signedAlarm())
 		bench.pair("relay-a", token = TOKEN)
 		log.clear()
-		killSwitch.resume()
+		killSwitch.settled()
 		assertEquals(emptyList<String>(), log)
 		assertEquals("relay-a", ledger.instance())
 		assertEquals(AlarmRecord(REASON, ts = bench.now, received = bench.now), alarms.latest())

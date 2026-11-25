@@ -18,9 +18,10 @@ class RelayReenroller(
 	private val server: PushServerCalls,
 	private val waits: EnrollmentWaits,
 	private val setupInProgress: () -> Boolean,
+	private val settled: () -> Boolean = { !alarms.unsettled() },
 ) {
 	fun attempt(): Reenrollment {
-		if (alarms.unsettled()) return Reenrollment.Over
+		if (!settled()) return Reenrollment.Later(askedMs = null)
 		val target = ledger.target() ?: return unserved()
 		val calls = WantedCalls(server) { wanted(target) }
 		val reply = calls.lookup(target.enrollment.record)

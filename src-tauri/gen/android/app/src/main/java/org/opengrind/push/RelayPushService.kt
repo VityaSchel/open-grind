@@ -49,6 +49,7 @@ class RelayPushService : PushService() {
 	private fun receive(context: Context, instance: String, content: ByteArray) {
 		val envelope = SignedEnvelope.split(content) ?: return
 		if (RelayUpkeep.killSwitch(context).fireOn(envelope)) return
+		if (!RelayUpkeep.settled(context)) return
 		if (RelayReenrollment.takes(context, envelope)) return
 		if (RelayPairing.broken(context) != null) return
 		val pinned = RelayPairing.relayKey(context) ?: return

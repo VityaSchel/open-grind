@@ -50,7 +50,8 @@ object RelayRegistration {
 	fun deleteOrphansPromptly(context: Context): RelayOutcome =
 		registrar(context).deleteOrphansPromptly(promptCalls, SystemClock::elapsedRealtime)
 
-	private fun registrar(context: Context) = RelayRegistrar(RelayPairing.ledger(context), grindr)
+	private fun registrar(context: Context) =
+		RelayRegistrar(RelayPairing.ledger(context), grindr, settled = { RelayUpkeep.settled(context) })
 
 	private fun answer(call: () -> Int): RelayAnswer =
 		when (runCatching(call).getOrDefault(RETRYABLE)) {

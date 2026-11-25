@@ -181,7 +181,7 @@ class RelayStopCrashTest {
 	fun `the next start finishes a stop killed at any step after its record`() {
 		eachKillAfterTheRecord { trigger, step ->
 			val device = killed(trigger, step)
-			Process(device).killSwitch.resume()
+			Process(device).killSwitch.settled()
 			assertStopped(device, trigger, "$trigger killed before step $step")
 		}
 	}
@@ -192,8 +192,8 @@ class RelayStopCrashTest {
 			var again = 1
 			while (true) {
 				val device = killed(trigger, step)
-				val finished = finishes { Process(device, killBefore = again).killSwitch.resume() }
-				Process(device).killSwitch.resume()
+				val finished = finishes { Process(device, killBefore = again).killSwitch.settled() }
+				Process(device).killSwitch.settled()
 				assertStopped(device, trigger, "$trigger killed before step $step, then before step $again")
 				if (finished) break
 				again++
@@ -216,7 +216,7 @@ class RelayStopCrashTest {
 	fun `once the next start has run, the server that raised the alarm has no pairing to reach`() {
 		for (step in 2..steps(Trigger.Alarm)) {
 			val start = Process(killed(Trigger.Alarm, step))
-			start.killSwitch.resume()
+			start.killSwitch.settled()
 			val server = FakeServer()
 			val maintenance = RelayMaintenance(start.ledger, server, start.alarms)
 			assertEquals(Upkeep.Done, maintenance.check(force = true))
@@ -231,7 +231,7 @@ class RelayStopCrashTest {
 			val device = Device()
 			trigger.fire(Process(device).killSwitch)
 			device.pairing.values.putAll(Device().pairing.values)
-			repeat(2) { Process(device).killSwitch.resume() }
+			repeat(2) { Process(device).killSwitch.settled() }
 			assertEquals("relay-a", Process(device).ledger.instance())
 			assertEquals(trigger == Trigger.Alarm, Process(device).alarms.latest() != null)
 		}
@@ -243,7 +243,7 @@ class RelayStopCrashTest {
 			val device = killed(Trigger.Unverified, step)
 			val restarted = Process(device)
 			restarted.killSwitch.fireOn(ALARM)
-			restarted.killSwitch.resume()
+			restarted.killSwitch.settled()
 			assertNull(restarted.ledger.instance())
 			assertNull(restarted.ledger.unfinishedStop())
 			assertFalse(restarted.alarms.unsettled())

@@ -11,6 +11,6 @@ class OpenGrindApplication : Application() {
 		Keyring.initializeNdkContext(this)
 		if (Application.getProcessName() != packageName) return
 		runCatching { PushSettings.migrateFastSource(this) }
-		RelayUpkeep.resumeKillSwitch(this)
+		RelayUpkeep.settled(this)
 	}
 }
