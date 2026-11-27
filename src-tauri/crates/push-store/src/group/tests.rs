@@ -74,7 +74,16 @@ fn the_first_app_launch_writes_a_private_32_byte_push_key_and_no_temp_file() {
 		fs::metadata(&path).unwrap().permissions().mode() & 0o777,
 		0o600
 	);
-	assert_eq!(fs::read_dir(scratch.group_directory()).unwrap().count(), 1);
+	assert_eq!(
+		fs::read_dir(scratch.group_directory())
+			.unwrap()
+			.map(|entry| entry.unwrap().file_name().into_string().unwrap())
+			.collect::<std::collections::BTreeSet<_>>(),
+		std::collections::BTreeSet::from([
+			PUSH_KEY_FILE.to_owned(),
+			PUSH_LOCK_FILE.to_owned()
+		])
+	);
 }
 
 #[test]
@@ -221,4 +230,112 @@ fn an_unreadable_push_key_is_unavailable_for_both_the_app_and_the_extension() {
 		.open_for_app()
 		.is_err());
 	assert_eq!(backends.vault.item("auth"), Some(b"kept".to_vec()));
+}
+
+#[cfg(any(target_os = "ios", target_os = "macos"))]
+fn protection_class(path: &Path) -> libc::c_int {
+	use std::os::fd::AsRawFd;
+	let file = File::open(path).unwrap();
+	unsafe { libc::fcntl(file.as_raw_fd(), GET_PROTECTION_CLASS) }
+}
+
+#[cfg(any(target_os = "ios", target_os = "macos"))]
+#[test]
+fn every_push_file_stays_readable_after_the_first_unlock_whatever_its_folder_defaults_to(
+) {
+	use std::os::fd::AsRawFd;
+	const COMPLETE: libc::c_int = 1;
+	const COMPLETE_UNTIL_FIRST_USER_AUTHENTICATION: libc::c_int = 3;
+	let scratch = ScratchDirectory::new();
+	let directory = scratch.group_directory();
+	fs::create_dir_all(&directory).unwrap();
+	let folder = File::open(&directory).unwrap();
+	let set = unsafe {
+		libc::fcntl(folder.as_raw_fd(), SET_PROTECTION_CLASS, COMPLETE)
+	};
+	assert_ne!(set, -1);
+
+	let backends = Backends::new();
+	let store = backends.group(directory.clone()).open_for_app().unwrap();
+	relay_protocol::Store::edit(
+		&store,
+		vec![relay_protocol::Edit::PutLong {
+			key: "last_check".to_owned(),
+			value: 1,
+		}],
+	)
+	.unwrap();
+
+	for name in [PUSH_KEY_FILE, PUSH_LOCK_FILE, PUSH_LEDGER_FILE] {
+		assert_eq!(
+			protection_class(&directory.join(name)),
+			COMPLETE_UNTIL_FIRST_USER_AUTHENTICATION,
+			"{name}"
+		);
+	}
+}
+
+#[cfg(target_os = "macos")]
+#[test]
+fn a_mac_volume_without_protection_classes_still_takes_the_push_files() {
+	for unsupported in [libc::ENOTSUP, libc::EOPNOTSUPP] {
+		let kept = kept_readable(
+			|| Err(io::Error::from_raw_os_error(unsupported)),
+			|| panic!("a volume without classes has no class to set"),
+		);
+		assert!(kept.is_ok(), "{unsupported}");
+	}
+	let failed = kept_readable(
+		|| Err(io::Error::from_raw_os_error(libc::EIO)),
+		|| panic!("an unread class is never set"),
+	);
+	assert_eq!(failed.unwrap_err().raw_os_error(), Some(libc::EIO));
+}
+
+#[cfg(any(target_os = "ios", target_os = "macos"))]
+#[test]
+fn a_push_file_in_another_class_is_moved_to_the_after_first_unlock_one_and_left_alone_once_there(
+) {
+	let set = std::cell::Cell::new(0);
+	kept_readable(
+		|| Ok(1),
+		|| {
+			set.set(set.get() + 1);
+			Ok(())
+		},
+	)
+	.unwrap();
+	kept_readable(
+		|| Ok(UNTIL_FIRST_UNLOCK),
+		|| {
+			set.set(set.get() + 1);
+			Ok(())
+		},
+	)
+	.unwrap();
+	assert_eq!(set.get(), 1);
+}
+
+#[test]
+fn a_damaged_ledger_is_copied_aside_where_it_cannot_be_linked() {
+	let scratch = ScratchDirectory::new();
+	let ledger = scratch.0.join(PUSH_LEDGER_FILE);
+	let damaged = scratch.0.join(PUSH_LEDGER_DAMAGED);
+	fs::write(&ledger, b"{\"values\":").unwrap();
+	fs::write(&damaged, b"an earlier repair's copy").unwrap();
+
+	kept_aside(&ledger, &damaged, |_, _| {
+		Err(io::Error::from(io::ErrorKind::Unsupported))
+	})
+	.unwrap();
+
+	assert_eq!(fs::read(&damaged).unwrap(), b"{\"values\":");
+	assert_eq!(fs::read(&ledger).unwrap(), b"{\"values\":");
+	assert_eq!(
+		fs::read_dir(&scratch.0)
+			.unwrap()
+			.map(|entry| entry.unwrap().file_name().into_string().unwrap())
+			.collect::<std::collections::BTreeSet<_>>(),
+		[PUSH_LEDGER_FILE.to_owned(), PUSH_LEDGER_DAMAGED.to_owned()].into()
+	);
 }

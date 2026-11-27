@@ -149,6 +149,7 @@ fn stops_keep_their_wire_names_and_an_unknown_one_reads_as_unverified() {
 	for (stop, wire) in [
 		(Stop::Unverified, "unverified"),
 		(Stop::Outdated, "outdated"),
+		(Stop::Damaged, "damaged"),
 	] {
 		assert_eq!(stop.wire(), wire);
 		assert_eq!(Stop::of_wire(wire), Some(stop));
@@ -160,6 +161,7 @@ fn stops_keep_their_wire_names_and_an_unknown_one_reads_as_unverified() {
 fn only_a_server_image_this_build_does_not_approve_prompts_an_update() {
 	assert!(Stop::Outdated.prompts_update());
 	assert!(!Stop::Unverified.prompts_update());
+	assert!(!Stop::Damaged.prompts_update());
 }
 
 #[test]

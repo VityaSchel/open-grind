@@ -10,7 +10,10 @@ use objc2_ui_kit::{
 };
 use tauri::{AppHandle, Runtime};
 
+use super::held::held;
 use super::ledger::{Ledger, Purpose, Task};
+
+const SHARED_STORAGE_TASK: &str = "Open Grind push storage";
 use crate::uikit::{observe, on_main_thread, Observer};
 
 thread_local! {
@@ -86,6 +89,44 @@ impl Purpose {
 			LEDGER.with_borrow_mut(|ledger| ledger.slot(self).expired(task));
 		end(mtm, expired);
 	}
+}
+
+pub fn while_held<T>(
+	mtm: MainThreadMarker,
+	work: impl FnOnce() -> T,
+) -> Option<T> {
+	let running: Rc<Cell<Option<Task>>> = Rc::default();
+	let expired = RcBlock::new({
+		let running = Rc::clone(&running);
+		move || {
+			if let (Some(mtm), Some(task)) =
+				(MainThreadMarker::new(), running.take())
+			{
+				UIApplication::sharedApplication(mtm).endBackgroundTask(task);
+			}
+		}
+	});
+	let application = UIApplication::sharedApplication(mtm);
+	held(
+		|| {
+			let task = application
+				.beginBackgroundTaskWithName_expirationHandler(
+					Some(&NSString::from_str(SHARED_STORAGE_TASK)),
+					Some(&expired),
+				);
+			if task == unsafe { UIBackgroundTaskInvalid } {
+				return None;
+			}
+			running.set(Some(task));
+			Some(task)
+		},
+		work,
+		|_| {
+			if let Some(task) = running.take() {
+				application.endBackgroundTask(task);
+			}
+		},
+	)
 }
 
 fn backgrounded(mtm: MainThreadMarker) {

@@ -8,6 +8,7 @@ use base64::engine::general_purpose::{
 use push_store::memory::{MemoryPreferences, MemoryVault};
 use push_store::{
 	Group, GroupStore, KeySlot, PUSH_KEY_DIRECTORY, PUSH_KEY_FILE,
+	PUSH_LEDGER_FILE,
 };
 use relay_protocol::fixtures::{
 	padded, sealed_to, signed_by, PADDED_ENVELOPE_SIZE, REFERENCE_PUBLIC,
@@ -445,9 +446,35 @@ fn a_resync_sent_as_an_alert_is_quiet_and_changes_no_token() {
 }
 
 #[test]
+fn a_damaged_ledger_file_quiets_every_message() {
+	let phone = Phone::paired();
+	fs::write(
+		phone
+			.scratch
+			.0
+			.join(PUSH_KEY_DIRECTORY)
+			.join(PUSH_LEDGER_FILE),
+		b"not a ledger",
+	)
+	.unwrap();
+
+	assert!(phone.ledger().stopping());
+	assert!(matches!(
+		phone.receive(Some(&pushed(&phone, message_data()))),
+		Outcome::Quiet(_)
+	));
+}
+
+#[test]
 fn an_alarm_of_an_earlier_server_is_a_message_of_unknown_type_and_changes_nothing(
 ) {
 	let phone = Phone::paired();
+	let ledger_file = phone
+		.scratch
+		.0
+		.join(PUSH_KEY_DIRECTORY)
+		.join(PUSH_LEDGER_FILE);
+	let ledger_before = fs::read(&ledger_file).ok();
 	let writes = phone.preferences.writes();
 	let before = phone.ledger().enrollment();
 	let alarm =
@@ -460,6 +487,7 @@ fn an_alarm_of_an_earlier_server_is_a_message_of_unknown_type_and_changes_nothin
 			Outcome::Quiet(Quiet::Malformed)
 		);
 	}
+	assert_eq!(fs::read(&ledger_file).ok(), ledger_before);
 	assert_eq!(phone.preferences.writes(), writes);
 	let ledger = phone.ledger();
 	assert!(!ledger.stopping());

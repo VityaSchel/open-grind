@@ -68,7 +68,6 @@ impl Vault for MemoryVault {
 pub struct MemoryPreferences {
 	values: RefCell<BTreeMap<String, Preference>>,
 	writes: Cell<usize>,
-	killed: Cell<bool>,
 }
 
 impl MemoryPreferences {
@@ -80,16 +79,7 @@ impl MemoryPreferences {
 		self.writes.get()
 	}
 
-	pub fn kill_writes(&self) {
-		self.killed.set(true);
-	}
-
-	pub fn revive(&self) {
-		self.killed.set(false);
-	}
-
 	fn written(&self) {
-		assert!(!self.killed.get(), "killed before the suite write");
 		self.writes.set(self.writes.get() + 1);
 	}
 }
@@ -139,12 +129,5 @@ impl Preferences for MemoryPreferences {
 	fn remove(&self, key: &str) {
 		self.written();
 		self.values.borrow_mut().remove(key);
-	}
-
-	fn exclusively<T>(
-		&self,
-		work: impl FnOnce() -> T,
-	) -> Result<T, Unavailable> {
-		Ok(work())
 	}
 }

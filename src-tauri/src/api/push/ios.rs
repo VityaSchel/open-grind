@@ -3,11 +3,13 @@ use std::sync::OnceLock;
 use block2::DynBlock;
 use objc2::rc::Retained;
 use objc2::runtime::{NSObject, NSObjectProtocol, ProtocolObject};
-use objc2::{define_class, msg_send, AllocAnyThread};
+use objc2::{define_class, msg_send, AllocAnyThread, MainThreadMarker};
 use objc2_user_notifications::{
 	UNNotification, UNNotificationPresentationOptions, UNNotificationResponse,
 	UNUserNotificationCenter, UNUserNotificationCenterDelegate,
 };
+
+use crate::background_task::while_held;
 
 define_class!(
 	#[unsafe(super(NSObject))]
@@ -40,12 +42,18 @@ define_class!(
 );
 
 pub fn prepare_shared_storage() {
+	let Some(mtm) = MainThreadMarker::new() else {
+		tracing::warn!("[push] the shared storage left the main thread");
+		return;
+	};
 	let Some(group) = push_store::shared_group() else {
 		tracing::warn!("[push] the app group container is unavailable");
 		return;
 	};
-	if let Err(error) = group.open_for_app() {
-		tracing::warn!("[push] {error}");
+	match while_held(mtm, || group.open_for_app()) {
+		Some(Ok(_)) => {}
+		Some(Err(error)) => tracing::warn!("[push] {error}"),
+		None => tracing::warn!("[push] no background time for shared storage"),
 	}
 }
 

@@ -5,15 +5,17 @@ use crate::registrar::Settling;
 pub enum Stop {
 	Unverified,
 	Outdated,
+	Damaged,
 }
 
 impl Stop {
-	const ALL: [Stop; 2] = [Stop::Unverified, Stop::Outdated];
+	const ALL: [Stop; 3] = [Stop::Unverified, Stop::Outdated, Stop::Damaged];
 
 	pub fn wire(self) -> &'static str {
 		match self {
 			Stop::Unverified => "unverified",
 			Stop::Outdated => "outdated",
+			Stop::Damaged => "damaged",
 		}
 	}
 
@@ -24,7 +26,7 @@ impl Stop {
 	pub fn prompts_update(self) -> bool {
 		match self {
 			Stop::Outdated => true,
-			Stop::Unverified => false,
+			Stop::Unverified | Stop::Damaged => false,
 		}
 	}
 
@@ -105,7 +107,12 @@ impl<'a, S: Store, D: Shutdown> KillSwitch<'a, S, D> {
 	}
 
 	pub fn settled(&self) -> bool {
-		match self.finish_stop() {
+		let finished = self
+			.ledger
+			.repair()
+			.map_err(D::Failure::from)
+			.and_then(|()| self.finish_stop());
+		match finished {
 			Ok(()) => {
 				if let Err(unwritten) = self.ledger.clear_stop_retry() {
 					self.retry_later(None, unwritten.into());
@@ -142,6 +149,7 @@ impl<'a, S: Store, D: Shutdown> KillSwitch<'a, S, D> {
 			return Ok(());
 		};
 		match stop {
+			Stop::Damaged => self.shutdown.abort_setup()?,
 			Stop::Unverified | Stop::Outdated => {}
 		}
 		self.stop(stop)?;

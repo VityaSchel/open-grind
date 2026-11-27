@@ -1,11 +1,13 @@
 use std::collections::BTreeMap;
 
+use boring2::sha::Sha256;
 use serde_json::{Map, Value};
 
 use crate::backends::Preference;
 
 const VALUES: &str = "values";
 const SEALED: &str = "sealed";
+const LEGACY_DIGEST: &str = "legacy_digest";
 const TEXT: &str = "text";
 const NUMBER: &str = "number";
 const FLAG: &str = "flag";
@@ -53,6 +55,7 @@ impl Slot {
 pub(crate) struct Table {
 	pub(crate) values: BTreeMap<String, Preference>,
 	pub(crate) sealed: BTreeMap<String, Slot>,
+	pub(crate) legacy_digest: BTreeMap<String, String>,
 }
 
 impl Table {
@@ -70,6 +73,16 @@ impl Table {
 		let mut root = Map::new();
 		root.insert(VALUES.to_owned(), Value::Object(values));
 		root.insert(SEALED.to_owned(), Value::Object(sealed));
+		if !self.legacy_digest.is_empty() {
+			let legacy_digest: Map<String, Value> = self
+				.legacy_digest
+				.iter()
+				.map(|(key, digest)| {
+					(key.clone(), Value::from(digest.as_str()))
+				})
+				.collect();
+			root.insert(LEGACY_DIGEST.to_owned(), Value::Object(legacy_digest));
+		}
 		Value::Object(root).to_string()
 	}
 
@@ -91,8 +104,32 @@ impl Table {
 				Some((key.clone(), Slot::of_wire(slot.as_str()?)?))
 			})
 			.collect();
-		Some(Table { values, sealed })
+		let legacy_digest = match root.get(LEGACY_DIGEST) {
+			None => BTreeMap::new(),
+			Some(digest) => digest
+				.as_object()?
+				.iter()
+				.map(|(key, digest)| {
+					Some((key.clone(), digest.as_str()?.to_owned()))
+				})
+				.collect::<Option<_>>()?,
+		};
+		Some(Table {
+			values,
+			sealed,
+			legacy_digest,
+		})
 	}
+}
+
+pub(crate) fn digest(value: &Preference) -> String {
+	let mut hasher = Sha256::new();
+	hasher.update(encoded(value).to_string().as_bytes());
+	hasher
+		.finish()
+		.iter()
+		.map(|byte| format!("{byte:02x}"))
+		.collect()
 }
 
 fn encoded(value: &Preference) -> Value {
@@ -158,6 +195,11 @@ mod tests {
 				("auth".to_owned(), Slot::Primary),
 				("ua_key".to_owned(), Slot::Alternate),
 			]
+			.into(),
+			legacy_digest: [(
+				"instance".to_owned(),
+				super::digest(&Preference::Text("relay-a".to_owned())),
+			)]
 			.into(),
 		};
 		assert_eq!(Table::decode(&table.encode()), Some(table));

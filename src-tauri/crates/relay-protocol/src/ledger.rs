@@ -33,9 +33,10 @@ const RETIRING: &str = "retiring";
 const LAST_CHECK: &str = "last_check";
 const CHECK_PUT_OFF_UNTIL: &str = "check_put_off_until";
 const STOP_RETRY_DUE: &str = "stop_retry_due";
+const REPAIR_DROPPED_TOKENS: &str = "repair_dropped_tokens";
 const SECRET_KEYS: [&str; 3] = [AUTH, APP_KEY, ORPHANED_RECORDS];
 const ORPHAN_KEYS: [&str; 2] = [ORPHANED_TOKENS, ORPHANED_PROFILE];
-const KEPT_KEYS: [&str; 7] = [
+const KEPT_KEYS: [&str; 8] = [
 	ORPHANED_TOKENS,
 	ORPHANED_PROFILE,
 	ORPHANED_RECORDS,
@@ -43,6 +44,7 @@ const KEPT_KEYS: [&str; 7] = [
 	STOP,
 	UNFINISHED_STOP,
 	STOP_RETRY_DUE,
+	REPAIR_DROPPED_TOKENS,
 ];
 const SEEN_SEPARATOR: &str = ",";
 const RECORD_SEPARATOR: char = ':';
@@ -86,6 +88,10 @@ pub trait Store {
 		Ok(done)
 	}
 
+	fn damaged(&self) -> bool {
+		false
+	}
+
 	fn sealing_failed(&self) -> bool {
 		false
 	}
@@ -121,6 +127,10 @@ impl<T: Store + ?Sized> Store for &T {
 		change: impl FnOnce(&Self) -> (Vec<Edit>, U),
 	) -> Result<U, Unwritten> {
 		(**self).update(|_| change(self))
+	}
+
+	fn damaged(&self) -> bool {
+		(**self).damaged()
 	}
 
 	fn sealing_failed(&self) -> bool {
@@ -813,6 +823,27 @@ impl<S: Store> Ledger<S> {
 			.edit(vec![Edit::put_string(UNFINISHED_STOP, stop.wire())])
 	}
 
+	pub(crate) fn repair(&self) -> Result<(), Unwritten> {
+		let guard = self.guard();
+		if self.store.damaged() {
+			self.store.update(|_| (Vec::new(), ()))?;
+		}
+		if !self.store.contains(REPAIR_DROPPED_TOKENS) {
+			return Ok(());
+		}
+		let dropped = self.store.update(|store| {
+			match store.long(REPAIR_DROPPED_TOKENS) {
+				Some(dropped) => {
+					(vec![Edit::remove(REPAIR_DROPPED_TOKENS)], dropped)
+				}
+				None => (Vec::new(), 0),
+			}
+		})?;
+		drop(guard);
+		self.tokens_dropped(usize::try_from(dropped).unwrap_or(0));
+		Ok(())
+	}
+
 	pub fn unfinished_stop(&self) -> Option<Stop> {
 		let _guard = self.guard();
 		self.store
@@ -1155,6 +1186,81 @@ impl<S: Store> Ledger<S> {
 	}
 }
 
+const CARRIED_THROUGH_DAMAGE: [&str; 1] = [STOP_RETRY_DUE];
+
+pub fn damaged_ledger_edits<S: Store>(
+	stale: Option<&S>,
+	downgraded: Option<&S>,
+) -> Vec<Edit> {
+	let mut edits = vec![
+		Edit::put_string(UNFINISHED_STOP, Stop::Damaged.wire()),
+		Edit::put_string(STOP, Stop::Damaged.wire()),
+		Edit::put_long(UNENROLLS_BARRED, FLAG),
+	];
+	if let Some(stale) = stale {
+		edits.extend(
+			CARRIED_THROUGH_DAMAGE
+				.iter()
+				.filter_map(|key| carried(stale, key)),
+		);
+	}
+	let paired = |store: &S| {
+		store
+			.string(PROFILE_ID)
+			.map(|profile| (profile, undeleted_tokens(store)))
+	};
+	let orphaned = |store: &S| {
+		store
+			.string(ORPHANED_PROFILE)
+			.map(|profile| (profile, store.strings(ORPHANED_TOKENS)))
+	};
+	let candidates: Vec<(String, BTreeSet<String>)> = [
+		downgraded.and_then(paired),
+		stale.and_then(paired),
+		downgraded.and_then(orphaned),
+		stale.and_then(orphaned),
+	]
+	.into_iter()
+	.flatten()
+	.filter(|(_, tokens)| !tokens.is_empty())
+	.collect();
+	if let Some((profile, _)) = candidates.first() {
+		let (kept, dropped): (Vec<_>, Vec<_>) = candidates
+			.iter()
+			.partition(|(candidate, _)| candidate == profile);
+		let tokens: BTreeSet<String> = kept
+			.iter()
+			.flat_map(|(_, tokens)| tokens.iter().cloned())
+			.collect();
+		let dropped: BTreeSet<&String> = dropped
+			.iter()
+			.flat_map(|(_, tokens)| tokens.iter())
+			.filter(|token| !tokens.contains(*token))
+			.collect();
+		edits.push(Edit::put_string(ORPHANED_PROFILE, profile));
+		edits.push(Edit::put_strings(ORPHANED_TOKENS, tokens));
+		if !dropped.is_empty() {
+			edits.push(Edit::put_long(
+				REPAIR_DROPPED_TOKENS,
+				i64::try_from(dropped.len()).unwrap_or(i64::MAX),
+			));
+		}
+	}
+	edits
+}
+
+fn carried<S: Store>(store: &S, key: &str) -> Option<Edit> {
+	if let Some(value) = store.string(key) {
+		return Some(Edit::put_string(key, &value));
+	}
+	if let Some(value) = store.long(key) {
+		return Some(Edit::put_long(key, value));
+	}
+	store
+		.contains(key)
+		.then(|| Edit::put_strings(key, store.strings(key)))
+}
+
 fn pinned_key<S: Store>(store: &S) -> Option<RelayKey> {
 	RelayKey::from_hex(&store.string(RELAY_KEY)?)
 }
@@ -1196,7 +1302,7 @@ fn serving<S: Store>(store: &S, target: &RelayTarget) -> bool {
 }
 
 fn is_stopping<S: Store>(store: &S) -> bool {
-	store.contains(UNFINISHED_STOP)
+	store.damaged() || store.contains(UNFINISHED_STOP)
 }
 
 fn orphans_waiting<S: Store>(store: &S) -> bool {

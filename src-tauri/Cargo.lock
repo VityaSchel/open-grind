@@ -4601,6 +4601,7 @@ version = "0.1.0"
 dependencies = [
  "base64 0.22.1",
  "boring2",
+ "libc",
  "objc2",
  "objc2-foundation",
  "relay-protocol",

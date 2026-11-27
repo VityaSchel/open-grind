@@ -1,4 +1,5 @@
 use std::collections::{BTreeMap, BTreeSet};
+use std::fs::File;
 use std::sync::{Condvar, Mutex, MutexGuard};
 use std::thread::{self, ThreadId};
 use std::time::Duration;
@@ -7,10 +8,11 @@ use relay_protocol::{Credential, Ledger, RelayCommitment, Store};
 
 use super::GroupStore;
 use crate::backends::{Preference, Preferences, Unavailable, Vault};
+use crate::group::{GroupFile, LedgerFile, PUSH_LOCK_FILE};
+use crate::scratch::Scratch;
 use crate::sealing::SealingKey;
 
 const NOW: i64 = 1_793_000_000;
-const TABLE: &str = "push.ledger";
 const PATIENCE: Duration = Duration::from_secs(10);
 const RELAY_KEY: &str = concat!(
 	"04",
@@ -43,70 +45,13 @@ impl Vault for SharedVault {
 }
 
 #[derive(Default)]
-struct Meeting {
-	pausing: Option<ThreadId>,
-	paused: bool,
-	other_blocked: bool,
-	other_done: bool,
-}
-
-#[derive(Default)]
 struct SharedPreferences {
 	values: Mutex<BTreeMap<String, Preference>>,
-	lock: Mutex<()>,
-	meeting: Mutex<Meeting>,
-	changed: Condvar,
 }
 
 impl SharedPreferences {
 	fn value(&self, key: &str) -> Option<Preference> {
 		self.values.lock().unwrap().get(key).cloned()
-	}
-
-	fn meeting(&self) -> MutexGuard<'_, Meeting> {
-		self.meeting.lock().unwrap()
-	}
-
-	fn wait_while(
-		&self,
-		meeting: MutexGuard<'_, Meeting>,
-		waiting: impl FnMut(&mut Meeting) -> bool,
-	) {
-		let (met, timeout) = self
-			.changed
-			.wait_timeout_while(meeting, PATIENCE, waiting)
-			.unwrap();
-		drop(met);
-		assert!(!timeout.timed_out(), "the two processes never met");
-	}
-
-	fn pause_at_next_read(&self) {
-		self.meeting().pausing = Some(thread::current().id());
-	}
-
-	fn until_paused(&self) {
-		self.wait_while(self.meeting(), |meeting| !meeting.paused);
-	}
-
-	fn other_done(&self) {
-		self.meeting().other_done = true;
-		self.changed.notify_all();
-	}
-
-	fn meet(&self, key: &str) {
-		if key != TABLE {
-			return;
-		}
-		let mut meeting = self.meeting();
-		if meeting.pausing != Some(thread::current().id()) {
-			return;
-		}
-		meeting.pausing = None;
-		meeting.paused = true;
-		self.changed.notify_all();
-		self.wait_while(meeting, |meeting| {
-			!meeting.other_blocked && !meeting.other_done
-		});
 	}
 }
 
@@ -120,9 +65,7 @@ impl Preferences for SharedPreferences {
 	}
 
 	fn text(&self, key: &str) -> Option<String> {
-		let read = self.value(key);
-		self.meet(key);
-		match read? {
+		match self.value(key)? {
 			Preference::Text(text) => Some(text),
 			_ => None,
 		}
@@ -156,29 +99,123 @@ impl Preferences for SharedPreferences {
 	fn remove(&self, key: &str) {
 		self.values.lock().unwrap().remove(key);
 	}
+}
 
-	fn exclusively<T>(
+#[derive(Default)]
+struct Meeting {
+	pausing: Option<ThreadId>,
+	paused: bool,
+	other_blocked: bool,
+	other_done: bool,
+}
+
+#[derive(Default)]
+struct Rendezvous {
+	meeting: Mutex<Meeting>,
+	changed: Condvar,
+}
+
+impl Rendezvous {
+	fn meeting(&self) -> MutexGuard<'_, Meeting> {
+		self.meeting.lock().unwrap()
+	}
+
+	fn wait_while(
 		&self,
-		work: impl FnOnce() -> T,
-	) -> Result<T, Unavailable> {
-		let _held = match self.lock.try_lock() {
-			Ok(held) => held,
-			Err(_) => {
-				self.meeting().other_blocked = true;
-				self.changed.notify_all();
-				self.lock.lock().unwrap()
-			}
-		};
-		Ok(work())
+		meeting: MutexGuard<'_, Meeting>,
+		waiting: impl FnMut(&mut Meeting) -> bool,
+	) {
+		let (met, timeout) = self
+			.changed
+			.wait_timeout_while(meeting, PATIENCE, waiting)
+			.unwrap();
+		drop(met);
+		assert!(!timeout.timed_out(), "the two processes never met");
+	}
+
+	fn pause_at_next_read(&self) {
+		self.meeting().pausing = Some(thread::current().id());
+	}
+
+	fn until_paused(&self) {
+		self.wait_while(self.meeting(), |meeting| !meeting.paused);
+	}
+
+	fn other_blocked(&self) {
+		self.meeting().other_blocked = true;
+		self.changed.notify_all();
+	}
+
+	fn other_done(&self) {
+		self.meeting().other_done = true;
+		self.changed.notify_all();
+	}
+
+	fn meet(&self) {
+		let mut meeting = self.meeting();
+		if meeting.pausing != Some(thread::current().id()) {
+			return;
+		}
+		meeting.pausing = None;
+		meeting.paused = true;
+		self.changed.notify_all();
+		self.wait_while(meeting, |meeting| {
+			!meeting.other_blocked && !meeting.other_done
+		});
 	}
 }
 
-type Shared<'g> = GroupStore<&'g SharedVault, &'g SharedPreferences>;
+struct PausingFile<'g> {
+	file: GroupFile,
+	scratch: &'g Scratch,
+	rendezvous: &'g Rendezvous,
+}
+
+impl LedgerFile for PausingFile<'_> {
+	type Held = File;
+
+	fn hold(&self) -> Result<File, Unavailable> {
+		let lock = File::options()
+			.create(true)
+			.truncate(false)
+			.write(true)
+			.open(self.scratch.path().join(PUSH_LOCK_FILE))
+			.map_err(|_| Unavailable)?;
+		if lock.try_lock().is_err() {
+			self.rendezvous.other_blocked();
+			lock.lock().map_err(|_| Unavailable)?;
+		}
+		Ok(lock)
+	}
+
+	fn read(&self) -> Result<Option<Vec<u8>>, Unavailable> {
+		let read = self.file.read();
+		self.rendezvous.meet();
+		read
+	}
+
+	fn replace(&self, bytes: &[u8]) -> Result<(), Unavailable> {
+		self.file.replace(bytes)
+	}
+
+	fn keep_damaged(&self) -> Result<(), Unavailable> {
+		self.file.keep_damaged()
+	}
+
+	fn remove(&self) -> Result<(), Unavailable> {
+		self.file.remove()
+	}
+}
+
+type Shared<'g> =
+	GroupStore<&'g SharedVault, &'g SharedPreferences, PausingFile<'g>>;
 
 #[derive(Default)]
 struct Group {
 	vault: SharedVault,
 	preferences: SharedPreferences,
+	scratch: Scratch,
+	rendezvous: Rendezvous,
 }
 
 impl Group {
@@ -192,6 +229,11 @@ impl Group {
 				&self.vault,
 				&self.preferences,
 				SealingKey::from_bytes(&[7; 32]).unwrap(),
+				PausingFile {
+					file: GroupFile::new(self.scratch.path().to_owned()),
+					scratch: &self.scratch,
+					rendezvous: &self.rendezvous,
+				},
 			),
 			|| NOW,
 		)
@@ -223,13 +265,13 @@ impl Group {
 		thread::scope(|scope| {
 			let first = scope.spawn(|| {
 				let ledger = self.ledger();
-				self.preferences.pause_at_next_read();
+				self.rendezvous.pause_at_next_read();
 				app(&ledger);
 			});
-			self.preferences.until_paused();
+			self.rendezvous.until_paused();
 			let second = scope.spawn(|| {
 				extension(&self.ledger());
-				self.preferences.other_done();
+				self.rendezvous.other_done();
 			});
 			first.join().unwrap();
 			second.join().unwrap();

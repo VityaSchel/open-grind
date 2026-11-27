@@ -3,16 +3,18 @@ use std::sync::atomic::{AtomicBool, Ordering};
 
 use base64::engine::general_purpose::URL_SAFE_NO_PAD;
 use base64::Engine;
-use relay_protocol::{Edit, RelayKey, Store, UaKeys, Unwritten};
+use relay_protocol::{
+	damaged_ledger_edits, Edit, RelayKey, Store, UaKeys, Unwritten,
+};
 use zeroize::Zeroizing;
 
 use crate::backends::{Preference, Preferences, Unavailable, Vault};
+use crate::group::{GroupFile, LedgerFile};
 use crate::sealing::SealingKey;
 use crate::settings::PushSettings;
-use crate::table::{Slot, Table};
+use crate::table::{digest, Slot, Table};
 
 const SHARED_PREFIX: &str = "push.";
-const LEDGER_TABLE: &str = "push.ledger";
 const LEGACY_PREFIX: &str = "push.ledger.";
 const ENABLED: &str = "push.enabled";
 const MESSAGES: &str = "push.category.messages";
@@ -46,46 +48,91 @@ impl KeySlot {
 	}
 }
 
-pub struct GroupStore<V, P> {
+pub struct GroupStore<V, P, F = GroupFile> {
 	vault: V,
 	preferences: P,
 	sealing: SealingKey,
+	file: F,
 	sealing_failed: AtomicBool,
 }
 
 enum Snapshot {
 	Table(Table),
 	Legacy,
+	Damaged(Option<Table>),
+	Unreadable,
 }
 
-pub(crate) fn erase_shared<V: Vault, P: Preferences>(
+struct Readable {
+	values: BTreeMap<String, Preference>,
+}
+
+impl Store for Readable {
+	fn keys(&self) -> BTreeSet<String> {
+		self.values.keys().cloned().collect()
+	}
+
+	fn string(&self, key: &str) -> Option<String> {
+		match self.values.get(key)? {
+			Preference::Text(text) => Some(text.clone()),
+			_ => None,
+		}
+	}
+
+	fn long(&self, key: &str) -> Option<i64> {
+		match self.values.get(key)? {
+			Preference::Number(number) => Some(*number),
+			_ => None,
+		}
+	}
+
+	fn strings(&self, key: &str) -> BTreeSet<String> {
+		match self.values.get(key) {
+			Some(Preference::List(list)) => list.iter().cloned().collect(),
+			_ => BTreeSet::new(),
+		}
+	}
+
+	fn contains(&self, key: &str) -> bool {
+		self.values.contains_key(key)
+	}
+
+	fn edit(&self, _edits: Vec<Edit>) -> Result<(), Unwritten> {
+		Err(Unwritten)
+	}
+}
+
+pub(crate) fn erase_shared<V: Vault, P: Preferences, F: LedgerFile>(
 	vault: &V,
 	preferences: &P,
+	file: &F,
 ) -> Result<(), Unavailable> {
-	preferences.exclusively(|| {
-		for key in preferences.keys() {
-			if key.starts_with(SHARED_PREFIX) {
-				preferences.remove(&key);
-			}
+	let _held = file.hold()?;
+	for key in preferences.keys() {
+		if key.starts_with(SHARED_PREFIX) {
+			preferences.remove(&key);
 		}
-		SECRETS.iter().try_for_each(|key| {
-			Slot::BOTH
-				.iter()
-				.try_for_each(|slot| vault.delete(&slot.account(key)))
-		})
-	})?
+	}
+	file.remove()?;
+	SECRETS.iter().try_for_each(|key| {
+		Slot::BOTH
+			.iter()
+			.try_for_each(|slot| vault.delete(&slot.account(key)))
+	})
 }
 
-impl<V: Vault, P: Preferences> GroupStore<V, P> {
+impl<V: Vault, P: Preferences, F: LedgerFile> GroupStore<V, P, F> {
 	pub(crate) fn new(
 		vault: V,
 		preferences: P,
 		sealing: SealingKey,
-	) -> GroupStore<V, P> {
+		file: F,
+	) -> GroupStore<V, P, F> {
 		GroupStore {
 			vault,
 			preferences,
 			sealing,
+			file,
 			sealing_failed: AtomicBool::new(false),
 		}
 	}
@@ -219,16 +266,56 @@ impl<V: Vault, P: Preferences> GroupStore<V, P> {
 	}
 
 	pub fn erase(&self) -> Result<(), Unavailable> {
-		erase_shared(&self.vault, &self.preferences)
+		erase_shared(&self.vault, &self.preferences, &self.file)
 	}
 
 	fn snapshot(&self) -> Snapshot {
-		match self.preferences.text(LEDGER_TABLE) {
-			Some(text) => {
-				Snapshot::Table(Table::decode(&text).unwrap_or_default())
+		match self.file.read() {
+			Ok(Some(bytes)) => {
+				match std::str::from_utf8(&bytes).ok().and_then(Table::decode) {
+					Some(table) if !self.downgraded(&table) => {
+						Snapshot::Table(table)
+					}
+					stale => Snapshot::Damaged(stale),
+				}
 			}
-			None => Snapshot::Legacy,
+			Ok(None) => Snapshot::Legacy,
+			Err(Unavailable) => Snapshot::Unreadable,
 		}
+	}
+
+	fn downgraded(&self, table: &Table) -> bool {
+		self.legacy_values().iter().any(|(key, value)| {
+			table.legacy_digest.get(key) != Some(&digest(value))
+		})
+	}
+
+	fn remove_legacy(&self) {
+		for key in self.preferences.keys() {
+			if key.starts_with(LEGACY_PREFIX) {
+				self.preferences.remove(&key);
+			}
+		}
+	}
+
+	fn recover(&self, stale: Option<Table>) -> Result<(), Unavailable> {
+		self.file.keep_damaged()?;
+		let stale = stale.map(|table| Readable {
+			values: table.values,
+		});
+		let left_behind = self.legacy_values();
+		let downgraded = (!left_behind.is_empty()).then_some(Readable {
+			values: left_behind,
+		});
+		let edits = damaged_ledger_edits(stale.as_ref(), downgraded.as_ref());
+		self.apply_to(Table::default(), false, edits)?;
+		self.remove_legacy();
+		for key in SECRETS {
+			for slot in Slot::BOTH {
+				self.vault.delete(&slot.account(key)).ok();
+			}
+		}
+		Ok(())
 	}
 
 	fn legacy_values(&self) -> BTreeMap<String, Preference> {
@@ -261,6 +348,7 @@ impl<V: Vault, P: Preferences> GroupStore<V, P> {
 		Ok(Table {
 			values: self.legacy_values(),
 			sealed,
+			legacy_digest: BTreeMap::new(),
 		})
 	}
 
@@ -268,6 +356,7 @@ impl<V: Vault, P: Preferences> GroupStore<V, P> {
 		match self.snapshot() {
 			Snapshot::Table(table) => table.values.get(key).cloned(),
 			Snapshot::Legacy => self.legacy_value(&legacy_key(key)),
+			Snapshot::Damaged(_) | Snapshot::Unreadable => None,
 		}
 	}
 
@@ -275,6 +364,7 @@ impl<V: Vault, P: Preferences> GroupStore<V, P> {
 		match self.snapshot() {
 			Snapshot::Table(table) => table.sealed.get(key).copied(),
 			Snapshot::Legacy => Some(Slot::Primary),
+			Snapshot::Damaged(_) | Snapshot::Unreadable => None,
 		}
 	}
 
@@ -319,21 +409,38 @@ impl<V: Vault, P: Preferences> GroupStore<V, P> {
 		&self,
 		change: impl FnOnce(&Self) -> Result<(Vec<Edit>, T), Unavailable>,
 	) -> Result<T, Unavailable> {
-		self.preferences.exclusively(|| {
-			self.sealing_failed.store(false, Ordering::SeqCst);
-			let (edits, done) = change(self)?;
-			if !edits.is_empty() {
-				self.apply(edits)?;
-			}
-			Ok(done)
-		})?
+		let _held = self.file.hold()?;
+		self.sealing_failed.store(false, Ordering::SeqCst);
+		match self.snapshot() {
+			Snapshot::Unreadable => return Err(Unavailable),
+			Snapshot::Damaged(stale) => self.recover(stale)?,
+			Snapshot::Table(_) => self.remove_legacy(),
+			Snapshot::Legacy => {}
+		}
+		let (edits, done) = change(self)?;
+		if !edits.is_empty() {
+			self.apply(edits)?;
+		}
+		Ok(done)
 	}
 
 	fn apply(&self, edits: Vec<Edit>) -> Result<(), Unavailable> {
 		let (before, legacy) = match self.snapshot() {
 			Snapshot::Table(table) => (table, false),
 			Snapshot::Legacy => (self.legacy_table()?, true),
+			Snapshot::Damaged(_) | Snapshot::Unreadable => {
+				return Err(Unavailable)
+			}
 		};
+		self.apply_to(before, legacy, edits)
+	}
+
+	fn apply_to(
+		&self,
+		before: Table,
+		legacy: bool,
+		edits: Vec<Edit>,
+	) -> Result<(), Unavailable> {
 		let mut after = before.clone();
 		let mut touched = BTreeSet::new();
 		let mut written = Vec::new();
@@ -376,8 +483,19 @@ impl<V: Vault, P: Preferences> GroupStore<V, P> {
 				}
 			}
 		}
-		self.preferences
-			.put(LEDGER_TABLE, Preference::Text(after.encode()));
+		if legacy {
+			after.legacy_digest = before
+				.values
+				.iter()
+				.map(|(key, value)| (key.clone(), digest(value)))
+				.collect();
+		}
+		if let Err(Unavailable) = self.file.replace(after.encode().as_bytes()) {
+			for account in &written {
+				self.vault.delete(account).ok();
+			}
+			return Err(Unavailable);
+		}
 		if legacy {
 			for key in before.values.keys() {
 				self.preferences.remove(&legacy_key(key));
@@ -441,7 +559,7 @@ fn is_secret(key: &str) -> bool {
 	SECRETS.contains(&key)
 }
 
-impl<V: Vault, P: Preferences> Store for GroupStore<V, P> {
+impl<V: Vault, P: Preferences, F: LedgerFile> Store for GroupStore<V, P, F> {
 	fn keys(&self) -> BTreeSet<String> {
 		match self.snapshot() {
 			Snapshot::Table(table) => table
@@ -449,6 +567,7 @@ impl<V: Vault, P: Preferences> Store for GroupStore<V, P> {
 				.into_keys()
 				.chain(table.sealed.into_keys())
 				.collect(),
+			Snapshot::Damaged(_) | Snapshot::Unreadable => BTreeSet::new(),
 			Snapshot::Legacy => {
 				let mut keys: BTreeSet<String> =
 					self.legacy_values().into_keys().collect();
@@ -511,7 +630,10 @@ impl<V: Vault, P: Preferences> Store for GroupStore<V, P> {
 		if is_secret(key) {
 			return match self.snapshot() {
 				Snapshot::Table(table) => table.sealed.contains_key(key),
-				Snapshot::Legacy => matches!(self.vault.read(key), Ok(Some(_))),
+				Snapshot::Legacy => {
+					matches!(self.vault.read(key), Ok(Some(_)))
+				}
+				Snapshot::Damaged(_) | Snapshot::Unreadable => false,
 			};
 		}
 		self.value(key).is_some()
@@ -529,6 +651,10 @@ impl<V: Vault, P: Preferences> Store for GroupStore<V, P> {
 			.map_err(|Unavailable| Unwritten)
 	}
 
+	fn damaged(&self) -> bool {
+		matches!(self.snapshot(), Snapshot::Damaged(_) | Snapshot::Unreadable)
+	}
+
 	fn sealing_failed(&self) -> bool {
 		self.sealing_failed.load(Ordering::SeqCst)
 	}
@@ -536,5 +662,7 @@ impl<V: Vault, P: Preferences> Store for GroupStore<V, P> {
 
 #[cfg(test)]
 mod races;
+#[cfg(test)]
+mod stale;
 #[cfg(test)]
 mod tests;

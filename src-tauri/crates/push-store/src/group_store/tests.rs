@@ -1,13 +1,17 @@
 use std::cell::RefCell;
 use std::collections::BTreeMap;
+use std::fs;
 
 use relay_protocol::{
-	generate_keys, Credential, Enrollment, Ledger, PushKind, RelayCommitment,
-	RelayKey, RelayRecord, Store, Unwritten,
+	generate_keys, Credential, Enrollment, KillSwitch, Ledger, PushKind,
+	RelayCommitment, RelayKey, RelayRecord, Shutdown, Stop, StopRetry, Store,
+	Unwritten,
 };
 
 use super::*;
+use crate::group::{PUSH_LEDGER_DAMAGED, PUSH_LEDGER_FILE};
 use crate::memory::{MemoryPreferences, MemoryVault};
+use crate::scratch::Scratch;
 
 const RELAY_KEY: &str = concat!(
 	"04",
@@ -31,10 +35,17 @@ const OLD_SEALED_UA_KEY: &str = concat!(
 	"Gv3KdElrZbfhNQ_pwUSncsgeRteEEHHavMToDKVw00_oXdAL1cuQjGTrPQSp",
 );
 
+type Contents = (
+	BTreeMap<String, Vec<u8>>,
+	BTreeMap<String, Preference>,
+	Option<Vec<u8>>,
+);
+
 struct Shared {
 	vault: MemoryVault,
 	preferences: MemoryPreferences,
 	sealing: [u8; 32],
+	scratch: Scratch,
 }
 
 impl Shared {
@@ -43,6 +54,7 @@ impl Shared {
 			vault: MemoryVault::default(),
 			preferences: MemoryPreferences::default(),
 			sealing: [7; 32],
+			scratch: Scratch::new(),
 		}
 	}
 
@@ -51,7 +63,12 @@ impl Shared {
 			&self.vault,
 			&self.preferences,
 			SealingKey::from_bytes(&self.sealing).unwrap(),
+			GroupFile::new(self.scratch.path().to_owned()),
 		)
+	}
+
+	fn table_file(&self) -> Option<Vec<u8>> {
+		fs::read(self.scratch.path().join(PUSH_LEDGER_FILE)).ok()
 	}
 
 	fn ledger(&self) -> Ledger<GroupStore<&MemoryVault, &MemoryPreferences>> {
@@ -91,9 +108,7 @@ impl Shared {
 		shared
 	}
 
-	fn contents(
-		&self,
-	) -> (BTreeMap<String, Vec<u8>>, BTreeMap<String, Preference>) {
+	fn contents(&self) -> Contents {
 		let sealed = self
 			.vault
 			.accounts()
@@ -112,7 +127,7 @@ impl Shared {
 				(key, value)
 			})
 			.collect();
-		(sealed, values)
+		(sealed, values, self.table_file())
 	}
 }
 
@@ -184,7 +199,8 @@ fn assert_sealed(shared: &Shared, Sealed { account, secret }: Sealed<'_>) {
 }
 
 fn table(shared: &Shared) -> Table {
-	Table::decode(&shared.preferences.text("push.ledger").unwrap()).unwrap()
+	Table::decode(&String::from_utf8(shared.table_file().unwrap()).unwrap())
+		.unwrap()
 }
 
 #[test]
@@ -247,9 +263,9 @@ fn the_first_edit_moves_a_store_written_before_app_keys_into_one_table() {
 			"push.category.taps",
 			"push.enabled",
 			"push.language",
-			"push.ledger",
 		]
 	);
+	assert!(table(&shared).values.contains_key("instance"));
 	assert!(ledger.paired());
 	assert_eq!(ledger.fcm_token().as_deref(), Some("fid:APA91bX"));
 	assert!(ledger.seen_before("aa").unwrap());
@@ -286,7 +302,7 @@ fn a_pairing_held_by_app_key_reads_back_whole_without_a_destination() {
 			credential: Credential::AppKey(APP_KEY_SECRET.to_owned()),
 		})
 	);
-	assert!(!shared.preferences.contains("push.ledger.to"));
+	assert!(!table(&shared).values.contains_key("to"));
 	assert_sealed(
 		&shared,
 		Sealed {
@@ -444,14 +460,21 @@ fn forgetting_the_pairing_wipes_the_keys_and_the_ledger_but_keeps_the_settings()
 }
 
 #[test]
-fn an_edit_is_one_write_of_the_suite_whatever_it_seals() {
+fn an_edit_replaces_the_ledger_file_whole_whatever_it_seals() {
 	let shared = Shared::new();
 	shared.ledger().commit(&held_by_app_key()).unwrap();
 	let writes = shared.preferences.writes();
 
 	shared.ledger().commit(&commitment()).unwrap();
 
-	assert_eq!(shared.preferences.writes() - writes, 1);
+	assert_eq!(shared.preferences.writes(), writes);
+	assert_eq!(
+		fs::read_dir(shared.scratch.path())
+			.unwrap()
+			.map(|entry| entry.unwrap().file_name().into_string().unwrap())
+			.collect::<BTreeSet<_>>(),
+		BTreeSet::from(["push.ledger".to_owned(), "push.lock".to_owned()])
+	);
 	assert_eq!(
 		shared.ledger().enrollment().unwrap().credential,
 		Credential::Auth(AUTH_SECRET.to_owned())
@@ -478,28 +501,26 @@ fn an_edit_the_vault_refuses_changes_nothing_at_all() {
 }
 
 #[test]
-fn an_edit_killed_before_the_suite_write_leaves_the_last_pairing_whole() {
+fn an_edit_whose_ledger_file_cannot_be_replaced_leaves_the_last_pairing_whole()
+{
 	let shared = Shared::new();
 	shared.ledger().commit(&commitment()).unwrap();
-	let before = table(&shared);
+	let before = shared.contents();
+	let blocker = shared.scratch.path().join("push.ledger.tmp");
+	fs::create_dir(&blocker).unwrap();
 
-	shared.preferences.kill_writes();
-	let killed = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
-		shared
-			.ledger()
-			.commit(&RelayCommitment {
-				instance: "relay-b".to_owned(),
-				credential: Credential::Auth(
-					"AAAAAAAAAAAAAAAAAAAAAA".to_owned(),
-				),
-				..commitment()
-			})
-			.unwrap();
-	}));
-	assert!(killed.is_err());
-	shared.preferences.revive();
+	assert_eq!(
+		shared.ledger().commit(&RelayCommitment {
+			instance: "relay-b".to_owned(),
+			credential: Credential::Auth("AAAAAAAAAAAAAAAAAAAAAA".to_owned()),
+			..commitment()
+		}),
+		Err(Unwritten)
+	);
+	assert_eq!(shared.ledger().forget(None), Err(Unwritten));
+	fs::remove_dir(&blocker).unwrap();
 
-	assert_eq!(table(&shared), before);
+	assert_eq!(shared.contents(), before);
 	let ledger = shared.ledger();
 	assert_eq!(ledger.instance().as_deref(), Some("relay-a"));
 	assert_eq!(
@@ -579,6 +600,7 @@ fn watched<'v, 's>(
 		vault,
 		&shared.preferences,
 		SealingKey::from_bytes(&shared.sealing).unwrap(),
+		GroupFile::new(shared.scratch.path().to_owned()),
 	)
 }
 
@@ -709,6 +731,7 @@ fn a_secret_sealed_by_another_install_reads_as_absent_yet_is_still_wiped() {
 		&shared.vault,
 		&shared.preferences,
 		SealingKey::from_bytes(&[9; 32]).unwrap(),
+		GroupFile::new(shared.scratch.path().to_owned()),
 	);
 
 	assert!(matches!(reinstalled.ua_keys(KeySlot::Committed), Ok(None)));
@@ -763,6 +786,7 @@ fn erasing_removes_every_push_value_and_secret_and_nothing_else() {
 		shared.preferences.keys().into_iter().collect::<Vec<_>>(),
 		["theme"]
 	);
+	assert_eq!(shared.table_file(), None);
 }
 
 #[test]
@@ -795,4 +819,347 @@ fn forgetting_with_a_locked_vault_still_forgets_the_pairing() {
 		ledger.orphans().map(|orphans| orphans.tokens),
 		Some(["fid:APA91bX".to_owned()].into())
 	);
+}
+
+struct Failed;
+
+impl From<Unwritten> for Failed {
+	fn from(_: Unwritten) -> Failed {
+		Failed
+	}
+}
+
+#[derive(Default)]
+struct Effects {
+	done: RefCell<Vec<&'static str>>,
+	retries: RefCell<Vec<Option<Stop>>>,
+}
+
+impl Effects {
+	fn done(&self) -> Vec<&'static str> {
+		self.done.borrow().clone()
+	}
+
+	fn effect(&self, name: &'static str) -> Result<(), Failed> {
+		self.done.borrow_mut().push(name);
+		Ok(())
+	}
+}
+
+impl Shutdown for Effects {
+	type Failure = Failed;
+
+	fn abort_setup(&self) -> Result<(), Failed> {
+		self.effect("abort setup")
+	}
+
+	fn cancel_jobs(&self) -> Result<(), Failed> {
+		self.effect("cancel jobs")
+	}
+
+	fn unregister_distributor(&self, _instance: &str) -> Result<(), Failed> {
+		self.effect("unregister distributor")
+	}
+
+	fn schedule_orphan_cleanup(&self) -> Result<(), Failed> {
+		self.effect("schedule orphan cleanup")
+	}
+
+	fn leave_relay(&self) -> Result<(), Failed> {
+		self.effect("leave relay")
+	}
+
+	fn delete_orphans_promptly(&self) -> Result<(), Failed> {
+		self.effect("delete orphans promptly")
+	}
+
+	fn schedule_stop_retry(&self, retry: StopRetry<Failed>) {
+		self.retries.borrow_mut().push(retry.stop);
+	}
+}
+
+#[test]
+fn a_damaged_ledger_file_is_set_aside_and_stops_fast_mode_once_until_it_is_set_up_again(
+) {
+	let shared = Shared::new();
+	shared.ledger().commit(&commitment()).unwrap();
+	let path = shared.scratch.path().join(PUSH_LEDGER_FILE);
+	fs::write(&path, b"{\"values\":").unwrap();
+
+	let ledger = shared.ledger();
+	assert!(ledger.store().damaged());
+	assert!(ledger.stopping());
+	assert!(!ledger.paired());
+
+	let effects = Effects::default();
+	let kill_switch = KillSwitch::new(&ledger, &effects);
+	assert!(kill_switch.settled());
+	assert_eq!(
+		fs::read(shared.scratch.path().join(PUSH_LEDGER_DAMAGED)).unwrap(),
+		b"{\"values\":"
+	);
+	assert!(!ledger.store().damaged());
+	assert!(!ledger.stopping());
+	assert!(ledger.store().contains("unenrolls_barred"));
+	assert!(shared.vault.accounts().is_empty());
+	assert_eq!(
+		effects.done(),
+		["abort setup", "cancel jobs", "leave relay"]
+	);
+	assert!(kill_switch.settled());
+	assert_eq!(
+		effects.done(),
+		["abort setup", "cancel jobs", "leave relay"]
+	);
+	assert!(effects.retries.borrow().is_empty());
+	assert_eq!(ledger.take_stop().unwrap(), Some(Stop::Damaged));
+
+	ledger.commit(&commitment()).unwrap();
+	assert!(ledger.paired());
+	assert!(!ledger.store().contains("unenrolls_barred"));
+}
+
+#[test]
+fn a_repair_whose_write_fails_keeps_the_damaged_ledger_and_is_tried_again() {
+	let shared = Shared::new();
+	shared.ledger().commit(&commitment()).unwrap();
+	let path = shared.scratch.path().join(PUSH_LEDGER_FILE);
+	fs::write(&path, b"{\"values\":").unwrap();
+	let blocker = shared.scratch.path().join("push.ledger.tmp");
+	fs::create_dir(&blocker).unwrap();
+
+	let ledger = shared.ledger();
+	let effects = Effects::default();
+	let kill_switch = KillSwitch::new(&ledger, &effects);
+	assert!(!kill_switch.settled());
+	assert_eq!(fs::read(&path).unwrap(), b"{\"values\":");
+	assert!(ledger.stopping());
+	assert_eq!(*effects.retries.borrow(), [None]);
+	assert!(effects.done().is_empty());
+
+	fs::remove_dir(&blocker).unwrap();
+	assert!(kill_switch.settled());
+	assert_eq!(ledger.take_stop().unwrap(), Some(Stop::Damaged));
+	assert!(shared.vault.accounts().is_empty());
+}
+
+#[test]
+fn a_downgrade_repair_whose_write_fails_keeps_the_defaults_and_stays_stopped() {
+	let shared = Shared::written_before_app_keys();
+	assert!(!shared.ledger().seen_before("bb").unwrap());
+	shared.preferences.put(
+		"push.ledger.instance",
+		Preference::Text("relay-b".to_owned()),
+	);
+	let blocker = shared.scratch.path().join("push.ledger.tmp");
+	fs::create_dir(&blocker).unwrap();
+
+	let ledger = shared.ledger();
+	let effects = Effects::default();
+	assert!(!KillSwitch::new(&ledger, &effects).settled());
+	assert!(shared.preferences.contains("push.ledger.instance"));
+	assert!(ledger.stopping());
+	assert!(!ledger.paired());
+
+	fs::remove_dir(&blocker).unwrap();
+	assert!(KillSwitch::new(&ledger, &effects).settled());
+	assert!(!shared.preferences.contains("push.ledger.instance"));
+	assert_eq!(ledger.take_stop().unwrap(), Some(Stop::Damaged));
+}
+
+#[test]
+fn an_unreadable_ledger_file_refuses_every_write_and_asks_for_the_stop_to_be_retried(
+) {
+	let shared = Shared::new();
+	shared.ledger().commit(&commitment()).unwrap();
+	let path = shared.scratch.path().join(PUSH_LEDGER_FILE);
+	fs::remove_file(&path).unwrap();
+	fs::create_dir(&path).unwrap();
+
+	let ledger = shared.ledger();
+	assert!(ledger.stopping());
+	assert_eq!(ledger.seen_before("aa"), Err(Unwritten));
+	assert_eq!(ledger.commit(&commitment()), Err(Unwritten));
+	let effects = Effects::default();
+	let kill_switch = KillSwitch::new(&ledger, &effects);
+	assert!(!kill_switch.settled());
+	assert_eq!(*effects.retries.borrow(), [None]);
+	assert!(effects.done().is_empty());
+	assert!(!shared.scratch.path().join(PUSH_LEDGER_DAMAGED).exists());
+	assert!(path.is_dir());
+
+	fs::remove_dir(&path).unwrap();
+	assert!(kill_switch.settled());
+}
+
+#[test]
+fn a_ledger_file_this_process_may_not_open_stays_shut_and_is_never_taken_for_damage(
+) {
+	use std::os::unix::fs::PermissionsExt;
+	let shared = Shared::new();
+	shared.ledger().commit(&commitment()).unwrap();
+	let path = shared.scratch.path().join(PUSH_LEDGER_FILE);
+	let before = fs::read(&path).unwrap();
+	fs::set_permissions(&path, fs::Permissions::from_mode(0o000)).unwrap();
+
+	let ledger = shared.ledger();
+	assert!(ledger.stopping());
+	assert_eq!(ledger.commit(&commitment()), Err(Unwritten));
+	let effects = Effects::default();
+	assert!(!KillSwitch::new(&ledger, &effects).settled());
+	assert_eq!(*effects.retries.borrow(), [None]);
+	assert!(!shared.scratch.path().join(PUSH_LEDGER_DAMAGED).exists());
+
+	fs::set_permissions(&path, fs::Permissions::from_mode(0o600)).unwrap();
+	assert_eq!(fs::read(&path).unwrap(), before);
+	assert!(shared.ledger().paired());
+}
+
+#[test]
+fn ledger_defaults_written_again_after_the_move_count_as_damage() {
+	let shared = Shared::written_before_app_keys();
+	assert!(!shared.ledger().seen_before("bb").unwrap());
+	shared.preferences.put(
+		"push.ledger.instance",
+		Preference::Text("relay-b".to_owned()),
+	);
+
+	let ledger = shared.ledger();
+	assert!(ledger.stopping());
+	let effects = Effects::default();
+	assert!(KillSwitch::new(&ledger, &effects).settled());
+	assert!(shared.scratch.path().join(PUSH_LEDGER_DAMAGED).exists());
+	assert!(!shared.preferences.contains("push.ledger.instance"));
+	assert_eq!(
+		table(&shared).values.into_keys().collect::<Vec<_>>(),
+		[
+			"orphaned_profile",
+			"orphaned_tokens",
+			"stop",
+			"unenrolls_barred"
+		]
+	);
+	assert!(table(&shared).sealed.is_empty());
+	assert!(!ledger.paired());
+	assert_eq!(
+		ledger.orphans().map(|orphans| orphans.tokens),
+		Some(["fid:APA91bX".to_owned()].into())
+	);
+	assert_eq!(ledger.take_stop().unwrap(), Some(Stop::Damaged));
+}
+
+#[test]
+fn a_downgrade_repair_hands_every_undeleted_token_over_for_deletion() {
+	let shared = Shared::written_before_app_keys();
+	shared.ledger().seen_before("bb").unwrap();
+	shared.preferences.put(
+		"push.ledger.profile_id",
+		Preference::Text("1001".to_owned()),
+	);
+	shared.preferences.put(
+		"push.ledger.fcm_token",
+		Preference::Text("fid:DOWNGRADED".to_owned()),
+	);
+
+	let ledger = shared.ledger();
+	assert!(ledger.stopping());
+	let effects = Effects::default();
+	assert!(KillSwitch::new(&ledger, &effects).settled());
+	assert_eq!(
+		ledger
+			.orphans()
+			.map(|orphans| (orphans.profile_id, orphans.tokens)),
+		Some((
+			"1001".to_owned(),
+			["fid:APA91bX".to_owned(), "fid:DOWNGRADED".to_owned()].into()
+		))
+	);
+	assert_eq!(
+		effects.done(),
+		[
+			"abort setup",
+			"cancel jobs",
+			"schedule orphan cleanup",
+			"leave relay",
+			"delete orphans promptly",
+		]
+	);
+}
+
+#[test]
+fn defaults_the_move_left_behind_unchanged_are_finished_off_without_a_stop() {
+	let shared = Shared::written_before_app_keys();
+	let left_behind: Vec<(String, Preference)> = shared
+		.preferences
+		.keys()
+		.into_iter()
+		.filter(|key| key.starts_with("push.ledger."))
+		.map(|key| {
+			let value = shared.preferences.value(&key).unwrap();
+			(key, value)
+		})
+		.collect();
+	assert!(!shared.ledger().seen_before("bb").unwrap());
+	for (key, value) in &left_behind {
+		shared.preferences.put(key, value.clone());
+	}
+
+	let ledger = shared.ledger();
+	assert!(!ledger.store().damaged());
+	assert!(!ledger.stopping());
+	assert!(ledger.paired());
+	assert_eq!(ledger.fcm_token().as_deref(), Some("fid:APA91bX"));
+	assert!(!ledger.seen_before("cc").unwrap());
+	assert!(shared
+		.preferences
+		.keys()
+		.iter()
+		.all(|key| !key.starts_with("push.ledger.")));
+	assert!(ledger.paired());
+}
+
+#[test]
+fn a_ledger_default_the_move_never_saw_is_a_downgrade() {
+	let shared = Shared::written_before_app_keys();
+	assert!(!shared.ledger().seen_before("bb").unwrap());
+	shared.preferences.put(
+		"push.ledger.broken",
+		Preference::Text("record_gone".to_owned()),
+	);
+
+	let ledger = shared.ledger();
+	assert!(ledger.store().damaged());
+	assert!(ledger.stopping());
+}
+
+#[test]
+fn a_downgrade_repair_hands_the_latest_accounts_tokens_over_and_counts_the_others_it_drops(
+) {
+	let shared = Shared::written_before_app_keys();
+	assert!(!shared.ledger().seen_before("bb").unwrap());
+	shared.preferences.put(
+		"push.ledger.profile_id",
+		Preference::Text("2002".to_owned()),
+	);
+	shared.preferences.put(
+		"push.ledger.fcm_token",
+		Preference::Text("fid:LATEST".to_owned()),
+	);
+	let dropped = std::sync::Arc::new(std::sync::Mutex::new(Vec::new()));
+	let counted = std::sync::Arc::clone(&dropped);
+	let ledger = Ledger::new(shared.store(), || NOW)
+		.on_tokens_dropped(move |count| counted.lock().unwrap().push(count));
+
+	let effects = Effects::default();
+	assert!(KillSwitch::new(&ledger, &effects).settled());
+	assert_eq!(
+		ledger
+			.orphans()
+			.map(|orphans| (orphans.profile_id, orphans.tokens)),
+		Some(("2002".to_owned(), ["fid:LATEST".to_owned()].into()))
+	);
+	assert_eq!(*dropped.lock().unwrap(), [1]);
+	assert!(!ledger.store().contains("repair_dropped_tokens"));
+	assert!(KillSwitch::new(&ledger, &effects).settled());
+	assert_eq!(*dropped.lock().unwrap(), [1]);
 }

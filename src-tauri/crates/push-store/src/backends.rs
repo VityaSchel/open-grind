@@ -44,11 +44,6 @@ pub trait Preferences {
 	fn put(&self, key: &str, value: Preference);
 
 	fn remove(&self, key: &str);
-
-	fn exclusively<T>(
-		&self,
-		work: impl FnOnce() -> T,
-	) -> Result<T, Unavailable>;
 }
 
 impl<T: Vault + ?Sized> Vault for &T {
@@ -96,12 +91,5 @@ impl<T: Preferences + ?Sized> Preferences for &T {
 
 	fn remove(&self, key: &str) {
 		(**self).remove(key);
-	}
-
-	fn exclusively<U>(
-		&self,
-		work: impl FnOnce() -> U,
-	) -> Result<U, Unavailable> {
-		(**self).exclusively(work)
 	}
 }
