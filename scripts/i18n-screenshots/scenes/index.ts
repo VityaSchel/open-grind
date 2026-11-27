@@ -251,6 +251,8 @@ import {
 } from "./settings-discreet";
 import {
 	androidNotifications,
+	helperFastModeStates,
+	helperFastModeStopped,
 	iosNotifications,
 	macosNotifications,
 	notificationCategoryFailure,
@@ -502,6 +504,8 @@ export const scenes: Scene[] = [
 	notificationCategoryFailure,
 	macosNotifications,
 	iosNotifications,
+	...helperFastModeStates,
+	helperFastModeStopped,
 	credits,
 	creditsLoadFailed,
 	accountUnimplemented,

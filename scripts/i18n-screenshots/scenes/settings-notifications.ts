@@ -1,13 +1,15 @@
 import type { Page } from "@playwright/test";
 
 import { animationsFinished } from "../../../e2e/support/app";
-
+import type { HelperState } from "../../../src/lib/push/helper";
+import { showsLoading } from "../settle";
 import {
 	type NativeOverride,
 	type NativeOverrides,
 	overrideNative,
 } from "../stubs";
 import type { Scene } from ".";
+import { ALERT, emitEvent } from "./drive";
 import { press } from "./press";
 import { addingToast, holdToast, waitForNewToast } from "./toast";
 import { visit } from "./visit";
@@ -330,6 +332,91 @@ export const iosNotifications: Scene = {
 					page,
 					path: NOTIFICATIONS_PATH,
 					ready: page.getByText(/supported on this platform/),
+				}),
+		},
+	],
+};
+
+function visitHelperFastMode(page: Page): Promise<void> {
+	return visit({
+		page,
+		path: NOTIFICATIONS_PATH,
+		ready: page.getByText(/Fast Mode/),
+	});
+}
+
+function helperFastMode({
+	state,
+	id,
+	loading = false,
+}: {
+	state: HelperState;
+	id: string;
+	loading?: boolean;
+}): Scene {
+	return {
+		platform: "phone",
+		shim: "ios",
+		native: { push_helper_state: { answer: { state } } },
+		views: [
+			{
+				id,
+				drive: (page) => {
+					if (loading) showsLoading(page);
+					return visitHelperFastMode(page);
+				},
+			},
+		],
+	};
+}
+
+export const helperFastModeStates: Scene[] = [
+	helperFastMode({
+		state: "notInstalled",
+		id: "settings/notifications/helper-not-installed",
+	}),
+	helperFastMode({
+		state: "unavailable",
+		id: "settings/notifications/helper-unavailable",
+	}),
+	helperFastMode({ state: "off", id: "settings/notifications/helper-off" }),
+	helperFastMode({
+		state: "pairing",
+		id: "settings/notifications/helper-pairing",
+		loading: true,
+	}),
+	helperFastMode({
+		state: "paired",
+		id: "settings/notifications/helper-paired",
+	}),
+	helperFastMode({
+		state: "pairAgain",
+		id: "settings/notifications/helper-pair-again",
+	}),
+];
+
+export const helperFastModeStopped: Scene = {
+	platform: "phone",
+	shim: "ios",
+	native: { push_helper_state: { answer: { state: "stopped" } } },
+	views: [
+		{
+			id: "settings/notifications/helper-stopped",
+			drive: visitHelperFastMode,
+		},
+		{
+			id: "settings/notifications/helper-stopped/toast",
+			screen: "settings/notifications/helper-stopped",
+			survivesLocaleSwitch: false,
+			drive: (page) =>
+				addingToast({
+					page,
+					action: () =>
+						emitEvent({
+							page,
+							event: "push-helper-stopped",
+							payload: null,
+						}),
 				}),
 		},
 	],
