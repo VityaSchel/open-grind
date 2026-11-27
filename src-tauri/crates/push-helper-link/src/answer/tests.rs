@@ -329,7 +329,9 @@ fn members_an_answer_does_not_use_are_ignored_but_a_repeated_one_is_refused() {
 
 #[test]
 fn an_answer_on_another_route_or_carrying_a_key_is_refused() {
-	let link = crate::outbound::renew_link(&key(), 1, &account()).unwrap();
+	let link =
+		crate::outbound::sealed_renew(&key(), 1, &account(), Nonce::Random)
+			.unwrap();
 	assert_eq!(read_answer(link.as_str(), &[&key()]), Err(LinkError::Route));
 	let answer = answer_link(&key(), &ready(), Nonce::Random);
 	let carrying = answer

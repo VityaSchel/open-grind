@@ -1,5 +1,6 @@
 use serde_json::{Map, Value};
 
+use crate::counter::OutboundCounter;
 use crate::error::LinkError;
 use crate::key::{AccountTag, PairingKey};
 use crate::link::{seal_link, Route, SealedLink};
@@ -8,38 +9,50 @@ use crate::server::HelperServer;
 use crate::template::NotificationTemplate;
 
 pub fn pair_link(
-	key: &PairingKey,
-	counter: i64,
 	account: &AccountTag,
 	server: &HelperServer,
 	template: Option<&NotificationTemplate>,
-) -> Result<SealedLink, LinkError> {
-	sealed_pair(key, counter, account, server, template, Nonce::Random)
+) -> Result<(PairingKey, OutboundCounter, SealedLink), LinkError> {
+	let key = PairingKey::generate()?;
+	let mut counter = OutboundCounter::new();
+	let link = sealed_pair(
+		&key,
+		next(&mut counter)?,
+		account,
+		server,
+		template,
+		Nonce::Random,
+	)?;
+	Ok((key, counter, link))
 }
 
 pub fn renew_link(
 	key: &PairingKey,
-	counter: i64,
+	counter: &mut OutboundCounter,
 	account: &AccountTag,
 ) -> Result<SealedLink, LinkError> {
-	sealed_renew(key, counter, account, Nonce::Random)
+	sealed_renew(key, next(counter)?, account, Nonce::Random)
 }
 
 pub fn forget_link(
 	key: &PairingKey,
-	counter: i64,
+	counter: &mut OutboundCounter,
 	accounts: &[AccountTag],
 ) -> Result<SealedLink, LinkError> {
-	sealed_forget(key, counter, accounts, Nonce::Random)
+	sealed_forget(key, next(counter)?, accounts, Nonce::Random)
 }
 
 pub fn template_link(
 	key: &PairingKey,
-	counter: i64,
+	counter: &mut OutboundCounter,
 	account: &AccountTag,
 	template: &NotificationTemplate,
 ) -> Result<SealedLink, LinkError> {
-	sealed_template(key, counter, account, template, Nonce::Random)
+	sealed_template(key, next(counter)?, account, template, Nonce::Random)
+}
+
+fn next(counter: &mut OutboundCounter) -> Result<i64, LinkError> {
+	counter.advance().map_err(|_| LinkError::Counter)
 }
 
 pub(crate) fn sealed_pair(

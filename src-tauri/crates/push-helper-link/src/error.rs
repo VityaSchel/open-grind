@@ -67,6 +67,7 @@ pub enum PairingError {
 	AccountMismatch,
 	UnexpectedAnswer,
 	NotPaired,
+	Stored,
 }
 
 impl fmt::Display for LinkError {

@@ -1,14 +1,55 @@
 use serde_json::{json, Value};
 
-use super::{forget_link, pair_link, renew_link, template_link};
+use super::{sealed_forget, sealed_pair, sealed_renew, sealed_template};
+use crate::counter::OutboundCounter;
 use crate::error::LinkError;
 use crate::json::canonical;
 use crate::key::AccountTag;
+use crate::key::PairingKey;
+use crate::link::SealedLink;
+use crate::seal::Nonce;
+use crate::template::NotificationTemplate;
+
 use crate::link::Route;
 use crate::server::HelperServer;
 use crate::test_support::{
 	account, custom_server, key, opened_request, small_template, RELAY_KEY,
 };
+
+fn pair_link(
+	key: &PairingKey,
+	counter: i64,
+	account: &AccountTag,
+	server: &HelperServer,
+	template: Option<&NotificationTemplate>,
+) -> Result<SealedLink, LinkError> {
+	sealed_pair(key, counter, account, server, template, Nonce::Random)
+}
+
+fn renew_link(
+	key: &PairingKey,
+	counter: i64,
+	account: &AccountTag,
+) -> Result<SealedLink, LinkError> {
+	sealed_renew(key, counter, account, Nonce::Random)
+}
+
+fn forget_link(
+	key: &PairingKey,
+	counter: i64,
+	accounts: &[AccountTag],
+) -> Result<SealedLink, LinkError> {
+	sealed_forget(key, counter, accounts, Nonce::Random)
+}
+
+fn template_link(
+	key: &PairingKey,
+	counter: i64,
+	account: &AccountTag,
+	template: &NotificationTemplate,
+) -> Result<SealedLink, LinkError> {
+	sealed_template(key, counter, account, template, Nonce::Random)
+}
 
 fn names(link: &crate::link::SealedLink) -> Vec<String> {
 	opened_request(link, &key()).keys().cloned().collect()
@@ -157,4 +198,48 @@ fn the_largest_template_still_fits_in_a_link() {
 	.unwrap();
 	let link = template_link(&key(), 1, &account(), &largest).unwrap();
 	assert!(link.as_str().len() <= crate::link::MAXIMUM_LINK_LENGTH);
+}
+
+#[test]
+fn a_public_pair_link_always_comes_with_a_new_key_and_a_counter_at_one() {
+	let (first_key, first_counter, first) =
+		super::pair_link(&account(), &HelperServer::Official, None).unwrap();
+	let (second_key, _, _) =
+		super::pair_link(&account(), &HelperServer::Official, None).unwrap();
+	assert_ne!(first_key, second_key);
+	assert_eq!(first_counter.last(), 1);
+	assert_eq!(opened_request(&first, &first_key)["n"], json!(1));
+	assert_eq!(
+		crate::link::read_link(first.as_str()).unwrap().carried_key,
+		Some(first_key)
+	);
+}
+
+#[test]
+fn every_public_link_draws_the_next_counter_value() {
+	let mut counter = OutboundCounter::resume(1).unwrap();
+	let template = small_template();
+	let links = [
+		super::renew_link(&key(), &mut counter, &account()).unwrap(),
+		super::template_link(&key(), &mut counter, &account(), &template)
+			.unwrap(),
+		super::forget_link(&key(), &mut counter, &[account()]).unwrap(),
+		super::renew_link(&key(), &mut counter, &account()).unwrap(),
+	];
+	let counters: Vec<i64> = links
+		.iter()
+		.map(|link| opened_request(link, &key())["n"].as_i64().unwrap())
+		.collect();
+	assert_eq!(counters, [2, 3, 4, 5]);
+	assert_eq!(counter.last(), 5);
+}
+
+#[test]
+fn a_public_link_refuses_a_counter_that_cannot_move_forward() {
+	let mut counter = OutboundCounter::resume(i64::MAX).unwrap();
+	assert_eq!(
+		super::renew_link(&key(), &mut counter, &account()),
+		Err(LinkError::Counter)
+	);
+	assert_eq!(counter.last(), i64::MAX);
 }

@@ -9,10 +9,7 @@ use crate::counter::{InboundCounter, OutboundCounter};
 use crate::error::PairingError;
 use crate::key::{AccountTag, PairingKey};
 use crate::link::SealedLink;
-use crate::outbound::{
-	sealed_forget, sealed_pair, sealed_renew, sealed_template,
-};
-use crate::seal::Nonce;
+use crate::outbound::{forget_link, pair_link, renew_link, template_link};
 use crate::server::HelperServer;
 use crate::template::NotificationTemplate;
 
@@ -263,13 +260,8 @@ impl HelperPairing {
 				Lookup::Gone,
 			) => 0,
 		};
-		let counter = current.sent.advance()?;
-		let link = sealed_renew(
-			&current.key,
-			counter,
-			&current.account,
-			Nonce::Random,
-		)?;
+		let link =
+			renew_link(&current.key, &mut current.sent, &current.account)?;
 		self.status = PairingStatus::Renewing {
 			unanswered: unanswered + 1,
 		};
@@ -281,26 +273,36 @@ impl HelperPairing {
 		template: &NotificationTemplate,
 	) -> Result<SealedLink, PairingError> {
 		let current = self.current.as_mut().ok_or(PairingError::NotPaired)?;
-		let counter = current.sent.advance()?;
-		Ok(sealed_template(
+		Ok(template_link(
 			&current.key,
-			counter,
+			&mut current.sent,
 			&current.account,
 			template,
-			Nonce::Random,
 		)?)
+	}
+
+	pub fn cancel_pairing(&mut self) {
+		self.pending = None;
+		if self.current.is_none() {
+			self.status = PairingStatus::Unpaired;
+		}
+	}
+
+	pub fn stop(&mut self, broken: Broken) {
+		self.pending = None;
+		if self.current.is_some() {
+			self.status = PairingStatus::Broken(broken);
+		}
 	}
 
 	pub fn turn_off(mut self) -> Result<Option<SealedLink>, PairingError> {
 		let Some(current) = self.current.as_mut() else {
 			return Ok(None);
 		};
-		let counter = current.sent.advance()?;
-		Ok(Some(sealed_forget(
+		Ok(Some(forget_link(
 			&current.key,
-			counter,
+			&mut current.sent,
 			slice::from_ref(&current.account),
-			Nonce::Random,
 		)?))
 	}
 
@@ -328,22 +330,15 @@ impl Channel {
 		server: HelperServer,
 		template: Option<&NotificationTemplate>,
 	) -> Result<(Channel, SealedLink), PairingError> {
-		let mut channel = Channel {
-			key: PairingKey::generate()?,
-			account: AccountTag::generate()?,
+		let account = AccountTag::generate()?;
+		let (key, sent, link) = pair_link(&account, &server, template)?;
+		let channel = Channel {
+			key,
+			account,
 			server,
-			sent: OutboundCounter::new(),
+			sent,
 			received: InboundCounter::new(),
 		};
-		let counter = channel.sent.advance()?;
-		let link = sealed_pair(
-			&channel.key,
-			counter,
-			&channel.account,
-			&channel.server,
-			template,
-			Nonce::Random,
-		)?;
 		Ok((channel, link))
 	}
 }
@@ -355,5 +350,6 @@ fn settled(state: EnrollmentState) -> PairingStatus {
 	}
 }
 
+mod stored;
 #[cfg(test)]
 mod tests;
