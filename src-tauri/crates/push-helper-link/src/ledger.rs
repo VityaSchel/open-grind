@@ -295,9 +295,9 @@ impl HelperLedger {
 					_ => self.awaiting_token = Some(awaiting),
 				}
 			}
-			Received::Broken(_) => {
+			Received::Broken(broken) => {
 				self.awaiting_token = None;
-				forget_relay(relay, Some(Stop::Unverified), &mut effects);
+				forget_relay(relay, Some(broken.stop()), &mut effects);
 				effects.push(Effect::StoppedNotice);
 			}
 			Received::Refused => {}

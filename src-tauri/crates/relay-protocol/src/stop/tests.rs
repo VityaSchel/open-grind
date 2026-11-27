@@ -749,3 +749,29 @@ fn a_finish_that_keeps_failing_keeps_one_retry_due_fifteen_minutes_after_the_lat
 		assert_eq!(restarted.ledger.stop_retry_due(), None, "{stop:?}");
 	}
 }
+
+#[test]
+fn a_broken_helper_note_stops_a_delegated_pairing_and_queues_no_unenroll() {
+	let device = Device::unpaired();
+	let steps = Steps::new(None);
+	let process = Process::start(Phone::new(&device, &steps));
+	process.ledger.commit(&RelayCommitment {
+		instance: "relay-a".to_owned(),
+		relay_key_hex: REFERENCE_PUBLIC.to_owned(),
+		profile_id: PROFILE.to_owned(),
+		fcm_token: Some(OLD.to_owned()),
+		to: None,
+		p256dh: P256DH.to_owned(),
+		credential: Credential::AppKey(AUTH_SECRET.to_owned()),
+		resync_ts: NOW,
+	});
+	process.ledger.record_registered(OLD);
+	assert!(process.kill_switch().fire_on(Stop::Unverified));
+	assert_eq!(process.ledger.instance(), None);
+	assert_eq!(process.ledger.orphaned_records(), Default::default());
+	assert_eq!(
+		process.ledger.orphans().map(|orphans| orphans.tokens),
+		Some([OLD.to_owned()].into())
+	);
+	assert_eq!(process.ledger.take_stop(), Some(Stop::Unverified));
+}

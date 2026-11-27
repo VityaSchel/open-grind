@@ -1,4 +1,4 @@
-use relay_protocol::{Credential, Enrollment};
+use relay_protocol::{Credential, Enrollment, Stop};
 use serde_json::{json, Map, Value};
 
 use super::{
@@ -130,6 +130,17 @@ fn broken_refused_and_unpaired_answers_open_with_their_fields() {
 			answer
 		);
 	}
+}
+
+#[test]
+fn a_broken_note_of_a_failed_check_stops_fast_mode_as_unverified() {
+	let broken = Broken {
+		cause: BrokenCause::Verification,
+		code: "keys-binding".to_owned(),
+		ts: 1,
+	};
+	assert_eq!(broken.stop(), Stop::Unverified);
+	assert!(!broken.stop().prompts_update());
 }
 
 #[test]

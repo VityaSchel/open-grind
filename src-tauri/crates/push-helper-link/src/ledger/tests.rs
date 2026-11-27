@@ -1,4 +1,4 @@
-use relay_protocol::{Credential, Enrollment, Ledger};
+use relay_protocol::{Credential, Enrollment, Ledger, Stop};
 
 use super::{
 	Effect, HelperLedger, HelperView, LookupAnswer, TokenChange,
@@ -311,6 +311,8 @@ fn a_failed_security_check_stops_fast_mode_with_the_notice() {
 		ledger.lookup_due(&relay, NOW + 10 * LOOKUP_INTERVAL_SECONDS),
 		None
 	);
+	assert_eq!(relay.orphaned_records(), Default::default());
+	assert_eq!(relay.take_stop(), Some(Stop::Unverified));
 }
 
 #[test]
@@ -326,6 +328,8 @@ fn an_unapproved_image_stops_fast_mode_with_the_update_notice() {
 	);
 	assert_eq!(ledger.view(), HelperView::Outdated);
 	assert!(!relay.paired());
+	assert_eq!(relay.orphaned_records(), Default::default());
+	assert_eq!(relay.take_stop(), Some(Stop::Outdated));
 	assert_eq!(
 		ledger.lookup_due(&relay, NOW + 10 * LOOKUP_INTERVAL_SECONDS),
 		None
@@ -375,6 +379,8 @@ fn a_broken_answer_stops_fast_mode_with_the_notice() {
 	);
 	assert_eq!(ledger.view(), HelperView::Stopped);
 	assert!(!relay.paired());
+	assert_eq!(relay.orphaned_records(), Default::default());
+	assert_eq!(relay.take_stop(), Some(Stop::Unverified));
 }
 
 #[test]

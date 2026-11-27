@@ -1,4 +1,6 @@
-use relay_protocol::{is_registrable_token, Credential, Enrollment, RelayKey};
+use relay_protocol::{
+	is_registrable_token, Credential, Enrollment, RelayKey, Stop,
+};
 use serde_json::{Map, Value};
 
 use crate::error::{Field, LinkError};
@@ -57,6 +59,14 @@ pub struct Broken {
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum BrokenCause {
 	Verification,
+}
+
+impl Broken {
+	pub fn stop(&self) -> Stop {
+		match self.cause {
+			BrokenCause::Verification => Stop::Unverified,
+		}
+	}
 }
 
 pub fn read_answer(
