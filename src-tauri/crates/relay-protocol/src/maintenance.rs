@@ -7,12 +7,12 @@ use crate::stop::{KillSwitch, Shutdown, Stop};
 pub const CHECK_INTERVAL_SECONDS: i64 = 15 * 60;
 pub const CHECK_SPACING_SECONDS: i64 = 60;
 
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[derive(Debug, Clone, PartialEq, Eq)]
 pub enum Upkeep {
 	Done,
 	Retry,
 	Gone,
-	Register,
+	Adopt(String),
 	Stop(Stop),
 }
 
@@ -97,7 +97,7 @@ impl<'a, S: Store, D: Shutdown> Maintenance<'a, S, D> {
 	) -> Upkeep {
 		let ledger = self.ledger();
 		let upkeep = match answer {
-			LookupAnswer::Ready(Some(token)) => self.adopted(target, &token),
+			LookupAnswer::Ready(Some(token)) => self.adopted(target, token),
 			LookupAnswer::Ready(None) | LookupAnswer::Registering => {
 				Upkeep::Done
 			}
@@ -136,12 +136,14 @@ impl<'a, S: Store, D: Shutdown> Maintenance<'a, S, D> {
 		self.kill_switch.ledger()
 	}
 
-	fn adopted(&self, target: &RelayTarget, token: &str) -> Upkeep {
-		match self.ledger().adopt_token(target, token) {
-			Ok(true) => Upkeep::Register,
-			Ok(false) => Upkeep::Done,
-			Err(Unwritten) => Upkeep::Retry,
+	fn adopted(&self, target: &RelayTarget, token: String) -> Upkeep {
+		let ledger = self.ledger();
+		if ledger.fcm_token().as_deref() == Some(token.as_str())
+			|| !ledger.serves(target)
+		{
+			return Upkeep::Done;
 		}
+		Upkeep::Adopt(token)
 	}
 
 	fn gone(&self, target: &RelayTarget) -> Upkeep {

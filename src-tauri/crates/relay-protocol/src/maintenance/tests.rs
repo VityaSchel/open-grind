@@ -89,7 +89,11 @@ fn check(
 		CheckStart::Lookup(target) => {
 			server.calls.borrow_mut().push("lookup".to_owned());
 			let answer = (server.lookup.borrow())();
-			maintenance.looked_up(&target, answer)
+			let upkeep = maintenance.looked_up(&target, answer);
+			if let Upkeep::Adopt(token) = &upkeep {
+				ready_now(bench.registrar().adopt(&target, token));
+			}
+			upkeep
 		}
 	}
 }
@@ -122,10 +126,12 @@ fn a_check_passes_the_record_lookup_and_adopts_a_token_the_server_rotated() {
 	let bench = PairingBench::new();
 	let server = Server::new();
 	bench.pair_token("relay-a", "id:t0");
-	assert_eq!(hourly(&bench, &server), Upkeep::Register);
+	bench.ledger.record_registered("id:t0").unwrap();
+	assert_eq!(hourly(&bench, &server), Upkeep::Adopt("id:t1".to_owned()));
 	assert_eq!(server.calls(), 1);
 	assert_eq!(bench.ledger.fcm_token().as_deref(), Some("id:t1"));
-	assert_eq!(bench.ledger.pending_delete(), set(&["id:t0"]));
+	assert_eq!(bench.ledger.registered(), set(&["id:t1"]));
+	assert_eq!(bench.ledger.pending_delete(), set(&[]));
 	assert_eq!(bench.ledger.broken(), None);
 }
 
@@ -444,8 +450,10 @@ fn a_token_the_old_server_rotated_before_it_exits_is_registered() {
 	bench.pair_token("relay-a", "id:t0");
 	bench.ledger.record_registered("id:t0").unwrap();
 	server.answer(|| LookupAnswer::Ready(Some("id:rotated".to_owned())));
-	assert_eq!(hourly(&bench, &server), Upkeep::Register);
-	assert_eq!(ready_now(bench.registrar().register()), RelayOutcome::Done);
+	assert_eq!(
+		hourly(&bench, &server),
+		Upkeep::Adopt("id:rotated".to_owned())
+	);
 	assert_eq!(
 		bench.grindr.calls(),
 		[
@@ -463,12 +471,21 @@ fn an_enrollment_a_killed_process_confirmed_is_found_by_its_new_token() {
 	bench.pair_token("relay-a", "id:old");
 	bench.ledger.record_registered("id:old").unwrap();
 	server.answer(|| LookupAnswer::Ready(Some("id:found".to_owned())));
-	assert_eq!(hourly(&bench, &server), Upkeep::Register);
+	assert_eq!(
+		hourly(&bench, &server),
+		Upkeep::Adopt("id:found".to_owned())
+	);
 	assert_eq!(server.calls(), 1);
 	assert_eq!(bench.ledger.fcm_token().as_deref(), Some("id:found"));
-	assert_eq!(bench.ledger.pending_delete(), set(&["id:old"]));
-	assert_eq!(bench.ledger.registered(), set(&[]));
-	assert!(bench.ledger.registration_due());
+	assert_eq!(
+		bench.grindr.calls(),
+		[
+			format!("register id:found {PROFILE}"),
+			format!("unregister id:old {PROFILE}")
+		]
+	);
+	assert_eq!(bench.ledger.every_token(), set(&["id:found"]));
+	assert!(!bench.ledger.registration_due());
 	server.answer(|| LookupAnswer::Ready(Some("id:found".to_owned())));
 	bench.advance(CHECK_SPACING_SECONDS);
 	assert_eq!(hourly(&bench, &server), Upkeep::Done);

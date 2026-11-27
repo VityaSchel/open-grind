@@ -3,6 +3,7 @@ use std::fmt;
 use std::sync::{Mutex, MutexGuard, PoisonError};
 
 use crate::credential::Credential;
+use crate::registrar::RelayOutcome;
 use crate::relay_key::RelayKey;
 use crate::resync_ts::clamped_resync_ts;
 use crate::seen::seen_remember;
@@ -33,10 +34,13 @@ const RETIRING: &str = "retiring";
 const LAST_CHECK: &str = "last_check";
 const CHECK_PUT_OFF_UNTIL: &str = "check_put_off_until";
 const STOP_RETRY_DUE: &str = "stop_retry_due";
+const LANDING: &str = "landing_tokens";
 const REPAIR_DROPPED_TOKENS: &str = "repair_dropped_tokens";
+const LANDING_SEPARATOR: char = ' ';
+pub const LANDING_SECONDS: i64 = 10 * 60;
 const SECRET_KEYS: [&str; 3] = [AUTH, APP_KEY, ORPHANED_RECORDS];
 const ORPHAN_KEYS: [&str; 2] = [ORPHANED_TOKENS, ORPHANED_PROFILE];
-const KEPT_KEYS: [&str; 8] = [
+const KEPT_KEYS: [&str; 9] = [
 	ORPHANED_TOKENS,
 	ORPHANED_PROFILE,
 	ORPHANED_RECORDS,
@@ -44,6 +48,7 @@ const KEPT_KEYS: [&str; 8] = [
 	STOP,
 	UNFINISHED_STOP,
 	STOP_RETRY_DUE,
+	LANDING,
 	REPAIR_DROPPED_TOKENS,
 ];
 const SEEN_SEPARATOR: &str = ",";
@@ -370,21 +375,15 @@ pub struct Ledger<S> {
 	on_tokens_dropped: Option<DroppedCount>,
 	on_records_dropped: Option<DroppedCount>,
 	lock: Mutex<()>,
-	in_flight: Mutex<BTreeSet<String>>,
 }
 
-pub(crate) struct Flight<'a> {
-	in_flight: &'a Mutex<BTreeSet<String>>,
-	token: String,
-}
-
-impl Drop for Flight<'_> {
-	fn drop(&mut self) {
-		self.in_flight
-			.lock()
-			.unwrap_or_else(PoisonError::into_inner)
-			.remove(&self.token);
-	}
+pub(crate) enum Registration {
+	Skip(RelayOutcome),
+	Due {
+		instance: String,
+		profile_id: String,
+		token: String,
+	},
 }
 
 impl<S: Store> Ledger<S> {
@@ -398,7 +397,6 @@ impl<S: Store> Ledger<S> {
 			on_tokens_dropped: None,
 			on_records_dropped: None,
 			lock: Mutex::new(()),
-			in_flight: Mutex::new(BTreeSet::new()),
 		}
 	}
 
@@ -681,22 +679,54 @@ impl<S: Store> Ledger<S> {
 		})
 	}
 
-	pub(crate) fn take_flight(&self, token: &str) -> Flight<'_> {
-		self.in_flight
-			.lock()
-			.unwrap_or_else(PoisonError::into_inner)
-			.insert(token.to_owned());
-		Flight {
-			in_flight: &self.in_flight,
-			token: token.to_owned(),
-		}
+	pub(crate) fn registration(&self) -> Registration {
+		let _guard = self.guard();
+		self.store
+			.update(|store| (Vec::new(), registration_of(store)))
+			.unwrap_or(Registration::Skip(RelayOutcome::Failed))
 	}
 
-	pub(crate) fn in_flight(&self, token: &str) -> bool {
-		self.in_flight
-			.lock()
-			.unwrap_or_else(PoisonError::into_inner)
-			.contains(token)
+	pub(crate) fn registration_cancelled(
+		&self,
+		token: &str,
+	) -> Result<(), Unwritten> {
+		let _guard = self.guard();
+		let now = self.now();
+		let until = now.saturating_add(LANDING_SECONDS);
+		self.store.update(|store| {
+			let mut landing = landing_without(store, token, now);
+			landing.insert(format!("{until}{LANDING_SEPARATOR}{token}"));
+			(vec![Edit::put_strings(LANDING, landing)], ())
+		})
+	}
+
+	pub(crate) fn registration_answered(
+		&self,
+		token: &str,
+	) -> Result<(), Unwritten> {
+		let _guard = self.guard();
+		let now = self.now();
+		self.store.update(|store| {
+			let landing = landing_without(store, token, now);
+			if landing == store.strings(LANDING) {
+				return (Vec::new(), ());
+			}
+			let edit = if landing.is_empty() {
+				Edit::remove(LANDING)
+			} else {
+				Edit::put_strings(LANDING, landing)
+			};
+			(vec![edit], ())
+		})
+	}
+
+	pub(crate) fn landing(&self, token: &str) -> bool {
+		let _guard = self.guard();
+		let now = self.now();
+		self.store
+			.strings(LANDING)
+			.iter()
+			.any(|entry| landing_entry(entry, now) == Some(token))
 	}
 
 	pub fn record_registered(&self, token: &str) -> Result<(), Unwritten> {
@@ -1186,7 +1216,7 @@ impl<S: Store> Ledger<S> {
 	}
 }
 
-const CARRIED_THROUGH_DAMAGE: [&str; 1] = [STOP_RETRY_DUE];
+const CARRIED_THROUGH_DAMAGE: [&str; 2] = [LANDING, STOP_RETRY_DUE];
 
 pub fn damaged_ledger_edits<S: Store>(
 	stale: Option<&S>,
@@ -1259,6 +1289,53 @@ fn carried<S: Store>(store: &S, key: &str) -> Option<Edit> {
 	store
 		.contains(key)
 		.then(|| Edit::put_strings(key, store.strings(key)))
+}
+
+fn registration_of<S: Store>(store: &S) -> Registration {
+	if store.contains(RETIRING) {
+		return Registration::Skip(RelayOutcome::Done);
+	}
+	if is_stopping(store) {
+		return Registration::Skip(RelayOutcome::Failed);
+	}
+	let (Some(instance), Some(profile_id), Some(_)) = (
+		store.string(INSTANCE),
+		store.string(PROFILE_ID),
+		pinned_key(store),
+	) else {
+		return Registration::Skip(RelayOutcome::Unpaired);
+	};
+	if store.contains(BROKEN) {
+		return Registration::Skip(RelayOutcome::Unpaired);
+	}
+	let Some(token) = store.string(FCM_TOKEN) else {
+		return Registration::Skip(RelayOutcome::Done);
+	};
+	Registration::Due {
+		instance,
+		profile_id,
+		token,
+	}
+}
+
+fn landing_without<S: Store>(
+	store: &S,
+	token: &str,
+	now: i64,
+) -> BTreeSet<String> {
+	store
+		.strings(LANDING)
+		.into_iter()
+		.filter(|entry| {
+			landing_entry(entry, now).is_some_and(|landing| landing != token)
+		})
+		.collect()
+}
+
+fn landing_entry(entry: &str, now: i64) -> Option<&str> {
+	let (until, token) = entry.split_once(LANDING_SEPARATOR)?;
+	let left = until.parse::<i64>().ok()?.saturating_sub(now);
+	(0 < left && left <= LANDING_SECONDS).then_some(token)
 }
 
 fn pinned_key<S: Store>(store: &S) -> Option<RelayKey> {

@@ -13,10 +13,11 @@ pub(crate) use crate::fixtures::{
 	REFERENCE_SCALAR,
 };
 use crate::hex;
+use crate::lane::GrindrLane;
 use crate::ledger::{
 	Edit, Ledger, RelayCommitment, RelayRecord, Store, Unwritten,
 };
-use crate::registrar::{Registrar, RelayAnswer, TokenRegistry};
+use crate::registrar::{Registrar, RelayAnswer, Settling, TokenRegistry};
 use crate::relay_key::RelayKey;
 use crate::stop::{KillSwitch, Shutdown, Stop, StopGate, StopRetry};
 
@@ -302,9 +303,18 @@ impl TokenRegistry for FakeGrindr {
 	}
 }
 
+pub(crate) struct Settled;
+
+impl Settling for Settled {
+	fn settled(&self) -> bool {
+		true
+	}
+}
+
 pub(crate) struct PairingBench {
 	pub(crate) ledger: Ledger<MemoryStore>,
 	pub(crate) grindr: FakeGrindr,
+	pub(crate) lane: GrindrLane,
 	pub(crate) clock: Arc<AtomicI64>,
 	pub(crate) dropped: Arc<Mutex<Vec<usize>>>,
 }
@@ -343,6 +353,7 @@ impl PairingBench {
 				ledger_dropped.lock().unwrap().push(count);
 			}),
 			grindr: FakeGrindr::new(),
+			lane: GrindrLane::new(),
 			clock,
 			dropped,
 		}
@@ -372,8 +383,10 @@ impl PairingBench {
 		self.store().writes.get()
 	}
 
-	pub(crate) fn registrar(&self) -> Registrar<'_, MemoryStore, FakeGrindr> {
-		Registrar::new(&self.ledger, &self.grindr)
+	pub(crate) fn registrar(
+		&self,
+	) -> Registrar<'_, MemoryStore, FakeGrindr, Settled> {
+		Registrar::in_lane(&self.ledger, &self.grindr, &Settled, &self.lane)
 	}
 
 	pub(crate) fn pair(&self, pairing: Pairing<'_>) -> Option<String> {
@@ -725,6 +738,7 @@ impl TokenRegistry for Phone<'_> {
 pub(crate) struct Process<'d> {
 	pub(crate) phone: Phone<'d>,
 	pub(crate) ledger: Ledger<Killable<'d>>,
+	pub(crate) lane: GrindrLane,
 }
 
 impl<'d> Process<'d> {
@@ -737,7 +751,11 @@ impl<'d> Process<'d> {
 			},
 			move || clock.load(Ordering::SeqCst),
 		);
-		Process { phone, ledger }
+		Process {
+			phone,
+			ledger,
+			lane: GrindrLane::new(),
+		}
 	}
 
 	pub(crate) fn kill_switch(

@@ -4,6 +4,7 @@ mod envelope;
 #[cfg(any(test, feature = "test-support"))]
 pub mod fixtures;
 mod hex;
+mod lane;
 mod ledger;
 mod maintenance;
 mod message;
@@ -24,7 +25,7 @@ pub use envelope::SignedEnvelope;
 pub use ledger::{
 	damaged_ledger_edits, Edit, Enrollment, Ledger, OrphanedTokens, RelayBreak,
 	RelayCommitment, RelayRecord, RelayTarget, Store, Unwritten,
-	MAX_PUT_OFF_SECONDS,
+	LANDING_SECONDS, MAX_PUT_OFF_SECONDS,
 };
 pub use maintenance::{
 	CheckStart, CheckTrigger, LookupAnswer, Maintenance, UnenrollAnswer,
@@ -38,8 +39,8 @@ pub use payload::{
 	PushText, Wording,
 };
 pub use registrar::{
-	AlwaysSettled, Registrar, RelayAnswer, RelayOutcome, Settling,
-	TokenRegistry, PROMPT_LIMIT_MS,
+	Registrar, RelayAnswer, RelayOutcome, Settling, TokenRegistry,
+	PROMPT_LIMIT_MS,
 };
 pub use relay_key::RelayKey;
 pub use resync_ts::{clamped_resync_ts, RESYNC_SKEW_SECONDS};

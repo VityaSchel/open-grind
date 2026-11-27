@@ -189,3 +189,43 @@ fn a_verification_failure_at_any_call_fires_the_kill_switch_and_an_unapproved_im
 		assert_eq!(answer.stop(), None, "{answer:?}");
 	}
 }
+
+#[test]
+fn no_transient_failure_or_attestation_gate_failure_asks_for_the_kill_switch() {
+	let gate_failures = [
+		GateFailure::Malformed,
+		GateFailure::Algorithm,
+		GateFailure::CertificateChain,
+		GateFailure::AttestationRoot,
+		GateFailure::Signature,
+		GateFailure::Expired,
+		GateFailure::NotYetValid,
+		GateFailure::IssuedAt,
+		GateFailure::BeforeFloor,
+		GateFailure::Audience,
+		GateFailure::ProjectId,
+		GateFailure::TlsBinding,
+	];
+	let transients = [
+		Transient::Network,
+		Transient::Timeout,
+		Transient::Tls,
+		Transient::RateLimited { retry_after: None },
+		Transient::RateLimited {
+			retry_after: Some(Duration::from_secs(30)),
+		},
+		Transient::Unavailable { retry_after: None },
+		Transient::ServerError { status: 502 },
+		Transient::UnexpectedStatus { status: 418 },
+		Transient::MalformedResponse,
+	]
+	.into_iter()
+	.chain(gate_failures.map(Transient::Gate));
+	for transient in transients {
+		assert_eq!(
+			PushError::Transient(transient).stop(),
+			None,
+			"{transient:?}"
+		);
+	}
+}

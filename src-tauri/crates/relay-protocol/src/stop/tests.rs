@@ -21,7 +21,12 @@ fn registrar<'p, 'd>(
 	process: &'p Process<'d>,
 	kill_switch: &'p Switch<'p, 'd>,
 ) -> Registrar<'p, Killable<'d>, Phone<'d>, Switch<'p, 'd>> {
-	Registrar::new(&process.ledger, &process.phone).settled_by(kill_switch)
+	Registrar::in_lane(
+		&process.ledger,
+		&process.phone,
+		kill_switch,
+		&process.lane,
+	)
 }
 
 fn check(
@@ -30,8 +35,8 @@ fn check(
 	trigger: CheckTrigger,
 ) -> Upkeep {
 	let maintenance = Maintenance::new(kill_switch);
-	let upkeep = match maintenance.start_check(trigger) {
-		CheckStart::Skip(upkeep) => upkeep,
+	let (upkeep, target) = match maintenance.start_check(trigger) {
+		CheckStart::Skip(upkeep) => (upkeep, None),
 		CheckStart::Lookup(target) => {
 			let answer = if process.server_call(kill_switch, ServerCall::Lookup)
 			{
@@ -41,17 +46,24 @@ fn check(
 					after_seconds: None,
 				}
 			};
-			maintenance.looked_up(&target, answer)
+			(maintenance.looked_up(&target, answer), Some(target))
 		}
 	};
-	if let Upkeep::Stop(stop) = upkeep {
-		kill_switch.fire_on(stop);
-		return upkeep;
-	}
-	if process.ledger.registration_due() || upkeep == Upkeep::Register {
-		crate::test_support::ready_now(
-			registrar(process, kill_switch).register(),
-		);
+	match (&upkeep, target) {
+		(Upkeep::Stop(stop), _) => {
+			kill_switch.fire_on(*stop);
+		}
+		(Upkeep::Adopt(token), Some(target)) => {
+			crate::test_support::ready_now(
+				registrar(process, kill_switch).adopt(&target, token),
+			);
+		}
+		_ if process.ledger.registration_due() => {
+			crate::test_support::ready_now(
+				registrar(process, kill_switch).register(),
+			);
+		}
+		_ => {}
 	}
 	upkeep
 }

@@ -3,7 +3,7 @@ use std::collections::BTreeMap;
 use std::fs;
 
 use relay_protocol::{
-	generate_keys, Credential, Enrollment, KillSwitch, Ledger, PushKind,
+	generate_keys, Credential, Edit, Enrollment, KillSwitch, Ledger, PushKind,
 	RelayCommitment, RelayKey, RelayRecord, Shutdown, Stop, StopRetry, Store,
 	Unwritten,
 };
@@ -515,6 +515,13 @@ fn an_edit_whose_ledger_file_cannot_be_replaced_leaves_the_last_pairing_whole()
 			credential: Credential::Auth("AAAAAAAAAAAAAAAAAAAAAA".to_owned()),
 			..commitment()
 		}),
+		Err(Unwritten)
+	);
+	assert_eq!(
+		shared.ledger().store().edit(vec![Edit::PutLong {
+			key: "stop_retry_due".to_owned(),
+			value: NOW,
+		}]),
 		Err(Unwritten)
 	);
 	assert_eq!(shared.ledger().forget(None), Err(Unwritten));

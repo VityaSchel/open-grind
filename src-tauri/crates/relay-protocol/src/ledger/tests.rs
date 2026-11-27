@@ -1,4 +1,4 @@
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, BTreeSet};
 
 use super::{
 	Edit, Enrollment, RelayBreak, RelayCommitment, RelayRecord, RelayTarget,
@@ -1019,6 +1019,86 @@ fn forgetting_while_unenrolls_are_barred_queues_nothing() {
 	bench.ledger.forget(None).unwrap();
 	assert_eq!(bench.ledger.orphaned_records(), Default::default());
 	assert!(!bench.ledger.paired());
+}
+
+#[test]
+fn the_ledger_keeps_its_bookkeeping_under_the_names_existing_installs_read() {
+	let mut names = BTreeSet::new();
+	let bench = PairingBench::new();
+	let ledger = &bench.ledger;
+	ledger.set_setup_instance(Some("relay-a")).unwrap();
+	names.extend(bench.values().into_keys());
+	bench.pair_token("relay-a", "id:t0");
+	ledger.record_registered("id:t0").unwrap();
+	ledger.record_deleted("id:t0").unwrap();
+	ledger.seen_before("aa").unwrap();
+	ledger.record_checked().unwrap();
+	ledger.put_off_check(60).unwrap();
+	ledger.registration_cancelled("id:t0").unwrap();
+	ledger.replace_stop_retry(NOW).unwrap();
+	ledger.retire().unwrap();
+	ledger
+		.mark_broken(RelayBreak::RecordGone, "relay-a", None)
+		.unwrap();
+	ledger.bar_unenrolls().unwrap();
+	ledger.begin_stop(Stop::Unverified).unwrap();
+	names.extend(bench.values().into_keys());
+	ledger.forget(None).unwrap();
+	names.extend(bench.values().into_keys());
+
+	let queued = PairingBench::new();
+	queued.pair_token("relay-a", "id:t1");
+	queued.ledger.forget(None).unwrap();
+	names.extend(queued.values().into_keys());
+
+	assert_eq!(
+		names,
+		set(&[
+			"auth",
+			"broken",
+			"check_put_off_until",
+			"deleted_token",
+			"fcm_token",
+			"instance",
+			"landing_tokens",
+			"last_check",
+			"last_resync_ts",
+			"orphaned_profile",
+			"orphaned_records",
+			"orphaned_tokens",
+			"p256dh",
+			"pending_delete",
+			"profile_id",
+			"registered",
+			"relay_key",
+			"retiring",
+			"seen",
+			"setup_instance",
+			"stop",
+			"stop_retry_due",
+			"to",
+			"unenrolls_barred",
+			"unfinished_stop",
+		])
+	);
+}
+
+#[test]
+fn an_expired_landing_mark_is_dropped_by_the_next_write() {
+	let bench = PairingBench::new();
+	let ledger = &bench.ledger;
+	ledger.registration_cancelled("id:t0").unwrap();
+	bench.advance(super::LANDING_SECONDS);
+	assert!(!ledger.landing("id:t0"));
+	ledger.registration_cancelled("id:t1").unwrap();
+	assert!(ledger.landing("id:t1"));
+	assert_eq!(
+		super::Store::strings(ledger.store(), "landing_tokens").len(),
+		1
+	);
+	bench.advance(super::LANDING_SECONDS);
+	ledger.registration_answered("id:t2").unwrap();
+	assert!(super::Store::strings(ledger.store(), "landing_tokens").is_empty());
 }
 
 #[test]
