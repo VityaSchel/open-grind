@@ -1,9 +1,11 @@
-use relay_protocol::{Credential, Enrollment};
+use std::collections::BTreeSet;
+
+use relay_protocol::{Credential, Enrollment, OrphanedTokens, RelayCommitment};
 use serde_json::{json, Map, Value};
 
 use super::{
 	ForegroundStep, HelperPairing, Lookup, PairAgainReason, PairedOrigin,
-	PairingStatus, Received, RENEWALS_BEFORE_PAIR_AGAIN,
+	PairingStatus, Received,
 };
 use crate::answer::{
 	Answer, AnswerMessage, Broken, BrokenCause, EnrollmentState, Paired,
@@ -14,9 +16,16 @@ use crate::link::{read_link, Route, SealedLink};
 use crate::seal::Nonce;
 use crate::server::HelperServer;
 use crate::test_support::{
-	answer_link, opened_request, relay_key, small_template, APP_KEY, FCM_TOKEN,
-	P256DH,
+	answer_link, opened_request, relay_key, relay_ledger, small_template,
+	APP_KEY, FCM_TOKEN, P256DH,
 };
+
+fn receive(
+	pairing: &mut HelperPairing,
+	url: &str,
+) -> Result<Received, PairingError> {
+	pairing.receive(url, &relay_ledger())
+}
 
 fn started() -> HelperPairing {
 	HelperPairing::start(HelperServer::Official, Some(&small_template()))
@@ -75,7 +84,7 @@ fn paired_pairing() -> HelperPairing {
 	let mut pairing = started();
 	let link =
 		from_helper(&pending(&pairing), 1, paired(EnrollmentState::Ready));
-	pairing.receive(&link).unwrap();
+	receive(&mut pairing, &link).unwrap();
 	pairing
 }
 
@@ -118,9 +127,11 @@ fn starting_sends_a_pair_link_under_a_new_key_and_account_numbered_one() {
 fn the_first_paired_answer_makes_the_pairing_current() {
 	let mut pairing = started();
 	let channel = pending(&pairing);
-	let received = pairing
-		.receive(&from_helper(&channel, 1, paired(EnrollmentState::Ready)))
-		.unwrap();
+	let received = receive(
+		&mut pairing,
+		&from_helper(&channel, 1, paired(EnrollmentState::Ready)),
+	)
+	.unwrap();
 	let Received::Paired { paired, origin } = received else {
 		panic!("not paired");
 	};
@@ -141,13 +152,11 @@ fn the_first_paired_answer_makes_the_pairing_current() {
 fn a_pairing_the_server_is_still_registering_waits_for_its_token() {
 	let mut pairing = started();
 	let channel = pending(&pairing);
-	pairing
-		.receive(&from_helper(
-			&channel,
-			1,
-			paired(EnrollmentState::Registering),
-		))
-		.unwrap();
+	receive(
+		&mut pairing,
+		&from_helper(&channel, 1, paired(EnrollmentState::Registering)),
+	)
+	.unwrap();
 	assert_eq!(pairing.status(), &PairingStatus::Registering);
 	assert_eq!(
 		pairing.foreground(Lookup::Enrolled(EnrollmentState::Ready)),
@@ -161,29 +170,29 @@ fn a_replayed_or_older_answer_changes_nothing() {
 	let mut pairing = started();
 	let channel = pending(&pairing);
 	let first = from_helper(&channel, 1, paired(EnrollmentState::Ready));
-	pairing.receive(&first).unwrap();
+	receive(&mut pairing, &first).unwrap();
 	assert_eq!(
-		pairing.receive(&first),
+		receive(&mut pairing, &first),
 		Err(PairingError::Counter(CounterError::Replayed))
 	);
 	assert_eq!(
-		pairing.receive(&from_helper(
-			&channel,
-			1,
-			AnswerMessage::Broken(broken())
-		)),
+		receive(
+			&mut pairing,
+			&from_helper(&channel, 1, AnswerMessage::Broken(broken()))
+		),
 		Err(PairingError::Counter(CounterError::Replayed))
 	);
 	assert_eq!(pairing.status(), &PairingStatus::Ready);
-	pairing
-		.receive(&from_helper(&channel, 3, AnswerMessage::Refused))
-		.unwrap();
+	receive(
+		&mut pairing,
+		&from_helper(&channel, 3, AnswerMessage::Refused),
+	)
+	.unwrap();
 	assert_eq!(
-		pairing.receive(&from_helper(
-			&channel,
-			2,
-			AnswerMessage::Broken(broken())
-		)),
+		receive(
+			&mut pairing,
+			&from_helper(&channel, 2, AnswerMessage::Broken(broken()))
+		),
 		Err(PairingError::Counter(CounterError::Backwards))
 	);
 	assert_eq!(
@@ -198,21 +207,18 @@ fn an_answer_for_another_account_is_refused_without_using_up_its_counter() {
 	let (key, account) = pending(&pairing);
 	let stranger = (key.clone(), AccountTag::generate().unwrap());
 	assert_eq!(
-		pairing.receive(&from_helper(
-			&stranger,
-			1,
-			paired(EnrollmentState::Ready)
-		)),
+		receive(
+			&mut pairing,
+			&from_helper(&stranger, 1, paired(EnrollmentState::Ready))
+		),
 		Err(PairingError::AccountMismatch)
 	);
 	assert_eq!(pairing.status(), &PairingStatus::Pairing);
-	assert!(pairing
-		.receive(&from_helper(
-			&(key, account),
-			1,
-			paired(EnrollmentState::Ready)
-		))
-		.is_ok());
+	assert!(receive(
+		&mut pairing,
+		&from_helper(&(key, account), 1, paired(EnrollmentState::Ready))
+	)
+	.is_ok());
 }
 
 #[test]
@@ -223,11 +229,14 @@ fn an_answer_under_a_key_open_grind_does_not_hold_is_refused() {
 		pairing.account().unwrap().clone(),
 	);
 	assert_eq!(
-		pairing.receive(&from_helper(&stranger, 5, AnswerMessage::Refused)),
+		receive(
+			&mut pairing,
+			&from_helper(&stranger, 5, AnswerMessage::Refused)
+		),
 		Err(PairingError::Link(LinkError::CannotOpen))
 	);
 	assert_eq!(
-		pairing.receive("opengrind://push-helper?v=2&m=x"),
+		receive(&mut pairing, "opengrind://push-helper?v=2&m=x"),
 		Err(PairingError::Link(LinkError::Version))
 	);
 	assert_eq!(pairing.status(), &PairingStatus::Ready);
@@ -266,13 +275,11 @@ fn a_renewal_answer_replaces_the_enrollment_and_ends_renewing() {
 	let mut pairing = paired_pairing();
 	let channel = current(&pairing);
 	pairing.foreground(Lookup::Gone).unwrap();
-	let received = pairing
-		.receive(&from_helper(
-			&channel,
-			2,
-			paired(EnrollmentState::Registering),
-		))
-		.unwrap();
+	let received = receive(
+		&mut pairing,
+		&from_helper(&channel, 2, paired(EnrollmentState::Registering)),
+	)
+	.unwrap();
 	assert!(matches!(
 		received,
 		Received::Paired {
@@ -289,19 +296,14 @@ fn a_renewal_answer_replaces_the_enrollment_and_ends_renewing() {
 }
 
 #[test]
-fn two_unanswered_renewals_lead_to_pair_again_at_the_next_foreground() {
+fn the_first_unanswered_renewal_leads_to_pair_again_at_the_next_foreground() {
 	let mut pairing = paired_pairing();
 	let channel = current(&pairing);
-	assert_eq!(RENEWALS_BEFORE_PAIR_AGAIN, 2);
 	assert_eq!(
 		renew_counter(pairing.foreground(Lookup::Gone).unwrap(), &channel.0),
 		2
 	);
-	assert_eq!(
-		renew_counter(pairing.foreground(Lookup::Gone).unwrap(), &channel.0),
-		3
-	);
-	assert_eq!(pairing.status(), &PairingStatus::Renewing { unanswered: 2 });
+	assert_eq!(pairing.status(), &PairingStatus::Renewing { unanswered: 1 });
 	assert_eq!(
 		pairing.foreground(Lookup::Gone),
 		Ok(ForegroundStep::ShowPairAgain)
@@ -314,9 +316,11 @@ fn two_unanswered_renewals_lead_to_pair_again_at_the_next_foreground() {
 		pairing.foreground(Lookup::Gone),
 		Ok(ForegroundStep::Nothing)
 	);
-	let late = pairing
-		.receive(&from_helper(&channel, 2, paired(EnrollmentState::Ready)))
-		.unwrap();
+	let late = receive(
+		&mut pairing,
+		&from_helper(&channel, 2, paired(EnrollmentState::Ready)),
+	)
+	.unwrap();
 	assert!(matches!(
 		late,
 		Received::Paired {
@@ -331,7 +335,6 @@ fn two_unanswered_renewals_lead_to_pair_again_at_the_next_foreground() {
 fn a_lookup_that_finds_the_enrollment_again_ends_renewing() {
 	let mut pairing = paired_pairing();
 	pairing.foreground(Lookup::Gone).unwrap();
-	pairing.foreground(Lookup::Gone).unwrap();
 	assert_eq!(
 		pairing.foreground(Lookup::Enrolled(EnrollmentState::Ready)),
 		Ok(ForegroundStep::Nothing)
@@ -343,12 +346,36 @@ fn a_lookup_that_finds_the_enrollment_again_ends_renewing() {
 }
 
 #[test]
+fn a_lookup_that_grindr_rejected_asks_the_user_to_pair_again_without_renewing()
+{
+	let mut pairing = paired_pairing();
+	assert_eq!(
+		pairing.foreground(Lookup::Rejected),
+		Ok(ForegroundStep::ShowPairAgain)
+	);
+	assert_eq!(
+		pairing.status(),
+		&PairingStatus::PairAgain(PairAgainReason::Rejected)
+	);
+	for lookup in [Lookup::Rejected, Lookup::Gone] {
+		assert_eq!(pairing.foreground(lookup), Ok(ForegroundStep::Nothing));
+	}
+	assert_eq!(
+		started().foreground(Lookup::Rejected),
+		Ok(ForegroundStep::Nothing)
+	);
+}
+
+#[test]
 fn a_refused_renewal_asks_the_user_to_pair_again() {
 	let mut pairing = paired_pairing();
 	let channel = current(&pairing);
 	pairing.foreground(Lookup::Gone).unwrap();
 	assert_eq!(
-		pairing.receive(&from_helper(&channel, 2, AnswerMessage::Refused)),
+		receive(
+			&mut pairing,
+			&from_helper(&channel, 2, AnswerMessage::Refused)
+		),
 		Ok(Received::Refused)
 	);
 	assert_eq!(
@@ -371,13 +398,18 @@ fn a_refusal_under_a_key_the_helper_has_not_taken_yet_is_unexpected() {
 	let mut pairing = started();
 	let channel = pending(&pairing);
 	assert_eq!(
-		pairing.receive(&from_helper(&channel, 1, AnswerMessage::Refused)),
+		receive(
+			&mut pairing,
+			&from_helper(&channel, 1, AnswerMessage::Refused)
+		),
 		Err(PairingError::UnexpectedAnswer)
 	);
 	assert_eq!(pairing.status(), &PairingStatus::Pairing);
-	assert!(pairing
-		.receive(&from_helper(&channel, 1, paired(EnrollmentState::Ready)))
-		.is_ok());
+	assert!(receive(
+		&mut pairing,
+		&from_helper(&channel, 1, paired(EnrollmentState::Ready))
+	)
+	.is_ok());
 }
 
 #[test]
@@ -386,11 +418,10 @@ fn a_broken_answer_turns_fast_mode_off_until_the_user_turns_it_on_again() {
 	let channel = current(&pairing);
 	pairing.pair_again(HelperServer::Official, None).unwrap();
 	assert_eq!(
-		pairing.receive(&from_helper(
-			&channel,
-			2,
-			AnswerMessage::Broken(broken())
-		)),
+		receive(
+			&mut pairing,
+			&from_helper(&channel, 2, AnswerMessage::Broken(broken()))
+		),
 		Ok(Received::Broken(broken()))
 	);
 	assert_eq!(pairing.status(), &PairingStatus::Broken(broken()));
@@ -401,7 +432,7 @@ fn a_broken_answer_turns_fast_mode_off_until_the_user_turns_it_on_again() {
 	assert_eq!(pairing.status(), &PairingStatus::Broken(broken()));
 	for message in [paired(EnrollmentState::Ready), AnswerMessage::Refused] {
 		assert_eq!(
-			pairing.receive(&from_helper(&channel, 3, message)),
+			receive(&mut pairing, &from_helper(&channel, 3, message)),
 			Err(PairingError::UnexpectedAnswer)
 		);
 	}
@@ -411,11 +442,10 @@ fn a_broken_answer_turns_fast_mode_off_until_the_user_turns_it_on_again() {
 		ts: 1_795_000_100,
 	};
 	assert_eq!(
-		pairing.receive(&from_helper(
-			&channel,
-			3,
-			AnswerMessage::Broken(again.clone())
-		)),
+		receive(
+			&mut pairing,
+			&from_helper(&channel, 3, AnswerMessage::Broken(again.clone()))
+		),
 		Ok(Received::Broken(again.clone()))
 	);
 	assert_eq!(pairing.status(), &PairingStatus::Broken(again));
@@ -425,18 +455,22 @@ fn a_broken_answer_turns_fast_mode_off_until_the_user_turns_it_on_again() {
 fn turning_fast_mode_on_again_after_a_broken_answer_pairs_anew() {
 	let mut pairing = paired_pairing();
 	let old = current(&pairing);
-	pairing
-		.receive(&from_helper(&old, 2, AnswerMessage::Broken(broken())))
-		.unwrap();
+	receive(
+		&mut pairing,
+		&from_helper(&old, 2, AnswerMessage::Broken(broken())),
+	)
+	.unwrap();
 	let link = pairing.pair_again(HelperServer::Official, None).unwrap();
 	let new = pending(&pairing);
 	assert_ne!(new.0, old.0);
 	assert_eq!(request(&link, &new.0)["n"], json!(1));
 	assert!(pairing.awaits_pairing());
 	assert_eq!(pairing.status(), &PairingStatus::Broken(broken()));
-	let received = pairing
-		.receive(&from_helper(&new, 1, paired(EnrollmentState::Ready)))
-		.unwrap();
+	let received = receive(
+		&mut pairing,
+		&from_helper(&new, 1, paired(EnrollmentState::Ready)),
+	)
+	.unwrap();
 	assert!(matches!(
 		received,
 		Received::Paired {
@@ -446,7 +480,7 @@ fn turning_fast_mode_on_again_after_a_broken_answer_pairs_anew() {
 	));
 	assert_eq!(pairing.status(), &PairingStatus::Ready);
 	assert_eq!(
-		pairing.receive(&from_helper(&old, 3, AnswerMessage::Refused)),
+		receive(&mut pairing, &from_helper(&old, 3, AnswerMessage::Refused)),
 		Err(PairingError::Link(LinkError::CannotOpen))
 	);
 }
@@ -462,13 +496,15 @@ fn the_old_key_keeps_working_until_the_new_pairing_answers() {
 	assert_eq!(request(&template, &old.0)["n"], json!(3));
 	assert_eq!(request(&template, &old.0)["account"], json!(old.1.as_str()));
 	assert_eq!(
-		pairing.receive(&from_helper(&old, 2, AnswerMessage::Refused)),
+		receive(&mut pairing, &from_helper(&old, 2, AnswerMessage::Refused)),
 		Ok(Received::Refused)
 	);
 	assert_eq!(pairing.account(), Some(&old.1));
-	let received = pairing
-		.receive(&from_helper(&new, 1, paired(EnrollmentState::Ready)))
-		.unwrap();
+	let received = receive(
+		&mut pairing,
+		&from_helper(&new, 1, paired(EnrollmentState::Ready)),
+	)
+	.unwrap();
 	assert!(matches!(
 		received,
 		Received::Paired {
@@ -483,7 +519,7 @@ fn the_old_key_keeps_working_until_the_new_pairing_answers() {
 		2
 	);
 	assert_eq!(
-		pairing.receive(&from_helper(&old, 3, AnswerMessage::Refused)),
+		receive(&mut pairing, &from_helper(&old, 3, AnswerMessage::Refused)),
 		Err(PairingError::Link(LinkError::CannotOpen))
 	);
 }
@@ -496,13 +532,19 @@ fn a_broken_answer_under_the_new_key_means_the_helper_took_it_although_its_reply
 	pairing.pair_again(HelperServer::Official, None).unwrap();
 	let new = pending(&pairing);
 	assert_eq!(
-		pairing.receive(&from_helper(&new, 2, AnswerMessage::Broken(broken()))),
+		receive(
+			&mut pairing,
+			&from_helper(&new, 2, AnswerMessage::Broken(broken()))
+		),
 		Ok(Received::Broken(broken()))
 	);
 	assert_eq!(pairing.account(), Some(&new.1));
 	assert_eq!(pairing.status(), &PairingStatus::Broken(broken()));
 	assert_eq!(
-		pairing.receive(&from_helper(&old, 2, AnswerMessage::Broken(broken()))),
+		receive(
+			&mut pairing,
+			&from_helper(&old, 2, AnswerMessage::Broken(broken()))
+		),
 		Err(PairingError::Link(LinkError::CannotOpen))
 	);
 }
@@ -516,16 +558,17 @@ fn pairing_again_twice_keeps_only_the_newest_pending_key() {
 	let newest = pending(&pairing);
 	assert_ne!(replaced.0, newest.0);
 	assert_eq!(
-		pairing.receive(&from_helper(
-			&replaced,
-			1,
-			paired(EnrollmentState::Ready)
-		)),
+		receive(
+			&mut pairing,
+			&from_helper(&replaced, 1, paired(EnrollmentState::Ready))
+		),
 		Err(PairingError::Link(LinkError::CannotOpen))
 	);
-	assert!(pairing
-		.receive(&from_helper(&newest, 1, paired(EnrollmentState::Ready)))
-		.is_ok());
+	assert!(receive(
+		&mut pairing,
+		&from_helper(&newest, 1, paired(EnrollmentState::Ready))
+	)
+	.is_ok());
 }
 
 #[test]
@@ -536,9 +579,11 @@ fn a_template_goes_to_the_current_pairing_only() {
 		Err(PairingError::NotPaired)
 	);
 	let channel = pending(&pairing);
-	pairing
-		.receive(&from_helper(&channel, 1, paired(EnrollmentState::Ready)))
-		.unwrap();
+	receive(
+		&mut pairing,
+		&from_helper(&channel, 1, paired(EnrollmentState::Ready)),
+	)
+	.unwrap();
 	let link = pairing.template(&small_template()).unwrap();
 	assert_eq!(link.route(), Route::Template);
 	let sent = request(&link, &channel.0);
@@ -568,8 +613,183 @@ fn a_pairing_for_a_custom_server_remembers_it() {
 		request(&link, &channel.0)["server"]["url"],
 		json!("https://relay.example.org")
 	);
-	pairing
-		.receive(&from_helper(&channel, 1, paired(EnrollmentState::Ready)))
-		.unwrap();
+	receive(
+		&mut pairing,
+		&from_helper(&channel, 1, paired(EnrollmentState::Ready)),
+	)
+	.unwrap();
 	assert_eq!(pairing.server(), Some(&server));
+}
+
+fn committed_relay() -> relay_protocol::Ledger<crate::test_support::MemoryStore>
+{
+	let relay = relay_ledger();
+	relay.commit(&RelayCommitment {
+		instance: "official".to_owned(),
+		relay_key_hex: relay_key().hex(),
+		profile_id: "1234".to_owned(),
+		fcm_token: FCM_TOKEN.to_owned(),
+		to: None,
+		p256dh: P256DH.to_owned(),
+		credential: Credential::AppKey(APP_KEY.to_owned()),
+		resync_ts: 1_795_000_000,
+	});
+	relay
+}
+
+#[test]
+fn an_unpaired_answer_ends_the_pairing_and_forgets_its_relay_ledger() {
+	let mut pairing = paired_pairing();
+	let channel = current(&pairing);
+	let relay = committed_relay();
+	assert!(relay.paired());
+	assert_eq!(
+		pairing.receive(
+			&from_helper(&channel, 2, AnswerMessage::Unpaired),
+			&relay
+		),
+		Ok(Received::Unpaired {
+			orphaned_tokens: true
+		})
+	);
+	assert_eq!(pairing.status(), &PairingStatus::Unpaired);
+	assert_eq!(pairing.account(), None);
+	assert!(!pairing.awaits_pairing());
+	assert!(!relay.paired());
+	assert_eq!(relay.enrollment(), None);
+	assert_eq!(
+		relay.orphans(),
+		Some(OrphanedTokens {
+			profile_id: "1234".to_owned(),
+			tokens: BTreeSet::from([FCM_TOKEN.to_owned()]),
+		})
+	);
+}
+
+#[test]
+fn nothing_is_left_to_use_once_the_helper_unpaired() {
+	let mut pairing = paired_pairing();
+	let channel = current(&pairing);
+	receive(
+		&mut pairing,
+		&from_helper(&channel, 2, AnswerMessage::Unpaired),
+	)
+	.unwrap();
+	for lookup in [Lookup::Gone, Lookup::Enrolled(EnrollmentState::Ready)] {
+		assert_eq!(pairing.foreground(lookup), Ok(ForegroundStep::Nothing));
+	}
+	assert_eq!(
+		pairing.template(&small_template()),
+		Err(PairingError::NotPaired)
+	);
+	assert_eq!(
+		receive(
+			&mut pairing,
+			&from_helper(&channel, 3, AnswerMessage::Refused)
+		),
+		Err(PairingError::Link(LinkError::CannotOpen))
+	);
+	assert_eq!(pairing.clone().turn_off(), Ok(None));
+	pairing.pair_again(HelperServer::Official, None).unwrap();
+	assert_eq!(pairing.status(), &PairingStatus::Pairing);
+	let new = pending(&pairing);
+	let received = receive(
+		&mut pairing,
+		&from_helper(&new, 1, paired(EnrollmentState::Ready)),
+	)
+	.unwrap();
+	assert!(matches!(
+		received,
+		Received::Paired {
+			origin: PairedOrigin::FirstPairing,
+			..
+		}
+	));
+}
+
+#[test]
+fn an_unpaired_answer_with_nothing_left_at_grindr_says_so() {
+	let mut pairing = paired_pairing();
+	let channel = current(&pairing);
+	assert_eq!(
+		receive(
+			&mut pairing,
+			&from_helper(&channel, 2, AnswerMessage::Unpaired)
+		),
+		Ok(Received::Unpaired {
+			orphaned_tokens: false
+		})
+	);
+}
+
+#[test]
+fn unpairing_the_old_pairing_keeps_a_new_one_under_way() {
+	let mut pairing = paired_pairing();
+	let old = current(&pairing);
+	pairing.pair_again(HelperServer::Official, None).unwrap();
+	let new = pending(&pairing);
+	receive(&mut pairing, &from_helper(&old, 2, AnswerMessage::Unpaired))
+		.unwrap();
+	assert_eq!(pairing.status(), &PairingStatus::Pairing);
+	assert!(pairing.awaits_pairing());
+	let received = receive(
+		&mut pairing,
+		&from_helper(&new, 1, paired(EnrollmentState::Ready)),
+	)
+	.unwrap();
+	assert!(matches!(
+		received,
+		Received::Paired {
+			origin: PairedOrigin::FirstPairing,
+			..
+		}
+	));
+}
+
+#[test]
+fn an_unpaired_answer_under_the_new_key_ends_both_pairings() {
+	let mut pairing = paired_pairing();
+	let old = current(&pairing);
+	pairing.pair_again(HelperServer::Official, None).unwrap();
+	let new = pending(&pairing);
+	receive(&mut pairing, &from_helper(&new, 2, AnswerMessage::Unpaired))
+		.unwrap();
+	assert_eq!(pairing.status(), &PairingStatus::Unpaired);
+	assert!(!pairing.awaits_pairing());
+	assert_eq!(
+		receive(&mut pairing, &from_helper(&old, 2, AnswerMessage::Refused)),
+		Err(PairingError::Link(LinkError::CannotOpen))
+	);
+}
+
+#[test]
+fn a_broken_pairing_can_still_be_unpaired() {
+	let mut pairing = paired_pairing();
+	let channel = current(&pairing);
+	receive(
+		&mut pairing,
+		&from_helper(&channel, 2, AnswerMessage::Broken(broken())),
+	)
+	.unwrap();
+	assert!(matches!(
+		receive(
+			&mut pairing,
+			&from_helper(&channel, 3, AnswerMessage::Unpaired)
+		),
+		Ok(Received::Unpaired { .. })
+	));
+	assert_eq!(pairing.status(), &PairingStatus::Unpaired);
+}
+
+#[test]
+fn an_unpaired_answer_before_the_first_pairing_answered_ends_it() {
+	let mut pairing = started();
+	let channel = pending(&pairing);
+	receive(
+		&mut pairing,
+		&from_helper(&channel, 1, AnswerMessage::Unpaired),
+	)
+	.unwrap();
+	assert_eq!(pairing.status(), &PairingStatus::Unpaired);
+	assert!(!pairing.awaits_pairing());
 }

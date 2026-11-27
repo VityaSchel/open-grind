@@ -1,5 +1,7 @@
 use std::slice;
 
+use relay_protocol::{Ledger, Store};
+
 use crate::answer::{
 	read_answer, AnswerMessage, Broken, EnrollmentState, Paired,
 };
@@ -14,7 +16,7 @@ use crate::seal::Nonce;
 use crate::server::HelperServer;
 use crate::template::NotificationTemplate;
 
-pub const RENEWALS_BEFORE_PAIR_AGAIN: u8 = 2;
+pub const RENEWALS_BEFORE_PAIR_AGAIN: u8 = 1;
 
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum PairingStatus {
@@ -24,12 +26,14 @@ pub enum PairingStatus {
 	Renewing { unanswered: u8 },
 	PairAgain(PairAgainReason),
 	Broken(Broken),
+	Unpaired,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum PairAgainReason {
 	Refused,
 	Unanswered,
+	Rejected,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -47,11 +51,15 @@ pub enum Received {
 	},
 	Broken(Broken),
 	Refused,
+	Unpaired {
+		orphaned_tokens: bool,
+	},
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Lookup {
 	Enrolled(EnrollmentState),
+	Rejected,
 	Gone,
 }
 
@@ -105,6 +113,9 @@ impl HelperPairing {
 	) -> Result<SealedLink, PairingError> {
 		let (pending, link) = Channel::paired_with(server, template)?;
 		self.pending = Some(pending);
+		if self.current.is_none() {
+			self.status = PairingStatus::Pairing;
+		}
 		Ok(link)
 	}
 
@@ -124,7 +135,11 @@ impl HelperPairing {
 		self.pending.is_some()
 	}
 
-	pub fn receive(&mut self, url: &str) -> Result<Received, PairingError> {
+	pub fn receive<S: Store>(
+		&mut self,
+		url: &str,
+		relay: &Ledger<S>,
+	) -> Result<Received, PairingError> {
 		let candidates: Vec<(Slot, &PairingKey)> = [
 			(Slot::Pending, self.pending.as_ref()),
 			(Slot::Current, self.current.as_ref()),
@@ -192,6 +207,13 @@ impl HelperPairing {
 					PairingStatus::PairAgain(PairAgainReason::Refused);
 				Ok(Received::Refused)
 			}
+			(Slot::Pending, AnswerMessage::Unpaired) => {
+				self.pending = None;
+				Ok(self.unpaired(relay))
+			}
+			(Slot::Current, AnswerMessage::Unpaired) => {
+				Ok(self.unpaired(relay))
+			}
 		}
 	}
 
@@ -203,12 +225,25 @@ impl HelperPairing {
 			return Ok(ForegroundStep::Nothing);
 		};
 		let unanswered = match (self.status.clone(), lookup) {
-			(PairingStatus::Pairing | PairingStatus::Broken(_), _) => {
+			(
+				PairingStatus::Pairing
+				| PairingStatus::Broken(_)
+				| PairingStatus::Unpaired,
+				_,
+			) => {
 				return Ok(ForegroundStep::Nothing);
 			}
 			(_, Lookup::Enrolled(state)) => {
 				self.status = settled(state);
 				return Ok(ForegroundStep::Nothing);
+			}
+			(PairingStatus::PairAgain(_), Lookup::Rejected) => {
+				return Ok(ForegroundStep::Nothing);
+			}
+			(_, Lookup::Rejected) => {
+				self.status =
+					PairingStatus::PairAgain(PairAgainReason::Rejected);
+				return Ok(ForegroundStep::ShowPairAgain);
 			}
 			(PairingStatus::PairAgain(_), Lookup::Gone) => {
 				return Ok(ForegroundStep::Nothing);
@@ -267,6 +302,18 @@ impl HelperPairing {
 			slice::from_ref(&current.account),
 			Nonce::Random,
 		)?))
+	}
+
+	fn unpaired<S: Store>(&mut self, relay: &Ledger<S>) -> Received {
+		self.current = None;
+		self.status = if self.pending.is_some() {
+			PairingStatus::Pairing
+		} else {
+			PairingStatus::Unpaired
+		};
+		Received::Unpaired {
+			orphaned_tokens: relay.forget(),
+		}
 	}
 
 	fn adopt_pending(&mut self, counter: i64) -> Result<bool, PairingError> {

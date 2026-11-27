@@ -1,4 +1,7 @@
-use relay_protocol::{Credential, RelayKey};
+use std::cell::RefCell;
+use std::collections::{BTreeMap, BTreeSet};
+
+use relay_protocol::{Credential, Edit, Ledger, RelayKey, Store};
 use serde_json::{json, Map, Value};
 
 use crate::answer::{Answer, AnswerMessage, BrokenCause, EnrollmentState};
@@ -113,6 +116,9 @@ pub(crate) fn answer_members(answer: &Answer) -> Map<String, Value> {
 		AnswerMessage::Refused => {
 			members.insert("type".to_owned(), json!("refused"));
 		}
+		AnswerMessage::Unpaired => {
+			members.insert("type".to_owned(), json!("unpaired"));
+		}
 	}
 	members
 }
@@ -140,4 +146,71 @@ pub(crate) fn opened_request(
 	assert_eq!(read.route, link.route());
 	let json = seal::open(key, read.route, &read.sealed).unwrap();
 	serde_json::from_slice(&json).unwrap()
+}
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+enum Stored {
+	Text(String),
+	Long(i64),
+	Texts(BTreeSet<String>),
+}
+
+#[derive(Default)]
+pub(crate) struct MemoryStore {
+	values: RefCell<BTreeMap<String, Stored>>,
+}
+
+impl Store for MemoryStore {
+	fn keys(&self) -> BTreeSet<String> {
+		self.values.borrow().keys().cloned().collect()
+	}
+
+	fn string(&self, key: &str) -> Option<String> {
+		match self.values.borrow().get(key) {
+			Some(Stored::Text(value)) => Some(value.clone()),
+			_ => None,
+		}
+	}
+
+	fn long(&self, key: &str) -> Option<i64> {
+		match self.values.borrow().get(key) {
+			Some(Stored::Long(value)) => Some(*value),
+			_ => None,
+		}
+	}
+
+	fn strings(&self, key: &str) -> BTreeSet<String> {
+		match self.values.borrow().get(key) {
+			Some(Stored::Texts(values)) => values.clone(),
+			_ => BTreeSet::new(),
+		}
+	}
+
+	fn contains(&self, key: &str) -> bool {
+		self.values.borrow().contains_key(key)
+	}
+
+	fn edit(&self, edits: Vec<Edit>) {
+		let mut values = self.values.borrow_mut();
+		for edit in edits {
+			match edit {
+				Edit::PutString { key, value } => {
+					values.insert(key, Stored::Text(value));
+				}
+				Edit::PutLong { key, value } => {
+					values.insert(key, Stored::Long(value));
+				}
+				Edit::PutStrings { key, values: texts } => {
+					values.insert(key, Stored::Texts(texts));
+				}
+				Edit::Remove { key } => {
+					values.remove(&key);
+				}
+			}
+		}
+	}
+}
+
+pub(crate) fn relay_ledger() -> Ledger<MemoryStore> {
+	Ledger::new(MemoryStore::default(), || 1_795_000_000)
 }

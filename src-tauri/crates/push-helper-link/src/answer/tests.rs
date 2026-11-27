@@ -103,7 +103,7 @@ fn the_answer_opens_under_whichever_candidate_key_sealed_it() {
 }
 
 #[test]
-fn broken_and_refused_answers_open_with_their_fields() {
+fn broken_refused_and_unpaired_answers_open_with_their_fields() {
 	let verification = Answer {
 		counter: 3,
 		account: account(),
@@ -118,7 +118,12 @@ fn broken_and_refused_answers_open_with_their_fields() {
 		account: account(),
 		message: AnswerMessage::Refused,
 	};
-	for answer in [broken(), verification, refused] {
+	let unpaired = Answer {
+		counter: 5,
+		account: account(),
+		message: AnswerMessage::Unpaired,
+	};
+	for answer in [broken(), verification, refused, unpaired] {
 		let link = answer_link(&key(), &answer, Nonce::Random);
 		assert_eq!(
 			read_answer(link.as_str(), &[&key()]).unwrap().answer,
@@ -135,8 +140,8 @@ fn a_broken_answer_takes_any_timestamp_the_helper_recorded() {
 }
 
 #[test]
-fn only_paired_broken_and_refused_are_answers() {
-	for kind in ["other", "Paired", "pair", "", "proof"] {
+fn only_paired_broken_refused_and_unpaired_are_answers() {
+	for kind in ["other", "Paired", "pair", "", "proof", "Unpaired", "unpair"] {
 		assert_eq!(
 			edited(&ready(), "type", Some(json!(kind))),
 			Err(LinkError::UnknownType),

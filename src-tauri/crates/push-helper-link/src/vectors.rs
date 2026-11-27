@@ -36,6 +36,8 @@ const PAIRED_REGISTERING: &str =
 	"opengrind://push-helper?v=1&m=BwcHBwcHBwcHBwcHdEjHPwxgopqyvymiwRCx2OAr3DXKkOJQveoxtkCfAlRjM9NSoyGE4kmb2N_4NZty-RL-OJ3pN3mpvJWRWvLckRbsl1Wr5AivbuEFbMXzIu_yXDoCjIwJd7lCFCxfaVjugOjZ_689XPsLTLJyyrOzMp0c2GAACXQjgsDEs9tIxy00-aVAism6gmZvakWug9XaWXxVsvB56SrZDJv1VkyH47RnxIdzjg0VFMEZGXOwiVXHDt3I-wcQxw_JfKD7bMjRHlAlmkAUgNnCH6s5dkHiBrRlurDjdYP3Sl-_ziTSK4M5I6SoV_tOCHgllK-4hZL2_sR_pkPMqV_b7yCKIiqmcRaln7z9EW7tFBFXAVPHJuI9q49jAE1L3K68z9TaGCeOSk7Nigv6SBOjkG-K-aFXNtA30YjrpD5TTHIUDN83ZfX-H7X3pXTajR9nd3x3PVD1UJiUkNgtV-2hTdtRYknxRrNGW9l8F3LPjo4LFOMYUyIFufTTgg";
 const BROKEN_VERIFICATION: &str =
 	"opengrind://push-helper?v=1&m=CQkJCQkJCQkJCQkJyDppWOTwNsqlKwrb6tf-jHhljmgYYSP8UKYNJ9d2uwjMAkya8Z-dm8DRqcdCdJmBzBN2FIca3yFJ4JsFpQ8rM-kZxqEUpn8sIDnOzzyjCxDl34hOmE_7yH7b0m5wK52cSLtj5ppHVSdHetebc8PSRBtYTeKhs0fcd-0-2gVBKWcyEGzxygFhBBnBEDKf";
+const UNPAIRED: &str =
+	"opengrind://push-helper?v=1&m=CwsLCwsLCwsLCwsL06xzwuwD-Mev6yGd5AmQ2-6GWVQMJJtc-U-PI8zq5qiMA2BEbqxh4X57UQ4TsSgqHbmwBQvuEFjnD6F0pVhnvVhKiUm--0HeKk0vTw";
 const REFUSED: &str =
 	"opengrind://push-helper?v=1&m=CgoKCgoKCgoKCgoK0gA-86lBApxEpOKHLPr8YtFl9U_qXSA3kDFgS-l98fUrAw0cYxwH4qEBsrUen6TTXgVX1LuHhdhNaCGRnK9pBFpdf5ftrvdZ3E0s";
 
@@ -132,6 +134,7 @@ fn inbound() -> Vec<(&'static str, u8, Answer)> {
 			),
 		),
 		(REFUSED, 10, answer(5, AnswerMessage::Refused)),
+		(UNPAIRED, 11, answer(6, AnswerMessage::Unpaired)),
 	]
 }
 

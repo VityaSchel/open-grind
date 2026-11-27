@@ -30,6 +30,7 @@ pub enum AnswerMessage {
 	Paired(Paired),
 	Broken(Broken),
 	Refused,
+	Unpaired,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -95,6 +96,7 @@ pub(crate) fn parse_answer(json: &[u8]) -> Result<Answer, LinkError> {
 			"paired" => AnswerMessage::Paired(paired(&root)?),
 			"broken" => AnswerMessage::Broken(broken(&root)?),
 			"refused" => AnswerMessage::Refused,
+			"unpaired" => AnswerMessage::Unpaired,
 			_ => return Err(LinkError::UnknownType),
 		};
 	Ok(Answer {
