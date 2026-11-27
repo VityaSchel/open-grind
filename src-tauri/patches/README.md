@@ -178,3 +178,13 @@ tao's iOS app delegate has no remote notification methods, so APNs tokens and ba
 | `src/platform/ios.rs`                          | `RemoteNotification` and `set_remote_notification_handler`.                                           |
 
 Not a backport. **Keep it.**
+
+In scene mode tao drops the URLs that open the app on a cold start, and it gives the running app only a parsed `url::Url`. The app reads `opengrind://` links exactly as they were sent.
+
+| File                                | Change                                                                                                 |
+| ----------------------------------- | ------------------------------------------------------------------------------------------------------ |
+| `src/platform_impl/ios/scene.rs`    | Pass `connectionOptions.URLContexts` and `scene:openURLContexts:` on, next to tao's own `Opened` event. |
+| `src/platform_impl/ios/open_url.rs` | Hand each `absoluteString` to the handler the app sets, and queue the URLs that arrive before it.      |
+| `src/platform/ios.rs`               | `set_open_url_handler`.                                                                                |
+
+Not a backport. **Keep it.**

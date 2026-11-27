@@ -14,8 +14,23 @@
 			<string>AppIcon</string>
 		</dict>
 	</dict>
+	<key>CFBundleURLTypes</key>
+	<array>
+		<dict>
+			<key>CFBundleURLName</key>
+			<string>org.opengrind.app</string>
+			<key>CFBundleURLSchemes</key>
+			<array>
+				<string>opengrind</string>
+			</array>
+		</dict>
+	</array>
 	<key>ITSAppUsesNonExemptEncryption</key>
 	<false/>
+	<key>LSApplicationQueriesSchemes</key>
+	<array>
+		<string>opengrind-notifications</string>
+	</array>
 	<key>MKSellsDigitalGoods</key>
 	<false/>
 	<key>NSLocationWhenInUseUsageDescription</key>

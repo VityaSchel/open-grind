@@ -10,10 +10,10 @@ index 3f0674d..593100b 100644
 +[lints.rust]
 +warnings = { level = "allow", priority = -1 }
 diff --git a/src/platform/ios.rs b/src/platform/ios.rs
-index 536c3a9..82bb8c5 100644
+index 536c3a9..7a93575 100644
 --- a/src/platform/ios.rs
 +++ b/src/platform/ios.rs
-@@ -4,12 +4,16 @@
+@@ -4,12 +4,19 @@
  
  #![cfg(target_os = "ios")]
  
@@ -28,11 +28,14 @@ index 536c3a9..82bb8c5 100644
    event_loop::{EventLoop, EventLoopWindowTarget},
    monitor::{MonitorHandle, VideoMode},
 -  platform_impl::set_badge_count,
-+  platform_impl::{set_badge_count, set_remote_notification_handler as set_handler},
++  platform_impl::{
++    set_badge_count, set_open_url_handler as set_url_handler,
++    set_remote_notification_handler as set_handler,
++  },
    window::{Window, WindowBuilder},
  };
  
-@@ -367,6 +371,25 @@ bitflags! {
+@@ -367,6 +374,29 @@ bitflags! {
      }
  }
  
@@ -55,29 +58,92 @@ index 536c3a9..82bb8c5 100644
 +  set_handler(Arc::new(handler));
 +}
 +
++pub fn set_open_url_handler(handler: impl Fn(&str) + Send + Sync + 'static) {
++  set_url_handler(Arc::new(handler));
++}
++
  pub(crate) fn operating_system_version() -> (isize, isize, isize) {
    let process_info = objc2_foundation::NSProcessInfo::processInfo();
    let version = process_info.operatingSystemVersion();
 diff --git a/src/platform_impl/ios/mod.rs b/src/platform_impl/ios/mod.rs
-index ba183d4..dac54c6 100644
+index ba183d4..5c9c8c9 100644
 --- a/src/platform_impl/ios/mod.rs
 +++ b/src/platform_impl/ios/mod.rs
-@@ -77,6 +77,7 @@ mod event_loop;
+@@ -77,6 +77,8 @@ mod event_loop;
  mod ffi;
  mod keycode;
  mod monitor;
++mod open_url;
 +mod remote_notification;
  mod scene;
  mod view;
  mod window;
-@@ -92,6 +93,7 @@ pub use self::{
+@@ -92,6 +94,8 @@ pub use self::{
  };
  pub(crate) use crate::icon::NoIcon as PlatformIcon;
  pub(crate) use badge::set_badge_count;
++pub(crate) use open_url::set_open_url_handler;
 +pub(crate) use remote_notification::set_remote_notification_handler;
  
  // todo: implement iOS keyboard event
  #[derive(Debug, Clone, Eq, PartialEq, Hash)]
+diff --git b/src/platform_impl/ios/open_url.rs b/src/platform_impl/ios/open_url.rs
+new file mode 100644
+index 0000000..cd50da1
+--- /dev/null
++++ b/src/platform_impl/ios/open_url.rs
+@@ -0,0 +1,51 @@
++use std::sync::{Arc, Mutex};
++
++use objc2_foundation::NSSet;
++use objc2_ui_kit::UIOpenURLContext;
++
++pub(crate) type OpenUrlHandler = Arc<dyn Fn(&str) + Send + Sync>;
++
++struct OpenUrls {
++  handler: Option<OpenUrlHandler>,
++  queued: Vec<String>,
++}
++
++static OPEN_URLS: Mutex<OpenUrls> = Mutex::new(OpenUrls {
++  handler: None,
++  queued: Vec::new(),
++});
++
++pub(crate) fn set_open_url_handler(handler: OpenUrlHandler) {
++  let queued = {
++    let mut open_urls = OPEN_URLS.lock().unwrap();
++    open_urls.handler = Some(handler.clone());
++    std::mem::take(&mut open_urls.queued)
++  };
++  for url in queued {
++    handler(&url);
++  }
++}
++
++pub(super) fn deliver(url_contexts: &NSSet<UIOpenURLContext>) {
++  let urls: Vec<String> = url_contexts
++    .iter()
++    .filter_map(|context| context.URL().absoluteString())
++    .map(|url| url.to_string())
++    .collect();
++  if urls.is_empty() {
++    return;
++  }
++  let handler = {
++    let mut open_urls = OPEN_URLS.lock().unwrap();
++    match open_urls.handler.clone() {
++      Some(handler) => handler,
++      None => {
++        open_urls.queued.extend(urls);
++        return;
++      }
++    }
++  };
++  for url in urls {
++    handler(&url);
++  }
++}
 diff --git b/src/platform_impl/ios/remote_notification.rs b/src/platform_impl/ios/remote_notification.rs
 new file mode 100644
 index 0000000..0d10b0a
@@ -153,6 +219,30 @@ index 0000000..0d10b0a
 +    _ => completion.call((UIBackgroundFetchResult::NoData,)),
 +  }
 +}
+diff --git a/src/platform_impl/ios/scene.rs b/src/platform_impl/ios/scene.rs
+index 23414f0..60f2d5f 100644
+--- a/src/platform_impl/ios/scene.rs
++++ b/src/platform_impl/ios/scene.rs
+@@ -67,6 +67,11 @@ define_class!(
+       unsafe {
+         app_state::connect_scene(scene, connection_options);
+       }
++      let url_contexts: Option<objc2::rc::Retained<NSSet<UIOpenURLContext>>> =
++        unsafe { objc2::msg_send![connection_options, URLContexts] };
++      if let Some(url_contexts) = url_contexts {
++        super::open_url::deliver(&url_contexts);
++      }
+     }
+ 
+     #[unsafe(method(sceneDidDisconnect:))]
+@@ -108,6 +113,7 @@ define_class!(
+ 
+     #[unsafe(method(scene:openURLContexts:))]
+     fn scene_openURLContexts(&self, _scene: &UIScene, url_contexts: &NSSet<UIOpenURLContext>) {
++      super::open_url::deliver(url_contexts);
+       unsafe {
+         let urls: Vec<url::Url> = url_contexts
+           .iter()
 diff --git a/src/platform_impl/ios/view.rs b/src/platform_impl/ios/view.rs
 index 7f37832..54091af 100644
 --- a/src/platform_impl/ios/view.rs
