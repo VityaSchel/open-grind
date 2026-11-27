@@ -395,29 +395,44 @@ export const helperFastModeStates: Scene[] = [
 	}),
 ];
 
-export const helperFastModeStopped: Scene = {
-	platform: "phone",
-	shim: "ios",
-	native: { push_helper_state: { answer: { state: "stopped" } } },
-	views: [
-		{
-			id: "settings/notifications/helper-stopped",
-			drive: visitHelperFastMode,
-		},
-		{
-			id: "settings/notifications/helper-stopped/toast",
-			screen: "settings/notifications/helper-stopped",
-			survivesLocaleSwitch: false,
-			drive: (page) =>
-				addingToast({
-					page,
-					action: () =>
-						emitEvent({
-							page,
-							event: "push-helper-stopped",
-							payload: null,
-						}),
-				}),
-		},
-	],
-};
+function helperFastModeNotice({
+	state,
+	event,
+	id,
+}: {
+	state: HelperState;
+	event: string;
+	id: string;
+}): Scene {
+	return {
+		platform: "phone",
+		shim: "ios",
+		native: { push_helper_state: { answer: { state } } },
+		views: [
+			{ id, drive: visitHelperFastMode },
+			{
+				id: `${id}/toast`,
+				screen: id,
+				survivesLocaleSwitch: false,
+				drive: (page) =>
+					addingToast({
+						page,
+						action: () => emitEvent({ page, event, payload: null }),
+					}),
+			},
+		],
+	};
+}
+
+export const helperFastModeNotices: Scene[] = [
+	helperFastModeNotice({
+		state: "stopped",
+		event: "push-helper-stopped",
+		id: "settings/notifications/helper-stopped",
+	}),
+	helperFastModeNotice({
+		state: "outdated",
+		event: "push-helper-outdated",
+		id: "settings/notifications/helper-outdated",
+	}),
+];
