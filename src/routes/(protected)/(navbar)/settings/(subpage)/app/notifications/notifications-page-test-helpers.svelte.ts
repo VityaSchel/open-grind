@@ -4,6 +4,7 @@ import { vi } from "vitest";
 
 import { runningOn } from "#lib/test/platform.ts";
 import type * as AccountApi from "#lib/api/settings/account.ts";
+import type * as HelperApi from "#lib/push/helper.ts";
 import type * as PushApi from "#lib/push/index.ts";
 import type {
 	FastSource,
@@ -68,6 +69,15 @@ export const push = {
 	setNotificationsEnabled: vi.fn(settled),
 	setPushCategory: vi.fn(settled),
 	unregisterRelay: vi.fn(settled),
+};
+
+export const helper = {
+	helperState: vi.fn<typeof HelperApi.helperState>(),
+	turnOnHelper: vi.fn<typeof HelperApi.turnOnHelper>(),
+	cancelHelperPairing: vi.fn<typeof HelperApi.cancelHelperPairing>(),
+	turnOffHelper: vi.fn<typeof HelperApi.turnOffHelper>(),
+	followHelperState: vi.fn<typeof HelperApi.followHelperState>(),
+	followHelperStops: vi.fn<typeof HelperApi.followHelperStops>(),
 };
 
 export const account = {
@@ -152,6 +162,9 @@ export async function resetNotificationsPage(): Promise<void> {
 	appLifecycle.active = true;
 	installListeners.clear();
 	runningOn("android");
+	helper.helperState.mockResolvedValue("notApplicable");
+	helper.followHelperState.mockReturnValue(() => {});
+	helper.followHelperStops.mockReturnValue(() => {});
 	installedFromFdroid.mockReturnValue(false);
 	addon.addonInstallerAvailable.mockReturnValue(true);
 	inMode("slow");

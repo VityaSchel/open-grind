@@ -226,6 +226,20 @@
 		"addon": {
 			"title": "Install push notifications add-on",
 			"description": "To enable Fast Mode, install the Open Grind FCM service. It includes Google’s proprietary Firebase library and needs Google Play services or microG, so it isn’t installed by default."
+		},
+		"helper": {
+			"title": "Fast Mode",
+			"notInstalled": "Needs the Open Grind Notifications app",
+			"unavailable": "Not available in this build",
+			"off": "Get instant notifications through Open Grind Notifications",
+			"pairing": "Waiting for Open Grind Notifications",
+			"paired": "Delivered by Open Grind Notifications",
+			"actions": {
+				"turnOn": "Turn on",
+				"turnOff": "Turn off",
+				"pairAgain": "Pair again",
+				"turnOnAgain": "Turn on again"
+			}
 		}
 	},
 	"credits": {

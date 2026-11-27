@@ -1046,6 +1046,16 @@ export interface Messages {
 	"settings.notifications.consent.privacyPolicy": undefined;
 	"settings.notifications.consent.title": undefined;
 	"settings.notifications.enable": undefined;
+	"settings.notifications.helper.actions.pairAgain": undefined;
+	"settings.notifications.helper.actions.turnOff": undefined;
+	"settings.notifications.helper.actions.turnOn": undefined;
+	"settings.notifications.helper.actions.turnOnAgain": undefined;
+	"settings.notifications.helper.notInstalled": undefined;
+	"settings.notifications.helper.off": undefined;
+	"settings.notifications.helper.paired": undefined;
+	"settings.notifications.helper.pairing": undefined;
+	"settings.notifications.helper.title": undefined;
+	"settings.notifications.helper.unavailable": undefined;
 	"settings.notifications.mode.a11y.group": undefined;
 	"settings.notifications.mode.addon.description": undefined;
 	"settings.notifications.mode.addon.title": undefined;
