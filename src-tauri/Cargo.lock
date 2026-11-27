@@ -4583,6 +4583,14 @@ dependencies = [
 ]
 
 [[package]]
+name = "push-gate"
+version = "0.1.0"
+dependencies = [
+ "push-client",
+ "relay-protocol",
+]
+
+[[package]]
 name = "push-helper-link"
 version = "0.1.0"
 dependencies = [
