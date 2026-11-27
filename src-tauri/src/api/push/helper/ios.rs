@@ -25,7 +25,9 @@ use super::rules::{
 	helper_record, is_helper_answer, is_self_signed, lookup_answer, state_of,
 	Availability,
 };
-use super::{HelperState, HelperStatePayload, STATE_EVENT, STOPPED_EVENT};
+use super::{
+	HelperState, HelperStatePayload, OUTDATED_EVENT, STATE_EVENT, STOPPED_EVENT,
+};
 use crate::api::push::PushError;
 use crate::error::AppError;
 use crate::push_server::PUSH_SERVER;
@@ -214,6 +216,9 @@ async fn execute(app: &AppHandle, effects: Vec<Effect>) -> bool {
 			}
 			Effect::StoppedNotice => {
 				app.emit(STOPPED_EVENT, ()).ok();
+			}
+			Effect::OutdatedNotice => {
+				app.emit(OUTDATED_EVENT, ()).ok();
 			}
 		}
 	}

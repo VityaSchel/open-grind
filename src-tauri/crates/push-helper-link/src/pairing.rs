@@ -23,6 +23,7 @@ pub enum PairingStatus {
 	Renewing { unanswered: u8 },
 	PairAgain(PairAgainReason),
 	Broken(Broken),
+	Outdated,
 	Unpaired,
 }
 
@@ -160,7 +161,10 @@ impl HelperPairing {
 			return Err(PairingError::AccountMismatch);
 		}
 		channel.received.check(answer.counter)?;
-		let is_broken = matches!(self.status, PairingStatus::Broken(_));
+		let is_broken = matches!(
+			self.status,
+			PairingStatus::Broken(_) | PairingStatus::Outdated
+		);
 		match (slot, answer.message) {
 			(Slot::Pending, AnswerMessage::Refused) => {
 				Err(PairingError::UnexpectedAnswer)
@@ -225,6 +229,7 @@ impl HelperPairing {
 			(
 				PairingStatus::Pairing
 				| PairingStatus::Broken(_)
+				| PairingStatus::Outdated
 				| PairingStatus::Unpaired,
 				_,
 			) => {
@@ -292,6 +297,13 @@ impl HelperPairing {
 		self.pending = None;
 		if self.current.is_some() {
 			self.status = PairingStatus::Broken(broken);
+		}
+	}
+
+	pub fn stop_outdated(&mut self) {
+		self.pending = None;
+		if self.current.is_some() {
+			self.status = PairingStatus::Outdated;
 		}
 	}
 

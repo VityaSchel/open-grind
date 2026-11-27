@@ -28,6 +28,7 @@ pub enum LookupAnswer {
 	Gone,
 	CredentialRejected,
 	Verification,
+	Outdated,
 	Transient { retry_after_seconds: Option<i64> },
 }
 
@@ -44,6 +45,7 @@ pub enum Effect {
 	GrindrToken(TokenChange),
 	Unenroll(Enrollment),
 	StoppedNotice,
+	OutdatedNotice,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -53,6 +55,7 @@ pub enum HelperView {
 	Paired,
 	PairAgain,
 	Stopped,
+	Outdated,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -87,6 +90,7 @@ impl HelperLedger {
 			| PairingStatus::Renewing { .. } => HelperView::Paired,
 			PairingStatus::PairAgain(_) => HelperView::PairAgain,
 			PairingStatus::Broken(_) => HelperView::Stopped,
+			PairingStatus::Outdated => HelperView::Outdated,
 			PairingStatus::Unpaired => HelperView::Off,
 		}
 	}
@@ -106,7 +110,9 @@ impl HelperLedger {
 			Some(pairing) => {
 				if matches!(
 					pairing.status(),
-					PairingStatus::PairAgain(_) | PairingStatus::Broken(_)
+					PairingStatus::PairAgain(_)
+						| PairingStatus::Broken(_)
+						| PairingStatus::Outdated
 				) {
 					self.awaiting_token = None;
 					forget_relay(relay, &mut effects);
@@ -135,7 +141,8 @@ impl HelperLedger {
 		relay: &Ledger<S>,
 	) -> Result<Vec<Effect>, PairingError> {
 		let mut effects = Vec::new();
-		let is_stopped = self.view() == HelperView::Stopped;
+		let is_stopped =
+			matches!(self.view(), HelperView::Stopped | HelperView::Outdated);
 		let enrollment = self
 			.awaiting_token
 			.take()
@@ -170,6 +177,7 @@ impl HelperLedger {
 			| PairingStatus::PairAgain(_) => true,
 			PairingStatus::Pairing
 			| PairingStatus::Broken(_)
+			| PairingStatus::Outdated
 			| PairingStatus::Unpaired => false,
 		};
 		if !looks_up || pairing.account().is_none() || now < self.next_lookup {
@@ -249,6 +257,12 @@ impl HelperLedger {
 				self.awaiting_token = None;
 				forget_relay(relay, &mut effects);
 				effects.push(Effect::StoppedNotice);
+			}
+			LookupAnswer::Outdated => {
+				pairing.stop_outdated();
+				self.awaiting_token = None;
+				forget_relay(relay, &mut effects);
+				effects.push(Effect::OutdatedNotice);
 			}
 		}
 		Ok(effects)

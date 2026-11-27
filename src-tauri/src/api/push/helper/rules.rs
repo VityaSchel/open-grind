@@ -1,6 +1,8 @@
 use std::time::Duration;
 
-use push_client::{Credential, PushError, Record, Registration, Transient};
+use push_client::{
+	Credential, PushError, Record, Registration, Transient, VerificationFailure,
+};
 use push_helper_link::{HelperView, LookupAnswer, Route};
 use relay_protocol::Enrollment;
 
@@ -36,6 +38,7 @@ pub(super) fn state_of(availability: Availability) -> HelperState {
 			HelperView::Paired => HelperState::Paired,
 			HelperView::PairAgain => HelperState::PairAgain,
 			HelperView::Stopped => HelperState::Stopped,
+			HelperView::Outdated => HelperState::Outdated,
 		},
 	}
 }
@@ -69,7 +72,14 @@ pub(super) fn lookup_answer(
 		Ok(Registration::Rejected) => LookupAnswer::Rejected,
 		Err(PushError::Gone) => LookupAnswer::Gone,
 		Err(PushError::CredentialRejected) => LookupAnswer::CredentialRejected,
-		Err(PushError::Verification(_)) => LookupAnswer::Verification,
+		Err(PushError::Verification(VerificationFailure::DigestNotAllowed)) => {
+			LookupAnswer::Outdated
+		}
+		Err(PushError::Verification(
+			VerificationFailure::Claim(_)
+			| VerificationFailure::KeysBinding
+			| VerificationFailure::KeysMismatch,
+		)) => LookupAnswer::Verification,
 		Err(PushError::Transient(
 			Transient::RateLimited { retry_after }
 			| Transient::Unavailable { retry_after },
@@ -101,9 +111,7 @@ fn whole_seconds(duration: Duration) -> Option<i64> {
 
 #[cfg(test)]
 mod tests {
-	use push_client::{
-		Claim, Conflict, GateFailure, RequestFault, VerificationFailure,
-	};
+	use push_client::{Claim, Conflict, GateFailure, RequestFault};
 
 	use super::*;
 
@@ -133,6 +141,7 @@ mod tests {
 			(HelperView::Paired, HelperState::Paired),
 			(HelperView::PairAgain, HelperState::PairAgain),
 			(HelperView::Stopped, HelperState::Stopped),
+			(HelperView::Outdated, HelperState::Outdated),
 		] {
 			assert_eq!(
 				state_of(Availability::Available {
@@ -158,6 +167,7 @@ mod tests {
 			(HelperView::Paired, HelperState::Paired),
 			(HelperView::PairAgain, HelperState::PairAgain),
 			(HelperView::Stopped, HelperState::Stopped),
+			(HelperView::Outdated, HelperState::Outdated),
 		] {
 			assert_eq!(
 				state_of(Availability::Available {
@@ -255,18 +265,28 @@ mod tests {
 	}
 
 	#[test]
-	fn every_failed_verification_is_a_verification_answer() {
+	fn every_failed_security_check_is_a_verification_answer() {
 		for failure in [
 			VerificationFailure::Claim(Claim::ImageDigest),
 			VerificationFailure::KeysBinding,
-			VerificationFailure::DigestNotAllowed,
 			VerificationFailure::KeysMismatch,
 		] {
 			assert_eq!(
 				lookup_answer(Err(PushError::Verification(failure))),
-				LookupAnswer::Verification
+				LookupAnswer::Verification,
+				"{failure:?}"
 			);
 		}
+	}
+
+	#[test]
+	fn an_image_digest_this_build_does_not_approve_is_an_outdated_answer() {
+		assert_eq!(
+			lookup_answer(Err(PushError::Verification(
+				VerificationFailure::DigestNotAllowed
+			))),
+			LookupAnswer::Outdated
+		);
 	}
 
 	#[test]

@@ -314,6 +314,55 @@ fn a_failed_security_check_stops_fast_mode_with_the_notice() {
 }
 
 #[test]
+fn an_unapproved_image_stops_fast_mode_with_the_update_notice() {
+	let relay = relay_ledger();
+	let (mut ledger, helper) = paired_ledger(&relay);
+	assert_eq!(
+		later(&mut ledger, &relay, LookupAnswer::Outdated),
+		[
+			Effect::GrindrToken(TokenChange::DeleteOrphans),
+			Effect::OutdatedNotice
+		]
+	);
+	assert_eq!(ledger.view(), HelperView::Outdated);
+	assert!(!relay.paired());
+	assert_eq!(
+		ledger.lookup_due(&relay, NOW + 10 * LOOKUP_INTERVAL_SECONDS),
+		None
+	);
+	assert_eq!(
+		ledger.receive(
+			&answer(&helper, 2, paired(Some(FCM_TOKEN))),
+			&relay,
+			PROFILE,
+			NOW
+		),
+		Err(PairingError::UnexpectedAnswer)
+	);
+	let stored = ledger.to_stored();
+	assert_eq!(HelperLedger::from_stored(&stored), Ok(ledger.clone()));
+	let effects = ledger.turn_off(&relay).unwrap();
+	assert!(!effects
+		.iter()
+		.any(|effect| matches!(effect, Effect::Unenroll(_))));
+}
+
+#[test]
+fn turning_on_after_an_unapproved_image_pairs_anew() {
+	let relay = relay_ledger();
+	let (mut ledger, helper) = paired_ledger(&relay);
+	later(&mut ledger, &relay, LookupAnswer::Outdated);
+	let effects = ledger
+		.turn_on(HelperServer::Official, None, &relay)
+		.unwrap();
+	let Some(Effect::Open(pair)) = effects.last() else {
+		panic!("no pair link in {effects:?}");
+	};
+	assert_ne!(helper_side(pair).0, helper.0);
+	assert_eq!(ledger.view(), HelperView::Pairing);
+}
+
+#[test]
 fn a_broken_answer_stops_fast_mode_with_the_notice() {
 	let relay = relay_ledger();
 	let (mut ledger, helper) = paired_ledger(&relay);

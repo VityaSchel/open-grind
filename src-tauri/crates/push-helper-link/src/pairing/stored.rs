@@ -109,6 +109,7 @@ fn status_value(status: &PairingStatus) -> Value {
 		PairingStatus::Registering => json!("registering"),
 		PairingStatus::Ready => json!("ready"),
 		PairingStatus::Unpaired => json!("unpaired"),
+		PairingStatus::Outdated => json!("outdated"),
 		PairingStatus::Renewing { unanswered } => {
 			json!({ "renewing": unanswered })
 		}
@@ -134,6 +135,7 @@ fn status_of(value: &Value) -> Result<PairingStatus, PairingError> {
 			"registering" => Ok(PairingStatus::Registering),
 			"ready" => Ok(PairingStatus::Ready),
 			"unpaired" => Ok(PairingStatus::Unpaired),
+			"outdated" => Ok(PairingStatus::Outdated),
 			_ => Err(PairingError::Stored),
 		},
 		Value::Object(members) if members.len() == 1 => {
