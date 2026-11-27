@@ -444,15 +444,7 @@ fn a_resync_sent_as_an_alert_is_quiet_and_changes_no_token() {
 fn an_alarm_of_an_earlier_server_is_a_message_of_unknown_type_and_changes_nothing(
 ) {
 	let phone = Phone::paired();
-	let stored = || {
-		phone
-			.preferences
-			.keys()
-			.into_iter()
-			.map(|key| (phone.preferences.value(&key), key))
-			.collect::<Vec<_>>()
-	};
-	let preferences_before = stored();
+	let writes = phone.preferences.writes();
 	let before = phone.ledger().enrollment();
 	let alarm =
 		json!({"type": "alarm", "ts": NOW - 30, "reason": "policy:key"});
@@ -464,7 +456,7 @@ fn an_alarm_of_an_earlier_server_is_a_message_of_unknown_type_and_changes_nothin
 			Outcome::Quiet(Quiet::Malformed)
 		);
 	}
-	assert_eq!(stored(), preferences_before);
+	assert_eq!(phone.preferences.writes(), writes);
 	let ledger = phone.ledger();
 	assert_eq!(ledger.broken(), None);
 	assert_eq!(ledger.enrollment(), before);

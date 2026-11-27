@@ -44,6 +44,32 @@ pub trait Store {
 	fn edit(&self, edits: Vec<Edit>);
 }
 
+impl<T: Store + ?Sized> Store for &T {
+	fn keys(&self) -> BTreeSet<String> {
+		(**self).keys()
+	}
+
+	fn string(&self, key: &str) -> Option<String> {
+		(**self).string(key)
+	}
+
+	fn long(&self, key: &str) -> Option<i64> {
+		(**self).long(key)
+	}
+
+	fn strings(&self, key: &str) -> BTreeSet<String> {
+		(**self).strings(key)
+	}
+
+	fn contains(&self, key: &str) -> bool {
+		(**self).contains(key)
+	}
+
+	fn edit(&self, edits: Vec<Edit>) {
+		(**self).edit(edits);
+	}
+}
+
 #[derive(Clone, PartialEq, Eq)]
 pub enum Edit {
 	PutString {
@@ -64,14 +90,14 @@ pub enum Edit {
 }
 
 impl Edit {
-	fn put_string(key: &str, value: &str) -> Edit {
+	pub(crate) fn put_string(key: &str, value: &str) -> Edit {
 		Edit::PutString {
 			key: key.to_owned(),
 			value: value.to_owned(),
 		}
 	}
 
-	fn put_long(key: &str, value: i64) -> Edit {
+	pub(crate) fn put_long(key: &str, value: i64) -> Edit {
 		Edit::PutLong {
 			key: key.to_owned(),
 			value,
@@ -85,7 +111,7 @@ impl Edit {
 		}
 	}
 
-	fn remove(key: &str) -> Edit {
+	pub(crate) fn remove(key: &str) -> Edit {
 		Edit::Remove {
 			key: key.to_owned(),
 		}

@@ -9,6 +9,7 @@ use crate::sealing::SealingKey;
 
 pub const PUSH_KEY_DIRECTORY: &str = "Library/Application Support";
 pub const PUSH_KEY_FILE: &str = "push.key";
+pub const PUSH_LOCK_FILE: &str = "push.lock";
 
 pub struct Group<V, P> {
 	pub vault: V,

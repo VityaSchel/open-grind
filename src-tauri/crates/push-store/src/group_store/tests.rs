@@ -1,3 +1,4 @@
+use std::cell::RefCell;
 use std::collections::BTreeMap;
 
 use relay_protocol::{
@@ -172,13 +173,18 @@ fn assert_sealed(shared: &Shared, Sealed { account, secret }: Sealed<'_>) {
 		.windows(secret.len())
 		.any(|window| window == secret.as_bytes()));
 	for key in shared.preferences.keys() {
-		assert!(key.starts_with("push.ledger."), "{key}");
-		assert_ne!(
-			shared.preferences.text(&key).as_deref(),
-			Some(secret),
+		assert!(
+			!shared
+				.preferences
+				.text(&key)
+				.is_some_and(|text| text.contains(secret)),
 			"{key}"
 		);
 	}
+}
+
+fn table(shared: &Shared) -> Table {
+	Table::decode(&shared.preferences.text("push.ledger").unwrap()).unwrap()
 }
 
 #[test]
@@ -225,6 +231,46 @@ fn a_store_written_before_app_keys_reads_back_unchanged() {
 	assert!(!ledger.store().reenroll_requested());
 
 	assert_eq!(shared.contents(), written);
+}
+
+#[test]
+fn the_first_edit_moves_a_store_written_before_app_keys_into_one_table() {
+	let shared = Shared::written_before_app_keys();
+	let ledger = shared.ledger();
+
+	assert!(!ledger.seen_before("bb"));
+
+	assert_eq!(
+		shared.preferences.keys().into_iter().collect::<Vec<_>>(),
+		[
+			"push.category.messages",
+			"push.category.taps",
+			"push.enabled",
+			"push.language",
+			"push.ledger",
+		]
+	);
+	assert!(ledger.paired());
+	assert_eq!(ledger.fcm_token().as_deref(), Some("fid:APA91bX"));
+	assert!(ledger.seen_before("aa"));
+	assert!(ledger.seen_before("bb"));
+	assert_eq!(
+		ledger.enrollment().unwrap().credential,
+		Credential::Auth(OLD_AUTH.to_owned())
+	);
+	assert_eq!(
+		ledger
+			.store()
+			.ua_keys(KeySlot::Committed)
+			.unwrap()
+			.unwrap()
+			.p256dh(),
+		OLD_P256DH
+	);
+	assert_eq!(
+		shared.vault.accounts().into_iter().collect::<Vec<_>>(),
+		["auth", "ua_key"]
+	);
 }
 
 #[test]
@@ -295,12 +341,12 @@ fn the_auth_secret_lives_sealed_in_the_vault_and_nowhere_in_the_suite() {
 		},
 	);
 	assert_eq!(
-		shared.preferences.text("push.ledger.relay_key").as_deref(),
-		Some(RELAY_KEY)
+		table(&shared).values.get("relay_key"),
+		Some(&Preference::Text(RELAY_KEY.to_owned()))
 	);
 	assert_eq!(
-		shared.preferences.number("push.ledger.last_resync_ts"),
-		Some(NOW)
+		table(&shared).values.get("last_resync_ts"),
+		Some(&Preference::Number(NOW))
 	);
 }
 
@@ -312,10 +358,7 @@ fn the_seen_ring_one_process_writes_stops_a_repeat_in_the_other() {
 	assert!(!shared.ledger().seen_before("aa"));
 	assert!(shared.ledger().seen_before("aa"));
 	assert!(!shared.ledger().seen_before("bb"));
-	assert_eq!(
-		shared.preferences.text("push.ledger.seen").as_deref(),
-		Some("aa,bb")
-	);
+	assert_eq!(shared.store().string("seen").as_deref(), Some("aa,bb"));
 }
 
 #[test]
@@ -326,8 +369,8 @@ fn registered_tokens_round_trip_as_a_list() {
 	ledger.record_registered("fid:APA91bX");
 
 	assert_eq!(
-		shared.preferences.list("push.ledger.registered"),
-		Some(vec!["fid:APA91bX".to_owned()])
+		table(&shared).values.get("registered"),
+		Some(&Preference::List(vec!["fid:APA91bX".to_owned()]))
 	);
 	assert_eq!(
 		shared.ledger().registered().into_iter().collect::<Vec<_>>(),
@@ -364,12 +407,176 @@ fn forgetting_the_pairing_wipes_the_keys_and_the_ledger_but_keeps_the_settings()
 		Ok(None)
 	));
 	assert_eq!(ledger.store().setup_relay_key(), None);
-	assert!(shared
-		.preferences
-		.keys()
-		.iter()
-		.all(|key| !key.starts_with("push.ledger.")));
+	assert!(shared.store().keys().is_empty());
 	assert!(shared.store().settings().enabled);
+}
+
+#[test]
+fn an_edit_is_one_write_of_the_suite_whatever_it_seals() {
+	let shared = Shared::new();
+	shared.ledger().commit(&held_by_app_key());
+	let writes = shared.preferences.writes();
+
+	shared.ledger().commit(&commitment());
+
+	assert_eq!(shared.preferences.writes() - writes, 1);
+	assert_eq!(
+		shared.ledger().enrollment().unwrap().credential,
+		Credential::Auth(AUTH_SECRET.to_owned())
+	);
+}
+
+#[test]
+fn an_edit_the_vault_refuses_changes_nothing_at_all() {
+	let shared = Shared::new();
+	shared.ledger().commit(&held_by_app_key());
+	let before = shared.contents();
+
+	shared.vault.lock();
+	shared.ledger().commit(&commitment());
+	shared.vault.unlock();
+
+	assert_eq!(shared.contents(), before);
+	let ledger = shared.ledger();
+	assert_eq!(ledger.instance().as_deref(), Some("relay-a"));
+	assert_eq!(
+		ledger.enrollment().unwrap().credential,
+		Credential::AppKey(APP_KEY_SECRET.to_owned())
+	);
+}
+
+#[test]
+fn an_edit_killed_before_the_suite_write_leaves_the_last_pairing_whole() {
+	let shared = Shared::new();
+	shared.ledger().commit(&commitment());
+	let before = table(&shared);
+
+	shared.preferences.kill_writes();
+	let killed = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
+		shared.ledger().commit(&RelayCommitment {
+			instance: "relay-b".to_owned(),
+			credential: Credential::Auth("AAAAAAAAAAAAAAAAAAAAAA".to_owned()),
+			..commitment()
+		});
+	}));
+	assert!(killed.is_err());
+	shared.preferences.revive();
+
+	assert_eq!(table(&shared), before);
+	let ledger = shared.ledger();
+	assert_eq!(ledger.instance().as_deref(), Some("relay-a"));
+	assert_eq!(
+		ledger.enrollment().unwrap().credential,
+		Credential::Auth(AUTH_SECRET.to_owned())
+	);
+
+	ledger.commit(&held_by_app_key());
+	assert_eq!(
+		shared.vault.accounts().into_iter().collect::<Vec<_>>(),
+		["app_key"]
+	);
+}
+
+#[test]
+fn a_secret_written_again_moves_to_the_other_slot_and_the_old_one_goes() {
+	let shared = Shared::new();
+	let ledger = shared.ledger();
+	ledger.commit(&commitment());
+	assert_eq!(table(&shared).sealed.get("auth"), Some(&Slot::Primary));
+
+	ledger.commit(&commitment());
+	assert_eq!(table(&shared).sealed.get("auth"), Some(&Slot::Alternate));
+	assert_eq!(
+		shared.vault.accounts().into_iter().collect::<Vec<_>>(),
+		["auth.alternate"]
+	);
+	assert_eq!(
+		shared.ledger().enrollment().unwrap().credential,
+		Credential::Auth(AUTH_SECRET.to_owned())
+	);
+}
+
+struct WatchedVault<'s> {
+	vault: &'s MemoryVault,
+	before_first_read: RefCell<Option<Box<dyn FnOnce() + 's>>>,
+	reads: std::cell::Cell<usize>,
+}
+
+impl<'s> WatchedVault<'s> {
+	fn new(
+		vault: &'s MemoryVault,
+		before_first_read: Option<Box<dyn FnOnce() + 's>>,
+	) -> WatchedVault<'s> {
+		WatchedVault {
+			vault,
+			before_first_read: RefCell::new(before_first_read),
+			reads: std::cell::Cell::new(0),
+		}
+	}
+}
+
+impl Vault for WatchedVault<'_> {
+	fn read(&self, account: &str) -> Result<Option<Vec<u8>>, Unavailable> {
+		let before = self.before_first_read.borrow_mut().take();
+		if let Some(before) = before {
+			before();
+		}
+		self.reads.set(self.reads.get() + 1);
+		self.vault.read(account)
+	}
+
+	fn write(&self, account: &str, secret: &[u8]) -> Result<(), Unavailable> {
+		self.vault.write(account, secret)
+	}
+
+	fn delete(&self, account: &str) -> Result<(), Unavailable> {
+		self.vault.delete(account)
+	}
+}
+
+fn watched<'v, 's>(
+	shared: &'v Shared,
+	vault: &'v WatchedVault<'s>,
+) -> GroupStore<&'v WatchedVault<'s>, &'v MemoryPreferences> {
+	GroupStore::new(
+		vault,
+		&shared.preferences,
+		SealingKey::from_bytes(&shared.sealing).unwrap(),
+	)
+}
+
+fn put_auth(store: &impl Store, value: &str) {
+	store.edit(vec![Edit::PutString {
+		key: "auth".to_owned(),
+		value: value.to_owned(),
+	}]);
+}
+
+#[test]
+fn a_secret_moved_to_its_other_slot_after_the_table_was_read_is_found_on_one_retry(
+) {
+	let shared = Shared::new();
+	put_auth(&shared.store(), "first");
+	assert_eq!(table(&shared).sealed.get("auth"), Some(&Slot::Primary));
+	let vault = WatchedVault::new(
+		&shared.vault,
+		Some(Box::new(|| put_auth(&shared.store(), "second"))),
+	);
+	let reader = watched(&shared, &vault);
+	assert_eq!(reader.string("auth").as_deref(), Some("second"));
+	assert_eq!(table(&shared).sealed.get("auth"), Some(&Slot::Alternate));
+	assert_eq!(vault.reads.get(), 2);
+}
+
+#[test]
+fn a_secret_whose_slot_is_really_gone_reads_as_missing_after_one_retry() {
+	let shared = Shared::new();
+	put_auth(&shared.store(), "first");
+	shared.vault.delete(&Slot::Primary.account("auth")).unwrap();
+	let vault = WatchedVault::new(&shared.vault, None);
+	let reader = watched(&shared, &vault);
+	assert_eq!(reader.string("auth"), None);
+	assert_eq!(vault.reads.get(), 2);
 }
 
 #[test]
@@ -383,7 +590,7 @@ fn a_reenroll_request_waits_for_the_app_to_clear_it() {
 
 	shared.store().set_reenroll_requested(false);
 	assert!(!shared.store().reenroll_requested());
-	assert!(shared.preferences.keys().is_empty());
+	assert!(shared.store().keys().is_empty());
 }
 
 #[test]
@@ -504,6 +711,7 @@ fn erasing_removes_every_push_value_and_secret_and_nothing_else() {
 		.store()
 		.save_ua_keys(KeySlot::Committed, &generate_keys().unwrap())
 		.unwrap();
+	shared.ledger().commit(&commitment());
 	shared.ledger().commit(&commitment());
 	shared.store().set_reenroll_requested(true);
 

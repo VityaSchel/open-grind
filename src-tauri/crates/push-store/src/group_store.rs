@@ -1,4 +1,4 @@
-use std::collections::BTreeSet;
+use std::collections::{BTreeMap, BTreeSet};
 
 use base64::engine::general_purpose::URL_SAFE_NO_PAD;
 use base64::Engine;
@@ -8,9 +8,11 @@ use zeroize::Zeroizing;
 use crate::backends::{Preference, Preferences, Unavailable, Vault};
 use crate::sealing::SealingKey;
 use crate::settings::PushSettings;
+use crate::table::{Slot, Table};
 
 const SHARED_PREFIX: &str = "push.";
-const LEDGER_PREFIX: &str = "push.ledger.";
+const LEDGER_TABLE: &str = "push.ledger";
+const LEGACY_PREFIX: &str = "push.ledger.";
 const ENABLED: &str = "push.enabled";
 const MESSAGES: &str = "push.category.messages";
 const TAPS: &str = "push.category.taps";
@@ -45,16 +47,27 @@ pub struct GroupStore<V, P> {
 	sealing: SealingKey,
 }
 
+enum Snapshot {
+	Table(Table),
+	Legacy,
+}
+
 pub(crate) fn erase_shared<V: Vault, P: Preferences>(
 	vault: &V,
 	preferences: &P,
 ) -> Result<(), Unavailable> {
-	for key in preferences.keys() {
-		if key.starts_with(SHARED_PREFIX) {
-			preferences.remove(&key);
+	preferences.exclusively(|| {
+		for key in preferences.keys() {
+			if key.starts_with(SHARED_PREFIX) {
+				preferences.remove(&key);
+			}
 		}
-	}
-	SECRETS.iter().try_for_each(|account| vault.delete(account))
+		SECRETS.iter().try_for_each(|key| {
+			Slot::BOTH
+				.iter()
+				.try_for_each(|slot| vault.delete(&slot.account(key)))
+		})
+	})?
 }
 
 impl<V: Vault, P: Preferences> GroupStore<V, P> {
@@ -97,37 +110,52 @@ impl<V: Vault, P: Preferences> GroupStore<V, P> {
 			[&keys.private_key()[..], &keys.auth_secret()[..]].concat(),
 		);
 		let encoded = Zeroizing::new(URL_SAFE_NO_PAD.encode(&*parts));
-		self.put_secret(slot.account(), encoded.as_bytes())
+		self.transact(vec![Edit::PutString {
+			key: slot.account().to_owned(),
+			value: encoded.to_string(),
+		}])
 	}
 
 	pub fn forget_ua_keys(&self, slot: KeySlot) -> Result<(), Unavailable> {
-		self.vault.delete(slot.account())
+		self.transact(vec![Edit::Remove {
+			key: slot.account().to_owned(),
+		}])
 	}
 
 	pub fn promote_setup_keys(&self) -> Result<bool, Unavailable> {
-		let Some(setup) = self.ua_keys(KeySlot::Setup)? else {
+		let Some(setup) = self.secret(SETUP_UA_KEY)? else {
 			return Ok(false);
 		};
-		self.save_ua_keys(KeySlot::Committed, &setup)?;
-		self.forget_ua_keys(KeySlot::Setup)?;
-		self.preferences.remove(&ledger_key(SETUP_RELAY_KEY));
+		self.transact(vec![
+			Edit::PutString {
+				key: UA_KEY.to_owned(),
+				value: setup.to_string(),
+			},
+			Edit::Remove {
+				key: SETUP_UA_KEY.to_owned(),
+			},
+			Edit::Remove {
+				key: SETUP_RELAY_KEY.to_owned(),
+			},
+		])?;
 		Ok(true)
 	}
 
 	pub fn setup_relay_key(&self) -> Option<RelayKey> {
-		RelayKey::from_hex(
-			&self.preferences.text(&ledger_key(SETUP_RELAY_KEY))?,
-		)
+		RelayKey::from_hex(&self.string(SETUP_RELAY_KEY)?)
 	}
 
 	pub fn set_setup_relay_key(&self, key: Option<&RelayKey>) {
-		let stored = ledger_key(SETUP_RELAY_KEY);
-		match key {
-			Some(key) => {
-				self.preferences.put(&stored, Preference::Text(key.hex()))
-			}
-			None => self.preferences.remove(&stored),
-		}
+		let edit = match key {
+			Some(key) => Edit::PutString {
+				key: SETUP_RELAY_KEY.to_owned(),
+				value: key.hex(),
+			},
+			None => Edit::Remove {
+				key: SETUP_RELAY_KEY.to_owned(),
+			},
+		};
+		self.transact(vec![edit]).ok();
 	}
 
 	pub fn settings(&self) -> PushSettings {
@@ -158,54 +186,214 @@ impl<V: Vault, P: Preferences> GroupStore<V, P> {
 	}
 
 	pub fn reenroll_requested(&self) -> bool {
-		self.preferences
-			.flag(&ledger_key(REENROLL))
-			.unwrap_or(false)
+		self.value(REENROLL).is_some()
 	}
 
 	pub fn set_reenroll_requested(&self, requested: bool) {
-		let stored = ledger_key(REENROLL);
-		if requested {
-			self.preferences.put(&stored, Preference::Flag(true));
+		let edit = if requested {
+			Edit::PutLong {
+				key: REENROLL.to_owned(),
+				value: 1,
+			}
 		} else {
-			self.preferences.remove(&stored);
-		}
+			Edit::Remove {
+				key: REENROLL.to_owned(),
+			}
+		};
+		self.transact(vec![edit]).ok();
 	}
 
 	pub fn erase(&self) -> Result<(), Unavailable> {
 		erase_shared(&self.vault, &self.preferences)
 	}
 
+	fn snapshot(&self) -> Snapshot {
+		match self.preferences.text(LEDGER_TABLE) {
+			Some(text) => {
+				Snapshot::Table(Table::decode(&text).unwrap_or_default())
+			}
+			None => Snapshot::Legacy,
+		}
+	}
+
+	fn legacy_values(&self) -> BTreeMap<String, Preference> {
+		self.preferences
+			.keys()
+			.into_iter()
+			.filter_map(|key| {
+				let stripped = key.strip_prefix(LEGACY_PREFIX)?.to_owned();
+				Some((stripped, self.legacy_value(&key)?))
+			})
+			.collect()
+	}
+
+	fn legacy_value(&self, key: &str) -> Option<Preference> {
+		self.preferences
+			.list(key)
+			.map(Preference::List)
+			.or_else(|| self.preferences.text(key).map(Preference::Text))
+			.or_else(|| self.preferences.number(key).map(Preference::Number))
+			.or_else(|| self.preferences.flag(key).map(Preference::Flag))
+	}
+
+	fn legacy_table(&self) -> Result<Table, Unavailable> {
+		let mut sealed = BTreeMap::new();
+		for key in SECRETS {
+			if self.vault.read(key)?.is_some() {
+				sealed.insert(key.to_owned(), Slot::Primary);
+			}
+		}
+		Ok(Table {
+			values: self.legacy_values(),
+			sealed,
+		})
+	}
+
+	fn value(&self, key: &str) -> Option<Preference> {
+		match self.snapshot() {
+			Snapshot::Table(table) => table.values.get(key).cloned(),
+			Snapshot::Legacy => self.legacy_value(&legacy_key(key)),
+		}
+	}
+
+	fn slot(&self, key: &str) -> Option<Slot> {
+		match self.snapshot() {
+			Snapshot::Table(table) => table.sealed.get(key).copied(),
+			Snapshot::Legacy => Some(Slot::Primary),
+		}
+	}
+
 	fn secret(
 		&self,
-		account: &str,
+		key: &str,
 	) -> Result<Option<Zeroizing<String>>, Unavailable> {
-		let Some(sealed) = self.vault.read(account)? else {
+		let Some(slot) = self.slot(key) else {
+			return Ok(None);
+		};
+		let found = match self.sealed_in(slot, key)? {
+			Some(found) => Some(found),
+			None => match self.slot(key) {
+				Some(slot) => self.sealed_in(slot, key)?,
+				None => None,
+			},
+		};
+		let Some((account, sealed)) = found else {
 			return Ok(None);
 		};
 		Ok(self
 			.sealing
-			.open(account, &sealed)
+			.open(&account, &sealed)
 			.and_then(|opened| String::from_utf8(opened.to_vec()).ok())
 			.map(Zeroizing::new))
 	}
 
-	fn put_secret(
+	fn sealed_in(
 		&self,
-		account: &str,
-		secret: &[u8],
-	) -> Result<(), Unavailable> {
-		let sealed = self.sealing.seal(account, secret).ok_or(Unavailable)?;
-		self.vault.write(account, &sealed)
+		slot: Slot,
+		key: &str,
+	) -> Result<Option<(String, Vec<u8>)>, Unavailable> {
+		let account = slot.account(key);
+		Ok(self.vault.read(&account)?.map(|sealed| (account, sealed)))
 	}
 
-	fn holds_secret(&self, account: &str) -> bool {
-		matches!(self.vault.read(account), Ok(Some(_)))
+	fn transact(&self, edits: Vec<Edit>) -> Result<(), Unavailable> {
+		self.preferences.exclusively(|| self.apply(edits))?
+	}
+
+	fn apply(&self, edits: Vec<Edit>) -> Result<(), Unavailable> {
+		let (before, legacy) = match self.snapshot() {
+			Snapshot::Table(table) => (table, false),
+			Snapshot::Legacy => (self.legacy_table()?, true),
+		};
+		let mut after = before.clone();
+		let mut touched = BTreeSet::new();
+		let mut written = Vec::new();
+		for edit in edits {
+			match edit {
+				Edit::PutString { key, value } if is_secret(&key) => {
+					let slot = self.reseal(&before, &key, value.as_bytes());
+					self.sealed_into(&mut after, &mut written, &key, slot)?;
+					touched.insert(key);
+				}
+				Edit::Remove { key } if is_secret(&key) => {
+					after.sealed.remove(&key);
+					touched.insert(key);
+				}
+				Edit::PutString { key, value } => {
+					after.values.insert(key, Preference::Text(value));
+				}
+				Edit::PutLong { key, value } => {
+					after.values.insert(key, Preference::Number(value));
+				}
+				Edit::PutStrings { key, values } => {
+					after.values.insert(
+						key,
+						Preference::List(values.into_iter().collect()),
+					);
+				}
+				Edit::Remove { key } => {
+					after.values.remove(&key);
+				}
+			}
+		}
+		self.preferences
+			.put(LEDGER_TABLE, Preference::Text(after.encode()));
+		if legacy {
+			for key in before.values.keys() {
+				self.preferences.remove(&legacy_key(key));
+			}
+		}
+		for key in &touched {
+			for slot in Slot::BOTH {
+				if after.sealed.get(key) != Some(&slot) {
+					self.vault.delete(&slot.account(key)).ok();
+				}
+			}
+		}
+		Ok(())
+	}
+
+	fn reseal(
+		&self,
+		before: &Table,
+		key: &str,
+		secret: &[u8],
+	) -> Result<Slot, Unavailable> {
+		let slot = before
+			.sealed
+			.get(key)
+			.map_or(Slot::Primary, |live| live.other());
+		let account = slot.account(key);
+		let sealed = self.sealing.seal(&account, secret).ok_or(Unavailable)?;
+		self.vault.write(&account, &sealed)?;
+		Ok(slot)
+	}
+
+	fn sealed_into(
+		&self,
+		after: &mut Table,
+		written: &mut Vec<String>,
+		key: &str,
+		slot: Result<Slot, Unavailable>,
+	) -> Result<(), Unavailable> {
+		match slot {
+			Ok(slot) => {
+				written.push(slot.account(key));
+				after.sealed.insert(key.to_owned(), slot);
+				Ok(())
+			}
+			Err(Unavailable) => {
+				for account in written.iter() {
+					self.vault.delete(account).ok();
+				}
+				Err(Unavailable)
+			}
+		}
 	}
 }
 
-fn ledger_key(key: &str) -> String {
-	format!("{LEDGER_PREFIX}{key}")
+fn legacy_key(key: &str) -> String {
+	format!("{LEGACY_PREFIX}{key}")
 }
 
 fn is_secret(key: &str) -> bool {
@@ -214,21 +402,26 @@ fn is_secret(key: &str) -> bool {
 
 impl<V: Vault, P: Preferences> Store for GroupStore<V, P> {
 	fn keys(&self) -> BTreeSet<String> {
-		let mut keys: BTreeSet<String> = self
-			.preferences
-			.keys()
-			.into_iter()
-			.filter_map(|key| {
-				key.strip_prefix(LEDGER_PREFIX).map(str::to_owned)
-			})
-			.collect();
-		keys.extend(
-			SECRETS
-				.iter()
-				.filter(|account| self.holds_secret(account))
-				.map(|account| (*account).to_owned()),
-		);
-		keys
+		match self.snapshot() {
+			Snapshot::Table(table) => table
+				.values
+				.into_keys()
+				.chain(table.sealed.into_keys())
+				.collect(),
+			Snapshot::Legacy => {
+				let mut keys: BTreeSet<String> =
+					self.legacy_values().into_keys().collect();
+				keys.extend(
+					SECRETS
+						.iter()
+						.filter(|key| {
+							matches!(self.vault.read(key), Ok(Some(_)))
+						})
+						.map(|key| (*key).to_owned()),
+				);
+				keys
+			}
+		}
 	}
 
 	fn string(&self, key: &str) -> Option<String> {
@@ -239,52 +432,38 @@ impl<V: Vault, P: Preferences> Store for GroupStore<V, P> {
 				.flatten()
 				.map(|secret| secret.to_string());
 		}
-		self.preferences.text(&ledger_key(key))
+		match self.value(key)? {
+			Preference::Text(text) => Some(text),
+			_ => None,
+		}
 	}
 
 	fn long(&self, key: &str) -> Option<i64> {
-		self.preferences.number(&ledger_key(key))
+		match self.value(key)? {
+			Preference::Number(number) => Some(number),
+			_ => None,
+		}
 	}
 
 	fn strings(&self, key: &str) -> BTreeSet<String> {
-		self.preferences
-			.list(&ledger_key(key))
-			.unwrap_or_default()
-			.into_iter()
-			.collect()
+		match self.value(key) {
+			Some(Preference::List(list)) => list.into_iter().collect(),
+			_ => BTreeSet::new(),
+		}
 	}
 
 	fn contains(&self, key: &str) -> bool {
 		if is_secret(key) {
-			return self.holds_secret(key);
+			return match self.snapshot() {
+				Snapshot::Table(table) => table.sealed.contains_key(key),
+				Snapshot::Legacy => matches!(self.vault.read(key), Ok(Some(_))),
+			};
 		}
-		self.preferences.contains(&ledger_key(key))
+		self.value(key).is_some()
 	}
 
 	fn edit(&self, edits: Vec<Edit>) {
-		for edit in edits {
-			match edit {
-				Edit::PutString { key, value } if is_secret(&key) => {
-					self.put_secret(&key, value.as_bytes()).ok();
-				}
-				Edit::Remove { key } if is_secret(&key) => {
-					self.vault.delete(&key).ok();
-				}
-				Edit::PutString { key, value } => self
-					.preferences
-					.put(&ledger_key(&key), Preference::Text(value)),
-				Edit::PutLong { key, value } => self
-					.preferences
-					.put(&ledger_key(&key), Preference::Number(value)),
-				Edit::PutStrings { key, values } => self.preferences.put(
-					&ledger_key(&key),
-					Preference::List(values.into_iter().collect()),
-				),
-				Edit::Remove { key } => {
-					self.preferences.remove(&ledger_key(&key));
-				}
-			}
-		}
+		self.transact(edits).ok();
 	}
 }
 

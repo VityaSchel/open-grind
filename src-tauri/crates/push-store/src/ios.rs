@@ -1,4 +1,5 @@
 use std::collections::BTreeSet;
+use std::fs::{self, OpenOptions};
 use std::path::PathBuf;
 
 use objc2::rc::Retained;
@@ -15,7 +16,7 @@ use security_framework::passwords::{
 use security_framework_sys::base::errSecItemNotFound;
 
 use crate::backends::{Preference, Preferences, Unavailable, Vault};
-use crate::group::{Group, PUSH_KEY_DIRECTORY};
+use crate::group::{Group, PUSH_KEY_DIRECTORY, PUSH_LOCK_FILE};
 use crate::{APP_GROUP, KEYCHAIN_SERVICE};
 
 pub struct Keychain;
@@ -123,6 +124,24 @@ impl Preferences for Suite {
 		if let Some(defaults) = defaults() {
 			defaults.removeObjectForKey(&NSString::from_str(key));
 		}
+	}
+
+	fn exclusively<T>(
+		&self,
+		work: impl FnOnce() -> T,
+	) -> Result<T, Unavailable> {
+		let directory = group_container()
+			.ok_or(Unavailable)?
+			.join(PUSH_KEY_DIRECTORY);
+		fs::create_dir_all(&directory).map_err(|_| Unavailable)?;
+		let lock = OpenOptions::new()
+			.create(true)
+			.truncate(false)
+			.write(true)
+			.open(directory.join(PUSH_LOCK_FILE))
+			.map_err(|_| Unavailable)?;
+		lock.lock().map_err(|_| Unavailable)?;
+		Ok(work())
 	}
 }
 

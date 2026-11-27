@@ -4606,6 +4606,7 @@ dependencies = [
  "relay-protocol",
  "security-framework",
  "security-framework-sys",
+ "serde_json",
  "zeroize",
 ]
 
