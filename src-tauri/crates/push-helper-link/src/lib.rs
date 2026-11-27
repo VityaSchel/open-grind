@@ -1,0 +1,33 @@
+mod answer;
+mod counter;
+mod error;
+mod json;
+mod key;
+mod link;
+mod outbound;
+mod pairing;
+mod seal;
+mod server;
+mod template;
+#[cfg(test)]
+mod test_support;
+#[cfg(test)]
+mod vectors;
+
+pub use answer::{
+	read_answer, Answer, AnswerMessage, Broken, BrokenCause, EnrollmentState,
+	OpenedAnswer, Paired,
+};
+pub use counter::{InboundCounter, OutboundCounter};
+pub use error::{CounterError, Field, LinkError, PairingError, TemplateFault};
+pub use key::{AccountTag, PairingKey, PAIRING_KEY_SIZE};
+pub use link::{
+	Route, SealedLink, APP_SCHEME, HELPER_SCHEME, MAXIMUM_LINK_LENGTH,
+};
+pub use outbound::{forget_link, pair_link, renew_link, template_link};
+pub use pairing::{
+	ForegroundStep, HelperPairing, Lookup, PairAgainReason, PairedOrigin,
+	PairingStatus, Received, RENEWALS_BEFORE_PAIR_AGAIN,
+};
+pub use server::{CustomServer, HelperServer};
+pub use template::{NotificationTemplate, MAXIMUM_TEMPLATE_SIZE};

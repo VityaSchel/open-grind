@@ -1,0 +1,312 @@
+use std::slice;
+
+use crate::answer::{
+	read_answer, AnswerMessage, Broken, EnrollmentState, Paired,
+};
+use crate::counter::{InboundCounter, OutboundCounter};
+use crate::error::PairingError;
+use crate::key::{AccountTag, PairingKey};
+use crate::link::SealedLink;
+use crate::outbound::{
+	sealed_forget, sealed_pair, sealed_renew, sealed_template,
+};
+use crate::seal::Nonce;
+use crate::server::HelperServer;
+use crate::template::NotificationTemplate;
+
+pub const RENEWALS_BEFORE_PAIR_AGAIN: u8 = 2;
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum PairingStatus {
+	Pairing,
+	Registering,
+	Ready,
+	Renewing { unanswered: u8 },
+	PairAgain(PairAgainReason),
+	Broken(Broken),
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum PairAgainReason {
+	Refused,
+	Unanswered,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum PairedOrigin {
+	FirstPairing,
+	Replacement,
+	Renewal,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum Received {
+	Paired {
+		paired: Paired,
+		origin: PairedOrigin,
+	},
+	Broken(Broken),
+	Refused,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Lookup {
+	Enrolled(EnrollmentState),
+	Gone,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum ForegroundStep {
+	Nothing,
+	Open(SealedLink),
+	ShowPairAgain,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+struct Channel {
+	key: PairingKey,
+	account: AccountTag,
+	server: HelperServer,
+	sent: OutboundCounter,
+	received: InboundCounter,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+enum Slot {
+	Pending,
+	Current,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct HelperPairing {
+	current: Option<Channel>,
+	pending: Option<Channel>,
+	status: PairingStatus,
+}
+
+impl HelperPairing {
+	pub fn start(
+		server: HelperServer,
+		template: Option<&NotificationTemplate>,
+	) -> Result<(HelperPairing, SealedLink), PairingError> {
+		let (pending, link) = Channel::paired_with(server, template)?;
+		let pairing = HelperPairing {
+			current: None,
+			pending: Some(pending),
+			status: PairingStatus::Pairing,
+		};
+		Ok((pairing, link))
+	}
+
+	pub fn pair_again(
+		&mut self,
+		server: HelperServer,
+		template: Option<&NotificationTemplate>,
+	) -> Result<SealedLink, PairingError> {
+		let (pending, link) = Channel::paired_with(server, template)?;
+		self.pending = Some(pending);
+		Ok(link)
+	}
+
+	pub fn status(&self) -> &PairingStatus {
+		&self.status
+	}
+
+	pub fn account(&self) -> Option<&AccountTag> {
+		self.current.as_ref().map(|current| &current.account)
+	}
+
+	pub fn server(&self) -> Option<&HelperServer> {
+		self.current.as_ref().map(|current| &current.server)
+	}
+
+	pub fn awaits_pairing(&self) -> bool {
+		self.pending.is_some()
+	}
+
+	pub fn receive(&mut self, url: &str) -> Result<Received, PairingError> {
+		let candidates: Vec<(Slot, &PairingKey)> = [
+			(Slot::Pending, self.pending.as_ref()),
+			(Slot::Current, self.current.as_ref()),
+		]
+		.into_iter()
+		.filter_map(|(slot, channel)| {
+			channel.map(|channel| (slot, &channel.key))
+		})
+		.collect();
+		let keys: Vec<&PairingKey> =
+			candidates.iter().map(|(_, key)| *key).collect();
+		let opened = read_answer(url, &keys)?;
+		let slot = candidates[opened.candidate].0;
+		let answer = opened.answer;
+		let channel = match slot {
+			Slot::Pending => self.pending.as_mut(),
+			Slot::Current => self.current.as_mut(),
+		}
+		.ok_or(PairingError::NotPaired)?;
+		if answer.account != channel.account {
+			return Err(PairingError::AccountMismatch);
+		}
+		channel.received.check(answer.counter)?;
+		let is_broken = matches!(self.status, PairingStatus::Broken(_));
+		match (slot, answer.message) {
+			(Slot::Pending, AnswerMessage::Refused) => {
+				Err(PairingError::UnexpectedAnswer)
+			}
+			(
+				Slot::Current,
+				AnswerMessage::Paired(_) | AnswerMessage::Refused,
+			) if is_broken => Err(PairingError::UnexpectedAnswer),
+			(Slot::Pending, AnswerMessage::Paired(paired)) => {
+				let replaced = self.adopt_pending(answer.counter)?;
+				self.status = settled(paired.state);
+				let origin = if replaced {
+					PairedOrigin::Replacement
+				} else {
+					PairedOrigin::FirstPairing
+				};
+				Ok(Received::Paired { paired, origin })
+			}
+			(Slot::Pending, AnswerMessage::Broken(broken)) => {
+				self.adopt_pending(answer.counter)?;
+				self.status = PairingStatus::Broken(broken.clone());
+				Ok(Received::Broken(broken))
+			}
+			(Slot::Current, AnswerMessage::Paired(paired)) => {
+				channel.received.accept(answer.counter)?;
+				self.status = settled(paired.state);
+				Ok(Received::Paired {
+					paired,
+					origin: PairedOrigin::Renewal,
+				})
+			}
+			(Slot::Current, AnswerMessage::Broken(broken)) => {
+				channel.received.accept(answer.counter)?;
+				self.pending = None;
+				self.status = PairingStatus::Broken(broken.clone());
+				Ok(Received::Broken(broken))
+			}
+			(Slot::Current, AnswerMessage::Refused) => {
+				channel.received.accept(answer.counter)?;
+				self.status =
+					PairingStatus::PairAgain(PairAgainReason::Refused);
+				Ok(Received::Refused)
+			}
+		}
+	}
+
+	pub fn foreground(
+		&mut self,
+		lookup: Lookup,
+	) -> Result<ForegroundStep, PairingError> {
+		let Some(current) = self.current.as_mut() else {
+			return Ok(ForegroundStep::Nothing);
+		};
+		let unanswered = match (self.status.clone(), lookup) {
+			(PairingStatus::Pairing | PairingStatus::Broken(_), _) => {
+				return Ok(ForegroundStep::Nothing);
+			}
+			(_, Lookup::Enrolled(state)) => {
+				self.status = settled(state);
+				return Ok(ForegroundStep::Nothing);
+			}
+			(PairingStatus::PairAgain(_), Lookup::Gone) => {
+				return Ok(ForegroundStep::Nothing);
+			}
+			(PairingStatus::Renewing { unanswered }, Lookup::Gone)
+				if unanswered >= RENEWALS_BEFORE_PAIR_AGAIN =>
+			{
+				self.status =
+					PairingStatus::PairAgain(PairAgainReason::Unanswered);
+				return Ok(ForegroundStep::ShowPairAgain);
+			}
+			(PairingStatus::Renewing { unanswered }, Lookup::Gone) => {
+				unanswered
+			}
+			(
+				PairingStatus::Ready | PairingStatus::Registering,
+				Lookup::Gone,
+			) => 0,
+		};
+		let counter = current.sent.advance()?;
+		let link = sealed_renew(
+			&current.key,
+			counter,
+			&current.account,
+			Nonce::Random,
+		)?;
+		self.status = PairingStatus::Renewing {
+			unanswered: unanswered + 1,
+		};
+		Ok(ForegroundStep::Open(link))
+	}
+
+	pub fn template(
+		&mut self,
+		template: &NotificationTemplate,
+	) -> Result<SealedLink, PairingError> {
+		let current = self.current.as_mut().ok_or(PairingError::NotPaired)?;
+		let counter = current.sent.advance()?;
+		Ok(sealed_template(
+			&current.key,
+			counter,
+			&current.account,
+			template,
+			Nonce::Random,
+		)?)
+	}
+
+	pub fn turn_off(mut self) -> Result<Option<SealedLink>, PairingError> {
+		let Some(current) = self.current.as_mut() else {
+			return Ok(None);
+		};
+		let counter = current.sent.advance()?;
+		Ok(Some(sealed_forget(
+			&current.key,
+			counter,
+			slice::from_ref(&current.account),
+			Nonce::Random,
+		)?))
+	}
+
+	fn adopt_pending(&mut self, counter: i64) -> Result<bool, PairingError> {
+		let mut adopted = self.pending.take().ok_or(PairingError::NotPaired)?;
+		adopted.received.accept(counter)?;
+		Ok(self.current.replace(adopted).is_some())
+	}
+}
+
+impl Channel {
+	fn paired_with(
+		server: HelperServer,
+		template: Option<&NotificationTemplate>,
+	) -> Result<(Channel, SealedLink), PairingError> {
+		let mut channel = Channel {
+			key: PairingKey::generate()?,
+			account: AccountTag::generate()?,
+			server,
+			sent: OutboundCounter::new(),
+			received: InboundCounter::new(),
+		};
+		let counter = channel.sent.advance()?;
+		let link = sealed_pair(
+			&channel.key,
+			counter,
+			&channel.account,
+			&channel.server,
+			template,
+			Nonce::Random,
+		)?;
+		Ok((channel, link))
+	}
+}
+
+fn settled(state: EnrollmentState) -> PairingStatus {
+	match state {
+		EnrollmentState::Ready => PairingStatus::Ready,
+		EnrollmentState::Registering => PairingStatus::Registering,
+	}
+}
+
+#[cfg(test)]
+mod tests;

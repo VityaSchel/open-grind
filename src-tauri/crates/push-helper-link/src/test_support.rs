@@ -1,0 +1,143 @@
+use relay_protocol::{Credential, RelayKey};
+use serde_json::{json, Map, Value};
+
+use crate::answer::{Answer, AnswerMessage, BrokenCause, EnrollmentState};
+use crate::key::{AccountTag, PairingKey};
+use crate::link::{read_link, seal_link, Route, SealedLink};
+use crate::seal::{self, Nonce};
+use crate::server::CustomServer;
+use crate::template::NotificationTemplate;
+
+pub(crate) const RELAY_KEY: &str = concat!(
+	"04",
+	"60fed4ba255a9d31c961eb74c6356d68c049b8923b61fa6ce669622e60f29fb6",
+	"7903fe1008b8bc99a41ae9e95628bc64f2f1b20c2d7e9f5177a3c294d4462299",
+);
+pub(crate) const VAPID_KEY: &str = concat!(
+	"04",
+	"dc7cecff045d94a8b74b34e397899baef9c22554d69132621005aeb8ba473a30",
+	"6396e07f1b9f5eb7bc1aa09437b9abf61646722972a80b187d56e600e96f1248",
+);
+pub(crate) const P256DH: &str =
+	"BCVxsr7N_eNgVRqvHtD0zTZsEc6-VV-JvLexhqUzORcxaOzi6-AYWXvTBHm4bjyPjs7Vd8pZGH6SRpkNtoIAiw4";
+pub(crate) const APP_KEY: &str = "BTBZMqHH6r4Tts7J_aSIgg";
+pub(crate) const FCM_TOKEN: &str = "fid:APA91bX";
+pub(crate) const ACCOUNT: &str = "AAECAwQFBgcICQoLDA0ODw";
+
+pub(crate) fn bytes(hex: &str) -> Vec<u8> {
+	(0..hex.len())
+		.step_by(2)
+		.map(|start| u8::from_str_radix(&hex[start..start + 2], 16).unwrap())
+		.collect()
+}
+
+pub(crate) fn relay_key() -> RelayKey {
+	RelayKey::from_hex(RELAY_KEY).unwrap()
+}
+
+pub(crate) fn account() -> AccountTag {
+	AccountTag::parse(ACCOUNT).unwrap()
+}
+
+pub(crate) fn key() -> PairingKey {
+	PairingKey::from_bytes(&(0u8..32).collect::<Vec<u8>>()).unwrap()
+}
+
+pub(crate) fn custom_server() -> CustomServer {
+	CustomServer::new(
+		"https://relay.example.org",
+		relay_key(),
+		&bytes(VAPID_KEY),
+	)
+	.unwrap()
+}
+
+pub(crate) fn small_template() -> NotificationTemplate {
+	NotificationTemplate::from_value(json!({
+		"v": 1,
+		"rev": 3,
+		"lang": "de",
+		"strings": {
+			"fallback": "Neue Mitteilung",
+			"someone": "Jemand",
+		},
+		"grindrKeys": { "SOMEONE_TITLE": "someone" },
+		"drop": [{ "present": "_ab" }],
+		"rules": [{ "do": "drop" }],
+		"kinds": {},
+	}))
+	.unwrap()
+}
+
+pub(crate) fn answer_members(answer: &Answer) -> Map<String, Value> {
+	let mut members = Map::new();
+	members.insert("n".to_owned(), Value::from(answer.counter));
+	members.insert(
+		"account".to_owned(),
+		Value::String(answer.account.as_str().to_owned()),
+	);
+	match &answer.message {
+		AnswerMessage::Paired(paired) => {
+			let Credential::AppKey(app_key) = &paired.enrollment.credential
+			else {
+				panic!("a paired answer carries an app key");
+			};
+			members.insert("type".to_owned(), json!("paired"));
+			members.insert(
+				"state".to_owned(),
+				json!(match paired.state {
+					EnrollmentState::Ready => "ready",
+					EnrollmentState::Registering => "registering",
+				}),
+			);
+			members
+				.insert("p256dh".to_owned(), json!(paired.enrollment.p256dh));
+			members.insert("appKey".to_owned(), json!(app_key));
+			members
+				.insert("relayKey".to_owned(), json!(paired.relay_key.hex()));
+			if let Some(token) = &paired.fcm_token {
+				members.insert("fcmToken".to_owned(), json!(token));
+			}
+		}
+		AnswerMessage::Broken(broken) => {
+			members.insert("type".to_owned(), json!("broken"));
+			members.insert(
+				"cause".to_owned(),
+				json!(match broken.cause {
+					BrokenCause::Verification => "verification",
+				}),
+			);
+			members.insert("code".to_owned(), json!(broken.code));
+			members.insert("ts".to_owned(), json!(broken.ts));
+		}
+		AnswerMessage::Refused => {
+			members.insert("type".to_owned(), json!("refused"));
+		}
+	}
+	members
+}
+
+pub(crate) fn answer_link(
+	key: &PairingKey,
+	answer: &Answer,
+	nonce: Nonce,
+) -> SealedLink {
+	seal_link(Route::PushHelper, key, answer_members(answer), nonce).unwrap()
+}
+
+pub(crate) fn raw_answer_link(key: &PairingKey, json: &str) -> String {
+	let sealed =
+		seal::seal(key, Route::PushHelper, json.as_bytes(), Nonce::Random)
+			.unwrap();
+	format!("opengrind://push-helper?v=1&m={sealed}")
+}
+
+pub(crate) fn opened_request(
+	link: &SealedLink,
+	key: &PairingKey,
+) -> Map<String, Value> {
+	let read = read_link(link.as_str()).unwrap();
+	assert_eq!(read.route, link.route());
+	let json = seal::open(key, read.route, &read.sealed).unwrap();
+	serde_json::from_slice(&json).unwrap()
+}

@@ -4581,6 +4581,19 @@ dependencies = [
 ]
 
 [[package]]
+name = "push-helper-link"
+version = "0.1.0"
+dependencies = [
+ "base64 0.22.1",
+ "boring2",
+ "getrandom 0.3.4",
+ "relay-protocol",
+ "serde",
+ "serde_json",
+ "zeroize",
+]
+
+[[package]]
 name = "push-store"
 version = "0.1.0"
 dependencies = [
