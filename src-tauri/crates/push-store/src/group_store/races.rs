@@ -198,16 +198,20 @@ impl Group {
 	}
 
 	fn paired(&self, token: &str) -> &Group {
-		self.ledger().commit(&RelayCommitment {
-			instance: "relay-a".to_owned(),
-			relay_key_hex: RELAY_KEY.to_owned(),
-			profile_id: "1001".to_owned(),
-			fcm_token: Some(token.to_owned()),
-			to: None,
-			p256dh: "BCVxsr7N".to_owned(),
-			credential: Credential::AppKey("q83vEjRWeJCrze8SNFZ4kA".to_owned()),
-			resync_ts: NOW,
-		});
+		self.ledger()
+			.commit(&RelayCommitment {
+				instance: "relay-a".to_owned(),
+				relay_key_hex: RELAY_KEY.to_owned(),
+				profile_id: "1001".to_owned(),
+				fcm_token: Some(token.to_owned()),
+				to: None,
+				p256dh: "BCVxsr7N".to_owned(),
+				credential: Credential::AppKey(
+					"q83vEjRWeJCrze8SNFZ4kA".to_owned(),
+				),
+				resync_ts: NOW,
+			})
+			.unwrap();
 		self
 	}
 
@@ -241,8 +245,8 @@ fn set(values: &[&str]) -> BTreeSet<String> {
 fn the_app_and_the_extension_remembering_signatures_at_once_keep_both() {
 	let group = Group::new();
 	group.paired("id:t1").race(
-		|app| assert!(!app.seen_before("aa")),
-		|extension| assert!(!extension.seen_before("bb")),
+		|app| assert!(!app.seen_before("aa").unwrap()),
+		|extension| assert!(!extension.seen_before("bb").unwrap()),
 	);
 	assert_eq!(
 		group.ledger().store().string("seen").as_deref(),
@@ -254,8 +258,8 @@ fn the_app_and_the_extension_remembering_signatures_at_once_keep_both() {
 fn registrations_two_processes_record_at_once_are_both_kept() {
 	let group = Group::new();
 	group.paired("id:t2").race(
-		|app| app.record_registered("id:t0"),
-		|extension| extension.record_registered("id:t1"),
+		|app| app.record_registered("id:t0").unwrap(),
+		|extension| extension.record_registered("id:t1").unwrap(),
 	);
 	assert_eq!(group.ledger().pending_delete(), set(&["id:t0", "id:t1"]));
 }
@@ -264,14 +268,14 @@ fn registrations_two_processes_record_at_once_are_both_kept() {
 fn orphans_two_processes_delete_at_once_are_both_gone() {
 	let group = Group::new();
 	group.paired("id:t0").paired("id:t1");
-	group.ledger().forget(None);
+	group.ledger().forget(None).unwrap();
 	assert_eq!(
 		group.ledger().orphans().map(|orphans| orphans.tokens),
 		Some(set(&["id:t0", "id:t1"]))
 	);
 	group.race(
-		|app| app.orphan_deleted("id:t0"),
-		|extension| extension.orphan_deleted("id:t1"),
+		|app| app.orphan_deleted("id:t0").unwrap(),
+		|extension| extension.orphan_deleted("id:t1").unwrap(),
 	);
 	assert_eq!(group.ledger().orphans(), None);
 }

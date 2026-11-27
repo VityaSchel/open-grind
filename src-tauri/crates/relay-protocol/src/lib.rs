@@ -23,7 +23,7 @@ pub use credential::Credential;
 pub use envelope::SignedEnvelope;
 pub use ledger::{
 	Edit, Enrollment, Ledger, OrphanedTokens, RelayBreak, RelayCommitment,
-	RelayRecord, RelayTarget, Store, MAX_PUT_OFF_SECONDS,
+	RelayRecord, RelayTarget, Store, Unwritten, MAX_PUT_OFF_SECONDS,
 };
 pub use maintenance::{
 	CheckStart, CheckTrigger, LookupAnswer, Maintenance, UnenrollAnswer,

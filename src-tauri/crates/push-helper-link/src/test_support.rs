@@ -1,7 +1,7 @@
 use std::cell::RefCell;
 use std::collections::{BTreeMap, BTreeSet};
 
-use relay_protocol::{Credential, Edit, Ledger, RelayKey, Store};
+use relay_protocol::{Credential, Edit, Ledger, RelayKey, Store, Unwritten};
 use serde_json::{json, Map, Value};
 
 use crate::answer::{Answer, AnswerMessage, BrokenCause, EnrollmentState};
@@ -190,7 +190,7 @@ impl Store for MemoryStore {
 		self.values.borrow().contains_key(key)
 	}
 
-	fn edit(&self, edits: Vec<Edit>) {
+	fn edit(&self, edits: Vec<Edit>) -> Result<(), Unwritten> {
 		let mut values = self.values.borrow_mut();
 		for edit in edits {
 			match edit {
@@ -208,6 +208,7 @@ impl Store for MemoryStore {
 				}
 			}
 		}
+		Ok(())
 	}
 }
 

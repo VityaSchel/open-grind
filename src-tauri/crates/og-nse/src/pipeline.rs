@@ -6,7 +6,7 @@ use push_store::{
 };
 use relay_protocol::{
 	decide, is_fresh, open_aes128gcm, Decision, Ledger, Notify, PushKind,
-	RelayMessage, SignedEnvelope,
+	RelayMessage, SignedEnvelope, Unwritten,
 };
 
 use crate::words::Words;
@@ -188,14 +188,17 @@ fn verified<V: Vault, P: Preferences>(
 	if ledger.stopping() {
 		return Ok(Outcome::Quiet(Quiet::Stopping));
 	}
-	if ledger.seen_before(&envelope.signature_hex()) {
+	if ledger
+		.seen_before(&envelope.signature_hex())
+		.map_err(|Unwritten| Unavailable)?
+	{
 		return Ok(Outcome::Quiet(Quiet::Repeated));
 	}
 	Ok(match message {
 		RelayMessage::Proof { code, .. } => Outcome::Proof { code },
 		RelayMessage::Resync { .. } => Outcome::Quiet(Quiet::Resync),
 		RelayMessage::Reenroll { .. } => {
-			store.set_reenroll_requested(true);
+			store.set_reenroll_requested(true)?;
 			Outcome::Quiet(Quiet::Reenroll)
 		}
 		RelayMessage::Push { .. } if slot == KeySlot::Setup => {

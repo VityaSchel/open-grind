@@ -171,6 +171,22 @@ fn only_a_verification_failure_asks_for_the_kill_switch() {
 }
 
 #[test]
+fn a_failed_verification_asks_for_the_kill_switch_even_when_the_check_cannot_be_recorded(
+) {
+	for (answer, stop) in [
+		(LookupAnswer::Unverified, Stop::Unverified),
+		(LookupAnswer::Outdated, Stop::Outdated),
+	] {
+		let bench = PairingBench::new();
+		let server = Server::new();
+		bench.pair_instance("relay-a");
+		bench.ledger.store().refuse("last_check");
+		server.answer(move || answer.clone());
+		assert_eq!(hourly(&bench, &server), Upkeep::Stop(stop), "{stop:?}");
+	}
+}
+
+#[test]
 fn a_server_image_this_build_does_not_approve_asks_for_the_kill_switch_as_outdated(
 ) {
 	let bench = PairingBench::new();
@@ -221,10 +237,13 @@ fn a_record_lost_by_a_pairing_that_was_replaced_meanwhile_asks_for_nothing() {
 	else {
 		panic!("a check was due");
 	};
-	bench.ledger.commit(&crate::ledger::RelayCommitment {
-		p256dh: crate::test_support::OTHER_P256DH.to_owned(),
-		..commitment_of(&bench)
-	});
+	bench
+		.ledger
+		.commit(&crate::ledger::RelayCommitment {
+			p256dh: crate::test_support::OTHER_P256DH.to_owned(),
+			..commitment_of(&bench)
+		})
+		.unwrap();
 	assert_eq!(
 		maintenance.looked_up(&target, LookupAnswer::Gone),
 		Upkeep::Done
@@ -256,7 +275,7 @@ fn a_lookup_answer_for_a_pairing_that_changed_meanwhile_adopts_nothing() {
 	else {
 		panic!("a check was due");
 	};
-	bench.ledger.commit(&commitment_of(&bench));
+	bench.ledger.commit(&commitment_of(&bench)).unwrap();
 	assert_eq!(
 		maintenance
 			.looked_up(&target, LookupAnswer::Ready(Some("id:t9".to_owned()))),
@@ -392,7 +411,7 @@ fn a_clock_set_back_stops_no_check() {
 fn a_check_is_put_off_for_ten_minutes_at_most_however_long_the_server_asks() {
 	let bench = PairingBench::new();
 	bench.pair_instance("relay-a");
-	bench.ledger.put_off_check(DAY);
+	bench.ledger.put_off_check(DAY).unwrap();
 	assert!(bench.ledger.check_put_off());
 	bench.advance(10 * 60 - 1);
 	assert!(bench.ledger.check_put_off());
@@ -404,15 +423,15 @@ fn a_check_is_put_off_for_ten_minutes_at_most_however_long_the_server_asks() {
 fn a_check_is_recorded_only_for_a_pairing() {
 	let bench = PairingBench::new();
 	assert!(bench.ledger.check_due(1));
-	bench.ledger.record_checked();
+	bench.ledger.record_checked().unwrap();
 	assert!(bench.ledger.check_due(1));
 	bench.pair_instance("relay-a");
-	bench.ledger.record_checked();
+	bench.ledger.record_checked().unwrap();
 	assert!(!bench.ledger.check_due(1));
 	bench.advance(1);
 	assert!(bench.ledger.check_due(1));
-	bench.ledger.record_checked();
-	bench.ledger.put_off_check(60);
+	bench.ledger.record_checked().unwrap();
+	bench.ledger.put_off_check(60).unwrap();
 	bench.pair_instance("relay-b");
 	assert!(bench.ledger.check_due(1));
 	assert!(!bench.ledger.check_put_off());
@@ -423,7 +442,7 @@ fn a_token_the_old_server_rotated_before_it_exits_is_registered() {
 	let bench = PairingBench::new();
 	let server = Server::new();
 	bench.pair_token("relay-a", "id:t0");
-	bench.ledger.record_registered("id:t0");
+	bench.ledger.record_registered("id:t0").unwrap();
 	server.answer(|| LookupAnswer::Ready(Some("id:rotated".to_owned())));
 	assert_eq!(hourly(&bench, &server), Upkeep::Register);
 	assert_eq!(ready_now(bench.registrar().register()), RelayOutcome::Done);
@@ -442,7 +461,7 @@ fn an_enrollment_a_killed_process_confirmed_is_found_by_its_new_token() {
 	let bench = PairingBench::new();
 	let server = Server::new();
 	bench.pair_token("relay-a", "id:old");
-	bench.ledger.record_registered("id:old");
+	bench.ledger.record_registered("id:old").unwrap();
 	server.answer(|| LookupAnswer::Ready(Some("id:found".to_owned())));
 	assert_eq!(hourly(&bench, &server), Upkeep::Register);
 	assert_eq!(server.calls(), 1);
@@ -459,7 +478,7 @@ fn an_enrollment_a_killed_process_confirmed_is_found_by_its_new_token() {
 fn a_forgotten_pairing_is_unenrolled_with_the_stored_credential() {
 	let bench = PairingBench::new();
 	bench.pair_instance("relay-a");
-	assert!(bench.ledger.forget(None));
+	assert!(bench.ledger.forget(None).unwrap());
 	let (outcome, sent) = unenroll_orphans(&bench, |_| UnenrollAnswer::Done);
 	assert_eq!(outcome, RelayOutcome::Done);
 	assert_eq!(sent, [record()]);
@@ -474,7 +493,7 @@ fn a_record_the_server_no_longer_knows_or_refuses_counts_as_unenrolled() {
 		UnenrollAnswer::Refused,
 	] {
 		let bench = PairingBench::new();
-		bench.ledger.queue_unenroll(&record());
+		bench.ledger.queue_unenroll(&record()).unwrap();
 		let (outcome, _) = unenroll_orphans(&bench, |_| answer);
 		assert_eq!(outcome, RelayOutcome::Done, "{answer:?}");
 		assert_eq!(
@@ -488,8 +507,8 @@ fn a_record_the_server_no_longer_knows_or_refuses_counts_as_unenrolled() {
 #[test]
 fn an_unreachable_server_keeps_the_record_and_asks_for_a_retry() {
 	let bench = PairingBench::new();
-	bench.ledger.queue_unenroll(&record());
-	bench.ledger.queue_unenroll(&other_record());
+	bench.ledger.queue_unenroll(&record()).unwrap();
+	bench.ledger.queue_unenroll(&other_record()).unwrap();
 	let (outcome, _) = unenroll_orphans(&bench, |candidate| {
 		if *candidate == record() {
 			UnenrollAnswer::Retry
@@ -505,7 +524,7 @@ fn an_unreachable_server_keeps_the_record_and_asks_for_a_retry() {
 fn a_server_failing_verification_keeps_the_record_without_hammering_it() {
 	for answer in [UnenrollAnswer::Unverified, UnenrollAnswer::Outdated] {
 		let bench = PairingBench::new();
-		bench.ledger.queue_unenroll(&record());
+		bench.ledger.queue_unenroll(&record()).unwrap();
 		let (outcome, sent) = unenroll_orphans(&bench, |_| answer);
 		assert_eq!(outcome, RelayOutcome::Done, "{answer:?}");
 		assert_eq!(sent.len(), 1, "{answer:?}");
@@ -521,8 +540,8 @@ fn a_server_failing_verification_keeps_the_record_without_hammering_it() {
 fn an_unenroll_queued_before_the_bar_is_never_sent_not_even_once_the_user_pairs_again(
 ) {
 	let bench = PairingBench::new();
-	bench.ledger.queue_unenroll(&record());
-	bench.ledger.bar_unenrolls();
+	bench.ledger.queue_unenroll(&record()).unwrap();
+	bench.ledger.bar_unenrolls().unwrap();
 	bench.pair_instance("relay-b");
 	let (outcome, sent) = unenroll_orphans(&bench, |_| UnenrollAnswer::Done);
 	assert_eq!(outcome, RelayOutcome::Done);
@@ -532,12 +551,41 @@ fn an_unenroll_queued_before_the_bar_is_never_sent_not_even_once_the_user_pairs_
 #[test]
 fn a_bar_while_unenrolls_are_being_sent_stops_the_ones_left() {
 	let bench = PairingBench::new();
-	bench.ledger.queue_unenroll(&record());
-	bench.ledger.queue_unenroll(&other_record());
+	bench.ledger.queue_unenroll(&record()).unwrap();
+	bench.ledger.queue_unenroll(&other_record()).unwrap();
 	let (outcome, sent) = unenroll_orphans(&bench, |_| {
-		bench.ledger.bar_unenrolls();
+		bench.ledger.bar_unenrolls().unwrap();
 		UnenrollAnswer::Done
 	});
 	assert_eq!(outcome, RelayOutcome::Done);
 	assert_eq!(sent.len(), 1);
+}
+
+#[test]
+fn a_late_rejection_for_a_pairing_replaced_meanwhile_breaks_nothing() {
+	for answer in [LookupAnswer::Rejected, LookupAnswer::CredentialRejected] {
+		let bench = PairingBench::new();
+		bench.pair_instance("relay-a");
+		let kill_switch = KillSwitch::new(&bench.ledger, &Idle);
+		let maintenance = Maintenance::new(&kill_switch);
+		let CheckStart::Lookup(target) =
+			maintenance.start_check(CheckTrigger::Scheduled)
+		else {
+			panic!("a check was due");
+		};
+		bench
+			.ledger
+			.commit(&crate::ledger::RelayCommitment {
+				instance: "relay-a".to_owned(),
+				p256dh: crate::test_support::OTHER_P256DH.to_owned(),
+				..commitment_of(&bench)
+			})
+			.unwrap();
+		assert_eq!(
+			maintenance.looked_up(&target, answer.clone()),
+			Upkeep::Done,
+			"{answer:?}"
+		);
+		assert_eq!(bench.ledger.broken(), None, "{answer:?}");
+	}
 }

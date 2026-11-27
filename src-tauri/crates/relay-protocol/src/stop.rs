@@ -1,4 +1,4 @@
-use crate::ledger::{Ledger, Store};
+use crate::ledger::{Ledger, Store, Unwritten};
 use crate::registrar::Settling;
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
@@ -38,11 +38,12 @@ pub const STOP_RETRY_SECONDS: i64 = 15 * 60;
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct StopRetry<F> {
 	pub due_seconds: i64,
+	pub stop: Option<Stop>,
 	pub failure: F,
 }
 
 pub trait Shutdown {
-	type Failure;
+	type Failure: From<Unwritten>;
 
 	fn abort_setup(&self) -> Result<(), Self::Failure>;
 
@@ -80,8 +81,12 @@ impl<'a, S: Store, D: Shutdown> KillSwitch<'a, S, D> {
 		if self.ledger.instance().is_none() {
 			return true;
 		}
-		self.ledger.begin_stop(stop);
-		self.settled();
+		match self.ledger.begin_stop(stop) {
+			Ok(()) => {
+				self.settled();
+			}
+			Err(unwritten) => self.stop_unrecorded(stop, unwritten),
+		}
 		true
 	}
 
@@ -89,35 +94,68 @@ impl<'a, S: Store, D: Shutdown> KillSwitch<'a, S, D> {
 		self.ledger.stopping()
 	}
 
+	pub fn retried(&self, stop: Option<Stop>) -> bool {
+		match stop {
+			Some(stop) if self.ledger.instance().is_some() => {
+				self.fire_on(stop);
+				!self.unfinished()
+			}
+			Some(_) | None => self.settled(),
+		}
+	}
+
 	pub fn settled(&self) -> bool {
 		match self.finish_stop() {
-			Ok(()) => self.ledger.clear_stop_retry(),
-			Err(failure) => {
-				let due_seconds =
-					self.ledger.now().saturating_add(STOP_RETRY_SECONDS);
-				self.ledger.replace_stop_retry(due_seconds);
-				self.shutdown.schedule_stop_retry(StopRetry {
-					due_seconds,
-					failure,
-				});
+			Ok(()) => {
+				if let Err(unwritten) = self.ledger.clear_stop_retry() {
+					self.retry_later(None, unwritten.into());
+				}
 			}
+			Err(failure) => self.retry_later(None, failure),
 		}
 		!self.unfinished()
+	}
+
+	fn retry_later(&self, stop: Option<Stop>, failure: D::Failure) {
+		let due_seconds = self.ledger.now().saturating_add(STOP_RETRY_SECONDS);
+		let failure = match self.ledger.replace_stop_retry(due_seconds) {
+			Ok(()) => failure,
+			Err(unwritten) => unwritten.into(),
+		};
+		self.shutdown.schedule_stop_retry(StopRetry {
+			due_seconds,
+			stop,
+			failure,
+		});
+	}
+
+	fn stop_unrecorded(&self, stop: Stop, unwritten: Unwritten) {
+		let stopped = self.stop(stop);
+		self.retry_later(
+			Some(stop),
+			stopped.err().unwrap_or_else(|| unwritten.into()),
+		);
 	}
 
 	fn finish_stop(&self) -> Result<(), D::Failure> {
 		let Some(stop) = self.ledger.unfinished_stop() else {
 			return Ok(());
 		};
+		match stop {
+			Stop::Unverified | Stop::Outdated => {}
+		}
 		self.stop(stop)?;
-		self.ledger.end_stop();
+		self.ledger.end_stop()?;
 		Ok(())
 	}
 
 	fn stop(&self, stop: Stop) -> Result<(), D::Failure> {
 		if let Some(instance) = self.ledger.instance() {
 			self.shutdown.unregister_distributor(&instance)?;
-			self.ledger.forget(Some(stop));
+			self.ledger.forget(Some(stop))?;
+			if self.ledger.instance().is_some() {
+				return Err(Unwritten.into());
+			}
 		}
 		self.shutdown.cancel_jobs()?;
 		if self.ledger.orphans_pending() {

@@ -13,10 +13,12 @@ pub(crate) use crate::fixtures::{
 	REFERENCE_SCALAR,
 };
 use crate::hex;
-use crate::ledger::{Edit, Ledger, RelayCommitment, RelayRecord, Store};
+use crate::ledger::{
+	Edit, Ledger, RelayCommitment, RelayRecord, Store, Unwritten,
+};
 use crate::registrar::{Registrar, RelayAnswer, TokenRegistry};
 use crate::relay_key::RelayKey;
-use crate::stop::{KillSwitch, Shutdown, StopGate, StopRetry};
+use crate::stop::{KillSwitch, Shutdown, Stop, StopGate, StopRetry};
 
 pub(crate) const SMALL_PUBLIC: &str = concat!(
 	"04",
@@ -77,6 +79,33 @@ pub(crate) fn set(values: &[&str]) -> BTreeSet<String> {
 pub(crate) struct MemoryStore {
 	pub(crate) values: RefCell<BTreeMap<String, Stored>>,
 	pub(crate) writes: Cell<usize>,
+	pub(crate) refused: RefCell<BTreeSet<String>>,
+	pub(crate) refused_once: RefCell<BTreeSet<String>>,
+	pub(crate) ignored: RefCell<BTreeSet<String>>,
+}
+
+impl MemoryStore {
+	pub(crate) fn refuse(&self, key: &str) {
+		self.refused.borrow_mut().insert(key.to_owned());
+	}
+
+	pub(crate) fn refuse_once(&self, key: &str) {
+		self.refused_once.borrow_mut().insert(key.to_owned());
+	}
+
+	pub(crate) fn ignore(&self, key: &str) {
+		self.ignored.borrow_mut().insert(key.to_owned());
+	}
+}
+
+impl From<Unwritten> for String {
+	fn from(_: Unwritten) -> String {
+		"unwritten".to_owned()
+	}
+}
+
+impl From<Unwritten> for () {
+	fn from(_: Unwritten) {}
 }
 
 impl Store for MemoryStore {
@@ -109,9 +138,30 @@ impl Store for MemoryStore {
 		self.values.borrow().contains_key(key)
 	}
 
-	fn edit(&self, edits: Vec<Edit>) {
+	fn edit(&self, edits: Vec<Edit>) -> Result<(), Unwritten> {
+		if edits
+			.iter()
+			.any(|edit| self.refused.borrow().contains(edit.key()))
+		{
+			return Err(Unwritten);
+		}
+		let refused_once: Vec<String> = edits
+			.iter()
+			.map(|edit| edit.key().to_owned())
+			.filter(|key| self.refused_once.borrow().contains(key))
+			.collect();
+		if !refused_once.is_empty() {
+			let mut once = self.refused_once.borrow_mut();
+			for key in &refused_once {
+				once.remove(key);
+			}
+			return Err(Unwritten);
+		}
 		let mut values = self.values.borrow_mut();
-		for edit in edits {
+		for edit in edits
+			.into_iter()
+			.filter(|edit| !self.ignored.borrow().contains(edit.key()))
+		{
 			match edit {
 				Edit::PutString { key, value } => {
 					values.insert(key, Stored::String(value));
@@ -131,6 +181,11 @@ impl Store for MemoryStore {
 			}
 		}
 		self.writes.set(self.writes.get() + 1);
+		Ok(())
+	}
+
+	fn sealing_failed(&self) -> bool {
+		self.refused.borrow().contains("orphaned_records")
 	}
 }
 
@@ -334,16 +389,18 @@ impl PairingBench {
 		pairing: Pairing<'_>,
 		token: Option<&str>,
 	) -> Option<String> {
-		self.ledger.commit(&RelayCommitment {
-			instance: pairing.instance.to_owned(),
-			relay_key_hex: pairing.key.to_owned(),
-			profile_id: pairing.profile_id.to_owned(),
-			fcm_token: token.map(str::to_owned),
-			to: Some(DEVICE_TOKEN.to_owned()),
-			p256dh: P256DH.to_owned(),
-			credential: Credential::Auth(AUTH_SECRET.to_owned()),
-			resync_ts: pairing.ts,
-		})
+		self.ledger
+			.commit(&RelayCommitment {
+				instance: pairing.instance.to_owned(),
+				relay_key_hex: pairing.key.to_owned(),
+				profile_id: pairing.profile_id.to_owned(),
+				fcm_token: token.map(str::to_owned),
+				to: Some(DEVICE_TOKEN.to_owned()),
+				p256dh: P256DH.to_owned(),
+				credential: Credential::Auth(AUTH_SECRET.to_owned()),
+				resync_ts: pairing.ts,
+			})
+			.unwrap()
 	}
 
 	pub(crate) fn pair_instance(&self, instance: &str) -> Option<String> {
@@ -427,9 +484,9 @@ impl Store for Killable<'_> {
 		self.store.contains(key)
 	}
 
-	fn edit(&self, edits: Vec<Edit>) {
+	fn edit(&self, edits: Vec<Edit>) -> Result<(), Unwritten> {
 		self.steps.step();
-		self.store.edit(edits);
+		self.store.edit(edits)
 	}
 }
 
@@ -479,17 +536,19 @@ impl Device {
 	pub(crate) fn new() -> Device {
 		let device = Device::unpaired();
 		let ledger = Ledger::new(&device.store, || NOW);
-		ledger.commit(&RelayCommitment {
-			instance: "relay-a".to_owned(),
-			relay_key_hex: REFERENCE_PUBLIC.to_owned(),
-			profile_id: PROFILE.to_owned(),
-			fcm_token: Some(OLD.to_owned()),
-			to: Some(DEVICE_TOKEN.to_owned()),
-			p256dh: P256DH.to_owned(),
-			credential: Credential::Auth(AUTH_SECRET.to_owned()),
-			resync_ts: NOW,
-		});
-		ledger.record_registered(OLD);
+		ledger
+			.commit(&RelayCommitment {
+				instance: "relay-a".to_owned(),
+				relay_key_hex: REFERENCE_PUBLIC.to_owned(),
+				profile_id: PROFILE.to_owned(),
+				fcm_token: Some(OLD.to_owned()),
+				to: Some(DEVICE_TOKEN.to_owned()),
+				p256dh: P256DH.to_owned(),
+				credential: Credential::Auth(AUTH_SECRET.to_owned()),
+				resync_ts: NOW,
+			})
+			.unwrap();
+		ledger.record_registered(OLD).unwrap();
 		device
 			.grindr
 			.live
@@ -512,6 +571,14 @@ impl Device {
 		self.clock.fetch_add(seconds, Ordering::SeqCst);
 	}
 
+	pub(crate) fn refuse(&self, key: &str) {
+		self.store.refuse(key);
+	}
+
+	pub(crate) fn ignore(&self, key: &str) {
+		self.store.ignore(key);
+	}
+
 	pub(crate) fn server_calls(&self) -> Vec<String> {
 		self.server.borrow().clone()
 	}
@@ -529,6 +596,7 @@ pub(crate) struct Phone<'d> {
 	fails: Fails,
 	pub(crate) unfinished: RefCell<Vec<String>>,
 	pub(crate) scheduled_retry: RefCell<Option<i64>>,
+	pub(crate) retried_stop: RefCell<Option<Stop>>,
 }
 
 impl<'d> Phone<'d> {
@@ -547,6 +615,7 @@ impl<'d> Phone<'d> {
 			fails: Box::new(fails),
 			unfinished: RefCell::new(Vec::new()),
 			scheduled_retry: RefCell::new(None),
+			retried_stop: RefCell::new(None),
 		}
 	}
 
@@ -601,6 +670,7 @@ impl Shutdown for Phone<'_> {
 	fn schedule_stop_retry(&self, retry: StopRetry<String>) {
 		self.unfinished.borrow_mut().push(retry.failure);
 		*self.scheduled_retry.borrow_mut() = Some(retry.due_seconds);
+		*self.retried_stop.borrow_mut() = retry.stop;
 	}
 }
 

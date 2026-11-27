@@ -624,16 +624,18 @@ fn a_pairing_for_a_custom_server_remembers_it() {
 fn committed_relay() -> relay_protocol::Ledger<crate::test_support::MemoryStore>
 {
 	let relay = relay_ledger();
-	relay.commit(&RelayCommitment {
-		instance: "official".to_owned(),
-		relay_key_hex: relay_key().hex(),
-		profile_id: "1234".to_owned(),
-		fcm_token: Some(FCM_TOKEN.to_owned()),
-		to: None,
-		p256dh: P256DH.to_owned(),
-		credential: Credential::AppKey(APP_KEY.to_owned()),
-		resync_ts: 1_795_000_000,
-	});
+	relay
+		.commit(&RelayCommitment {
+			instance: "official".to_owned(),
+			relay_key_hex: relay_key().hex(),
+			profile_id: "1234".to_owned(),
+			fcm_token: Some(FCM_TOKEN.to_owned()),
+			to: None,
+			p256dh: P256DH.to_owned(),
+			credential: Credential::AppKey(APP_KEY.to_owned()),
+			resync_ts: 1_795_000_000,
+		})
+		.unwrap();
 	relay
 }
 

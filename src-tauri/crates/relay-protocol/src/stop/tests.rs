@@ -95,7 +95,7 @@ const TRIGGERS: [(&str, Trigger); 8] = [
 		process.server_call(kill_switch, ServerCall::Lookup);
 	}),
 	("unenroll job", |process, kill_switch| {
-		process.ledger.queue_unenroll(&other_record());
+		process.ledger.queue_unenroll(&other_record()).unwrap();
 		unenroll_job(process, kill_switch);
 	}),
 	("register job", |process, kill_switch| {
@@ -134,7 +134,7 @@ fn assert_stopped(
 ) {
 	assert!(!kill_switch.unfinished(), "{label}");
 	assert_eq!(process.ledger.instance(), None, "{label}");
-	assert_eq!(process.ledger.take_stop(), Some(stop), "{label}");
+	assert_eq!(process.ledger.take_stop().unwrap(), Some(stop), "{label}");
 	crate::test_support::ready_now(
 		registrar(process, kill_switch).delete_orphans(),
 	);
@@ -183,7 +183,7 @@ fn both_verification_failures_stop_fast_mode_fully_and_keep_their_reason_for_the
 		);
 		assert_eq!(process.ledger.instance(), None);
 		assert_eq!(process.ledger.every_token(), Default::default());
-		assert_eq!(process.ledger.take_stop(), Some(stop));
+		assert_eq!(process.ledger.take_stop().unwrap(), Some(stop));
 		assert_eq!(process.ledger.orphaned_records(), Default::default());
 		crate::test_support::ready_now(
 			registrar(&process, &kill_switch).delete_orphans(),
@@ -208,6 +208,62 @@ fn a_verification_failure_with_nothing_paired_leaves_nothing_to_resume() {
 }
 
 #[test]
+fn a_failed_check_sends_the_server_nothing_while_its_stop_is_unfinished_not_even_an_unenroll_queued_before_it(
+) {
+	for stop in [Stop::Unverified, Stop::Outdated] {
+		let device = Device::new();
+		let steps = Steps::new(None);
+		let process =
+			Process::start(Phone::failing(&device, &steps, |effect| {
+				effect == "leave relay"
+			}));
+		let kill_switch = process.kill_switch();
+		process.ledger.queue_unenroll(&other_record()).unwrap();
+		assert!(kill_switch.fire_on(stop));
+		assert!(kill_switch.unfinished(), "{stop:?}");
+		assert_eq!(
+			crate::test_support::ready_now(
+				registrar(&process, &kill_switch).delete_orphans()
+			),
+			RelayOutcome::Done,
+			"{stop:?}"
+		);
+		assert_eq!(
+			unenroll_job(&process, &kill_switch),
+			RelayOutcome::Failed,
+			"{stop:?}"
+		);
+		assert!(device.server_calls().is_empty(), "{stop:?}");
+		assert_eq!(
+			process.ledger.orphaned_records(),
+			[other_record()].into(),
+			"{stop:?}"
+		);
+	}
+}
+
+#[test]
+fn no_unenroll_reaches_the_server_that_failed_its_check_even_before_the_next_start_has_run(
+) {
+	for fire in [Fire::Unverified, Fire::Outdated] {
+		for step in 2..=steps_of(fire) {
+			let label = format!("{fire:?} killed before step {step}");
+			let device = killed(fire, step);
+			let steps = Steps::new(None);
+			let job = Process::start(Phone::failing(&device, &steps, |_| true));
+			let kill_switch = job.kill_switch();
+			unenroll_job(&job, &kill_switch);
+			assert!(device.server_calls().is_empty(), "{label}");
+			assert_eq!(
+				job.ledger.orphaned_records(),
+				[other_record()].into(),
+				"{label}"
+			);
+		}
+	}
+}
+
+#[test]
 fn a_stop_already_finished_leaves_a_pairing_made_after_it_alone() {
 	for stop in [Stop::Unverified, Stop::Outdated] {
 		let device = Device::new();
@@ -215,16 +271,19 @@ fn a_stop_already_finished_leaves_a_pairing_made_after_it_alone() {
 		let process = Process::start(Phone::new(&device, &steps));
 		let kill_switch = process.kill_switch();
 		assert!(kill_switch.fire_on(stop));
-		process.ledger.commit(&RelayCommitment {
-			instance: "relay-a".to_owned(),
-			relay_key_hex: REFERENCE_PUBLIC.to_owned(),
-			profile_id: PROFILE.to_owned(),
-			fcm_token: Some(OLD.to_owned()),
-			to: None,
-			p256dh: P256DH.to_owned(),
-			credential: Credential::Auth(AUTH_SECRET.to_owned()),
-			resync_ts: NOW,
-		});
+		process
+			.ledger
+			.commit(&RelayCommitment {
+				instance: "relay-a".to_owned(),
+				relay_key_hex: REFERENCE_PUBLIC.to_owned(),
+				profile_id: PROFILE.to_owned(),
+				fcm_token: Some(OLD.to_owned()),
+				to: None,
+				p256dh: P256DH.to_owned(),
+				credential: Credential::Auth(AUTH_SECRET.to_owned()),
+				resync_ts: NOW,
+			})
+			.unwrap();
 		device.effects.borrow_mut().clear();
 		assert!(kill_switch.settled(), "{stop:?}");
 		assert!(device.effects().is_empty(), "{stop:?}");
@@ -398,7 +457,11 @@ fn a_failed_check_whose_stop_throws_reaches_no_server_either_and_is_finished_lat
 			let recovered = Process::start(Phone::new(&device, &steps));
 			assert!(recovered.kill_switch().settled(), "{label}");
 			assert_eq!(recovered.ledger.instance(), None, "{label}");
-			assert_eq!(recovered.ledger.take_stop(), Some(stop), "{label}");
+			assert_eq!(
+				recovered.ledger.take_stop().unwrap(),
+				Some(stop),
+				"{label}"
+			);
 		}
 	}
 }
@@ -503,7 +566,8 @@ fn a_finish_that_fails_before_the_pairing_is_forgotten_leaves_it_paired_but_unus
 		assert!(
 			!process
 				.ledger
-				.accept_resync("relay-a", NOW + 10, "id:rotated"),
+				.accept_resync("relay-a", NOW + 10, "id:rotated")
+				.unwrap(),
 			"{stop:?}"
 		);
 		assert!(process.ledger.stopping(), "{stop:?}");
@@ -563,7 +627,9 @@ impl Fire {
 
 fn crash_device() -> Device {
 	let device = Device::new();
-	Ledger::new(&device.store, || NOW).queue_unenroll(&other_record());
+	Ledger::new(&device.store, || NOW)
+		.queue_unenroll(&other_record())
+		.unwrap();
 	device
 }
 
@@ -621,7 +687,11 @@ fn assert_crash_stopped(device: &Device, fire: Fire, label: &str) {
 		[other_record()].into(),
 		"{label}"
 	);
-	assert_eq!(after.ledger.take_stop(), Some(fire.stop()), "{label}");
+	assert_eq!(
+		after.ledger.take_stop().unwrap(),
+		Some(fire.stop()),
+		"{label}"
+	);
 }
 
 #[test]
@@ -696,11 +766,10 @@ fn a_wake_is_refused_at_every_step_of_a_stop_a_killed_process_left_unfinished()
 			);
 			assert!(process.ledger.stopping(), "{label}");
 			assert!(
-				!process.ledger.accept_resync(
-					"relay-a",
-					NOW + 10,
-					"id:rotated"
-				),
+				!process
+					.ledger
+					.accept_resync("relay-a", NOW + 10, "id:rotated")
+					.unwrap(),
 				"{label}"
 			);
 		}
@@ -755,17 +824,20 @@ fn a_broken_helper_note_stops_a_delegated_pairing_and_queues_no_unenroll() {
 	let device = Device::unpaired();
 	let steps = Steps::new(None);
 	let process = Process::start(Phone::new(&device, &steps));
-	process.ledger.commit(&RelayCommitment {
-		instance: "relay-a".to_owned(),
-		relay_key_hex: REFERENCE_PUBLIC.to_owned(),
-		profile_id: PROFILE.to_owned(),
-		fcm_token: Some(OLD.to_owned()),
-		to: None,
-		p256dh: P256DH.to_owned(),
-		credential: Credential::AppKey(AUTH_SECRET.to_owned()),
-		resync_ts: NOW,
-	});
-	process.ledger.record_registered(OLD);
+	process
+		.ledger
+		.commit(&RelayCommitment {
+			instance: "relay-a".to_owned(),
+			relay_key_hex: REFERENCE_PUBLIC.to_owned(),
+			profile_id: PROFILE.to_owned(),
+			fcm_token: Some(OLD.to_owned()),
+			to: None,
+			p256dh: P256DH.to_owned(),
+			credential: Credential::AppKey(AUTH_SECRET.to_owned()),
+			resync_ts: NOW,
+		})
+		.unwrap();
+	process.ledger.record_registered(OLD).unwrap();
 	assert!(process.kill_switch().fire_on(Stop::Unverified));
 	assert_eq!(process.ledger.instance(), None);
 	assert_eq!(process.ledger.orphaned_records(), Default::default());
@@ -773,5 +845,58 @@ fn a_broken_helper_note_stops_a_delegated_pairing_and_queues_no_unenroll() {
 		process.ledger.orphans().map(|orphans| orphans.tokens),
 		Some([OLD.to_owned()].into())
 	);
-	assert_eq!(process.ledger.take_stop(), Some(Stop::Unverified));
+	assert_eq!(process.ledger.take_stop().unwrap(), Some(Stop::Unverified));
+}
+
+#[test]
+fn a_stop_whose_forget_did_not_take_stays_unfinished_and_is_retried() {
+	for (name, block) in [
+		("refused", Device::refuse as fn(&Device, &str)),
+		("ignored", Device::ignore as fn(&Device, &str)),
+	] {
+		let device = Device::new();
+		block(&device, "instance");
+		let steps = Steps::new(None);
+		let process = Process::start(Phone::new(&device, &steps));
+		let kill_switch = process.kill_switch();
+		assert!(kill_switch.fire_on(Stop::Unverified), "{name}");
+		assert!(kill_switch.unfinished(), "{name}");
+		assert_eq!(process.phone.unfinished(), ["unwritten"], "{name}");
+		assert!(process.ledger.stop_retry_due().is_some(), "{name}");
+		assert_eq!(
+			process.ledger.instance().as_deref(),
+			Some("relay-a"),
+			"{name}"
+		);
+		device.store.refused.borrow_mut().clear();
+		device.store.ignored.borrow_mut().clear();
+		assert!(kill_switch.settled(), "{name}");
+		assert_eq!(process.ledger.instance(), None, "{name}");
+	}
+}
+
+#[test]
+fn a_stop_neither_recorded_nor_finished_rides_on_its_retry_which_finishes_it() {
+	for stop in [Stop::Unverified, Stop::Outdated] {
+		let device = Device::new();
+		device.refuse("unfinished_stop");
+		let steps = Steps::new(None);
+		let process =
+			Process::start(Phone::failing(&device, &steps, |effect| {
+				effect == "unregister distributor"
+			}));
+		assert!(process.kill_switch().fire_on(stop));
+		assert_eq!(*process.phone.retried_stop.borrow(), Some(stop));
+		assert_eq!(
+			process.ledger.instance().as_deref(),
+			Some("relay-a"),
+			"{stop:?}"
+		);
+
+		device.store.refused.borrow_mut().clear();
+		let next = Process::start(Phone::new(&device, &steps));
+		assert!(next.kill_switch().retried(Some(stop)), "{stop:?}");
+		assert_eq!(next.ledger.instance(), None, "{stop:?}");
+		assert_eq!(next.ledger.take_stop().unwrap(), Some(stop));
+	}
 }

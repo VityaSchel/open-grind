@@ -7,7 +7,7 @@ use std::sync::Mutex;
 use super::{
 	Registrar, RelayAnswer, RelayOutcome, TokenRegistry, PROMPT_LIMIT_MS,
 };
-use crate::ledger::{Edit, Ledger, RelayBreak, Store};
+use crate::ledger::{Edit, Ledger, RelayBreak, Store, Unwritten};
 use crate::stop::{KillSwitch, Shutdown, Stop, StopRetry};
 use crate::test_support::{
 	poll_once, ready_now, record, set, FakeGrindr, HeldGrindr, MemoryStore,
@@ -39,12 +39,12 @@ fn forgetting_the_pairing_keeps_the_tokens_grindr_did_not_delete() {
 	let bench = PairingBench::new();
 	let ledger = &bench.ledger;
 	bench.pair_token("relay-a", "id:t0");
-	ledger.record_registered("id:t0");
+	ledger.record_registered("id:t0").unwrap();
 	bench.pair_token("relay-b", "id:t1");
-	ledger.record_registered("id:t1");
+	ledger.record_registered("id:t1").unwrap();
 	bench.grindr.answer_unregisters(|_| RelayAnswer::Retryable);
 	assert_eq!(unregister_all(&bench), RelayOutcome::Failed);
-	assert!(ledger.forget(None));
+	assert!(ledger.forget(None).unwrap());
 	assert!(!ledger.paired());
 	assert_eq!(ledger.every_token(), set(&[]));
 	let orphans = ledger.orphans().unwrap();
@@ -58,9 +58,9 @@ fn forgetting_the_pairing_after_every_delete_succeeded_leaves_only_the_record_to
 	let bench = PairingBench::new();
 	let ledger = &bench.ledger;
 	bench.pair_token("relay-a", "id:t0");
-	ledger.record_registered("id:t0");
+	ledger.record_registered("id:t0").unwrap();
 	assert_eq!(unregister_all(&bench), RelayOutcome::Done);
-	assert!(ledger.forget(None));
+	assert!(ledger.forget(None).unwrap());
 	assert_eq!(ledger.orphans(), None);
 	assert_eq!(ledger.orphaned_records(), [record()].into());
 	assert_eq!(bench.keys(), set(&["orphaned_records"]));
@@ -77,7 +77,7 @@ fn a_current_token_grindr_deleted_is_neither_deleted_again_nor_orphaned() {
 		[format!("unregister id:t0 {PROFILE}")]
 	);
 	assert_eq!(bench.ledger.fcm_token().as_deref(), Some("id:t0"));
-	bench.ledger.forget(None);
+	bench.ledger.forget(None).unwrap();
 	assert_eq!(bench.ledger.orphans(), None);
 }
 
@@ -88,7 +88,7 @@ fn a_registration_attempt_makes_a_deleted_token_count_as_undeleted_again() {
 	unregister_all(&bench);
 	bench.grindr.answer_registers(|_| RelayAnswer::Retryable);
 	assert_eq!(register(&bench), RelayOutcome::Failed);
-	assert!(bench.ledger.forget(None));
+	assert!(bench.ledger.forget(None).unwrap());
 	assert_eq!(orphan_tokens(&bench), Some(set(&["id:t0"])));
 }
 
@@ -98,14 +98,17 @@ fn a_resync_with_a_new_token_is_undeleted_even_after_the_old_token_was_deleted()
 	let bench = PairingBench::new();
 	bench.pair_token("relay-a", "id:t0");
 	unregister_all(&bench);
-	bench.ledger.accept_resync("relay-a", NOW + 10, "id:t1");
+	bench
+		.ledger
+		.accept_resync("relay-a", NOW + 10, "id:t1")
+		.unwrap();
 	assert_eq!(bench.ledger.every_token(), set(&["id:t1"]));
 }
 
 #[test]
 fn forgetting_without_any_relay_state_writes_nothing() {
 	let bench = PairingBench::new();
-	assert!(!bench.ledger.forget(None));
+	assert!(!bench.ledger.forget(None).unwrap());
 	assert_eq!(bench.writes(), 0);
 	assert_eq!(unregister_all(&bench), RelayOutcome::Done);
 	assert!(bench.grindr.calls().is_empty());
@@ -117,7 +120,7 @@ fn deleting_orphans_drops_each_deleted_token_and_keeps_the_retryable_ones() {
 	let bench = PairingBench::new();
 	bench.pair_token("relay-a", "id:t0");
 	bench.pair_token("relay-b", "id:t1");
-	bench.ledger.forget(None);
+	bench.ledger.forget(None).unwrap();
 	bench.grindr.answer_unregisters(|token| {
 		if token == "id:t0" {
 			RelayAnswer::Accepted
@@ -141,7 +144,7 @@ fn orphans_are_deleted_under_the_profile_that_registered_them() {
 		profile_id: OTHER_PROFILE,
 		..Pairing::default()
 	});
-	bench.ledger.forget(None);
+	bench.ledger.forget(None).unwrap();
 	delete_orphans(&bench);
 	assert_eq!(
 		bench.grindr.calls(),
@@ -155,7 +158,7 @@ fn an_orphan_answer_for_another_account_drops_the_whole_set_and_breaks_no_pairin
 	let bench = PairingBench::new();
 	bench.pair_token("relay-a", "id:t0");
 	bench.pair_token("relay-b", "id:t1");
-	bench.ledger.forget(None);
+	bench.ledger.forget(None).unwrap();
 	bench.pair_token("relay-a", "id:t2");
 	bench
 		.grindr
@@ -170,7 +173,7 @@ fn an_orphan_answer_for_another_account_drops_the_whole_set_and_breaks_no_pairin
 fn unregistering_also_deletes_orphans_and_reports_the_ones_left() {
 	let bench = PairingBench::new();
 	bench.pair_token("relay-a", "id:t0");
-	bench.ledger.forget(None);
+	bench.ledger.forget(None).unwrap();
 	bench.grindr.answer_unregisters(|_| RelayAnswer::Retryable);
 	assert_eq!(unregister_all(&bench), RelayOutcome::Failed);
 	assert_eq!(orphan_tokens(&bench), Some(set(&["id:t0"])));
@@ -184,7 +187,7 @@ fn an_orphan_left_by_a_failed_delete_fails_unregistering_even_when_the_pairing_t
 ) {
 	let bench = PairingBench::new();
 	bench.pair_token("relay-a", "id:t0");
-	bench.ledger.forget(None);
+	bench.ledger.forget(None).unwrap();
 	bench.pair_token("relay-b", "id:t1");
 	bench.grindr.answer_unregisters(|token| {
 		if token == "id:t0" {
@@ -201,7 +204,7 @@ fn an_orphan_left_by_a_failed_delete_fails_unregistering_even_when_the_pairing_t
 fn registering_deletes_orphans_first_and_keeps_a_token_it_registers_again() {
 	let bench = PairingBench::new();
 	bench.pair_token("relay-a", "id:t1");
-	bench.ledger.forget(None);
+	bench.ledger.forget(None).unwrap();
 	bench.pair_token("relay-b", "id:t1");
 	bench.grindr.answer_unregisters(|_| RelayAnswer::Retryable);
 	assert_eq!(register(&bench), RelayOutcome::Done);
@@ -220,7 +223,7 @@ fn registering_deletes_orphans_first_and_keeps_a_token_it_registers_again() {
 fn a_retired_token_grindr_could_not_delete_does_not_fail_registration() {
 	let bench = PairingBench::new();
 	bench.pair_token("relay-a", "id:t0");
-	bench.ledger.record_registered("id:t0");
+	bench.ledger.record_registered("id:t0").unwrap();
 	bench.pair_token("relay-b", "id:t1");
 	bench.grindr.answer_unregisters(|_| RelayAnswer::Retryable);
 	assert_eq!(register(&bench), RelayOutcome::Done);
@@ -255,7 +258,7 @@ fn an_account_change_while_deleting_retired_tokens_after_registering_is_reported
 ) {
 	let bench = PairingBench::new();
 	bench.pair_token("relay-a", "id:t0");
-	bench.ledger.record_registered("id:t0");
+	bench.ledger.record_registered("id:t0").unwrap();
 	bench.pair_token("relay-b", "id:t1");
 	bench
 		.grindr
@@ -269,7 +272,7 @@ fn an_account_change_while_deleting_retired_tokens_after_registering_is_reported
 fn registering_after_the_retired_tokens_went_leaves_only_the_current_one() {
 	let bench = PairingBench::new();
 	bench.pair_token("relay-a", "id:t0");
-	bench.ledger.record_registered("id:t0");
+	bench.ledger.record_registered("id:t0").unwrap();
 	bench.pair_token("relay-b", "id:t1");
 	assert_eq!(register(&bench), RelayOutcome::Done);
 	assert_eq!(
@@ -305,8 +308,8 @@ impl Store for SharedStore {
 		self.0.lock().unwrap().contains(key)
 	}
 
-	fn edit(&self, edits: Vec<Edit>) {
-		self.0.lock().unwrap().edit(edits);
+	fn edit(&self, edits: Vec<Edit>) -> Result<(), Unwritten> {
+		self.0.lock().unwrap().edit(edits)
 	}
 }
 
@@ -367,7 +370,8 @@ fn nothing_is_registered_without_a_working_pairing() {
 	bench.pair_instance("relay-a");
 	bench
 		.ledger
-		.mark_broken(RelayBreak::EndpointChanged, "relay-a", None);
+		.mark_broken(RelayBreak::EndpointChanged, "relay-a", None)
+		.unwrap();
 	assert_eq!(register(&bench), RelayOutcome::Unpaired);
 	assert!(bench.grindr.calls().is_empty());
 }
@@ -384,9 +388,9 @@ fn a_pairing_still_waiting_for_its_token_registers_nothing_yet() {
 fn the_new_token_is_registered_before_the_old_one_is_deleted() {
 	let bench = PairingBench::new();
 	bench.pair_token("relay-a", "id:old");
-	bench.ledger.record_registered("id:old");
+	bench.ledger.record_registered("id:old").unwrap();
 	let target = bench.ledger.target().unwrap();
-	assert!(bench.ledger.adopt_token(&target, "id:new"));
+	assert!(bench.ledger.adopt_token(&target, "id:new").unwrap());
 	assert!(bench.grindr.calls().is_empty());
 	assert_eq!(bench.ledger.pending_delete(), set(&["id:old"]));
 	assert_eq!(register(&bench), RelayOutcome::Done);
@@ -404,9 +408,9 @@ fn a_registration_grindr_refuses_to_take_deletes_nothing() {
 	for refusal in [RelayAnswer::AccountChanged, RelayAnswer::Retryable] {
 		let bench = PairingBench::new();
 		bench.pair_token("relay-a", "id:old");
-		bench.ledger.record_registered("id:old");
+		bench.ledger.record_registered("id:old").unwrap();
 		let target = bench.ledger.target().unwrap();
-		bench.ledger.adopt_token(&target, "id:new");
+		bench.ledger.adopt_token(&target, "id:new").unwrap();
 		bench.grindr.answer_registers(move |_| refusal);
 		register(&bench);
 		assert_eq!(
@@ -428,8 +432,8 @@ fn stopped(bench: &PairingBench, token: &str, stop: Stop) {
 		token,
 		..Pairing::default()
 	});
-	bench.ledger.record_registered(token);
-	bench.ledger.forget(Some(stop));
+	bench.ledger.record_registered(token).unwrap();
+	bench.ledger.forget(Some(stop)).unwrap();
 }
 
 #[test]
@@ -449,7 +453,7 @@ fn signing_out_deletes_a_stopped_token_first_although_nothing_is_paired_any_more
 			[format!("unregister {STOPPED} {PROFILE}")],
 			"{stop:?}"
 		);
-		bench.ledger.drop_orphans(None);
+		bench.ledger.drop_orphans(None).unwrap();
 		assert!(bench.dropped().is_empty(), "{stop:?}");
 	}
 }
@@ -463,7 +467,7 @@ fn a_stopped_token_goes_before_the_tokens_of_a_pairing_made_since() {
 			token: PAIRED,
 			..Pairing::default()
 		});
-		bench.ledger.record_registered(PAIRED);
+		bench.ledger.record_registered(PAIRED).unwrap();
 		assert_eq!(
 			ready_now(bench.registrar().tear_down(PROFILE)),
 			RelayOutcome::Done,
@@ -490,7 +494,7 @@ fn signing_out_offline_drops_the_token_and_says_how_many_stay_at_grindr() {
 		RelayOutcome::Failed
 	);
 	assert_eq!(orphan_tokens(&bench), Some(set(&[STOPPED])));
-	bench.ledger.drop_orphans(None);
+	bench.ledger.drop_orphans(None).unwrap();
 	assert_eq!(bench.ledger.orphans(), None);
 	assert_eq!(bench.keys(), set(&["stop"]));
 	assert_eq!(bench.dropped(), [1]);
@@ -526,8 +530,8 @@ fn forgetting_another_accounts_pairing_counts_the_orphans_it_replaces() {
 		profile_id: OTHER_PROFILE,
 		..Pairing::default()
 	});
-	bench.ledger.record_registered(OTHER);
-	bench.ledger.forget(None);
+	bench.ledger.record_registered(OTHER).unwrap();
+	bench.ledger.forget(None).unwrap();
 	assert_eq!(bench.dropped(), [1]);
 	let orphans = bench.ledger.orphans().unwrap();
 	assert_eq!(orphans.profile_id, OTHER_PROFILE);
@@ -542,8 +546,8 @@ fn forgetting_the_same_accounts_pairing_keeps_its_earlier_orphans() {
 		token: PAIRED,
 		..Pairing::default()
 	});
-	bench.ledger.record_registered(PAIRED);
-	bench.ledger.forget(None);
+	bench.ledger.record_registered(PAIRED).unwrap();
+	bench.ledger.forget(None).unwrap();
 	assert!(bench.dropped().is_empty());
 	assert_eq!(orphan_tokens(&bench), Some(set(&[STOPPED, PAIRED])));
 }
@@ -555,13 +559,16 @@ fn nothing_is_registered_once_a_pairing_is_being_torn_down() {
 		token: PAIRED,
 		..Pairing::default()
 	});
-	bench.ledger.record_registered(PAIRED);
-	bench.ledger.retire();
+	bench.ledger.record_registered(PAIRED).unwrap();
+	bench.ledger.retire().unwrap();
 	assert_eq!(
 		ready_now(bench.registrar().tear_down(PROFILE)),
 		RelayOutcome::Done
 	);
-	bench.ledger.accept_resync("relay-a", NOW + 1, OTHER);
+	bench
+		.ledger
+		.accept_resync("relay-a", NOW + 1, OTHER)
+		.unwrap();
 	assert_eq!(register(&bench), RelayOutcome::Done);
 	assert_eq!(
 		bench.grindr.calls(),
@@ -577,18 +584,18 @@ fn work_already_queued_does_not_hold_sign_out_up_and_the_late_teardown_never_tou
 		token: PAIRED,
 		..Pairing::default()
 	});
-	bench.ledger.record_registered(PAIRED);
+	bench.ledger.record_registered(PAIRED).unwrap();
 	let registrar = bench.registrar();
 	let late = registrar.tear_down(PROFILE);
 
-	bench.ledger.forget(None);
-	bench.ledger.drop_orphans(None);
+	bench.ledger.forget(None).unwrap();
+	bench.ledger.drop_orphans(None).unwrap();
 	bench.pair(Pairing {
 		token: OTHER,
 		profile_id: OTHER_PROFILE,
 		..Pairing::default()
 	});
-	bench.ledger.record_registered(OTHER);
+	bench.ledger.record_registered(OTHER).unwrap();
 
 	ready_now(late);
 	assert!(bench.grindr.calls().is_empty());
@@ -615,18 +622,20 @@ impl Held {
 			profile_id,
 			..Pairing::default()
 		};
-		self.ledger.commit(&crate::ledger::RelayCommitment {
-			instance: bench_pairing.instance.to_owned(),
-			relay_key_hex: bench_pairing.key.to_owned(),
-			profile_id: profile_id.to_owned(),
-			fcm_token: Some(token.to_owned()),
-			to: None,
-			p256dh: crate::test_support::P256DH.to_owned(),
-			credential: crate::credential::Credential::Auth(
-				crate::test_support::AUTH_SECRET.to_owned(),
-			),
-			resync_ts: NOW,
-		});
+		self.ledger
+			.commit(&crate::ledger::RelayCommitment {
+				instance: bench_pairing.instance.to_owned(),
+				relay_key_hex: bench_pairing.key.to_owned(),
+				profile_id: profile_id.to_owned(),
+				fcm_token: Some(token.to_owned()),
+				to: None,
+				p256dh: crate::test_support::P256DH.to_owned(),
+				credential: crate::credential::Credential::Auth(
+					crate::test_support::AUTH_SECRET.to_owned(),
+				),
+				resync_ts: NOW,
+			})
+			.unwrap();
 	}
 
 	fn registrar(&self) -> Registrar<'_, MemoryStore, HeldGrindr> {
@@ -658,11 +667,13 @@ fn a_registration_answered_after_another_account_paired_changes_nothing_of_its_p
 		let mut late = pin!(registrar.register());
 		assert!(poll_once(late.as_mut()).is_pending());
 
-		held.ledger.forget(None);
-		held.ledger.drop_orphans(None);
+		held.ledger.forget(None).unwrap();
+		held.ledger.drop_orphans(None).unwrap();
 		held.pair(OTHER_OLD, OTHER_PROFILE);
-		held.ledger.record_registered(OTHER_OLD);
-		held.ledger.accept_resync("relay-a", NOW + 1, OTHER);
+		held.ledger.record_registered(OTHER_OLD).unwrap();
+		held.ledger
+			.accept_resync("relay-a", NOW + 1, OTHER)
+			.unwrap();
 
 		held.grindr.release(answer);
 		assert!(poll_once(late.as_mut()).is_ready(), "{answer:?}");
@@ -687,15 +698,15 @@ fn a_delete_answered_after_another_account_paired_changes_nothing_of_its_pairing
 		let held = Held::new();
 		held.hold_unregisters();
 		held.pair(SHARED, PROFILE);
-		held.ledger.record_registered(SHARED);
+		held.ledger.record_registered(SHARED).unwrap();
 		let registrar = held.registrar();
 		let mut late = pin!(registrar.unregister_all());
 		assert!(poll_once(late.as_mut()).is_pending());
 
-		held.ledger.forget(None);
-		held.ledger.drop_orphans(None);
+		held.ledger.forget(None).unwrap();
+		held.ledger.drop_orphans(None).unwrap();
 		held.pair(SHARED, OTHER_PROFILE);
-		held.ledger.record_registered(SHARED);
+		held.ledger.record_registered(SHARED).unwrap();
 
 		held.grindr.release(answer);
 		assert!(poll_once(late.as_mut()).is_ready(), "{answer:?}");
@@ -782,12 +793,12 @@ fn a_registration_in_flight_during_sign_out_is_deleted_once_it_lands() {
 	let mut in_flight = pin!(registrar.register());
 	assert!(poll_once(in_flight.as_mut()).is_pending());
 
-	held.ledger.retire();
+	held.ledger.retire().unwrap();
 	assert_eq!(
 		ready_now(held.registrar().tear_down(PROFILE)),
 		RelayOutcome::Failed
 	);
-	held.ledger.forget(None);
+	held.ledger.forget(None).unwrap();
 	assert_eq!(held.grindr.calls(), [format!("register {PAIRED}")]);
 
 	held.grindr.release(RelayAnswer::Accepted);
@@ -805,8 +816,8 @@ fn a_delete_in_flight_leaves_a_token_paired_again_meanwhile_to_its_new_pairing()
 {
 	let held = Held::new();
 	held.pair(PAIRED, PROFILE);
-	held.ledger.record_registered(PAIRED);
-	held.ledger.forget(Some(Stop::Unverified));
+	held.ledger.record_registered(PAIRED).unwrap();
+	held.ledger.forget(Some(Stop::Unverified)).unwrap();
 	held.hold_unregisters();
 	let registrar = held.registrar();
 	let mut deleting = pin!(registrar.delete_orphans());
@@ -934,4 +945,41 @@ fn a_delete_that_outlives_the_limit_is_left_for_the_job() {
 	assert_eq!(orphan_tokens(&bench), Some(set(&["id:t1"])));
 	assert_eq!(ready_now(registrar.delete_orphans()), RelayOutcome::Done);
 	assert_eq!(bench.ledger.orphans(), None);
+}
+
+#[test]
+fn the_dropped_token_count_is_reported_outside_the_ledger_lock() {
+	use std::sync::{Arc, OnceLock, Weak};
+
+	type Shared = Ledger<SharedStore>;
+	let ledger_cell: Arc<OnceLock<Weak<Shared>>> = Arc::new(OnceLock::new());
+	let seen = Arc::new(Mutex::new(Vec::new()));
+	let (cell, report) = (Arc::clone(&ledger_cell), Arc::clone(&seen));
+	let ledger = Arc::new(
+		Ledger::new(SharedStore(Mutex::new(MemoryStore::default())), || NOW)
+			.on_tokens_dropped(move |count| {
+				let ledger = cell.get().and_then(Weak::upgrade).unwrap();
+				report.lock().unwrap().push((count, ledger.locked()));
+			}),
+	);
+	ledger_cell.set(Arc::downgrade(&ledger)).ok();
+	for (token, profile_id) in [("id:t0", OTHER_PROFILE), ("id:t1", PROFILE)] {
+		ledger
+			.commit(&crate::ledger::RelayCommitment {
+				instance: "relay-a".to_owned(),
+				relay_key_hex: crate::test_support::REFERENCE_PUBLIC.to_owned(),
+				profile_id: profile_id.to_owned(),
+				fcm_token: Some(token.to_owned()),
+				to: None,
+				p256dh: crate::test_support::P256DH.to_owned(),
+				credential: crate::credential::Credential::Auth(
+					crate::test_support::AUTH_SECRET.to_owned(),
+				),
+				resync_ts: NOW,
+			})
+			.unwrap();
+		ledger.forget(None).unwrap();
+	}
+	ledger.drop_orphans(None).unwrap();
+	assert_eq!(*seen.lock().unwrap(), [(1, false), (1, false)]);
 }

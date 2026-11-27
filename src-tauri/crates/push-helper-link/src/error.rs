@@ -1,5 +1,7 @@
 use std::fmt;
 
+use relay_protocol::Unwritten;
+
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum LinkError {
 	TooLong,
@@ -68,6 +70,7 @@ pub enum PairingError {
 	UnexpectedAnswer,
 	NotPaired,
 	Stored,
+	Unwritten,
 }
 
 impl fmt::Display for LinkError {
@@ -103,6 +106,12 @@ impl From<TemplateFault> for LinkError {
 impl From<LinkError> for PairingError {
 	fn from(error: LinkError) -> PairingError {
 		PairingError::Link(error)
+	}
+}
+
+impl From<Unwritten> for PairingError {
+	fn from(_: Unwritten) -> PairingError {
+		PairingError::Unwritten
 	}
 }
 

@@ -2,7 +2,7 @@ use std::collections::BTreeSet;
 use std::future::Future;
 
 use crate::countdown::Countdown;
-use crate::ledger::{Ledger, RelayBreak, Store};
+use crate::ledger::{Ledger, RelayBreak, Store, Unwritten};
 
 pub const PROMPT_LIMIT_MS: i64 = 20_000;
 
@@ -111,10 +111,14 @@ impl<S: Store, R: TokenRegistry, K: Settling> Registrar<'_, S, R, K> {
 			return RelayOutcome::Done;
 		};
 		let _flight = ledger.take_flight(&token);
-		ledger.registration_starting(&token);
+		if ledger.registration_starting(&token).is_err() {
+			return RelayOutcome::Failed;
+		}
 		match self.registry.register(&token, &profile_id).await {
 			RelayAnswer::Accepted => {
-				ledger.record_registered_of(&token, &profile_id);
+				if ledger.record_registered_of(&token, &profile_id).is_err() {
+					return RelayOutcome::Failed;
+				}
 				self.delete_landed_orphan(&token, &profile_id).await;
 				let retired = self
 					.delete_each(
@@ -247,11 +251,16 @@ impl<S: Store, R: TokenRegistry, K: Settling> Registrar<'_, S, R, K> {
 			};
 			match answer {
 				RelayAnswer::Accepted => {
-					self.ledger.orphan_deleted_of(token, profile_id)
+					if self.ledger.orphan_deleted_of(token, profile_id).is_err()
+					{
+						undeleted = true;
+					}
 				}
 				RelayAnswer::AccountChanged => {
-					self.ledger.drop_orphans(Some(profile_id));
-					return RelayOutcome::Done;
+					return match self.ledger.drop_orphans(Some(profile_id)) {
+						Ok(()) => RelayOutcome::Done,
+						Err(Unwritten) => RelayOutcome::Failed,
+					};
 				}
 				RelayAnswer::Retryable => undeleted = true,
 			}
@@ -267,15 +276,16 @@ impl<S: Store, R: TokenRegistry, K: Settling> Registrar<'_, S, R, K> {
 		if !self.ledger.orphaned(token, profile_id) {
 			return;
 		}
-		match self.registry.unregister(token, profile_id).await {
+		let recorded = match self.registry.unregister(token, profile_id).await {
 			RelayAnswer::Accepted => {
 				self.ledger.orphan_deleted_of(token, profile_id)
 			}
 			RelayAnswer::AccountChanged => {
 				self.ledger.drop_orphans(Some(profile_id))
 			}
-			RelayAnswer::Retryable => {}
-		}
+			RelayAnswer::Retryable => Ok(()),
+		};
+		recorded.ok();
 	}
 
 	async fn delete_each(
@@ -292,7 +302,10 @@ impl<S: Store, R: TokenRegistry, K: Settling> Registrar<'_, S, R, K> {
 			}
 			match self.registry.unregister(token, profile_id).await {
 				RelayAnswer::Accepted => {
-					self.ledger.record_deleted_of(token, profile_id)
+					if self.ledger.record_deleted_of(token, profile_id).is_err()
+					{
+						undeleted = true;
+					}
 				}
 				RelayAnswer::AccountChanged => {
 					return self.account_changed(instance, profile_id)
@@ -312,12 +325,14 @@ impl<S: Store, R: TokenRegistry, K: Settling> Registrar<'_, S, R, K> {
 		instance: &str,
 		profile_id: &str,
 	) -> RelayOutcome {
-		self.ledger.mark_broken_of(
+		match self.ledger.mark_broken_of(
 			RelayBreak::AccountChanged,
 			instance,
 			profile_id,
-		);
-		RelayOutcome::AccountChanged
+		) {
+			Ok(()) => RelayOutcome::AccountChanged,
+			Err(Unwritten) => RelayOutcome::Failed,
+		}
 	}
 }
 

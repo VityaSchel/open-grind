@@ -1,8 +1,9 @@
 use std::collections::{BTreeMap, BTreeSet};
+use std::sync::atomic::{AtomicBool, Ordering};
 
 use base64::engine::general_purpose::URL_SAFE_NO_PAD;
 use base64::Engine;
-use relay_protocol::{Edit, RelayKey, Store, UaKeys};
+use relay_protocol::{Edit, RelayKey, Store, UaKeys, Unwritten};
 use zeroize::Zeroizing;
 
 use crate::backends::{Preference, Preferences, Unavailable, Vault};
@@ -49,6 +50,7 @@ pub struct GroupStore<V, P> {
 	vault: V,
 	preferences: P,
 	sealing: SealingKey,
+	sealing_failed: AtomicBool,
 }
 
 enum Snapshot {
@@ -84,6 +86,7 @@ impl<V: Vault, P: Preferences> GroupStore<V, P> {
 			vault,
 			preferences,
 			sealing,
+			sealing_failed: AtomicBool::new(false),
 		}
 	}
 
@@ -151,7 +154,10 @@ impl<V: Vault, P: Preferences> GroupStore<V, P> {
 		RelayKey::from_hex(&self.string(SETUP_RELAY_KEY)?)
 	}
 
-	pub fn set_setup_relay_key(&self, key: Option<&RelayKey>) {
+	pub fn set_setup_relay_key(
+		&self,
+		key: Option<&RelayKey>,
+	) -> Result<(), Unavailable> {
 		let edit = match key {
 			Some(key) => Edit::PutString {
 				key: SETUP_RELAY_KEY.to_owned(),
@@ -161,7 +167,7 @@ impl<V: Vault, P: Preferences> GroupStore<V, P> {
 				key: SETUP_RELAY_KEY.to_owned(),
 			},
 		};
-		self.transact(vec![edit]).ok();
+		self.transact(vec![edit])
 	}
 
 	pub fn settings(&self) -> PushSettings {
@@ -195,7 +201,10 @@ impl<V: Vault, P: Preferences> GroupStore<V, P> {
 		self.value(REENROLL).is_some()
 	}
 
-	pub fn set_reenroll_requested(&self, requested: bool) {
+	pub fn set_reenroll_requested(
+		&self,
+		requested: bool,
+	) -> Result<(), Unavailable> {
 		let edit = if requested {
 			Edit::PutLong {
 				key: REENROLL.to_owned(),
@@ -206,7 +215,7 @@ impl<V: Vault, P: Preferences> GroupStore<V, P> {
 				key: REENROLL.to_owned(),
 			}
 		};
-		self.transact(vec![edit]).ok();
+		self.transact(vec![edit])
 	}
 
 	pub fn erase(&self) -> Result<(), Unavailable> {
@@ -311,6 +320,7 @@ impl<V: Vault, P: Preferences> GroupStore<V, P> {
 		change: impl FnOnce(&Self) -> Result<(Vec<Edit>, T), Unavailable>,
 	) -> Result<T, Unavailable> {
 		self.preferences.exclusively(|| {
+			self.sealing_failed.store(false, Ordering::SeqCst);
 			let (edits, done) = change(self)?;
 			if !edits.is_empty() {
 				self.apply(edits)?;
@@ -413,6 +423,7 @@ impl<V: Vault, P: Preferences> GroupStore<V, P> {
 				Ok(())
 			}
 			Err(Unavailable) => {
+				self.sealing_failed.store(true, Ordering::SeqCst);
 				for account in written.iter() {
 					self.vault.delete(account).ok();
 				}
@@ -506,16 +517,20 @@ impl<V: Vault, P: Preferences> Store for GroupStore<V, P> {
 		self.value(key).is_some()
 	}
 
-	fn edit(&self, edits: Vec<Edit>) {
-		self.transact(edits).ok();
+	fn edit(&self, edits: Vec<Edit>) -> Result<(), Unwritten> {
+		self.transact(edits).map_err(|Unavailable| Unwritten)
 	}
 
-	fn update<T: Default>(
+	fn update<T>(
 		&self,
 		change: impl FnOnce(&Self) -> (Vec<Edit>, T),
-	) -> T {
+	) -> Result<T, Unwritten> {
 		self.transaction(|store| Ok(change(store)))
-			.unwrap_or_default()
+			.map_err(|Unavailable| Unwritten)
+	}
+
+	fn sealing_failed(&self) -> bool {
+		self.sealing_failed.load(Ordering::SeqCst)
 	}
 }
 

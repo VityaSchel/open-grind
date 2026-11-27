@@ -51,6 +51,17 @@ const SECOND_INSTANCE: &str = "relay-b";
 const FLAG: i64 = 1;
 pub const MAX_PUT_OFF_SECONDS: i64 = 10 * 60;
 
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct Unwritten;
+
+impl fmt::Display for Unwritten {
+	fn fmt(&self, formatter: &mut fmt::Formatter<'_>) -> fmt::Result {
+		formatter.write_str("the push ledger could not be written")
+	}
+}
+
+impl std::error::Error for Unwritten {}
+
 pub trait Store {
 	fn keys(&self) -> BTreeSet<String>;
 
@@ -62,17 +73,21 @@ pub trait Store {
 
 	fn contains(&self, key: &str) -> bool;
 
-	fn edit(&self, edits: Vec<Edit>);
+	fn edit(&self, edits: Vec<Edit>) -> Result<(), Unwritten>;
 
-	fn update<T: Default>(
+	fn update<T>(
 		&self,
 		change: impl FnOnce(&Self) -> (Vec<Edit>, T),
-	) -> T {
+	) -> Result<T, Unwritten> {
 		let (edits, done) = change(self);
 		if !edits.is_empty() {
-			self.edit(edits);
+			self.edit(edits)?;
 		}
-		done
+		Ok(done)
+	}
+
+	fn sealing_failed(&self) -> bool {
+		false
 	}
 }
 
@@ -97,15 +112,19 @@ impl<T: Store + ?Sized> Store for &T {
 		(**self).contains(key)
 	}
 
-	fn edit(&self, edits: Vec<Edit>) {
-		(**self).edit(edits);
+	fn edit(&self, edits: Vec<Edit>) -> Result<(), Unwritten> {
+		(**self).edit(edits)
 	}
 
-	fn update<U: Default>(
+	fn update<U>(
 		&self,
 		change: impl FnOnce(&Self) -> (Vec<Edit>, U),
-	) -> U {
+	) -> Result<U, Unwritten> {
 		(**self).update(|_| change(self))
+	}
+
+	fn sealing_failed(&self) -> bool {
+		(**self).sealing_failed()
 	}
 }
 
@@ -156,7 +175,7 @@ impl Edit {
 		}
 	}
 
-	fn key(&self) -> &str {
+	pub(crate) fn key(&self) -> &str {
 		match self {
 			Edit::PutString { key, .. }
 			| Edit::PutLong { key, .. }
@@ -327,12 +346,19 @@ pub struct OrphanedTokens {
 }
 
 type Clock = Box<dyn Fn() -> i64 + Send + Sync>;
-type DroppedTokens = Box<dyn Fn(usize) + Send + Sync>;
+type DroppedCount = Box<dyn Fn(usize) + Send + Sync>;
+
+#[derive(Debug, Clone, Copy, Default)]
+struct Dropped {
+	tokens: usize,
+	records: usize,
+}
 
 pub struct Ledger<S> {
 	store: S,
 	now_seconds: Clock,
-	on_tokens_dropped: Option<DroppedTokens>,
+	on_tokens_dropped: Option<DroppedCount>,
+	on_records_dropped: Option<DroppedCount>,
 	lock: Mutex<()>,
 	in_flight: Mutex<BTreeSet<String>>,
 }
@@ -360,6 +386,7 @@ impl<S: Store> Ledger<S> {
 			store,
 			now_seconds: Box::new(now_seconds),
 			on_tokens_dropped: None,
+			on_records_dropped: None,
 			lock: Mutex::new(()),
 			in_flight: Mutex::new(BTreeSet::new()),
 		}
@@ -370,6 +397,14 @@ impl<S: Store> Ledger<S> {
 		dropped: impl Fn(usize) + Send + Sync + 'static,
 	) -> Ledger<S> {
 		self.on_tokens_dropped = Some(Box::new(dropped));
+		self
+	}
+
+	pub fn on_records_dropped(
+		mut self,
+		dropped: impl Fn(usize) + Send + Sync + 'static,
+	) -> Ledger<S> {
+		self.on_records_dropped = Some(Box::new(dropped));
 		self
 	}
 
@@ -470,7 +505,10 @@ impl<S: Store> Ledger<S> {
 		}
 	}
 
-	pub fn set_setup_instance(&self, instance: Option<&str>) {
+	pub fn set_setup_instance(
+		&self,
+		instance: Option<&str>,
+	) -> Result<(), Unwritten> {
 		let _guard = self.guard();
 		self.store.update(|store| {
 			let edits = match instance {
@@ -481,10 +519,13 @@ impl<S: Store> Ledger<S> {
 				}
 			};
 			(edits, ())
-		});
+		})
 	}
 
-	pub fn commit(&self, commitment: &RelayCommitment) -> Option<String> {
+	pub fn commit(
+		&self,
+		commitment: &RelayCommitment,
+	) -> Result<Option<String>, Unwritten> {
 		let _guard = self.guard();
 		let resync_ts = clamped_resync_ts(commitment.resync_ts, self.now());
 		self.store.update(|store| {
@@ -535,12 +576,12 @@ impl<S: Store> Ledger<S> {
 		reason: RelayBreak,
 		instance: &str,
 		relay_key_hex: Option<&str>,
-	) {
+	) -> Result<(), Unwritten> {
 		let _guard = self.guard();
-		self.breaking(reason, instance, relay_key_hex, None);
+		self.breaking(reason, instance, relay_key_hex, None)
 	}
 
-	pub fn seen_before(&self, signature_hex: &str) -> bool {
+	pub fn seen_before(&self, signature_hex: &str) -> Result<bool, Unwritten> {
 		let _guard = self.guard();
 		self.store.update(|store| {
 			let ring: Vec<String> = store
@@ -566,7 +607,7 @@ impl<S: Store> Ledger<S> {
 		instance: &str,
 		ts: i64,
 		fcm_token: &str,
-	) -> bool {
+	) -> Result<bool, Unwritten> {
 		let _guard = self.guard();
 		let now = self.now();
 		self.store.update(|store| {
@@ -604,7 +645,11 @@ impl<S: Store> Ledger<S> {
 		serving(&self.store, target)
 	}
 
-	pub fn adopt_token(&self, target: &RelayTarget, fcm_token: &str) -> bool {
+	pub fn adopt_token(
+		&self,
+		target: &RelayTarget,
+		fcm_token: &str,
+	) -> Result<bool, Unwritten> {
 		let _guard = self.guard();
 		self.store.update(|store| {
 			if !serving(store, target)
@@ -616,14 +661,14 @@ impl<S: Store> Ledger<S> {
 		})
 	}
 
-	pub fn registration_starting(&self, token: &str) {
+	pub fn registration_starting(&self, token: &str) -> Result<(), Unwritten> {
 		let _guard = self.guard();
 		self.store.update(|store| {
 			if store.string(DELETED_TOKEN).as_deref() != Some(token) {
 				return (Vec::new(), ());
 			}
 			(vec![Edit::remove(DELETED_TOKEN)], ())
-		});
+		})
 	}
 
 	pub(crate) fn take_flight(&self, token: &str) -> Flight<'_> {
@@ -644,87 +689,117 @@ impl<S: Store> Ledger<S> {
 			.contains(token)
 	}
 
-	pub fn record_registered(&self, token: &str) {
-		self.registered_as(token, None);
+	pub fn record_registered(&self, token: &str) -> Result<(), Unwritten> {
+		self.registered_as(token, None)
 	}
 
-	pub(crate) fn record_registered_of(&self, token: &str, profile_id: &str) {
-		self.registered_as(token, Some(profile_id));
+	pub(crate) fn record_registered_of(
+		&self,
+		token: &str,
+		profile_id: &str,
+	) -> Result<(), Unwritten> {
+		self.registered_as(token, Some(profile_id))
 	}
 
-	pub fn record_deleted(&self, token: &str) {
-		self.deleted_as(token, None);
+	pub fn record_deleted(&self, token: &str) -> Result<(), Unwritten> {
+		self.deleted_as(token, None)
 	}
 
-	pub(crate) fn record_deleted_of(&self, token: &str, profile_id: &str) {
-		self.deleted_as(token, Some(profile_id));
+	pub(crate) fn record_deleted_of(
+		&self,
+		token: &str,
+		profile_id: &str,
+	) -> Result<(), Unwritten> {
+		self.deleted_as(token, Some(profile_id))
 	}
 
-	pub fn forget(&self, stop: Option<Stop>) -> bool {
-		let _guard = self.guard();
-		let dropped = self.store.update(|store| {
-			let pairing_keys: Vec<String> = store
-				.keys()
-				.into_iter()
-				.filter(|key| !KEPT_KEYS.contains(&key.as_str()))
-				.collect();
-			if pairing_keys.is_empty() {
-				return (Vec::new(), 0);
-			}
-			let profile_id = store.string(PROFILE_ID);
-			let undeleted = undeleted_tokens(store);
-			let enrolled = stored_enrollment(store)
-				.filter(|_| stop.is_none())
-				.map(|enrollment| enrollment.record());
-			let mut edits: Vec<Edit> =
-				pairing_keys.iter().map(|key| Edit::remove(key)).collect();
-			if let Some(stop) = stop {
-				edits.push(Edit::put_string(STOP, stop.wire()));
-			}
-			let mut dropped = 0;
-			if let Some(profile_id) =
-				profile_id.filter(|_| !undeleted.is_empty())
-			{
-				let mut orphans = store.strings(ORPHANED_TOKENS);
-				if store.string(ORPHANED_PROFILE).as_deref()
-					!= Some(profile_id.as_str())
-				{
-					dropped = orphans.len();
-					orphans.clear();
+	pub fn forget(&self, stop: Option<Stop>) -> Result<bool, Unwritten> {
+		let guard = self.guard();
+		let forgetting = |sealed: bool| {
+			self.store.update(|store| {
+				let pairing_keys: Vec<String> = store
+					.keys()
+					.into_iter()
+					.filter(|key| !KEPT_KEYS.contains(&key.as_str()))
+					.collect();
+				if pairing_keys.is_empty() {
+					return (Vec::new(), Dropped::default());
 				}
-				orphans.extend(undeleted);
-				edits.push(Edit::put_string(ORPHANED_PROFILE, &profile_id));
-				edits.push(Edit::put_strings(ORPHANED_TOKENS, orphans));
-			}
-			if let Some(enrolled) = enrolled {
-				let mut records = store.strings(ORPHANED_RECORDS);
-				records.insert(enrolled.entry());
-				edits.push(Edit::put_strings(ORPHANED_RECORDS, records));
-			}
-			(edits, dropped)
-		});
-		self.tokens_dropped(dropped);
-		orphans_waiting(&self.store)
+				let stop = stop.or_else(|| {
+					store
+						.string(UNFINISHED_STOP)
+						.map(|wire| Stop::stored(&wire))
+				});
+				let profile_id = store.string(PROFILE_ID);
+				let undeleted = undeleted_tokens(store);
+				let enrolled = stored_enrollment(store)
+					.filter(|_| {
+						stop.is_none() && !store.contains(UNENROLLS_BARRED)
+					})
+					.map(|enrollment| enrollment.record());
+				let mut edits: Vec<Edit> =
+					pairing_keys.iter().map(|key| Edit::remove(key)).collect();
+				if let Some(stop) = stop {
+					edits.push(Edit::put_string(STOP, stop.wire()));
+				}
+				let mut dropped = Dropped::default();
+				if let Some(profile_id) =
+					profile_id.filter(|_| !undeleted.is_empty())
+				{
+					let mut orphans = store.strings(ORPHANED_TOKENS);
+					if store.string(ORPHANED_PROFILE).as_deref()
+						!= Some(profile_id.as_str())
+					{
+						dropped.tokens = orphans.len();
+						orphans.clear();
+					}
+					orphans.extend(undeleted);
+					edits.push(Edit::put_string(ORPHANED_PROFILE, &profile_id));
+					edits.push(Edit::put_strings(ORPHANED_TOKENS, orphans));
+				}
+				if let Some(enrolled) = enrolled {
+					if sealed {
+						let mut records = store.strings(ORPHANED_RECORDS);
+						records.insert(enrolled.entry());
+						edits
+							.push(Edit::put_strings(ORPHANED_RECORDS, records));
+					} else {
+						dropped.records = 1;
+					}
+				}
+				(edits, dropped)
+			})
+		};
+		let dropped = match forgetting(true) {
+			Err(Unwritten) if self.store.sealing_failed() => forgetting(false),
+			sealed => sealed,
+		};
+		let pending = orphans_waiting(&self.store);
+		drop(guard);
+		let dropped = dropped?;
+		self.tokens_dropped(dropped.tokens);
+		self.records_dropped(dropped.records);
+		Ok(pending)
 	}
 
-	pub fn retire(&self) {
+	pub fn retire(&self) -> Result<(), Unwritten> {
 		let _guard = self.guard();
 		self.store.update(|store| {
 			if !store.contains(INSTANCE) {
 				return (Vec::new(), ());
 			}
 			(vec![Edit::put_long(RETIRING, FLAG)], ())
-		});
+		})
 	}
 
-	pub fn unretire(&self) {
+	pub fn unretire(&self) -> Result<(), Unwritten> {
 		let _guard = self.guard();
 		self.store.update(|store| {
 			if !store.contains(RETIRING) {
 				return (Vec::new(), ());
 			}
 			(vec![Edit::remove(RETIRING)], ())
-		});
+		})
 	}
 
 	pub fn retiring(&self) -> bool {
@@ -732,10 +807,10 @@ impl<S: Store> Ledger<S> {
 		self.store.contains(RETIRING)
 	}
 
-	pub fn begin_stop(&self, stop: Stop) {
+	pub fn begin_stop(&self, stop: Stop) -> Result<(), Unwritten> {
 		let _guard = self.guard();
 		self.store
-			.edit(vec![Edit::put_string(UNFINISHED_STOP, stop.wire())]);
+			.edit(vec![Edit::put_string(UNFINISHED_STOP, stop.wire())])
 	}
 
 	pub fn unfinished_stop(&self) -> Option<Stop> {
@@ -745,12 +820,12 @@ impl<S: Store> Ledger<S> {
 			.map(|wire| Stop::stored(&wire))
 	}
 
-	pub fn end_stop(&self) {
+	pub fn end_stop(&self) -> Result<(), Unwritten> {
 		let _guard = self.guard();
-		self.store.edit(vec![Edit::remove(UNFINISHED_STOP)]);
+		self.store.edit(vec![Edit::remove(UNFINISHED_STOP)])
 	}
 
-	pub fn take_stop(&self) -> Option<Stop> {
+	pub fn take_stop(&self) -> Result<Option<Stop>, Unwritten> {
 		let _guard = self.guard();
 		self.store.update(|store| {
 			let Some(wire) = store.string(STOP) else {
@@ -770,31 +845,37 @@ impl<S: Store> Ledger<S> {
 		self.store.long(STOP_RETRY_DUE)
 	}
 
-	pub(crate) fn replace_stop_retry(&self, due_seconds: i64) {
+	pub(crate) fn replace_stop_retry(
+		&self,
+		due_seconds: i64,
+	) -> Result<(), Unwritten> {
 		let _guard = self.guard();
 		self.store
-			.edit(vec![Edit::put_long(STOP_RETRY_DUE, due_seconds)]);
+			.edit(vec![Edit::put_long(STOP_RETRY_DUE, due_seconds)])
 	}
 
-	pub(crate) fn clear_stop_retry(&self) {
+	pub(crate) fn clear_stop_retry(&self) -> Result<(), Unwritten> {
 		let _guard = self.guard();
 		self.store.update(|store| {
 			if !store.contains(STOP_RETRY_DUE) {
 				return (Vec::new(), ());
 			}
 			(vec![Edit::remove(STOP_RETRY_DUE)], ())
-		});
+		})
 	}
 
-	pub fn bar_unenrolls(&self) {
+	pub fn bar_unenrolls(&self) -> Result<(), Unwritten> {
 		let _guard = self.guard();
 		self.store.edit(vec![
 			Edit::remove(ORPHANED_RECORDS),
 			Edit::put_long(UNENROLLS_BARRED, FLAG),
-		]);
+		])
 	}
 
-	pub fn queue_unenroll(&self, record: &RelayRecord) {
+	pub fn queue_unenroll(
+		&self,
+		record: &RelayRecord,
+	) -> Result<(), Unwritten> {
 		let _guard = self.guard();
 		self.store.update(|store| {
 			if store.contains(UNENROLLS_BARRED) {
@@ -805,7 +886,7 @@ impl<S: Store> Ledger<S> {
 				return (Vec::new(), ());
 			}
 			(vec![Edit::put_strings(ORPHANED_RECORDS, queued)], ())
-		});
+		})
 	}
 
 	pub fn orphaned_records(&self) -> BTreeSet<RelayRecord> {
@@ -817,7 +898,10 @@ impl<S: Store> Ledger<S> {
 			.collect()
 	}
 
-	pub fn record_unenrolled(&self, record: &RelayRecord) {
+	pub fn record_unenrolled(
+		&self,
+		record: &RelayRecord,
+	) -> Result<(), Unwritten> {
 		let _guard = self.guard();
 		self.store.update(|store| {
 			let mut queued = store.strings(ORPHANED_RECORDS);
@@ -830,7 +914,7 @@ impl<S: Store> Ledger<S> {
 				Edit::put_strings(ORPHANED_RECORDS, queued)
 			};
 			(vec![edit], ())
-		});
+		})
 	}
 
 	pub fn orphans_pending(&self) -> bool {
@@ -853,28 +937,35 @@ impl<S: Store> Ledger<S> {
 		is_orphaned(&self.store, token, profile_id)
 	}
 
-	pub fn orphan_deleted(&self, token: &str) {
+	pub fn orphan_deleted(&self, token: &str) -> Result<(), Unwritten> {
 		let _guard = self.guard();
 		self.store.update(|store| {
 			if !store.strings(ORPHANED_TOKENS).contains(token) {
 				return (Vec::new(), ());
 			}
 			(without_orphan(store, token), ())
-		});
+		})
 	}
 
-	pub(crate) fn orphan_deleted_of(&self, token: &str, profile_id: &str) {
+	pub(crate) fn orphan_deleted_of(
+		&self,
+		token: &str,
+		profile_id: &str,
+	) -> Result<(), Unwritten> {
 		let _guard = self.guard();
 		self.store.update(|store| {
 			if !is_orphaned(store, token, profile_id) {
 				return (Vec::new(), ());
 			}
 			(without_orphan(store, token), ())
-		});
+		})
 	}
 
-	pub fn drop_orphans(&self, of_profile: Option<&str>) {
-		let _guard = self.guard();
+	pub fn drop_orphans(
+		&self,
+		of_profile: Option<&str>,
+	) -> Result<(), Unwritten> {
+		let guard = self.guard();
 		let dropped = self.store.update(|store| {
 			if !ORPHAN_KEYS.iter().any(|key| store.contains(key)) {
 				return (Vec::new(), 0);
@@ -892,7 +983,9 @@ impl<S: Store> Ledger<S> {
 				store.strings(ORPHANED_TOKENS).len(),
 			)
 		});
-		self.tokens_dropped(dropped);
+		drop(guard);
+		self.tokens_dropped(dropped?);
+		Ok(())
 	}
 
 	pub fn check_due(&self, interval_seconds: i64) -> bool {
@@ -903,7 +996,7 @@ impl<S: Store> Ledger<S> {
 		since_seconds < 0 || since_seconds >= interval_seconds
 	}
 
-	pub fn put_off_check(&self, seconds: i64) {
+	pub fn put_off_check(&self, seconds: i64) -> Result<(), Unwritten> {
 		let _guard = self.guard();
 		let until = self.now().saturating_add(seconds.min(MAX_PUT_OFF_SECONDS));
 		self.store.update(|store| {
@@ -911,7 +1004,7 @@ impl<S: Store> Ledger<S> {
 				return (Vec::new(), ());
 			}
 			(vec![Edit::put_long(CHECK_PUT_OFF_UNTIL, until)], ())
-		});
+		})
 	}
 
 	pub fn check_put_off(&self) -> bool {
@@ -924,7 +1017,7 @@ impl<S: Store> Ledger<S> {
 		(1..=MAX_PUT_OFF_SECONDS).contains(&left)
 	}
 
-	pub fn record_checked(&self) {
+	pub fn record_checked(&self) -> Result<(), Unwritten> {
 		let _guard = self.guard();
 		let now = self.now();
 		self.store.update(|store| {
@@ -938,7 +1031,21 @@ impl<S: Store> Ledger<S> {
 				],
 				(),
 			)
-		});
+		})
+	}
+
+	pub(crate) fn break_served(
+		&self,
+		target: &RelayTarget,
+		reason: RelayBreak,
+	) -> Result<(), Unwritten> {
+		let _guard = self.guard();
+		self.store.update(|store| {
+			if !serving(store, target) {
+				return (Vec::new(), ());
+			}
+			(vec![Edit::put_string(BROKEN, reason.wire())], ())
+		})
 	}
 
 	pub(crate) fn mark_broken_of(
@@ -946,9 +1053,9 @@ impl<S: Store> Ledger<S> {
 		reason: RelayBreak,
 		instance: &str,
 		profile_id: &str,
-	) {
+	) -> Result<(), Unwritten> {
 		let _guard = self.guard();
-		self.breaking(reason, instance, None, Some(profile_id));
+		self.breaking(reason, instance, None, Some(profile_id))
 	}
 
 	fn breaking(
@@ -957,7 +1064,7 @@ impl<S: Store> Ledger<S> {
 		instance: &str,
 		relay_key_hex: Option<&str>,
 		of_profile: Option<&str>,
-	) {
+	) -> Result<(), Unwritten> {
 		self.store.update(|store| {
 			let breakable = store.string(INSTANCE).as_deref() == Some(instance)
 				&& !store.contains(BROKEN)
@@ -969,10 +1076,14 @@ impl<S: Store> Ledger<S> {
 				return (Vec::new(), ());
 			}
 			(vec![Edit::put_string(BROKEN, reason.wire())], ())
-		});
+		})
 	}
 
-	fn registered_as(&self, token: &str, of_profile: Option<&str>) {
+	fn registered_as(
+		&self,
+		token: &str,
+		of_profile: Option<&str>,
+	) -> Result<(), Unwritten> {
 		let _guard = self.guard();
 		self.store.update(|store| {
 			if !paired_as(store, of_profile) {
@@ -988,10 +1099,14 @@ impl<S: Store> Ledger<S> {
 			let mut edits = vec![Edit::put_strings(key, tokens)];
 			edits.extend(without_orphan(store, token));
 			(edits, ())
-		});
+		})
 	}
 
-	fn deleted_as(&self, token: &str, of_profile: Option<&str>) {
+	fn deleted_as(
+		&self,
+		token: &str,
+		of_profile: Option<&str>,
+	) -> Result<(), Unwritten> {
 		let _guard = self.guard();
 		self.store.update(|store| {
 			if !paired_as(store, of_profile) {
@@ -1009,7 +1124,7 @@ impl<S: Store> Ledger<S> {
 				edits.push(Edit::put_string(DELETED_TOKEN, token));
 			}
 			(edits, ())
-		});
+		})
 	}
 
 	fn guard(&self) -> MutexGuard<'_, ()> {
@@ -1023,6 +1138,20 @@ impl<S: Store> Ledger<S> {
 		if let Some(on_tokens_dropped) = &self.on_tokens_dropped {
 			on_tokens_dropped(dropped);
 		}
+	}
+
+	fn records_dropped(&self, dropped: usize) {
+		if dropped == 0 {
+			return;
+		}
+		if let Some(on_records_dropped) = &self.on_records_dropped {
+			on_records_dropped(dropped);
+		}
+	}
+
+	#[cfg(test)]
+	pub(crate) fn locked(&self) -> bool {
+		self.lock.try_lock().is_err()
 	}
 }
 

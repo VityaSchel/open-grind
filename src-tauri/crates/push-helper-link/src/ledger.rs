@@ -1,5 +1,6 @@
 use relay_protocol::{
 	Credential, Enrollment, Ledger, RelayCommitment, RelayKey, Stop, Store,
+	Unwritten,
 };
 use serde_json::{json, Map, Value};
 use zeroize::Zeroizing;
@@ -115,7 +116,7 @@ impl HelperLedger {
 						| PairingStatus::Outdated
 				) {
 					self.awaiting_token = None;
-					forget_relay(relay, None, &mut effects);
+					forget_relay(relay, None, &mut effects)?;
 				}
 				pairing.pair_again(server, template)?
 			}
@@ -148,7 +149,7 @@ impl HelperLedger {
 			.take()
 			.map(|awaiting| awaiting.enrollment)
 			.or_else(|| relay.enrollment());
-		forget_relay(relay, None, &mut effects);
+		forget_relay(relay, None, &mut effects)?;
 		if let Some(enrollment) = enrollment.filter(|_| !is_stopped) {
 			effects.push(Effect::Unenroll(enrollment));
 		}
@@ -214,7 +215,9 @@ impl HelperLedger {
 				pairing.foreground(Lookup::Enrolled(EnrollmentState::Ready))?;
 				match (self.awaiting_token.take(), pairing.server()) {
 					(Some(awaiting), Some(server)) => {
-						commit(relay, server, awaiting, token, profile_id, now);
+						commit(
+							relay, server, awaiting, token, profile_id, now,
+						)?;
 						effects
 							.push(Effect::GrindrToken(TokenChange::Register));
 					}
@@ -238,7 +241,7 @@ impl HelperLedger {
 					== ForegroundStep::ShowPairAgain
 				{
 					self.awaiting_token = None;
-					forget_relay(relay, None, &mut effects);
+					forget_relay(relay, None, &mut effects)?;
 				}
 			}
 			LookupAnswer::Gone => {
@@ -255,13 +258,13 @@ impl HelperLedger {
 					ts: now,
 				});
 				self.awaiting_token = None;
-				forget_relay(relay, Some(Stop::Unverified), &mut effects);
+				forget_relay(relay, Some(Stop::Unverified), &mut effects)?;
 				effects.push(Effect::StoppedNotice);
 			}
 			LookupAnswer::Outdated => {
 				pairing.stop_outdated();
 				self.awaiting_token = None;
-				forget_relay(relay, Some(Stop::Outdated), &mut effects);
+				forget_relay(relay, Some(Stop::Outdated), &mut effects)?;
 				effects.push(Effect::OutdatedNotice);
 			}
 		}
@@ -288,7 +291,9 @@ impl HelperLedger {
 				match (paired.fcm_token, pairing.server()) {
 					(Some(token), Some(server)) => {
 						self.awaiting_token = None;
-						commit(relay, server, awaiting, token, profile_id, now);
+						commit(
+							relay, server, awaiting, token, profile_id, now,
+						)?;
 						effects
 							.push(Effect::GrindrToken(TokenChange::Register));
 					}
@@ -297,7 +302,7 @@ impl HelperLedger {
 			}
 			Received::Broken(broken) => {
 				self.awaiting_token = None;
-				forget_relay(relay, Some(broken.stop()), &mut effects);
+				forget_relay(relay, Some(broken.stop()), &mut effects)?;
 				effects.push(Effect::StoppedNotice);
 			}
 			Received::Refused => {}
@@ -379,10 +384,11 @@ fn forget_relay<S: Store>(
 	relay: &Ledger<S>,
 	stop: Option<Stop>,
 	effects: &mut Vec<Effect>,
-) {
-	if relay.forget(stop) {
+) -> Result<(), Unwritten> {
+	if relay.forget(stop)? {
 		effects.push(Effect::GrindrToken(TokenChange::DeleteOrphans));
 	}
+	Ok(())
 }
 
 fn commit<S: Store>(
@@ -392,7 +398,7 @@ fn commit<S: Store>(
 	fcm_token: String,
 	profile_id: &str,
 	now: i64,
-) {
+) -> Result<(), Unwritten> {
 	relay.commit(&RelayCommitment {
 		instance: match server {
 			HelperServer::Official => OFFICIAL_INSTANCE.to_owned(),
@@ -405,7 +411,8 @@ fn commit<S: Store>(
 		p256dh: awaiting.enrollment.p256dh,
 		credential: awaiting.enrollment.credential,
 		resync_ts: now,
-	});
+	})?;
+	Ok(())
 }
 
 fn awaiting_of(value: &Value) -> Result<AwaitingToken, PairingError> {

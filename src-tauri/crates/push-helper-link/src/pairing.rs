@@ -210,11 +210,9 @@ impl HelperPairing {
 			}
 			(Slot::Pending, AnswerMessage::Unpaired) => {
 				self.pending = None;
-				Ok(self.unpaired(relay))
+				self.unpaired(relay)
 			}
-			(Slot::Current, AnswerMessage::Unpaired) => {
-				Ok(self.unpaired(relay))
-			}
+			(Slot::Current, AnswerMessage::Unpaired) => self.unpaired(relay),
 		}
 	}
 
@@ -318,16 +316,19 @@ impl HelperPairing {
 		)?))
 	}
 
-	fn unpaired<S: Store>(&mut self, relay: &Ledger<S>) -> Received {
+	fn unpaired<S: Store>(
+		&mut self,
+		relay: &Ledger<S>,
+	) -> Result<Received, PairingError> {
 		self.current = None;
 		self.status = if self.pending.is_some() {
 			PairingStatus::Pairing
 		} else {
 			PairingStatus::Unpaired
 		};
-		Received::Unpaired {
-			orphaned_tokens: relay.forget(None),
-		}
+		Ok(Received::Unpaired {
+			orphaned_tokens: relay.forget(None)?,
+		})
 	}
 
 	fn adopt_pending(&mut self, counter: i64) -> Result<bool, PairingError> {

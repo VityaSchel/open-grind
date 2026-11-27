@@ -3,7 +3,7 @@ use std::collections::BTreeMap;
 
 use relay_protocol::{
 	generate_keys, Credential, Enrollment, Ledger, PushKind, RelayCommitment,
-	RelayKey, RelayRecord, Store,
+	RelayKey, RelayRecord, Store, Unwritten,
 };
 
 use super::*;
@@ -133,7 +133,7 @@ fn commitment() -> RelayCommitment {
 fn a_committed_pairing_reads_back_whole_through_another_store_on_the_same_group(
 ) {
 	let shared = Shared::new();
-	shared.ledger().commit(&commitment());
+	shared.ledger().commit(&commitment()).unwrap();
 
 	let extension = shared.ledger();
 	assert!(extension.paired());
@@ -204,7 +204,7 @@ fn a_store_written_before_app_keys_reads_back_unchanged() {
 		["fid:APA91bX"]
 	);
 	assert!(ledger.pending_delete().is_empty());
-	assert!(ledger.seen_before("aa"));
+	assert!(ledger.seen_before("aa").unwrap());
 	assert_eq!(ledger.store().long("last_resync_ts"), Some(NOW));
 	assert_eq!(
 		ledger.enrollment(),
@@ -238,7 +238,7 @@ fn the_first_edit_moves_a_store_written_before_app_keys_into_one_table() {
 	let shared = Shared::written_before_app_keys();
 	let ledger = shared.ledger();
 
-	assert!(!ledger.seen_before("bb"));
+	assert!(!ledger.seen_before("bb").unwrap());
 
 	assert_eq!(
 		shared.preferences.keys().into_iter().collect::<Vec<_>>(),
@@ -252,8 +252,8 @@ fn the_first_edit_moves_a_store_written_before_app_keys_into_one_table() {
 	);
 	assert!(ledger.paired());
 	assert_eq!(ledger.fcm_token().as_deref(), Some("fid:APA91bX"));
-	assert!(ledger.seen_before("aa"));
-	assert!(ledger.seen_before("bb"));
+	assert!(ledger.seen_before("aa").unwrap());
+	assert!(ledger.seen_before("bb").unwrap());
 	assert_eq!(
 		ledger.enrollment().unwrap().credential,
 		Credential::Auth(OLD_AUTH.to_owned())
@@ -276,7 +276,7 @@ fn the_first_edit_moves_a_store_written_before_app_keys_into_one_table() {
 #[test]
 fn a_pairing_held_by_app_key_reads_back_whole_without_a_destination() {
 	let shared = Shared::new();
-	shared.ledger().commit(&held_by_app_key());
+	shared.ledger().commit(&held_by_app_key()).unwrap();
 
 	assert_eq!(
 		shared.ledger().enrollment(),
@@ -301,11 +301,11 @@ fn a_new_commitment_keeps_only_its_own_credential_in_the_vault() {
 	let shared = Shared::new();
 	let accounts = || shared.vault.accounts().into_iter().collect::<Vec<_>>();
 
-	shared.ledger().commit(&commitment());
+	shared.ledger().commit(&commitment()).unwrap();
 	assert_eq!(accounts(), ["auth"]);
-	shared.ledger().commit(&held_by_app_key());
+	shared.ledger().commit(&held_by_app_key()).unwrap();
 	assert_eq!(accounts(), ["app_key"]);
-	shared.ledger().commit(&commitment());
+	shared.ledger().commit(&commitment()).unwrap();
 	assert_eq!(accounts(), ["auth"]);
 
 	assert_eq!(
@@ -317,14 +317,14 @@ fn a_new_commitment_keeps_only_its_own_credential_in_the_vault() {
 #[test]
 fn a_locked_vault_hides_the_app_key_and_forgetting_wipes_it() {
 	let shared = Shared::new();
-	shared.ledger().commit(&held_by_app_key());
+	shared.ledger().commit(&held_by_app_key()).unwrap();
 
 	shared.vault.lock();
 	assert_eq!(shared.ledger().enrollment(), None);
 	shared.vault.unlock();
 	assert!(shared.ledger().enrollment().is_some());
 
-	shared.ledger().forget(None);
+	shared.ledger().forget(None).unwrap();
 	assert_eq!(
 		shared.vault.accounts().into_iter().collect::<Vec<_>>(),
 		["orphaned_records"]
@@ -341,7 +341,7 @@ fn a_locked_vault_hides_the_app_key_and_forgetting_wipes_it() {
 #[test]
 fn the_auth_secret_lives_sealed_in_the_vault_and_nowhere_in_the_suite() {
 	let shared = Shared::new();
-	shared.ledger().commit(&commitment());
+	shared.ledger().commit(&commitment()).unwrap();
 
 	assert_sealed(
 		&shared,
@@ -363,11 +363,11 @@ fn the_auth_secret_lives_sealed_in_the_vault_and_nowhere_in_the_suite() {
 #[test]
 fn the_seen_ring_one_process_writes_stops_a_repeat_in_the_other() {
 	let shared = Shared::new();
-	shared.ledger().commit(&commitment());
+	shared.ledger().commit(&commitment()).unwrap();
 
-	assert!(!shared.ledger().seen_before("aa"));
-	assert!(shared.ledger().seen_before("aa"));
-	assert!(!shared.ledger().seen_before("bb"));
+	assert!(!shared.ledger().seen_before("aa").unwrap());
+	assert!(shared.ledger().seen_before("aa").unwrap());
+	assert!(!shared.ledger().seen_before("bb").unwrap());
 	assert_eq!(shared.store().string("seen").as_deref(), Some("aa,bb"));
 }
 
@@ -375,8 +375,8 @@ fn the_seen_ring_one_process_writes_stops_a_repeat_in_the_other() {
 fn registered_tokens_round_trip_as_a_list() {
 	let shared = Shared::new();
 	let ledger = shared.ledger();
-	ledger.commit(&commitment());
-	ledger.record_registered("fid:APA91bX");
+	ledger.commit(&commitment()).unwrap();
+	ledger.record_registered("fid:APA91bX").unwrap();
 
 	assert_eq!(
 		table(&shared).values.get("registered"),
@@ -403,12 +403,14 @@ fn forgetting_the_pairing_wipes_the_keys_and_the_ledger_but_keeps_the_settings()
 	store
 		.save_ua_keys(KeySlot::Setup, &generate_keys().unwrap())
 		.unwrap();
-	store.set_setup_relay_key(RelayKey::from_hex(RELAY_KEY).as_ref());
+	store
+		.set_setup_relay_key(RelayKey::from_hex(RELAY_KEY).as_ref())
+		.unwrap();
 	let ledger = shared.ledger();
-	ledger.commit(&commitment());
-	ledger.record_deleted("fid:APA91bX");
+	ledger.commit(&commitment()).unwrap();
+	ledger.record_deleted("fid:APA91bX").unwrap();
 
-	ledger.forget(None);
+	ledger.forget(None).unwrap();
 
 	assert_eq!(
 		shared.vault.accounts().into_iter().collect::<Vec<_>>(),
@@ -444,10 +446,10 @@ fn forgetting_the_pairing_wipes_the_keys_and_the_ledger_but_keeps_the_settings()
 #[test]
 fn an_edit_is_one_write_of_the_suite_whatever_it_seals() {
 	let shared = Shared::new();
-	shared.ledger().commit(&held_by_app_key());
+	shared.ledger().commit(&held_by_app_key()).unwrap();
 	let writes = shared.preferences.writes();
 
-	shared.ledger().commit(&commitment());
+	shared.ledger().commit(&commitment()).unwrap();
 
 	assert_eq!(shared.preferences.writes() - writes, 1);
 	assert_eq!(
@@ -459,11 +461,11 @@ fn an_edit_is_one_write_of_the_suite_whatever_it_seals() {
 #[test]
 fn an_edit_the_vault_refuses_changes_nothing_at_all() {
 	let shared = Shared::new();
-	shared.ledger().commit(&held_by_app_key());
+	shared.ledger().commit(&held_by_app_key()).unwrap();
 	let before = shared.contents();
 
 	shared.vault.lock();
-	shared.ledger().commit(&commitment());
+	assert_eq!(shared.ledger().commit(&commitment()), Err(Unwritten));
 	shared.vault.unlock();
 
 	assert_eq!(shared.contents(), before);
@@ -478,16 +480,21 @@ fn an_edit_the_vault_refuses_changes_nothing_at_all() {
 #[test]
 fn an_edit_killed_before_the_suite_write_leaves_the_last_pairing_whole() {
 	let shared = Shared::new();
-	shared.ledger().commit(&commitment());
+	shared.ledger().commit(&commitment()).unwrap();
 	let before = table(&shared);
 
 	shared.preferences.kill_writes();
 	let killed = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
-		shared.ledger().commit(&RelayCommitment {
-			instance: "relay-b".to_owned(),
-			credential: Credential::Auth("AAAAAAAAAAAAAAAAAAAAAA".to_owned()),
-			..commitment()
-		});
+		shared
+			.ledger()
+			.commit(&RelayCommitment {
+				instance: "relay-b".to_owned(),
+				credential: Credential::Auth(
+					"AAAAAAAAAAAAAAAAAAAAAA".to_owned(),
+				),
+				..commitment()
+			})
+			.unwrap();
 	}));
 	assert!(killed.is_err());
 	shared.preferences.revive();
@@ -500,7 +507,7 @@ fn an_edit_killed_before_the_suite_write_leaves_the_last_pairing_whole() {
 		Credential::Auth(AUTH_SECRET.to_owned())
 	);
 
-	ledger.commit(&held_by_app_key());
+	ledger.commit(&held_by_app_key()).unwrap();
 	assert_eq!(
 		shared.vault.accounts().into_iter().collect::<Vec<_>>(),
 		["app_key"]
@@ -511,10 +518,10 @@ fn an_edit_killed_before_the_suite_write_leaves_the_last_pairing_whole() {
 fn a_secret_written_again_moves_to_the_other_slot_and_the_old_one_goes() {
 	let shared = Shared::new();
 	let ledger = shared.ledger();
-	ledger.commit(&commitment());
+	ledger.commit(&commitment()).unwrap();
 	assert_eq!(table(&shared).sealed.get("auth"), Some(&Slot::Primary));
 
-	ledger.commit(&commitment());
+	ledger.commit(&commitment()).unwrap();
 	assert_eq!(table(&shared).sealed.get("auth"), Some(&Slot::Alternate));
 	assert_eq!(
 		shared.vault.accounts().into_iter().collect::<Vec<_>>(),
@@ -576,10 +583,12 @@ fn watched<'v, 's>(
 }
 
 fn put_auth(store: &impl Store, value: &str) {
-	store.edit(vec![Edit::PutString {
-		key: "auth".to_owned(),
-		value: value.to_owned(),
-	}]);
+	store
+		.edit(vec![Edit::PutString {
+			key: "auth".to_owned(),
+			value: value.to_owned(),
+		}])
+		.unwrap();
 }
 
 #[test]
@@ -614,11 +623,11 @@ fn a_reenroll_request_waits_for_the_app_to_clear_it() {
 	let shared = Shared::new();
 	assert!(!shared.store().reenroll_requested());
 
-	shared.store().set_reenroll_requested(true);
-	shared.store().set_reenroll_requested(true);
+	shared.store().set_reenroll_requested(true).unwrap();
+	shared.store().set_reenroll_requested(true).unwrap();
 	assert!(shared.store().reenroll_requested());
 
-	shared.store().set_reenroll_requested(false);
+	shared.store().set_reenroll_requested(false).unwrap();
 	assert!(!shared.store().reenroll_requested());
 	assert!(shared.store().keys().is_empty());
 }
@@ -627,10 +636,10 @@ fn a_reenroll_request_waits_for_the_app_to_clear_it() {
 fn forgetting_the_pairing_drops_its_reenroll_request() {
 	let shared = Shared::new();
 	let ledger = shared.ledger();
-	ledger.commit(&commitment());
-	ledger.store().set_reenroll_requested(true);
+	ledger.commit(&commitment()).unwrap();
+	ledger.store().set_reenroll_requested(true).unwrap();
 
-	ledger.forget(None);
+	ledger.forget(None).unwrap();
 
 	assert!(!shared.store().reenroll_requested());
 }
@@ -660,7 +669,9 @@ fn promoting_the_setup_keys_commits_them_and_clears_the_setup() {
 		.save_ua_keys(KeySlot::Committed, &generate_keys().unwrap())
 		.unwrap();
 	store.save_ua_keys(KeySlot::Setup, &setup).unwrap();
-	store.set_setup_relay_key(RelayKey::from_hex(RELAY_KEY).as_ref());
+	store
+		.set_setup_relay_key(RelayKey::from_hex(RELAY_KEY).as_ref())
+		.unwrap();
 
 	assert_eq!(store.promote_setup_keys(), Ok(true));
 
@@ -702,7 +713,7 @@ fn a_secret_sealed_by_another_install_reads_as_absent_yet_is_still_wiped() {
 
 	assert!(matches!(reinstalled.ua_keys(KeySlot::Committed), Ok(None)));
 	assert!(reinstalled.keys().contains("ua_key"));
-	Ledger::new(reinstalled, || NOW).forget(None);
+	Ledger::new(reinstalled, || NOW).forget(None).unwrap();
 	assert!(shared.vault.accounts().is_empty());
 }
 
@@ -741,9 +752,9 @@ fn erasing_removes_every_push_value_and_secret_and_nothing_else() {
 		.store()
 		.save_ua_keys(KeySlot::Committed, &generate_keys().unwrap())
 		.unwrap();
-	shared.ledger().commit(&commitment());
-	shared.ledger().commit(&commitment());
-	shared.store().set_reenroll_requested(true);
+	shared.ledger().commit(&commitment()).unwrap();
+	shared.ledger().commit(&commitment()).unwrap();
+	shared.store().set_reenroll_requested(true).unwrap();
 
 	shared.store().erase().unwrap();
 
@@ -751,5 +762,37 @@ fn erasing_removes_every_push_value_and_secret_and_nothing_else() {
 	assert_eq!(
 		shared.preferences.keys().into_iter().collect::<Vec<_>>(),
 		["theme"]
+	);
+}
+
+#[test]
+fn forgetting_a_pairing_whose_record_cannot_be_sealed_still_forgets_it() {
+	let shared = Shared::new();
+	shared.ledger().commit(&commitment()).unwrap();
+
+	shared.vault.refuse_writes();
+	assert_eq!(shared.ledger().forget(None), Ok(true));
+
+	let ledger = shared.ledger();
+	assert!(!ledger.paired());
+	assert_eq!(ledger.orphaned_records(), Default::default());
+}
+
+#[test]
+fn forgetting_with_a_locked_vault_still_forgets_the_pairing() {
+	let shared = Shared::new();
+	shared.ledger().commit(&held_by_app_key()).unwrap();
+
+	shared.vault.lock();
+	assert_eq!(shared.ledger().forget(None), Ok(true));
+	shared.vault.unlock();
+
+	let ledger = shared.ledger();
+	assert!(!ledger.paired());
+	assert_eq!(ledger.enrollment(), None);
+	assert_eq!(ledger.orphaned_records(), Default::default());
+	assert_eq!(
+		ledger.orphans().map(|orphans| orphans.tokens),
+		Some(["fid:APA91bX".to_owned()].into())
 	);
 }

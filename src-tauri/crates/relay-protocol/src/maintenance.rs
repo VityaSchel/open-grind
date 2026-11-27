@@ -1,4 +1,6 @@
-use crate::ledger::{Ledger, RelayBreak, RelayRecord, RelayTarget, Store};
+use crate::ledger::{
+	Ledger, RelayBreak, RelayRecord, RelayTarget, Store, Unwritten,
+};
 use crate::registrar::RelayOutcome;
 use crate::stop::{KillSwitch, Shutdown, Stop};
 
@@ -113,10 +115,17 @@ impl<'a, S: Store, D: Shutdown> Maintenance<'a, S, D> {
 				self.put_off(after_seconds)
 			}
 		};
-		if upkeep != Upkeep::Retry {
-			ledger.record_checked();
+		match upkeep {
+			Upkeep::Retry => Upkeep::Retry,
+			Upkeep::Stop(stop) => {
+				ledger.record_checked().ok();
+				Upkeep::Stop(stop)
+			}
+			upkeep => match ledger.record_checked() {
+				Ok(()) => upkeep,
+				Err(Unwritten) => Upkeep::Retry,
+			},
 		}
-		upkeep
 	}
 
 	pub fn unenrolls(&self) -> Unenrolls<'a, S> {
@@ -128,10 +137,10 @@ impl<'a, S: Store, D: Shutdown> Maintenance<'a, S, D> {
 	}
 
 	fn adopted(&self, target: &RelayTarget, token: &str) -> Upkeep {
-		if self.ledger().adopt_token(target, token) {
-			Upkeep::Register
-		} else {
-			Upkeep::Done
+		match self.ledger().adopt_token(target, token) {
+			Ok(true) => Upkeep::Register,
+			Ok(false) => Upkeep::Done,
+			Err(Unwritten) => Upkeep::Retry,
 		}
 	}
 
@@ -144,18 +153,18 @@ impl<'a, S: Store, D: Shutdown> Maintenance<'a, S, D> {
 	}
 
 	fn broken(&self, target: &RelayTarget, reason: RelayBreak) -> Upkeep {
-		self.ledger().mark_broken_of(
-			reason,
-			&target.instance,
-			&target.profile_id,
-		);
-		Upkeep::Done
+		match self.ledger().break_served(target, reason) {
+			Ok(()) => Upkeep::Done,
+			Err(Unwritten) => Upkeep::Retry,
+		}
 	}
 
 	fn put_off(&self, after_seconds: Option<i64>) -> Upkeep {
-		self.ledger().put_off_check(
-			after_seconds.unwrap_or(0).max(CHECK_SPACING_SECONDS),
-		);
+		self.ledger()
+			.put_off_check(
+				after_seconds.unwrap_or(0).max(CHECK_SPACING_SECONDS),
+			)
+			.ok();
 		Upkeep::Retry
 	}
 }
@@ -195,7 +204,11 @@ impl<'a, S: Store> Unenrolls<'a, S> {
 			UnenrollAnswer::Done
 			| UnenrollAnswer::Gone
 			| UnenrollAnswer::CredentialRejected
-			| UnenrollAnswer::Refused => self.ledger.record_unenrolled(record),
+			| UnenrollAnswer::Refused => {
+				if self.ledger.record_unenrolled(record).is_err() {
+					self.retry = true;
+				}
+			}
 		}
 	}
 

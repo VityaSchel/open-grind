@@ -93,16 +93,18 @@ impl Phone {
 	}
 
 	fn commit(&self) {
-		self.ledger().commit(&RelayCommitment {
-			instance: "relay-a".to_owned(),
-			relay_key_hex: REFERENCE_PUBLIC.to_owned(),
-			profile_id: "222".to_owned(),
-			fcm_token: Some("fid:APA91bX".to_owned()),
-			to: Some("5f2c9a0e".to_owned()),
-			p256dh: self.keys.p256dh(),
-			credential: Credential::Auth(self.keys.auth()),
-			resync_ts: NOW,
-		});
+		self.ledger()
+			.commit(&RelayCommitment {
+				instance: "relay-a".to_owned(),
+				relay_key_hex: REFERENCE_PUBLIC.to_owned(),
+				profile_id: "222".to_owned(),
+				fcm_token: Some("fid:APA91bX".to_owned()),
+				to: Some("5f2c9a0e".to_owned()),
+				p256dh: self.keys.p256dh(),
+				credential: Credential::Auth(self.keys.auth()),
+				resync_ts: NOW,
+			})
+			.unwrap();
 	}
 
 	fn in_setup() -> (Phone, UaKeys) {
@@ -111,7 +113,8 @@ impl Phone {
 		let store = phone.app();
 		store.save_ua_keys(KeySlot::Setup, &setup).unwrap();
 		store
-			.set_setup_relay_key(RelayKey::from_hex(REFERENCE_PUBLIC).as_ref());
+			.set_setup_relay_key(RelayKey::from_hex(REFERENCE_PUBLIC).as_ref())
+			.unwrap();
 		(phone, setup)
 	}
 
@@ -301,7 +304,8 @@ fn a_proof_for_the_committed_keys_arrives_while_the_pairing_is_broken() {
 	let phone = Phone::paired();
 	phone
 		.ledger()
-		.mark_broken(RelayBreak::EndpointChanged, "relay-a", None);
+		.mark_broken(RelayBreak::EndpointChanged, "relay-a", None)
+		.unwrap();
 	let proof = json!({"type": "proof", "ts": NOW, "code": PROOF_CODE});
 
 	assert_eq!(
@@ -484,7 +488,7 @@ fn a_reenroll_is_quiet_and_flagged_once_however_often_it_is_replayed() {
 	);
 	assert!(phone.app().reenroll_requested());
 
-	phone.app().set_reenroll_requested(false);
+	phone.app().set_reenroll_requested(false).unwrap();
 	assert_eq!(
 		phone.receive_at(Arrival {
 			record: Some(&record),
@@ -598,7 +602,8 @@ fn a_push_to_a_broken_pairing_is_quiet() {
 	let phone = Phone::paired();
 	phone
 		.ledger()
-		.mark_broken(RelayBreak::AccountChanged, "relay-a", None);
+		.mark_broken(RelayBreak::AccountChanged, "relay-a", None)
+		.unwrap();
 
 	assert_eq!(
 		phone.receive(Some(&pushed(&phone, message_data()))),
@@ -738,7 +743,7 @@ fn a_dismissal_covers_only_the_notifications_it_names() {
 fn an_unfinished_stop_quiets_every_message_until_the_app_finishes_it() {
 	for stop in [Stop::Unverified, Stop::Outdated] {
 		let phone = Phone::paired();
-		phone.ledger().begin_stop(stop);
+		phone.ledger().begin_stop(stop).unwrap();
 
 		for message in [
 			push(message_data()),
@@ -753,7 +758,7 @@ fn an_unfinished_stop_quiets_every_message_until_the_app_finishes_it() {
 		}
 		assert!(!phone.app().reenroll_requested(), "{stop:?}");
 
-		phone.ledger().end_stop();
+		phone.ledger().end_stop().unwrap();
 		assert!(
 			matches!(
 				phone.receive(Some(&pushed(&phone, message_data()))),

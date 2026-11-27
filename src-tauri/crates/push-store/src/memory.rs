@@ -7,11 +7,16 @@ use crate::backends::{Preference, Preferences, Unavailable, Vault};
 pub struct MemoryVault {
 	items: RefCell<BTreeMap<String, Vec<u8>>>,
 	locked: Cell<bool>,
+	read_only: Cell<bool>,
 }
 
 impl MemoryVault {
 	pub fn lock(&self) {
 		self.locked.set(true);
+	}
+
+	pub fn refuse_writes(&self) {
+		self.read_only.set(true);
 	}
 
 	pub fn unlock(&self) {
@@ -43,6 +48,9 @@ impl Vault for MemoryVault {
 
 	fn write(&self, account: &str, secret: &[u8]) -> Result<(), Unavailable> {
 		self.available()?;
+		if self.read_only.get() {
+			return Err(Unavailable);
+		}
 		self.items
 			.borrow_mut()
 			.insert(account.to_owned(), secret.to_vec());
