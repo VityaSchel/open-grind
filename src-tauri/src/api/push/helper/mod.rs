@@ -1,0 +1,113 @@
+#[cfg(target_os = "ios")]
+mod ios;
+#[cfg(any(
+	target_os = "android",
+	target_os = "linux",
+	target_os = "macos",
+	target_os = "windows"
+))]
+mod not_applicable;
+#[cfg(any(target_os = "ios", test))]
+mod rules;
+
+#[cfg(target_os = "ios")]
+use ios as backend;
+#[cfg(target_os = "ios")]
+pub use ios::install;
+#[cfg(any(
+	target_os = "android",
+	target_os = "linux",
+	target_os = "macos",
+	target_os = "windows"
+))]
+use not_applicable as backend;
+
+use serde::Serialize;
+use tauri::AppHandle;
+
+use crate::error::AppError;
+
+pub const STATE_EVENT: &str = "push-helper-state";
+pub const STOPPED_EVENT: &str = "push-helper-stopped";
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub enum HelperState {
+	NotApplicable,
+	Unavailable,
+	NotInstalled,
+	Off,
+	Pairing,
+	Paired,
+	PairAgain,
+	Stopped,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize)]
+pub struct HelperStatePayload {
+	pub state: HelperState,
+}
+
+impl From<HelperState> for HelperStatePayload {
+	fn from(state: HelperState) -> HelperStatePayload {
+		HelperStatePayload { state }
+	}
+}
+
+#[tauri::command]
+pub async fn push_helper_state(app: AppHandle) -> HelperStatePayload {
+	backend::state(&app).await.into()
+}
+
+#[tauri::command]
+pub async fn push_helper_turn_on(
+	app: AppHandle,
+) -> Result<HelperStatePayload, AppError> {
+	Ok(backend::turn_on(&app).await?.into())
+}
+
+#[tauri::command]
+pub async fn push_helper_cancel(
+	app: AppHandle,
+) -> Result<HelperStatePayload, AppError> {
+	Ok(backend::cancel(&app).await?.into())
+}
+
+#[tauri::command]
+pub async fn push_helper_turn_off(
+	app: AppHandle,
+) -> Result<HelperStatePayload, AppError> {
+	Ok(backend::turn_off(&app).await?.into())
+}
+
+#[cfg(test)]
+mod tests {
+	use serde_json::json;
+
+	use super::*;
+
+	#[test]
+	fn every_state_reaches_the_frontend_by_its_camel_case_name() {
+		for (state, wire) in [
+			(HelperState::NotApplicable, "notApplicable"),
+			(HelperState::Unavailable, "unavailable"),
+			(HelperState::NotInstalled, "notInstalled"),
+			(HelperState::Off, "off"),
+			(HelperState::Pairing, "pairing"),
+			(HelperState::Paired, "paired"),
+			(HelperState::PairAgain, "pairAgain"),
+			(HelperState::Stopped, "stopped"),
+		] {
+			assert_eq!(
+				serde_json::to_value(HelperStatePayload::from(state)).unwrap(),
+				json!({ "state": wire })
+			);
+		}
+	}
+
+	#[test]
+	fn the_events_carry_the_names_the_frontend_listens_for() {
+		assert_eq!(STATE_EVENT, "push-helper-state");
+		assert_eq!(STOPPED_EVENT, "push-helper-stopped");
+	}
+}

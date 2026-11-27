@@ -46,6 +46,7 @@ serde_json = "1"
 
 [dev-dependencies]
 boring2 = "4.15.11"
+push-helper-link = { path = "crates/push-helper-link" }
 relay-protocol = { path = "crates/relay-protocol" }
 tauri = { version = "2", features = ["test"] }
 tokio = { version = "1", features = ["net", "io-util", "rt-multi-thread", "test-util"] }
@@ -93,7 +94,11 @@ objc2-image-io = { version = "0.3", default-features = false, features = ["std",
 [target.'cfg(target_os = "ios")'.dependencies]
 apple-native-keyring-store = { version = "1.0.1", features = ["keychain", "protected"] }
 boring2 = "4.15.11"
+push-client = { path = "crates/push-client" }
+push-helper-link = { path = "crates/push-helper-link" }
 push-store = { path = "crates/push-store" }
+relay-protocol = { path = "crates/relay-protocol" }
+tao = { version = "0.35", default-features = false }
 objc2-foundation = { version = "0.3", default-features = false, features = ["std", "block2", "NSArray", "NSBundle", "NSCalendar", "NSDate", "NSDateFormatter", "NSDictionary", "NSError", "NSFormatter", "NSItemProvider", "NSLocale", "NSNotification", "NSObjCRuntime", "NSOperation", "NSProcessInfo", "NSProgress", "NSRunLoop", "NSString", "NSURL", "NSUserDefaults", "NSValue"] }
 objc2-photos-ui = { version = "0.3", default-features = false, features = ["std", "PHPicker"] }
 objc2-ui-kit = { version = "0.3", default-features = false, features = ["std", "block2", "objc2-core-foundation", "UIAction", "UIAccessibility", "UIApplication", "UIBarButtonItem", "UIBarItem", "UIColor", "UIEvent", "UIFeedbackGenerator", "UIGeometry", "UIGestureRecognizer", "UIImpactFeedbackGenerator", "UIInterface", "UIMenuElement", "UINavigationController", "UINavigationItem", "UIPanGestureRecognizer", "UIPresentationController", "UIResponder", "UIScreen", "UIScreenEdgePanGestureRecognizer", "UIScrollView", "UISwipeGestureRecognizer", "UITouch", "UIView", "UIViewController", "UIViewControllerTransitionCoordinator", "UIWindow"] }

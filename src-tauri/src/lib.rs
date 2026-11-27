@@ -322,6 +322,10 @@ pub fn run() {
             api::push::push_take_deeplink,
             api::push::push_deeplink_pending,
             api::push::push_watch,
+            api::push::helper::push_helper_state,
+            api::push::helper::push_helper_turn_on,
+            api::push::helper::push_helper_cancel,
+            api::push::helper::push_helper_turn_off,
             storage::storage_backend,
             api::rest::request,
             api::rest::fetch_external,
@@ -597,6 +601,8 @@ pub fn run() {
                 .expect("client already set");
 
             api::ws::spawn_ws_task(app.handle().clone());
+            #[cfg(target_os = "ios")]
+            api::push::helper::install(app.handle());
 
             Ok(())
         })

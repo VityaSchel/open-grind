@@ -1,0 +1,328 @@
+use std::time::Duration;
+
+use push_client::{Credential, PushError, Record, Registration, Transient};
+use push_helper_link::{HelperView, LookupAnswer, Route};
+use relay_protocol::Enrollment;
+
+use super::HelperState;
+
+const OFFICIAL_BUNDLE_IDENTIFIER: &str = "org.opengrind.app";
+const SCHEME_SEPARATOR: &str = "://";
+const AUTHORITY_END: [char; 3] = ['/', '?', '#'];
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(super) enum Availability {
+	NotApplicable,
+	Unavailable,
+	Available { installed: bool, view: HelperView },
+}
+
+pub(super) fn is_self_signed(bundle_identifier: Option<&str>) -> bool {
+	bundle_identifier
+		.is_some_and(|identifier| identifier != OFFICIAL_BUNDLE_IDENTIFIER)
+}
+
+pub(super) fn state_of(availability: Availability) -> HelperState {
+	match availability {
+		Availability::NotApplicable => HelperState::NotApplicable,
+		Availability::Unavailable => HelperState::Unavailable,
+		Availability::Available {
+			installed: false,
+			view: HelperView::Off,
+		} => HelperState::NotInstalled,
+		Availability::Available { view, .. } => match view {
+			HelperView::Off => HelperState::Off,
+			HelperView::Pairing => HelperState::Pairing,
+			HelperView::Paired => HelperState::Paired,
+			HelperView::PairAgain => HelperState::PairAgain,
+			HelperView::Stopped => HelperState::Stopped,
+		},
+	}
+}
+
+pub(super) fn is_helper_answer(url: &str) -> bool {
+	let route = Route::PushHelper;
+	url.strip_prefix(route.scheme())
+		.and_then(|rest| rest.strip_prefix(SCHEME_SEPARATOR))
+		.and_then(|rest| rest.split(AUTHORITY_END).next())
+		.is_some_and(|host| host == route.host())
+}
+
+pub(super) fn helper_record(enrollment: Enrollment) -> Option<Record> {
+	let Enrollment {
+		p256dh, credential, ..
+	} = enrollment;
+	match credential {
+		credential @ Credential::AppKey(_) => {
+			Some(Record { p256dh, credential })
+		}
+		Credential::Auth(_) => None,
+	}
+}
+
+pub(super) fn lookup_answer(
+	looked_up: Result<Registration, PushError>,
+) -> LookupAnswer {
+	match looked_up {
+		Ok(Registration::Ready(token)) => LookupAnswer::Ready(token),
+		Ok(Registration::Registering) => LookupAnswer::Registering,
+		Ok(Registration::Rejected) => LookupAnswer::Rejected,
+		Err(PushError::Gone) => LookupAnswer::Gone,
+		Err(PushError::CredentialRejected) => LookupAnswer::CredentialRejected,
+		Err(PushError::Verification(_)) => LookupAnswer::Verification,
+		Err(PushError::Transient(
+			Transient::RateLimited { retry_after }
+			| Transient::Unavailable { retry_after },
+		)) => LookupAnswer::Transient {
+			retry_after_seconds: retry_after.and_then(whole_seconds),
+		},
+		Err(
+			PushError::Transient(
+				Transient::Network
+				| Transient::Timeout
+				| Transient::Tls
+				| Transient::Gate(_)
+				| Transient::ServerError { .. }
+				| Transient::UnexpectedStatus { .. }
+				| Transient::MalformedResponse,
+			)
+			| PushError::DestinationRejected
+			| PushError::Request(_)
+			| PushError::Conflict(_),
+		) => LookupAnswer::Transient {
+			retry_after_seconds: None,
+		},
+	}
+}
+
+fn whole_seconds(duration: Duration) -> Option<i64> {
+	i64::try_from(duration.as_secs()).ok()
+}
+
+#[cfg(test)]
+mod tests {
+	use push_client::{
+		Claim, Conflict, GateFailure, RequestFault, VerificationFailure,
+	};
+
+	use super::*;
+
+	const TAURI_IOS_CONF: &str =
+		include_str!("../../../../tauri.ios.conf.json");
+
+	#[test]
+	fn the_official_bundle_identifier_is_the_one_the_ios_build_signs() {
+		let conf: serde_json::Value =
+			serde_json::from_str(TAURI_IOS_CONF).unwrap();
+		assert_eq!(conf["identifier"], OFFICIAL_BUNDLE_IDENTIFIER);
+	}
+
+	#[test]
+	fn only_a_bundle_with_another_identifier_is_self_signed() {
+		assert!(!is_self_signed(Some("org.opengrind.app")));
+		assert!(is_self_signed(Some("com.example.opengrind")));
+		assert!(is_self_signed(Some("org.opengrind.app.sideload")));
+		assert!(!is_self_signed(None));
+	}
+
+	#[test]
+	fn every_view_of_an_available_helper_is_shown_as_its_own_state() {
+		for (view, state) in [
+			(HelperView::Off, HelperState::Off),
+			(HelperView::Pairing, HelperState::Pairing),
+			(HelperView::Paired, HelperState::Paired),
+			(HelperView::PairAgain, HelperState::PairAgain),
+			(HelperView::Stopped, HelperState::Stopped),
+		] {
+			assert_eq!(
+				state_of(Availability::Available {
+					installed: true,
+					view,
+				}),
+				state
+			);
+		}
+	}
+
+	#[test]
+	fn a_missing_helper_shows_as_not_installed_only_while_nothing_is_paired() {
+		assert_eq!(
+			state_of(Availability::Available {
+				installed: false,
+				view: HelperView::Off,
+			}),
+			HelperState::NotInstalled
+		);
+		for (view, state) in [
+			(HelperView::Pairing, HelperState::Pairing),
+			(HelperView::Paired, HelperState::Paired),
+			(HelperView::PairAgain, HelperState::PairAgain),
+			(HelperView::Stopped, HelperState::Stopped),
+		] {
+			assert_eq!(
+				state_of(Availability::Available {
+					installed: false,
+					view,
+				}),
+				state
+			);
+		}
+	}
+
+	#[test]
+	fn a_build_without_the_helper_or_its_storage_says_so() {
+		assert_eq!(
+			state_of(Availability::NotApplicable),
+			HelperState::NotApplicable
+		);
+		assert_eq!(
+			state_of(Availability::Unavailable),
+			HelperState::Unavailable
+		);
+	}
+
+	#[test]
+	fn only_the_push_helper_host_of_the_app_scheme_is_a_helper_answer() {
+		for url in [
+			"opengrind://push-helper?v=1&m=AAAA",
+			"opengrind://push-helper",
+			"opengrind://push-helper/extra?v=1",
+			"opengrind://push-helper#fragment",
+		] {
+			assert!(is_helper_answer(url), "{url} was not routed");
+		}
+		for url in [
+			"opengrind://push?action=inbox",
+			"opengrind://push-helpers?v=1",
+			"opengrind://push-helpe?v=1",
+			"opengrind-notifications://push-helper?v=1",
+			"opengrind:push-helper?v=1",
+			"https://push-helper?v=1",
+			"",
+		] {
+			assert!(!is_helper_answer(url), "{url} was routed");
+		}
+	}
+
+	fn enrollment(credential: Credential) -> Enrollment {
+		Enrollment {
+			to: None,
+			p256dh: "BPublicKey".to_owned(),
+			credential,
+		}
+	}
+
+	#[test]
+	fn a_helper_enrollment_is_looked_up_with_its_app_key() {
+		let record =
+			helper_record(enrollment(Credential::AppKey("app-key".to_owned())))
+				.unwrap();
+		assert_eq!(record.p256dh, "BPublicKey");
+		assert!(record.credential == Credential::AppKey("app-key".to_owned()));
+	}
+
+	#[test]
+	fn an_enrollment_made_with_auth_is_not_the_helpers() {
+		assert!(
+			helper_record(enrollment(Credential::Auth("auth".to_owned())))
+				.is_none()
+		);
+	}
+
+	#[test]
+	fn every_registration_maps_to_its_own_answer() {
+		assert_eq!(
+			lookup_answer(Ok(Registration::Ready("token".to_owned()))),
+			LookupAnswer::Ready("token".to_owned())
+		);
+		assert_eq!(
+			lookup_answer(Ok(Registration::Registering)),
+			LookupAnswer::Registering
+		);
+		assert_eq!(
+			lookup_answer(Ok(Registration::Rejected)),
+			LookupAnswer::Rejected
+		);
+	}
+
+	#[test]
+	fn a_missing_record_and_a_refused_credential_stay_apart() {
+		assert_eq!(lookup_answer(Err(PushError::Gone)), LookupAnswer::Gone);
+		assert_eq!(
+			lookup_answer(Err(PushError::CredentialRejected)),
+			LookupAnswer::CredentialRejected
+		);
+	}
+
+	#[test]
+	fn every_failed_verification_is_a_verification_answer() {
+		for failure in [
+			VerificationFailure::Claim(Claim::ImageDigest),
+			VerificationFailure::KeysBinding,
+			VerificationFailure::DigestNotAllowed,
+			VerificationFailure::KeysMismatch,
+		] {
+			assert_eq!(
+				lookup_answer(Err(PushError::Verification(failure))),
+				LookupAnswer::Verification
+			);
+		}
+	}
+
+	#[test]
+	fn a_retry_delay_from_the_server_is_kept_in_whole_seconds() {
+		for transient in [
+			Transient::RateLimited {
+				retry_after: Some(Duration::from_millis(120_900)),
+			},
+			Transient::Unavailable {
+				retry_after: Some(Duration::from_secs(120)),
+			},
+		] {
+			assert_eq!(
+				lookup_answer(Err(PushError::Transient(transient))),
+				LookupAnswer::Transient {
+					retry_after_seconds: Some(120),
+				}
+			);
+		}
+		for transient in [
+			Transient::RateLimited { retry_after: None },
+			Transient::Unavailable { retry_after: None },
+		] {
+			assert_eq!(
+				lookup_answer(Err(PushError::Transient(transient))),
+				LookupAnswer::Transient {
+					retry_after_seconds: None,
+				}
+			);
+		}
+	}
+
+	#[test]
+	fn every_other_failure_is_transient_without_a_delay() {
+		for error in [
+			PushError::Transient(Transient::Network),
+			PushError::Transient(Transient::Timeout),
+			PushError::Transient(Transient::Tls),
+			PushError::Transient(Transient::Gate(GateFailure::Expired)),
+			PushError::Transient(Transient::ServerError { status: 500 }),
+			PushError::Transient(Transient::UnexpectedStatus { status: 302 }),
+			PushError::Transient(Transient::MalformedResponse),
+			PushError::DestinationRejected,
+			PushError::Request(RequestFault::Malformed),
+			PushError::Request(RequestFault::TooLarge),
+			PushError::Request(RequestFault::Unexpected { status: 418 }),
+			PushError::Conflict(Conflict::Exists),
+			PushError::Conflict(Conflict::DestinationFull),
+		] {
+			assert_eq!(
+				lookup_answer(Err(error)),
+				LookupAnswer::Transient {
+					retry_after_seconds: None,
+				},
+				"{error:?}"
+			);
+		}
+	}
+}
