@@ -3,7 +3,15 @@ import { listen } from "@tauri-apps/api/event";
 import z from "zod";
 
 const STATE_EVENT = "push-helper-state";
-const STOPPED_EVENT = "push-helper-stopped";
+
+const HELPER_NOTICES = ["stopped", "outdated"] as const;
+
+export type HelperNotice = (typeof HELPER_NOTICES)[number];
+
+const NOTICE_EVENTS = {
+	stopped: "push-helper-stopped",
+	outdated: "push-helper-outdated",
+} as const satisfies Record<HelperNotice, string>;
 
 const helperStateSchema = z.enum([
 	"notApplicable",
@@ -14,6 +22,7 @@ const helperStateSchema = z.enum([
 	"paired",
 	"pairAgain",
 	"stopped",
+	"outdated",
 ]);
 
 export type HelperState = z.infer<typeof helperStateSchema>;
@@ -50,7 +59,13 @@ export function followHelperState(
 	return () => void unlisten.then((stop) => stop());
 }
 
-export function followHelperStops(handler: () => void): () => void {
-	const unlisten = listen(STOPPED_EVENT, () => handler());
-	return () => void unlisten.then((stop) => stop());
+export function followHelperNotices(
+	handler: (notice: HelperNotice) => void,
+): () => void {
+	const unlistens = HELPER_NOTICES.map((notice) =>
+		listen(NOTICE_EVENTS[notice], () => handler(notice)),
+	);
+	return () => {
+		for (const unlisten of unlistens) void unlisten.then((stop) => stop());
+	};
 }

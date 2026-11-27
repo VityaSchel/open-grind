@@ -23,11 +23,9 @@ const mocks = vi.hoisted(() => ({
 	turnOffHelper: vi.fn<() => Promise<HelperState>>(),
 	followHelperState:
 		vi.fn<(handler: (state: HelperState) => void) => () => void>(),
-	followHelperStops: vi.fn<(handler: () => void) => () => void>(),
+	followHelperNotices: vi.fn(),
 	stopFollowingState: vi.fn(),
-	stopFollowingStops: vi.fn(),
 	showErrorToast: vi.fn(),
-	toastError: vi.fn(),
 	openExternalLink: vi.fn(),
 }));
 
@@ -37,18 +35,18 @@ vi.mock("#lib/push/helper.ts", () => ({
 	cancelHelperPairing: mocks.cancelHelperPairing,
 	turnOffHelper: mocks.turnOffHelper,
 	followHelperState: mocks.followHelperState,
-	followHelperStops: mocks.followHelperStops,
+	followHelperNotices: mocks.followHelperNotices,
 }));
 vi.mock("#lib/api/error-toast.ts", () => ({
 	showErrorToast: mocks.showErrorToast,
 }));
-vi.mock("svelte-sonner", () => ({ toast: { error: mocks.toastError } }));
 vi.mock("#lib/platform/link-opener.ts", () => ({
 	openExternalLink: mocks.openExternalLink,
 }));
 
 const STOPPED =
 	"Fast Mode stopped because Open Grind’s server failed its security check.";
+const OUTDATED = "Update Open Grind to keep Fast Mode notifications.";
 const GUIDE = "https://opengrind.org/guides/notifications#ios";
 
 const rows: [HelperState, string | null, string | null][] = [
@@ -64,6 +62,7 @@ const rows: [HelperState, string | null, string | null][] = [
 	["paired", "Delivered by Open Grind Notifications", "Turn off"],
 	["pairAgain", null, "Pair again"],
 	["stopped", STOPPED, "Turn on again"],
+	["outdated", OUTDATED, "Turn on again"],
 ];
 
 const commands = [
@@ -72,6 +71,7 @@ const commands = [
 	["paired", "Turn off", mocks.turnOffHelper],
 	["pairAgain", "Pair again", mocks.turnOnHelper],
 	["stopped", "Turn on again", mocks.turnOnHelper],
+	["outdated", "Turn on again", mocks.turnOnHelper],
 ] as const;
 
 function shown(state: HelperState) {
@@ -85,12 +85,6 @@ function publishState(state: HelperState): void {
 	handler(state);
 }
 
-function stopHelper(): void {
-	const handler = mocks.followHelperStops.mock.lastCall?.[0];
-	if (handler === undefined) throw new Error("Nothing follows the stops");
-	handler();
-}
-
 function busy(button: HTMLElement): boolean {
 	return (
 		button.matches(":disabled") &&
@@ -102,7 +96,6 @@ function busy(button: HTMLElement): boolean {
 beforeEach(() => {
 	vi.resetAllMocks();
 	mocks.followHelperState.mockReturnValue(mocks.stopFollowingState);
-	mocks.followHelperStops.mockReturnValue(mocks.stopFollowingStops);
 	mocks.helperState.mockResolvedValue("off");
 });
 
@@ -142,7 +135,7 @@ describe("the helper Fast Mode row", () => {
 		expect(cancel.matches(":disabled")).toBe(false);
 	});
 
-	it.each(["off", "paired", "pairAgain", "stopped"] as const)(
+	it.each(["off", "paired", "pairAgain", "stopped", "outdated"] as const)(
 		"shows no spinner in %s",
 		(state) => {
 			shown(state);
@@ -160,7 +153,7 @@ describe("the helper Fast Mode row", () => {
 		expect(mocks.openExternalLink).toHaveBeenCalledExactlyOnceWith(GUIDE);
 	});
 
-	it.each(["unavailable", "off", "paired", "stopped"] as const)(
+	it.each(["unavailable", "off", "paired", "stopped", "outdated"] as const)(
 		"links no guide in %s",
 		(state) => {
 			shown(state);
@@ -225,6 +218,7 @@ describe("the helper Fast Mode actions", () => {
 		["off", "Turn on"],
 		["pairAgain", "Pair again"],
 		["stopped", "Turn on again"],
+		["outdated", "Turn on again"],
 	] as const)(
 		"says Fast Mode couldn’t turn on when %s’s %s fails and reads the state again",
 		async (state, label) => {
@@ -298,27 +292,27 @@ describe("the helper events", () => {
 		expect(
 			screen.getByRole("button", { name: "Turn on again" }),
 		).toBeTruthy();
+		publishState("outdated");
+
+		expect(await screen.findByText(OUTDATED)).toBeTruthy();
+		expect(screen.queryByText(STOPPED)).toBeNull();
+		expect(
+			screen.getByRole("button", { name: "Turn on again" }),
+		).toBeTruthy();
 	});
 
-	it("shows one error toast each time Fast Mode stops", () => {
+	it("leaves the stopped and outdated toasts to the app-wide watch", () => {
 		shown("paired");
 
-		stopHelper();
-		stopHelper();
-
-		expect(mocks.toastError.mock.calls).toEqual([
-			[STOPPED, { id: "push-helper-stopped" }],
-			[STOPPED, { id: "push-helper-stopped" }],
-		]);
+		expect(mocks.followHelperNotices).not.toHaveBeenCalled();
 	});
 
-	it("stops following both events once it leaves", () => {
+	it("stops following the state once it leaves", () => {
 		shown("off");
 
 		cleanup();
 
 		expect(mocks.stopFollowingState).toHaveBeenCalledOnce();
-		expect(mocks.stopFollowingStops).toHaveBeenCalledOnce();
 	});
 });
 
@@ -341,13 +335,4 @@ describe("the helper Fast Mode copy", () => {
 				expect(element.textContent.trim()).toMatch(PSEUDO_MESSAGE);
 		},
 	);
-
-	it("words the stopped toast in the active locale", async () => {
-		shown("paired");
-
-		await setLocale({ locale: "en-XA" });
-		stopHelper();
-
-		expect(mocks.toastError.mock.lastCall?.[0]).toMatch(PSEUDO_MESSAGE);
-	});
 });

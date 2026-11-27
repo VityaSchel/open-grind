@@ -2,8 +2,8 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 
 import {
 	cancelHelperPairing,
+	followHelperNotices,
 	followHelperState,
-	followHelperStops,
 	helperState,
 	turnOffHelper,
 	turnOnHelper,
@@ -28,6 +28,7 @@ const STATES = [
 	"paired",
 	"pairAgain",
 	"stopped",
+	"outdated",
 ] as const;
 
 const COMMANDS = [
@@ -118,32 +119,47 @@ describe("following the helper state", () => {
 	});
 });
 
-describe("following helper stops", () => {
-	it("calls the handler on every stop", () => {
+describe("following helper notices", () => {
+	it("names each notice Rust sends", () => {
 		const handler = vi.fn();
-		followHelperStops(handler);
+		followHelperNotices(handler);
 
 		deliver({ event: "push-helper-stopped" });
+		deliver({ event: "push-helper-outdated" });
 		deliver({ event: "push-helper-stopped" });
 
-		expect(handler.mock.calls).toEqual([[], []]);
+		expect(handler.mock.calls).toEqual([
+			["stopped"],
+			["outdated"],
+			["stopped"],
+		]);
 	});
 
-	it("listens on its own event only", () => {
-		followHelperStops(vi.fn());
+	it("listens on the notice events only", () => {
+		followHelperNotices(vi.fn());
 		followHelperState(vi.fn());
 
 		expect(mocks.listen.mock.calls.map(([event]) => event)).toEqual([
 			"push-helper-stopped",
+			"push-helper-outdated",
 			"push-helper-state",
 		]);
 	});
 
-	it("stops listening when told to", async () => {
-		const stop = followHelperStops(vi.fn());
+	it("ignores the state event", () => {
+		const handler = vi.fn();
+		followHelperNotices(handler);
+
+		deliver({ event: "push-helper-state", payload: { state: "outdated" } });
+
+		expect(handler).not.toHaveBeenCalled();
+	});
+
+	it("stops listening to both events when told to", async () => {
+		const stop = followHelperNotices(vi.fn());
 
 		stop();
 
-		await vi.waitFor(() => expect(mocks.unlisten).toHaveBeenCalledOnce());
+		await vi.waitFor(() => expect(mocks.unlisten).toHaveBeenCalledTimes(2));
 	});
 });

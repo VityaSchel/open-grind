@@ -77,7 +77,6 @@ export const helper = {
 	cancelHelperPairing: vi.fn<typeof HelperApi.cancelHelperPairing>(),
 	turnOffHelper: vi.fn<typeof HelperApi.turnOffHelper>(),
 	followHelperState: vi.fn<typeof HelperApi.followHelperState>(),
-	followHelperStops: vi.fn<typeof HelperApi.followHelperStops>(),
 };
 
 export const account = {
@@ -164,7 +163,6 @@ export async function resetNotificationsPage(): Promise<void> {
 	runningOn("android");
 	helper.helperState.mockResolvedValue("notApplicable");
 	helper.followHelperState.mockReturnValue(() => {});
-	helper.followHelperStops.mockReturnValue(() => {});
 	installedFromFdroid.mockReturnValue(false);
 	addon.addonInstallerAvailable.mockReturnValue(true);
 	inMode("slow");

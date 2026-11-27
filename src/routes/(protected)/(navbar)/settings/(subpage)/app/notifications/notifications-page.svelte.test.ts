@@ -125,6 +125,7 @@ describe("the notifications page", () => {
 		["unavailable", "Not available in this build"],
 		["off", "Get instant notifications through Open Grind Notifications"],
 		["paired", "Delivered by Open Grind Notifications"],
+		["outdated", "Update Open Grind to keep Fast Mode notifications."],
 	] as const)(
 		"offers the helper’s Fast Mode on a self-signed iOS build in %s",
 		async (state, description) => {

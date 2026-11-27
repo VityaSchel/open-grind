@@ -1,6 +1,5 @@
 <script lang="ts">
 	import { onMount } from "svelte";
-	import { toast } from "svelte-sonner";
 
 	import { showErrorToast } from "#lib/api/error-toast.ts";
 	import { Button } from "#lib/components/ui/button/index.ts";
@@ -12,7 +11,6 @@
 	import {
 		cancelHelperPairing,
 		followHelperState,
-		followHelperStops,
 		type HelperState,
 		helperState,
 		turnOffHelper,
@@ -27,10 +25,8 @@
 
 	let { initialState }: { initialState: HelperState } = $props();
 
-	const HELPER_STOPPED_TOAST_ID = "push-helper-stopped";
 	const NOTIFICATIONS_GUIDE =
 		"https://opengrind.org/guides/notifications#ios";
-	const STOPPED_KEY = "updates.push.errors.relayStoppedUnverified";
 
 	const descriptionKeys = {
 		notApplicable: "settings.notifications.helper.unavailable",
@@ -40,8 +36,15 @@
 		pairing: "settings.notifications.helper.pairing",
 		paired: "settings.notifications.helper.paired",
 		pairAgain: null,
-		stopped: STOPPED_KEY,
+		stopped: pushFailures.relayStoppedUnverified,
+		outdated: pushFailures.relayStoppedOutdated,
 	} as const satisfies Record<HelperState, PlainMessageKey | null>;
+
+	const turnOnAgain: HelperAction = {
+		run: turnOnHelper,
+		label: "settings.notifications.helper.actions.turnOnAgain",
+		failure: pushFailures.enableFastMode,
+	};
 
 	const actions: Record<HelperState, HelperAction | null> = {
 		notApplicable: null,
@@ -67,11 +70,8 @@
 			label: "settings.notifications.helper.actions.pairAgain",
 			failure: pushFailures.enableFastMode,
 		},
-		stopped: {
-			run: turnOnHelper,
-			label: "settings.notifications.helper.actions.turnOnAgain",
-			failure: pushFailures.enableFastMode,
-		},
+		stopped: turnOnAgain,
+		outdated: turnOnAgain,
 	};
 
 	let shown = $derived(initialState);
@@ -80,18 +80,11 @@
 	const description = $derived(descriptionKeys[shown]);
 	const action = $derived(actions[shown]);
 
-	onMount(() => {
-		const stopFollowingState = followHelperState((next) => {
+	onMount(() =>
+		followHelperState((next) => {
 			shown = next;
-		});
-		const stopFollowingStops = followHelperStops(() => {
-			toast.error(t(STOPPED_KEY), { id: HELPER_STOPPED_TOAST_ID });
-		});
-		return () => {
-			stopFollowingState();
-			stopFollowingStops();
-		};
-	});
+		}),
+	);
 
 	async function perform({ run, failure }: HelperAction): Promise<void> {
 		if (running) return;
