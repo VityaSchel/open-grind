@@ -21,9 +21,13 @@ const AUTH: &str = "auth";
 const APP_KEY: &str = "app_key";
 const UA_KEY: &str = "ua_key";
 const SETUP_UA_KEY: &str = "setup_ua_key";
+const ORPHANED_RECORDS: &str = "orphaned_records";
 const SETUP_RELAY_KEY: &str = "setup_relay_key";
 const REENROLL: &str = "reenroll";
-pub(crate) const SECRETS: [&str; 4] = [AUTH, APP_KEY, UA_KEY, SETUP_UA_KEY];
+pub(crate) const SECRETS: [&str; 5] =
+	[AUTH, APP_KEY, UA_KEY, SETUP_UA_KEY, ORPHANED_RECORDS];
+const SECRET_LISTS: [&str; 1] = [ORPHANED_RECORDS];
+const LIST_SEPARATOR: char = '\n';
 const PRIVATE_KEY_SIZE: usize = 32;
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -123,22 +127,24 @@ impl<V: Vault, P: Preferences> GroupStore<V, P> {
 	}
 
 	pub fn promote_setup_keys(&self) -> Result<bool, Unavailable> {
-		let Some(setup) = self.secret(SETUP_UA_KEY)? else {
-			return Ok(false);
-		};
-		self.transact(vec![
-			Edit::PutString {
-				key: UA_KEY.to_owned(),
-				value: setup.to_string(),
-			},
-			Edit::Remove {
-				key: SETUP_UA_KEY.to_owned(),
-			},
-			Edit::Remove {
-				key: SETUP_RELAY_KEY.to_owned(),
-			},
-		])?;
-		Ok(true)
+		self.transaction(|store| {
+			let Some(setup) = store.secret(SETUP_UA_KEY)? else {
+				return Ok((Vec::new(), false));
+			};
+			let edits = vec![
+				Edit::PutString {
+					key: UA_KEY.to_owned(),
+					value: setup.to_string(),
+				},
+				Edit::Remove {
+					key: SETUP_UA_KEY.to_owned(),
+				},
+				Edit::Remove {
+					key: SETUP_RELAY_KEY.to_owned(),
+				},
+			];
+			Ok((edits, true))
+		})
 	}
 
 	pub fn setup_relay_key(&self) -> Option<RelayKey> {
@@ -297,7 +303,20 @@ impl<V: Vault, P: Preferences> GroupStore<V, P> {
 	}
 
 	fn transact(&self, edits: Vec<Edit>) -> Result<(), Unavailable> {
-		self.preferences.exclusively(|| self.apply(edits))?
+		self.transaction(|_| Ok((edits, ())))
+	}
+
+	fn transaction<T>(
+		&self,
+		change: impl FnOnce(&Self) -> Result<(Vec<Edit>, T), Unavailable>,
+	) -> Result<T, Unavailable> {
+		self.preferences.exclusively(|| {
+			let (edits, done) = change(self)?;
+			if !edits.is_empty() {
+				self.apply(edits)?;
+			}
+			Ok(done)
+		})?
 	}
 
 	fn apply(&self, edits: Vec<Edit>) -> Result<(), Unavailable> {
@@ -312,6 +331,17 @@ impl<V: Vault, P: Preferences> GroupStore<V, P> {
 			match edit {
 				Edit::PutString { key, value } if is_secret(&key) => {
 					let slot = self.reseal(&before, &key, value.as_bytes());
+					self.sealed_into(&mut after, &mut written, &key, slot)?;
+					touched.insert(key);
+				}
+				Edit::PutStrings { key, values } if is_secret(&key) => {
+					let joined = Zeroizing::new(
+						values
+							.into_iter()
+							.collect::<Vec<_>>()
+							.join(&LIST_SEPARATOR.to_string()),
+					);
+					let slot = self.reseal(&before, &key, joined.as_bytes());
 					self.sealed_into(&mut after, &mut written, &key, slot)?;
 					touched.insert(key);
 				}
@@ -446,6 +476,20 @@ impl<V: Vault, P: Preferences> Store for GroupStore<V, P> {
 	}
 
 	fn strings(&self, key: &str) -> BTreeSet<String> {
+		if SECRET_LISTS.contains(&key) {
+			return self
+				.secret(key)
+				.ok()
+				.flatten()
+				.map(|joined| {
+					joined
+						.split(LIST_SEPARATOR)
+						.filter(|entry| !entry.is_empty())
+						.map(str::to_owned)
+						.collect()
+				})
+				.unwrap_or_default();
+		}
 		match self.value(key) {
 			Some(Preference::List(list)) => list.into_iter().collect(),
 			_ => BTreeSet::new(),
@@ -465,7 +509,17 @@ impl<V: Vault, P: Preferences> Store for GroupStore<V, P> {
 	fn edit(&self, edits: Vec<Edit>) {
 		self.transact(edits).ok();
 	}
+
+	fn update<T: Default>(
+		&self,
+		change: impl FnOnce(&Self) -> (Vec<Edit>, T),
+	) -> T {
+		self.transaction(|store| Ok(change(store)))
+			.unwrap_or_default()
+	}
 }
 
+#[cfg(test)]
+mod races;
 #[cfg(test)]
 mod tests;

@@ -3,7 +3,7 @@ use std::collections::BTreeMap;
 
 use relay_protocol::{
 	generate_keys, Credential, Enrollment, Ledger, PushKind, RelayCommitment,
-	RelayKey, Store,
+	RelayKey, RelayRecord, Store,
 };
 
 use super::*;
@@ -121,7 +121,7 @@ fn commitment() -> RelayCommitment {
 		instance: "relay-a".to_owned(),
 		relay_key_hex: RELAY_KEY.to_owned(),
 		profile_id: "1001".to_owned(),
-		fcm_token: "fid:APA91bX".to_owned(),
+		fcm_token: Some("fid:APA91bX".to_owned()),
 		to: Some("5f2c9a0e".to_owned()),
 		p256dh: "BCVxsr7N".to_owned(),
 		credential: Credential::Auth(AUTH_SECRET.to_owned()),
@@ -324,8 +324,18 @@ fn a_locked_vault_hides_the_app_key_and_forgetting_wipes_it() {
 	shared.vault.unlock();
 	assert!(shared.ledger().enrollment().is_some());
 
-	shared.ledger().forget();
-	assert!(shared.vault.accounts().is_empty());
+	shared.ledger().forget(None);
+	assert_eq!(
+		shared.vault.accounts().into_iter().collect::<Vec<_>>(),
+		["orphaned_records"]
+	);
+	assert_sealed(
+		&shared,
+		Sealed {
+			account: "orphaned_records",
+			secret: APP_KEY_SECRET,
+		},
+	);
 }
 
 #[test]
@@ -398,16 +408,36 @@ fn forgetting_the_pairing_wipes_the_keys_and_the_ledger_but_keeps_the_settings()
 	ledger.commit(&commitment());
 	ledger.record_deleted("fid:APA91bX");
 
-	ledger.forget();
+	ledger.forget(None);
 
-	assert!(shared.vault.accounts().is_empty());
+	assert_eq!(
+		shared.vault.accounts().into_iter().collect::<Vec<_>>(),
+		["orphaned_records"]
+	);
 	assert!(!ledger.paired());
 	assert!(matches!(
 		ledger.store().ua_keys(KeySlot::Committed),
 		Ok(None)
 	));
 	assert_eq!(ledger.store().setup_relay_key(), None);
-	assert!(shared.store().keys().is_empty());
+	assert_eq!(
+		shared.store().keys().into_iter().collect::<Vec<_>>(),
+		["orphaned_records"]
+	);
+	assert_eq!(
+		ledger.orphaned_records().into_iter().collect::<Vec<_>>(),
+		[RelayRecord {
+			p256dh: "BCVxsr7N".to_owned(),
+			credential: Credential::Auth(AUTH_SECRET.to_owned()),
+		}]
+	);
+	assert_sealed(
+		&shared,
+		Sealed {
+			account: "orphaned_records",
+			secret: AUTH_SECRET,
+		},
+	);
 	assert!(shared.store().settings().enabled);
 }
 
@@ -600,7 +630,7 @@ fn forgetting_the_pairing_drops_its_reenroll_request() {
 	ledger.commit(&commitment());
 	ledger.store().set_reenroll_requested(true);
 
-	ledger.forget();
+	ledger.forget(None);
 
 	assert!(!shared.store().reenroll_requested());
 }
@@ -672,7 +702,7 @@ fn a_secret_sealed_by_another_install_reads_as_absent_yet_is_still_wiped() {
 
 	assert!(matches!(reinstalled.ua_keys(KeySlot::Committed), Ok(None)));
 	assert!(reinstalled.keys().contains("ua_key"));
-	Ledger::new(reinstalled, || NOW).forget();
+	Ledger::new(reinstalled, || NOW).forget(None);
 	assert!(shared.vault.accounts().is_empty());
 }
 

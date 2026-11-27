@@ -1,5 +1,5 @@
 use relay_protocol::{
-	Credential, Enrollment, Ledger, RelayCommitment, RelayKey, Store,
+	Credential, Enrollment, Ledger, RelayCommitment, RelayKey, Stop, Store,
 };
 use serde_json::{json, Map, Value};
 use zeroize::Zeroizing;
@@ -115,7 +115,7 @@ impl HelperLedger {
 						| PairingStatus::Outdated
 				) {
 					self.awaiting_token = None;
-					forget_relay(relay, &mut effects);
+					forget_relay(relay, None, &mut effects);
 				}
 				pairing.pair_again(server, template)?
 			}
@@ -148,7 +148,7 @@ impl HelperLedger {
 			.take()
 			.map(|awaiting| awaiting.enrollment)
 			.or_else(|| relay.enrollment());
-		forget_relay(relay, &mut effects);
+		forget_relay(relay, None, &mut effects);
 		if let Some(enrollment) = enrollment.filter(|_| !is_stopped) {
 			effects.push(Effect::Unenroll(enrollment));
 		}
@@ -238,7 +238,7 @@ impl HelperLedger {
 					== ForegroundStep::ShowPairAgain
 				{
 					self.awaiting_token = None;
-					forget_relay(relay, &mut effects);
+					forget_relay(relay, None, &mut effects);
 				}
 			}
 			LookupAnswer::Gone => {
@@ -255,13 +255,13 @@ impl HelperLedger {
 					ts: now,
 				});
 				self.awaiting_token = None;
-				forget_relay(relay, &mut effects);
+				forget_relay(relay, Some(Stop::Unverified), &mut effects);
 				effects.push(Effect::StoppedNotice);
 			}
 			LookupAnswer::Outdated => {
 				pairing.stop_outdated();
 				self.awaiting_token = None;
-				forget_relay(relay, &mut effects);
+				forget_relay(relay, Some(Stop::Outdated), &mut effects);
 				effects.push(Effect::OutdatedNotice);
 			}
 		}
@@ -297,7 +297,7 @@ impl HelperLedger {
 			}
 			Received::Broken(_) => {
 				self.awaiting_token = None;
-				forget_relay(relay, &mut effects);
+				forget_relay(relay, Some(Stop::Unverified), &mut effects);
 				effects.push(Effect::StoppedNotice);
 			}
 			Received::Refused => {}
@@ -375,8 +375,12 @@ fn has_channel(pairing: &HelperPairing) -> bool {
 	pairing.account().is_some() || pairing.awaits_pairing()
 }
 
-fn forget_relay<S: Store>(relay: &Ledger<S>, effects: &mut Vec<Effect>) {
-	if relay.forget() {
+fn forget_relay<S: Store>(
+	relay: &Ledger<S>,
+	stop: Option<Stop>,
+	effects: &mut Vec<Effect>,
+) {
+	if relay.forget(stop) {
 		effects.push(Effect::GrindrToken(TokenChange::DeleteOrphans));
 	}
 }
@@ -396,7 +400,7 @@ fn commit<S: Store>(
 		},
 		relay_key_hex: awaiting.relay_key.hex(),
 		profile_id: profile_id.to_owned(),
-		fcm_token,
+		fcm_token: Some(fcm_token),
 		to: awaiting.enrollment.to,
 		p256dh: awaiting.enrollment.p256dh,
 		credential: awaiting.enrollment.credential,

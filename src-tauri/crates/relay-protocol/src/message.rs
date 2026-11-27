@@ -87,7 +87,7 @@ pub fn is_fresh(ts: i64, now_seconds: i64) -> bool {
 	now_seconds.abs_diff(ts) <= RESYNC_SKEW_SECONDS.unsigned_abs()
 }
 
-fn is_proof_code(code: &str) -> bool {
+pub fn is_proof_code(code: &str) -> bool {
 	code.len() == PROOF_CODE_LENGTH
 		&& URL_SAFE_NO_PAD.decode(code).is_ok_and(|bytes| {
 			bytes.len() == PROOF_CODE_BYTES

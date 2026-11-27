@@ -1,0 +1,277 @@
+use std::collections::{BTreeMap, BTreeSet};
+use std::sync::{Condvar, Mutex, MutexGuard};
+use std::thread::{self, ThreadId};
+use std::time::Duration;
+
+use relay_protocol::{Credential, Ledger, RelayCommitment, Store};
+
+use super::GroupStore;
+use crate::backends::{Preference, Preferences, Unavailable, Vault};
+use crate::sealing::SealingKey;
+
+const NOW: i64 = 1_793_000_000;
+const TABLE: &str = "push.ledger";
+const PATIENCE: Duration = Duration::from_secs(10);
+const RELAY_KEY: &str = concat!(
+	"04",
+	"60fed4ba255a9d31c961eb74c6356d68c049b8923b61fa6ce669622e60f29fb6",
+	"7903fe1008b8bc99a41ae9e95628bc64f2f1b20c2d7e9f5177a3c294d4462299",
+);
+
+#[derive(Default)]
+struct SharedVault {
+	items: Mutex<BTreeMap<String, Vec<u8>>>,
+}
+
+impl Vault for SharedVault {
+	fn read(&self, account: &str) -> Result<Option<Vec<u8>>, Unavailable> {
+		Ok(self.items.lock().unwrap().get(account).cloned())
+	}
+
+	fn write(&self, account: &str, secret: &[u8]) -> Result<(), Unavailable> {
+		self.items
+			.lock()
+			.unwrap()
+			.insert(account.to_owned(), secret.to_vec());
+		Ok(())
+	}
+
+	fn delete(&self, account: &str) -> Result<(), Unavailable> {
+		self.items.lock().unwrap().remove(account);
+		Ok(())
+	}
+}
+
+#[derive(Default)]
+struct Meeting {
+	pausing: Option<ThreadId>,
+	paused: bool,
+	other_blocked: bool,
+	other_done: bool,
+}
+
+#[derive(Default)]
+struct SharedPreferences {
+	values: Mutex<BTreeMap<String, Preference>>,
+	lock: Mutex<()>,
+	meeting: Mutex<Meeting>,
+	changed: Condvar,
+}
+
+impl SharedPreferences {
+	fn value(&self, key: &str) -> Option<Preference> {
+		self.values.lock().unwrap().get(key).cloned()
+	}
+
+	fn meeting(&self) -> MutexGuard<'_, Meeting> {
+		self.meeting.lock().unwrap()
+	}
+
+	fn wait_while(
+		&self,
+		meeting: MutexGuard<'_, Meeting>,
+		waiting: impl FnMut(&mut Meeting) -> bool,
+	) {
+		let (met, timeout) = self
+			.changed
+			.wait_timeout_while(meeting, PATIENCE, waiting)
+			.unwrap();
+		drop(met);
+		assert!(!timeout.timed_out(), "the two processes never met");
+	}
+
+	fn pause_at_next_read(&self) {
+		self.meeting().pausing = Some(thread::current().id());
+	}
+
+	fn until_paused(&self) {
+		self.wait_while(self.meeting(), |meeting| !meeting.paused);
+	}
+
+	fn other_done(&self) {
+		self.meeting().other_done = true;
+		self.changed.notify_all();
+	}
+
+	fn meet(&self, key: &str) {
+		if key != TABLE {
+			return;
+		}
+		let mut meeting = self.meeting();
+		if meeting.pausing != Some(thread::current().id()) {
+			return;
+		}
+		meeting.pausing = None;
+		meeting.paused = true;
+		self.changed.notify_all();
+		self.wait_while(meeting, |meeting| {
+			!meeting.other_blocked && !meeting.other_done
+		});
+	}
+}
+
+impl Preferences for SharedPreferences {
+	fn keys(&self) -> BTreeSet<String> {
+		self.values.lock().unwrap().keys().cloned().collect()
+	}
+
+	fn contains(&self, key: &str) -> bool {
+		self.values.lock().unwrap().contains_key(key)
+	}
+
+	fn text(&self, key: &str) -> Option<String> {
+		let read = self.value(key);
+		self.meet(key);
+		match read? {
+			Preference::Text(text) => Some(text),
+			_ => None,
+		}
+	}
+
+	fn number(&self, key: &str) -> Option<i64> {
+		match self.value(key)? {
+			Preference::Number(number) => Some(number),
+			_ => None,
+		}
+	}
+
+	fn flag(&self, key: &str) -> Option<bool> {
+		match self.value(key)? {
+			Preference::Flag(flag) => Some(flag),
+			_ => None,
+		}
+	}
+
+	fn list(&self, key: &str) -> Option<Vec<String>> {
+		match self.value(key)? {
+			Preference::List(list) => Some(list),
+			_ => None,
+		}
+	}
+
+	fn put(&self, key: &str, value: Preference) {
+		self.values.lock().unwrap().insert(key.to_owned(), value);
+	}
+
+	fn remove(&self, key: &str) {
+		self.values.lock().unwrap().remove(key);
+	}
+
+	fn exclusively<T>(
+		&self,
+		work: impl FnOnce() -> T,
+	) -> Result<T, Unavailable> {
+		let _held = match self.lock.try_lock() {
+			Ok(held) => held,
+			Err(_) => {
+				self.meeting().other_blocked = true;
+				self.changed.notify_all();
+				self.lock.lock().unwrap()
+			}
+		};
+		Ok(work())
+	}
+}
+
+type Shared<'g> = GroupStore<&'g SharedVault, &'g SharedPreferences>;
+
+#[derive(Default)]
+struct Group {
+	vault: SharedVault,
+	preferences: SharedPreferences,
+}
+
+impl Group {
+	fn new() -> Group {
+		Group::default()
+	}
+
+	fn ledger(&self) -> Ledger<Shared<'_>> {
+		Ledger::new(
+			GroupStore::new(
+				&self.vault,
+				&self.preferences,
+				SealingKey::from_bytes(&[7; 32]).unwrap(),
+			),
+			|| NOW,
+		)
+	}
+
+	fn paired(&self, token: &str) -> &Group {
+		self.ledger().commit(&RelayCommitment {
+			instance: "relay-a".to_owned(),
+			relay_key_hex: RELAY_KEY.to_owned(),
+			profile_id: "1001".to_owned(),
+			fcm_token: Some(token.to_owned()),
+			to: None,
+			p256dh: "BCVxsr7N".to_owned(),
+			credential: Credential::AppKey("q83vEjRWeJCrze8SNFZ4kA".to_owned()),
+			resync_ts: NOW,
+		});
+		self
+	}
+
+	fn race(
+		&self,
+		app: impl FnOnce(&Ledger<Shared<'_>>) + Send,
+		extension: impl FnOnce(&Ledger<Shared<'_>>) + Send,
+	) {
+		thread::scope(|scope| {
+			let first = scope.spawn(|| {
+				let ledger = self.ledger();
+				self.preferences.pause_at_next_read();
+				app(&ledger);
+			});
+			self.preferences.until_paused();
+			let second = scope.spawn(|| {
+				extension(&self.ledger());
+				self.preferences.other_done();
+			});
+			first.join().unwrap();
+			second.join().unwrap();
+		});
+	}
+}
+
+fn set(values: &[&str]) -> BTreeSet<String> {
+	values.iter().map(|value| (*value).to_owned()).collect()
+}
+
+#[test]
+fn the_app_and_the_extension_remembering_signatures_at_once_keep_both() {
+	let group = Group::new();
+	group.paired("id:t1").race(
+		|app| assert!(!app.seen_before("aa")),
+		|extension| assert!(!extension.seen_before("bb")),
+	);
+	assert_eq!(
+		group.ledger().store().string("seen").as_deref(),
+		Some("aa,bb")
+	);
+}
+
+#[test]
+fn registrations_two_processes_record_at_once_are_both_kept() {
+	let group = Group::new();
+	group.paired("id:t2").race(
+		|app| app.record_registered("id:t0"),
+		|extension| extension.record_registered("id:t1"),
+	);
+	assert_eq!(group.ledger().pending_delete(), set(&["id:t0", "id:t1"]));
+}
+
+#[test]
+fn orphans_two_processes_delete_at_once_are_both_gone() {
+	let group = Group::new();
+	group.paired("id:t0").paired("id:t1");
+	group.ledger().forget(None);
+	assert_eq!(
+		group.ledger().orphans().map(|orphans| orphans.tokens),
+		Some(set(&["id:t0", "id:t1"]))
+	);
+	group.race(
+		|app| app.orphan_deleted("id:t0"),
+		|extension| extension.orphan_deleted("id:t1"),
+	);
+	assert_eq!(group.ledger().orphans(), None);
+}

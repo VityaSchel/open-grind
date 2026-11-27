@@ -326,7 +326,7 @@ impl HelperPairing {
 			PairingStatus::Unpaired
 		};
 		Received::Unpaired {
-			orphaned_tokens: relay.forget(),
+			orphaned_tokens: relay.forget(None),
 		}
 	}
 

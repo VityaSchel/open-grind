@@ -15,7 +15,7 @@ use relay_protocol::fixtures::{
 };
 use relay_protocol::{
 	generate_keys, Credential, Ledger, RelayBreak, RelayCommitment, RelayKey,
-	UaKeys,
+	Stop, UaKeys,
 };
 use serde_json::{json, Value};
 
@@ -97,7 +97,7 @@ impl Phone {
 			instance: "relay-a".to_owned(),
 			relay_key_hex: REFERENCE_PUBLIC.to_owned(),
 			profile_id: "222".to_owned(),
-			fcm_token: "fid:APA91bX".to_owned(),
+			fcm_token: Some("fid:APA91bX".to_owned()),
 			to: Some("5f2c9a0e".to_owned()),
 			p256dh: self.keys.p256dh(),
 			credential: Credential::Auth(self.keys.auth()),
@@ -458,6 +458,8 @@ fn an_alarm_of_an_earlier_server_is_a_message_of_unknown_type_and_changes_nothin
 	}
 	assert_eq!(phone.preferences.writes(), writes);
 	let ledger = phone.ledger();
+	assert!(!ledger.stopping());
+	assert_eq!(ledger.unfinished_stop(), None);
 	assert_eq!(ledger.broken(), None);
 	assert_eq!(ledger.enrollment(), before);
 	assert!(!phone.app().reenroll_requested());
@@ -729,5 +731,35 @@ fn a_dismissal_covers_only_the_notifications_it_names() {
 		assert!(dismissal.covers(&message), "{dismissal:?}");
 		assert!(!dismissal.covers(&other), "{dismissal:?}");
 		assert!(!dismissal.covers(&housekeeping), "{dismissal:?}");
+	}
+}
+
+#[test]
+fn an_unfinished_stop_quiets_every_message_until_the_app_finishes_it() {
+	for stop in [Stop::Unverified, Stop::Outdated] {
+		let phone = Phone::paired();
+		phone.ledger().begin_stop(stop);
+
+		for message in [
+			push(message_data()),
+			reenroll(NOW),
+			json!({"type": "proof", "ts": NOW, "code": PROOF_CODE}),
+		] {
+			assert_eq!(
+				phone.receive(Some(&sealed(&phone.keys, &signed(&message)))),
+				Outcome::Quiet(Quiet::Stopping),
+				"{stop:?} {message}"
+			);
+		}
+		assert!(!phone.app().reenroll_requested(), "{stop:?}");
+
+		phone.ledger().end_stop();
+		assert!(
+			matches!(
+				phone.receive(Some(&pushed(&phone, message_data()))),
+				Outcome::Show(_)
+			),
+			"{stop:?}"
+		);
 	}
 }

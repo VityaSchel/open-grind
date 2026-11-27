@@ -40,6 +40,7 @@ pub enum Quiet {
 	Repeated,
 	Broken,
 	Resync,
+	Stopping,
 	Reenroll,
 	Disabled,
 	Ignored,
@@ -183,6 +184,9 @@ fn verified<V: Vault, P: Preferences>(
 	}
 	if !is_timely(&message, now_seconds) {
 		return Ok(Outcome::Quiet(Quiet::Stale));
+	}
+	if ledger.stopping() {
+		return Ok(Outcome::Quiet(Quiet::Stopping));
 	}
 	if ledger.seen_before(&envelope.signature_hex()) {
 		return Ok(Outcome::Quiet(Quiet::Repeated));

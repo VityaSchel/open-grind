@@ -628,7 +628,7 @@ fn committed_relay() -> relay_protocol::Ledger<crate::test_support::MemoryStore>
 		instance: "official".to_owned(),
 		relay_key_hex: relay_key().hex(),
 		profile_id: "1234".to_owned(),
-		fcm_token: FCM_TOKEN.to_owned(),
+		fcm_token: Some(FCM_TOKEN.to_owned()),
 		to: None,
 		p256dh: P256DH.to_owned(),
 		credential: Credential::AppKey(APP_KEY.to_owned()),
