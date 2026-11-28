@@ -2,8 +2,8 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 const order: string[] = [];
 
-const { goto, callMethod, caches, preferences, markers, push } = vi.hoisted(
-	() => ({
+const { goto, callMethod, caches, preferences, markers, push, events, clock } =
+	vi.hoisted(() => ({
 		goto: vi.fn(() => Promise.resolve()),
 		callMethod:
 			vi.fn<(method: string, args?: unknown) => Promise<unknown>>(),
@@ -21,8 +21,16 @@ const { goto, callMethod, caches, preferences, markers, push } = vi.hoisted(
 			forgetRelay: vi.fn(() => Promise.resolve()),
 			setNotificationsEnabled: vi.fn(() => Promise.resolve()),
 		},
-	}),
-);
+		events: {
+			listen: vi.fn<
+				(
+					event: string,
+					handler: (event: { payload: unknown }) => void,
+				) => Promise<() => void>
+			>(() => Promise.resolve(() => {})),
+		},
+		clock: { now: 0 },
+	}));
 
 vi.mock("$app/navigation", () => ({ goto }));
 vi.mock("#lib/api/methods.ts", () => ({ callMethod }));
@@ -35,6 +43,8 @@ vi.mock("#lib/interest/taps-last-viewed.ts", () => ({
 	tapsLastViewed: markers,
 }));
 vi.mock("#lib/push/index.ts", () => push);
+vi.mock("@tauri-apps/api/event", () => events);
+vi.mock("#lib/util/clock.ts", () => ({ now: () => clock.now }));
 
 async function freshModule() {
 	vi.resetModules();
@@ -52,6 +62,7 @@ beforeEach(() => {
 	push.pushAvailableHere.mockReturnValue(true);
 	push.fastModeOptions.mockReturnValue(["addon", "relay"]);
 	push.fcmServiceInstalled.mockResolvedValue(false);
+	clock.now = 0;
 	callMethod.mockImplementation((method) => {
 		if (method === "current_session") return sessionAfterSignOut();
 		order.push(method);
@@ -386,5 +397,124 @@ describe("whose session a sign-out ends", () => {
 
 		expect(order).toEqual(["sign_out"]);
 		expectNothingCleared();
+	});
+});
+
+describe("a sign-in over a hidden session", () => {
+	async function watching() {
+		const module = await freshModule();
+		await module.startHiddenAccountWatch();
+		const [event, handler] = events.listen.mock.lastCall ?? [];
+		expect(event).toBe("auth:release-hidden-account");
+		if (!handler) throw new Error("no hidden account watch");
+		const ask = async (payload: unknown) => {
+			handler({ payload });
+			await vi.waitFor(() =>
+				expect(callMethod).toHaveBeenCalledWith(
+					"hidden_account_released",
+					expect.anything(),
+				),
+			);
+		};
+		return { module, ask, handler };
+	}
+
+	it("releases the account while its session works and clears it only after", async () => {
+		const { module, ask } = await watching();
+		module.onSignOut(() => {
+			order.push("release");
+			return Promise.resolve();
+		});
+
+		await ask({ id: 1, phase: "release", remainingMs: 20_000 });
+		expect(order).toEqual(["release", "hidden_account_released"]);
+		expect(caches.clearAccountCaches).not.toHaveBeenCalled();
+		expect(preferences.clearAccountPreferences).not.toHaveBeenCalled();
+
+		order.length = 0;
+		callMethod.mockClear();
+		await ask({ id: 2, phase: "clear", remainingMs: 20_000 });
+		expect(order).toEqual(["hidden_account_released"]);
+		expect(caches.clearAccountCaches).toHaveBeenCalledOnce();
+		expect(markers.clearStored).toHaveBeenCalled();
+		expect(push.setNotificationsEnabled).toHaveBeenCalledWith(false);
+		expect(push.dropRelayOrphans).toHaveBeenCalledOnce();
+		expect(preferences.clearAccountPreferences).toHaveBeenCalledOnce();
+		expect(goto).not.toHaveBeenCalled();
+	});
+
+	it("answers each request with its own id", async () => {
+		const { ask } = await watching();
+
+		await ask({ id: 7, phase: "release", remainingMs: 20_000 });
+
+		expect(callMethod).toHaveBeenCalledWith("hidden_account_released", {
+			id: 7,
+		});
+	});
+
+	it("answers even when every release fails", async () => {
+		const { module, ask } = await watching();
+		module.onSignOut(() => Promise.reject(new Error("offline")));
+		module.onSignOut(() => {
+			throw new Error("no add-on");
+		});
+
+		await ask({ id: 1, phase: "release", remainingMs: 20_000 });
+	});
+
+	it("starts no release once the time the sign-in waits for is over", async () => {
+		const { module, ask } = await watching();
+		const late = vi.fn(() => Promise.resolve());
+		module.onSignOut(() => {
+			clock.now += 20_000;
+			return Promise.resolve();
+		});
+		module.onSignOut(late);
+
+		await ask({ id: 1, phase: "release", remainingMs: 20_000 });
+
+		expect(late).not.toHaveBeenCalled();
+	});
+
+	it("leaves the preferences alone when the time ran out while push stopped", async () => {
+		push.setNotificationsEnabled.mockImplementation(() => {
+			clock.now += 5_000;
+			return Promise.resolve();
+		});
+		const { ask } = await watching();
+
+		await ask({ id: 1, phase: "clear", remainingMs: 5_000 });
+
+		expect(caches.clearAccountCaches).toHaveBeenCalledOnce();
+		expect(preferences.clearAccountPreferences).not.toHaveBeenCalled();
+	});
+
+	it("stops no push when the clearing starts with no time left", async () => {
+		const { ask } = await watching();
+
+		await ask({ id: 1, phase: "clear", remainingMs: 0 });
+
+		expect(push.setNotificationsEnabled).not.toHaveBeenCalled();
+		expect(preferences.clearAccountPreferences).not.toHaveBeenCalled();
+	});
+
+	it("ignores a request it cannot read", async () => {
+		const { handler } = await watching();
+
+		handler({ payload: { id: "one", phase: "release" } });
+		await Promise.resolve();
+
+		expect(callMethod).not.toHaveBeenCalled();
+		expect(console.error).toHaveBeenCalled();
+	});
+
+	it("watches for nothing in the demo", async () => {
+		vi.stubGlobal("__DEMO__", true);
+		const module = await freshModule();
+
+		await module.startHiddenAccountWatch();
+
+		expect(events.listen).not.toHaveBeenCalled();
 	});
 });

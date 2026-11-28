@@ -273,6 +273,7 @@ pub fn run() {
         .manage(upload::UploadLock::default())
         .manage(media::MediaProxy::default())
         .manage(api::session_recovery::SessionRecovery::default())
+        .manage(api::auth::hidden_account::HiddenAccountRequests::default())
         .register_asynchronous_uri_scheme_protocol(media::SCHEME, media::handle)
         .invoke_handler(tauri::generate_handler![
             api::auth::sign_in_with_email,
@@ -285,6 +286,7 @@ pub fn run() {
             api::auth::sign_in_with_facebook,
             api::auth::refresh_session,
             api::auth::sign_out,
+            api::auth::hidden_account::hidden_account_released,
             api::auth::account_restriction,
             api::auth::session_feature_flags,
             api::auth::recaptcha_first_party_enabled,

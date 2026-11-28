@@ -206,6 +206,10 @@ export const methods = {
 			.optional(),
 		response: z.boolean(),
 	},
+	hidden_account_released: {
+		request: z.object({ id: z.int().nonnegative() }),
+		response: z.null(),
+	},
 	recaptcha_first_party_enabled: {
 		request: z.undefined(),
 		response: z.boolean(),

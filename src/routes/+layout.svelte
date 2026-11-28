@@ -10,6 +10,7 @@
 
 	import { appLifecycle } from "#lib/api/app-lifecycle.svelte.ts";
 	import { startGoogleHandoffWatch } from "#lib/api/google-handoff.ts";
+	import { startHiddenAccountWatch } from "#lib/api/sign-out.ts";
 	import {
 		hydratePreferences,
 		preferencesLoaded,
@@ -58,6 +59,7 @@
 		const releaseContextMenuKey = bindContextMenuKey();
 		const releaseInAppLinks = keepLinksInApp();
 		const releaseKeyboardFocusReveal = revealKeyboardFocus();
+		const hiddenAccountWatch = startHiddenAccountWatch();
 		installSystemBack();
 		installVoiceOverWatch();
 		void hydratePreferences().catch((error: unknown) => {
@@ -73,6 +75,7 @@
 			releaseContextMenuKey();
 			releaseInAppLinks();
 			releaseKeyboardFocusReveal();
+			void hiddenAccountWatch.then((stop) => stop());
 		};
 	});
 

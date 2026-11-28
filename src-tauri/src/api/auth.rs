@@ -11,6 +11,8 @@ use crate::storage::{
 	remember_sign_out, AuthStorage, DeviceStorage, SigningKeyStorage,
 };
 
+pub mod hidden_account;
+
 static ACCOUNT: tokio::sync::Mutex<()> = tokio::sync::Mutex::const_new(());
 
 type AccountChange = tokio::sync::MutexGuard<'static, ()>;
@@ -247,9 +249,10 @@ async fn end_existing_session(
 ) -> Result<AccountChange, AppError> {
 	let one_at_a_time = ACCOUNT.lock().await;
 	let client = state.client()?;
-	if client.session_receiver().borrow().is_some() {
-		forget_session(app, client, media).await?;
-	}
+	hidden_account::end_hidden_session(app, client, || {
+		forget_session(app, client, media)
+	})
+	.await?;
 	Ok(one_at_a_time)
 }
 
