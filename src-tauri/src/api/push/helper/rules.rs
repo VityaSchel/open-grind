@@ -45,6 +45,7 @@ pub(super) fn state_of(availability: Availability) -> HelperState {
 			HelperView::PairAgain => HelperState::PairAgain,
 			HelperView::Stopped => HelperState::Stopped,
 			HelperView::Outdated => HelperState::Outdated,
+			HelperView::Damaged => HelperState::Damaged,
 		},
 	}
 }
@@ -195,6 +196,7 @@ mod tests {
 			(HelperView::PairAgain, HelperState::PairAgain),
 			(HelperView::Stopped, HelperState::Stopped),
 			(HelperView::Outdated, HelperState::Outdated),
+			(HelperView::Damaged, HelperState::Damaged),
 		] {
 			assert_eq!(
 				state_of(Availability::Available {
@@ -221,6 +223,7 @@ mod tests {
 			(HelperView::PairAgain, HelperState::PairAgain),
 			(HelperView::Stopped, HelperState::Stopped),
 			(HelperView::Outdated, HelperState::Outdated),
+			(HelperView::Damaged, HelperState::Damaged),
 		] {
 			assert_eq!(
 				state_of(Availability::Available {

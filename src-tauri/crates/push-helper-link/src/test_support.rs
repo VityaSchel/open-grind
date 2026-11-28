@@ -112,6 +112,7 @@ pub(crate) fn answer_members(answer: &Answer) -> Map<String, Value> {
 				"cause".to_owned(),
 				json!(match broken.cause {
 					BrokenCause::Verification => "verification",
+					BrokenCause::Damaged => "damaged",
 				}),
 			);
 			members.insert("code".to_owned(), json!(broken.code));

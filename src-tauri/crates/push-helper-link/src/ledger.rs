@@ -49,6 +49,7 @@ pub enum Effect {
 	Unenroll(Enrollment),
 	StoppedNotice,
 	OutdatedNotice,
+	DamagedNotice,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -59,6 +60,7 @@ pub enum HelperView {
 	PairAgain,
 	Stopped,
 	Outdated,
+	Damaged,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -93,6 +95,10 @@ impl HelperLedger {
 			| PairingStatus::Ready
 			| PairingStatus::Renewing { .. } => HelperView::Paired,
 			PairingStatus::PairAgain(_) => HelperView::PairAgain,
+			PairingStatus::Broken(Broken {
+				cause: BrokenCause::Damaged,
+				..
+			}) => HelperView::Damaged,
 			PairingStatus::Broken(_) => HelperView::Stopped,
 			PairingStatus::Outdated => HelperView::Outdated,
 			PairingStatus::Unpaired => HelperView::Off,
@@ -195,8 +201,10 @@ impl HelperLedger {
 	) -> Result<Vec<Effect>, PairingError> {
 		let relay = kill_switch.ledger();
 		let mut effects = Vec::new();
-		let is_stopped =
-			matches!(self.view(), HelperView::Stopped | HelperView::Outdated);
+		let is_stopped = matches!(
+			self.view(),
+			HelperView::Stopped | HelperView::Outdated | HelperView::Damaged
+		);
 		let enrollment = self
 			.awaiting_token
 			.take()
@@ -387,9 +395,13 @@ impl HelperLedger {
 				pairing.stop_outdated();
 				vec![Effect::OutdatedNotice]
 			}
-			Stop::Unverified | Stop::Damaged => {
+			Stop::Unverified => {
 				pairing.stop(local_stop(stop, now));
 				vec![Effect::StoppedNotice]
+			}
+			Stop::Damaged => {
+				pairing.stop(local_stop(stop, now));
+				vec![Effect::DamagedNotice]
 			}
 		}
 	}
@@ -482,7 +494,7 @@ fn forget_pairing<S: Store>(
 
 fn local_stop(stop: Stop, now: i64) -> Broken {
 	let (cause, code) = match stop {
-		Stop::Damaged => (BrokenCause::Verification, DAMAGED_STOP_CODE),
+		Stop::Damaged => (BrokenCause::Damaged, DAMAGED_STOP_CODE),
 		Stop::Unverified | Stop::Outdated => {
 			(BrokenCause::Verification, VERIFICATION_STOP_CODE)
 		}

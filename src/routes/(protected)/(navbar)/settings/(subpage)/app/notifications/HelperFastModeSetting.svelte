@@ -38,6 +38,7 @@
 		pairAgain: null,
 		stopped: pushFailures.relayStoppedUnverified,
 		outdated: pushFailures.relayStoppedOutdated,
+		damaged: pushFailures.relayStopped,
 	} as const satisfies Record<HelperState, PlainMessageKey | null>;
 
 	const turnOnAgain: HelperAction = {
@@ -72,6 +73,7 @@
 		},
 		stopped: turnOnAgain,
 		outdated: turnOnAgain,
+		damaged: turnOnAgain,
 	};
 
 	let shown = $derived(initialState);

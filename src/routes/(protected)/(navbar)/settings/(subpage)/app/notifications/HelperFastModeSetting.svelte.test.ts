@@ -47,6 +47,7 @@ vi.mock("#lib/platform/link-opener.ts", () => ({
 const STOPPED =
 	"Fast Mode stopped because Open Grind’s server failed its security check.";
 const OUTDATED = "Update Open Grind to keep Fast Mode notifications.";
+const DAMAGED = "Fast Mode stopped working. Set it up again.";
 const GUIDE = "https://opengrind.org/guides/notifications#ios";
 
 const rows: [HelperState, string | null, string | null][] = [
@@ -63,6 +64,7 @@ const rows: [HelperState, string | null, string | null][] = [
 	["pairAgain", null, "Pair again"],
 	["stopped", STOPPED, "Turn on again"],
 	["outdated", OUTDATED, "Turn on again"],
+	["damaged", DAMAGED, "Turn on again"],
 ];
 
 const commands = [
@@ -72,6 +74,7 @@ const commands = [
 	["pairAgain", "Pair again", mocks.turnOnHelper],
 	["stopped", "Turn on again", mocks.turnOnHelper],
 	["outdated", "Turn on again", mocks.turnOnHelper],
+	["damaged", "Turn on again", mocks.turnOnHelper],
 ] as const;
 
 function shown(state: HelperState) {
@@ -135,14 +138,18 @@ describe("the helper Fast Mode row", () => {
 		expect(cancel.matches(":disabled")).toBe(false);
 	});
 
-	it.each(["off", "paired", "pairAgain", "stopped", "outdated"] as const)(
-		"shows no spinner in %s",
-		(state) => {
-			shown(state);
+	it.each([
+		"off",
+		"paired",
+		"pairAgain",
+		"stopped",
+		"outdated",
+		"damaged",
+	] as const)("shows no spinner in %s", (state) => {
+		shown(state);
 
-			expect(screen.queryByRole("status", { hidden: true })).toBeNull();
-		},
-	);
+		expect(screen.queryByRole("status", { hidden: true })).toBeNull();
+	});
 
 	it("links the notifications guide while the helper isn’t installed", async () => {
 		shown("notInstalled");
@@ -239,6 +246,7 @@ describe("the helper Fast Mode actions", () => {
 		["pairAgain", "Pair again"],
 		["stopped", "Turn on again"],
 		["outdated", "Turn on again"],
+		["damaged", "Turn on again"],
 	] as const)(
 		"says Fast Mode couldn’t turn on when %s’s %s fails and reads the state again",
 		async (state, label) => {
@@ -316,12 +324,16 @@ describe("the helper events", () => {
 
 		expect(await screen.findByText(OUTDATED)).toBeTruthy();
 		expect(screen.queryByText(STOPPED)).toBeNull();
+		publishState("damaged");
+
+		expect(await screen.findByText(DAMAGED)).toBeTruthy();
+		expect(screen.queryByText(OUTDATED)).toBeNull();
 		expect(
 			screen.getByRole("button", { name: "Turn on again" }),
 		).toBeTruthy();
 	});
 
-	it("leaves the stopped and outdated toasts to the app-wide watch", () => {
+	it("leaves the stopped, outdated and damaged toasts to the app-wide watch", () => {
 		shown("paired");
 
 		expect(mocks.followHelperNotices).not.toHaveBeenCalled();

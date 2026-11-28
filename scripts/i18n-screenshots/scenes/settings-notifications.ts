@@ -435,4 +435,9 @@ export const helperFastModeNotices: Scene[] = [
 		event: "push-helper-outdated",
 		id: "settings/notifications/helper-outdated",
 	}),
+	helperFastModeNotice({
+		state: "damaged",
+		event: "push-helper-damaged",
+		id: "settings/notifications/helper-damaged",
+	}),
 ];

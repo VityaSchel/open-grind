@@ -699,7 +699,7 @@ fn a_stop_the_phone_cannot_finish_stays_on_record_until_it_settles() {
 #[test]
 fn a_stop_found_in_the_relay_ledger_shows_a_paired_helper_as_stopped_once() {
 	for (stop, view, notice) in [
-		(Stop::Damaged, HelperView::Stopped, Effect::StoppedNotice),
+		(Stop::Damaged, HelperView::Damaged, Effect::DamagedNotice),
 		(Stop::Unverified, HelperView::Stopped, Effect::StoppedNotice),
 		(Stop::Outdated, HelperView::Outdated, Effect::OutdatedNotice),
 	] {
@@ -858,6 +858,18 @@ fn a_finished_pairing_has_no_setup_left_to_abort() {
 }
 
 #[test]
+fn turning_off_a_damaged_pairing_sends_its_server_nothing() {
+	let relay = TestRelay::new();
+	let (mut ledger, _) = paired_ledger(&relay);
+	ledger.stopped_by(Stop::Damaged, NOW);
+	let effects = ledger.turn_off(&relay.kill_switch()).unwrap();
+	assert!(!effects
+		.iter()
+		.any(|effect| matches!(effect, Effect::Unenroll(_))));
+	assert_eq!(ledger.view(), HelperView::Off);
+}
+
+#[test]
 fn every_turn_on_starts_a_setup_of_its_own() {
 	let relay = TestRelay::new();
 	let (mut ledger, _) = turned_on(&relay);
@@ -892,7 +904,7 @@ fn a_stopped_pairing_names_the_stop_its_relay_needs() {
 	for (stop, named) in [
 		(Stop::Unverified, Stop::Unverified),
 		(Stop::Outdated, Stop::Outdated),
-		(Stop::Damaged, Stop::Unverified),
+		(Stop::Damaged, Stop::Damaged),
 	] {
 		let relay = TestRelay::new();
 		let (mut ledger, _) = paired_ledger(&relay);

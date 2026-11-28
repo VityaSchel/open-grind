@@ -451,6 +451,7 @@ async fn execute<D: Device>(
 			}
 			Effect::StoppedNotice => device.notify(Notice::Stopped),
 			Effect::OutdatedNotice => device.notify(Notice::Outdated),
+			Effect::DamagedNotice => device.notify(Notice::Damaged),
 		}
 	}
 	every_link_opened
@@ -492,7 +493,7 @@ fn loaded<D: Device>(
 			if !device.store(profile_id, &fresh) {
 				return None;
 			}
-			device.notify(Notice::Stopped);
+			device.notify(Notice::Damaged);
 			fresh
 		}
 	};
@@ -543,6 +544,7 @@ fn noticed<D: Device>(
 		match effect {
 			Effect::StoppedNotice => device.notify(Notice::Stopped),
 			Effect::OutdatedNotice => device.notify(Notice::Outdated),
+			Effect::DamagedNotice => device.notify(Notice::Damaged),
 			Effect::Open(_) | Effect::GrindrToken(_) | Effect::Unenroll(_) => {}
 		}
 	}

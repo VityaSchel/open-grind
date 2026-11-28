@@ -59,12 +59,14 @@ pub struct Broken {
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum BrokenCause {
 	Verification,
+	Damaged,
 }
 
 impl Broken {
 	pub fn stop(&self) -> Stop {
 		match self.cause {
 			BrokenCause::Verification => Stop::Unverified,
+			BrokenCause::Damaged => Stop::Damaged,
 		}
 	}
 }

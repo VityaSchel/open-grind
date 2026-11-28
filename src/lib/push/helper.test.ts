@@ -29,6 +29,7 @@ const STATES = [
 	"pairAgain",
 	"stopped",
 	"outdated",
+	"damaged",
 ] as const;
 
 const COMMANDS = [
@@ -126,11 +127,13 @@ describe("following helper notices", () => {
 
 		deliver({ event: "push-helper-stopped" });
 		deliver({ event: "push-helper-outdated" });
+		deliver({ event: "push-helper-damaged" });
 		deliver({ event: "push-helper-stopped" });
 
 		expect(handler.mock.calls).toEqual([
 			["stopped"],
 			["outdated"],
+			["damaged"],
 			["stopped"],
 		]);
 	});
@@ -142,6 +145,7 @@ describe("following helper notices", () => {
 		expect(mocks.listen.mock.calls.map(([event]) => event)).toEqual([
 			"push-helper-stopped",
 			"push-helper-outdated",
+			"push-helper-damaged",
 			"push-helper-state",
 		]);
 	});
@@ -155,11 +159,11 @@ describe("following helper notices", () => {
 		expect(handler).not.toHaveBeenCalled();
 	});
 
-	it("stops listening to both events when told to", async () => {
+	it("stops listening to every notice event when told to", async () => {
 		const stop = followHelperNotices(vi.fn());
 
 		stop();
 
-		await vi.waitFor(() => expect(mocks.unlisten).toHaveBeenCalledTimes(2));
+		await vi.waitFor(() => expect(mocks.unlisten).toHaveBeenCalledTimes(3));
 	});
 });

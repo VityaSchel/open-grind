@@ -14,6 +14,7 @@ const noticeToasts = {
 		message: pushFailures.relayStoppedOutdated,
 		id: "push-helper-outdated",
 	},
+	damaged: { message: pushFailures.relayStopped, id: "push-helper-damaged" },
 } as const satisfies Record<
 	HelperNotice,
 	{ message: PlainMessageKey; id: string }

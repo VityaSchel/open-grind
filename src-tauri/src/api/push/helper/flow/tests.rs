@@ -184,12 +184,12 @@ async fn a_damaged_ledger_stops_a_paired_helper_once() {
 	let relay = device.relay();
 	assert!(!relay.kill_switch.unfinished());
 	assert!(!relay.ledger.paired());
-	assert_eq!(view(&device), HelperView::Stopped);
-	assert_eq!(device.notices(), [Notice::Stopped]);
-	assert_eq!(device.last_published(), Some(HelperState::Stopped));
+	assert_eq!(view(&device), HelperView::Damaged);
+	assert_eq!(device.notices(), [Notice::Damaged]);
+	assert_eq!(device.last_published(), Some(HelperState::Damaged));
 	assert_eq!(device.0.script.looked_up(), []);
 	foregrounded(&device).await;
-	assert_eq!(device.notices(), [Notice::Stopped]);
+	assert_eq!(device.notices(), [Notice::Damaged]);
 }
 
 #[tokio::test]
@@ -757,10 +757,10 @@ async fn a_stop_is_taken_from_the_relay_only_once_the_helper_ledger_kept_it() {
 		.0
 		.store_fails
 		.store(false, std::sync::atomic::Ordering::SeqCst);
-	assert_eq!(state(&device).await, HelperState::Stopped);
+	assert_eq!(state(&device).await, HelperState::Damaged);
 	assert_eq!(recorded(&device), None);
-	assert_eq!(view(&device), HelperView::Stopped);
-	assert_eq!(device.notices(), [Notice::Stopped]);
+	assert_eq!(view(&device), HelperView::Damaged);
+	assert_eq!(device.notices(), [Notice::Damaged]);
 }
 
 #[tokio::test]
@@ -818,7 +818,7 @@ async fn an_undecodable_helper_ledger_never_reads_as_off_while_the_relay_is_live
 	*device.0.load_failure.lock().unwrap() = Some(LoadFailure::Undecodable);
 	foregrounded(&device).await;
 	assert!(!device.relay().ledger.paired());
-	assert_eq!(device.notices(), [Notice::Stopped]);
+	assert_eq!(device.notices(), [Notice::Damaged]);
 	assert_eq!(device.ledger(), push_helper_link::HelperLedger::new());
 }
 

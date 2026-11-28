@@ -27,6 +27,7 @@ pub(super) enum LoadFailure {
 pub(super) enum Notice {
 	Stopped,
 	Outdated,
+	Damaged,
 }
 
 pub(super) trait Device: Clone + Send + Sync + 'static {

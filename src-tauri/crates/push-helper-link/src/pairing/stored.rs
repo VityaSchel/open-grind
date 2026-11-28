@@ -121,6 +121,7 @@ fn status_value(status: &PairingStatus) -> Value {
 		PairingStatus::Broken(broken) => json!({ "broken": {
 			"cause": match broken.cause {
 				BrokenCause::Verification => "verification",
+				BrokenCause::Damaged => "damaged",
 			},
 			"code": broken.code,
 			"ts": broken.ts,
@@ -170,6 +171,7 @@ fn status_of(value: &Value) -> Result<PairingStatus, PairingError> {
 fn broken_of(value: &Value) -> Result<Broken, PairingError> {
 	let cause = match value.get("cause").and_then(Value::as_str) {
 		Some("verification") => BrokenCause::Verification,
+		Some("damaged") => BrokenCause::Damaged,
 		_ => return Err(PairingError::Stored),
 	};
 	let code = value

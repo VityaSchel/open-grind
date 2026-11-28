@@ -4,13 +4,14 @@ import z from "zod";
 
 const STATE_EVENT = "push-helper-state";
 
-const HELPER_NOTICES = ["stopped", "outdated"] as const;
+const HELPER_NOTICES = ["stopped", "outdated", "damaged"] as const;
 
 export type HelperNotice = (typeof HELPER_NOTICES)[number];
 
 const NOTICE_EVENTS = {
 	stopped: "push-helper-stopped",
 	outdated: "push-helper-outdated",
+	damaged: "push-helper-damaged",
 } as const satisfies Record<HelperNotice, string>;
 
 const helperStateSchema = z.enum([
@@ -23,6 +24,7 @@ const helperStateSchema = z.enum([
 	"pairAgain",
 	"stopped",
 	"outdated",
+	"damaged",
 ]);
 
 export type HelperState = z.infer<typeof helperStateSchema>;

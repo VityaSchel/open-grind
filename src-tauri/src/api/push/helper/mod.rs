@@ -42,6 +42,7 @@ use crate::error::AppError;
 pub const STATE_EVENT: &str = "push-helper-state";
 pub const STOPPED_EVENT: &str = "push-helper-stopped";
 pub const OUTDATED_EVENT: &str = "push-helper-outdated";
+pub const DAMAGED_EVENT: &str = "push-helper-damaged";
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize)]
 #[serde(rename_all = "camelCase")]
@@ -55,6 +56,7 @@ pub enum HelperState {
 	PairAgain,
 	Stopped,
 	Outdated,
+	Damaged,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize)]
@@ -112,6 +114,7 @@ mod tests {
 			(HelperState::PairAgain, "pairAgain"),
 			(HelperState::Stopped, "stopped"),
 			(HelperState::Outdated, "outdated"),
+			(HelperState::Damaged, "damaged"),
 		] {
 			assert_eq!(
 				serde_json::to_value(HelperStatePayload::from(state)).unwrap(),
@@ -125,5 +128,6 @@ mod tests {
 		assert_eq!(STATE_EVENT, "push-helper-state");
 		assert_eq!(STOPPED_EVENT, "push-helper-stopped");
 		assert_eq!(OUTDATED_EVENT, "push-helper-outdated");
+		assert_eq!(DAMAGED_EVENT, "push-helper-damaged");
 	}
 }

@@ -144,6 +144,16 @@ fn a_broken_note_of_a_failed_check_stops_fast_mode_as_unverified() {
 }
 
 #[test]
+fn a_damaged_ledger_keeps_its_own_stop() {
+	let broken = Broken {
+		cause: BrokenCause::Damaged,
+		code: "open-grind:damaged".to_owned(),
+		ts: 1,
+	};
+	assert_eq!(broken.stop(), Stop::Damaged);
+}
+
+#[test]
 fn a_broken_answer_takes_any_timestamp_the_helper_recorded() {
 	for ts in [0, -1, i64::MAX, i64::MIN] {
 		assert!(edited(&broken(), "ts", Some(json!(ts))).is_ok(), "{ts}");
@@ -302,6 +312,7 @@ fn a_broken_answer_needs_a_known_cause_a_well_formed_code_and_a_timestamp() {
 		("cause", None, Field::Cause),
 		("cause", Some(json!("other")), Field::Cause),
 		("cause", Some(json!("Alarm")), Field::Cause),
+		("cause", Some(json!("damaged")), Field::Cause),
 		("code", None, Field::Code),
 		("code", Some(json!("")), Field::Code),
 		("code", Some(json!("A")), Field::Code),
