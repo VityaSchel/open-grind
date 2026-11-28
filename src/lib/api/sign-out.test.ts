@@ -5,7 +5,8 @@ const order: string[] = [];
 const { goto, callMethod, caches, preferences, markers, push } = vi.hoisted(
 	() => ({
 		goto: vi.fn(() => Promise.resolve()),
-		callMethod: vi.fn<(method: string) => Promise<unknown>>(),
+		callMethod:
+			vi.fn<(method: string, args?: unknown) => Promise<unknown>>(),
 		caches: { clearAccountCaches: vi.fn() },
 		preferences: {
 			clearAccountPreferences: vi.fn(() => Promise.resolve()),
@@ -54,7 +55,7 @@ beforeEach(() => {
 	callMethod.mockImplementation((method) => {
 		if (method === "current_session") return sessionAfterSignOut();
 		order.push(method);
-		return Promise.resolve(null);
+		return Promise.resolve(method === "sign_out" ? true : null);
 	});
 	push.deletePushToken.mockImplementation(() => {
 		order.push("delete");
@@ -301,5 +302,89 @@ describe("signing out", () => {
 		expect(push.forgetRelay).not.toHaveBeenCalled();
 		expect(push.dropRelayOrphans).not.toHaveBeenCalled();
 		expect(preferences.clearAccountPreferences).toHaveBeenCalled();
+	});
+});
+
+describe("whose session a sign-out ends", () => {
+	async function lastSaw(profileId: number | null) {
+		sessionAfterSignOut = () => Promise.resolve({ profileId });
+		const module = await freshModule();
+		const { signedInProfileId } = await import("./current-session");
+		await signedInProfileId();
+		return module;
+	}
+
+	function signedInAs(profileId: number | null) {
+		sessionAfterSignOut = () => Promise.resolve({ profileId });
+	}
+
+	function expectNothingCleared() {
+		expect(goto).not.toHaveBeenCalled();
+		expect(caches.clearAccountCaches).not.toHaveBeenCalled();
+		expect(markers.clearStored).not.toHaveBeenCalled();
+		expect(push.setNotificationsEnabled).not.toHaveBeenCalled();
+		expect(preferences.clearAccountPreferences).not.toHaveBeenCalled();
+	}
+
+	it.each([
+		{ seen: 101, current: 101 },
+		{ seen: null, current: 101 },
+		{ seen: 101, current: 202 },
+	])(
+		"ends and clears whatever session is current when the user asks, after seeing $seen with $current signed in",
+		async ({ seen, current }) => {
+			const module = await lastSaw(seen);
+			signedInAs(current);
+			const release = vi.fn(() => Promise.resolve());
+			module.onSignOut(release);
+
+			await module.signOut();
+
+			expect(release).toHaveBeenCalledOnce();
+			expect(callMethod).toHaveBeenCalledWith("sign_out");
+			expect(goto).toHaveBeenCalledWith("/auth/sign-in");
+			expect(caches.clearAccountCaches).toHaveBeenCalledOnce();
+			expect(preferences.clearAccountPreferences).toHaveBeenCalledOnce();
+		},
+	);
+
+	it("names the account whose session ended", async () => {
+		const module = await lastSaw(101);
+		signedInAs(null);
+
+		await module.signOut({ sessionEnded: true });
+
+		expect(callMethod).toHaveBeenCalledWith("sign_out", {
+			ifSignedInAs: { profileId: 101 },
+		});
+		expect(preferences.clearAccountPreferences).toHaveBeenCalledOnce();
+	});
+
+	it("touches nothing when the session ended for an account another one has replaced", async () => {
+		const module = await lastSaw(101);
+		signedInAs(202);
+		const release = vi.fn(() => Promise.resolve());
+		module.onSignOut(release);
+
+		await module.signOut({ sessionEnded: true });
+
+		expect(release).not.toHaveBeenCalled();
+		expect(order).not.toContain("sign_out");
+		expectNothingCleared();
+	});
+
+	it("leaves the other account's state alone when the native side kept its session", async () => {
+		const module = await lastSaw(101);
+		signedInAs(null);
+		callMethod.mockImplementation((method) => {
+			if (method === "current_session") return sessionAfterSignOut();
+			order.push(method);
+			return Promise.resolve(method === "sign_out" ? false : null);
+		});
+
+		await module.signOut({ sessionEnded: true });
+
+		expect(order).toEqual(["sign_out"]);
+		expectNothingCleared();
 	});
 });

@@ -91,7 +91,7 @@
 
 				if (report.unauthorized) {
 					sessionRecovery.recover();
-					void signOut();
+					void signOut({ sessionEnded: true });
 					return;
 				}
 				sessionRecovery.report(report);

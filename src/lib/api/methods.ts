@@ -196,7 +196,16 @@ export const methods = {
 			"l-device-info": z.string(),
 		}),
 	},
-	sign_out: { request: z.undefined(), response: z.null() },
+	sign_out: {
+		request: z
+			.object({
+				ifSignedInAs: z.object({
+					profileId: z.int().nonnegative().nullable(),
+				}),
+			})
+			.optional(),
+		response: z.boolean(),
+	},
 	recaptcha_first_party_enabled: {
 		request: z.undefined(),
 		response: z.boolean(),

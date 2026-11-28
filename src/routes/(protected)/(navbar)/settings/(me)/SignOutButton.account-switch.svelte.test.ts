@@ -117,7 +117,7 @@ beforeEach(async () => {
 						return null;
 					case "sign_out":
 						profileId = null;
-						return null;
+						return true;
 					case "sign_in_with_email":
 					case "sign_in_with_google_handoff":
 						profileId = SECOND;

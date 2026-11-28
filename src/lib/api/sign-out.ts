@@ -1,7 +1,10 @@
 import { goto } from "$app/navigation";
 
 import { clearAccountCaches } from "#lib/api/account-caches.ts";
-import { signedInProfileId } from "#lib/api/current-session.ts";
+import {
+	signedInProfileId,
+	signedInProfileIdSnapshot,
+} from "#lib/api/current-session.ts";
 import { callMethod } from "#lib/api/methods.ts";
 import { clearAccountPreferences } from "#lib/app-data/preferences.svelte.ts";
 import { inboxLastViewed } from "#lib/chat/inbox-last-viewed.svelte.ts";
@@ -24,7 +27,12 @@ export function onSignOut(release: () => Promise<void>): void {
 
 export async function signOut({
 	destination = "/auth/sign-in",
-}: { destination?: string } = {}): Promise<void> {
+	sessionEnded = false,
+}: { destination?: string; sessionEnded?: boolean } = {}): Promise<void> {
+	const account = sessionEnded
+		? { profileId: signedInProfileIdSnapshot() }
+		: undefined;
+	if (account && (await anotherAccountSignedIn(account))) return;
 	for (const release of releases) {
 		try {
 			await release();
@@ -33,14 +41,31 @@ export async function signOut({
 		}
 	}
 
-	try {
-		await callMethod("sign_out");
-	} catch (error) {
-		console.error(error);
-	}
-
+	if (!(await endSession(account))) return;
 	await goto(destination);
 	await clearAccountState();
+}
+
+async function anotherAccountSignedIn({
+	profileId,
+}: {
+	profileId: number | null;
+}): Promise<boolean> {
+	const current = await signedInProfileId().catch(() => null);
+	return current !== null && current !== profileId;
+}
+
+async function endSession(
+	account: { profileId: number | null } | undefined,
+): Promise<boolean> {
+	try {
+		return await (account
+			? callMethod("sign_out", { ifSignedInAs: account })
+			: callMethod("sign_out"));
+	} catch (error) {
+		console.error(error);
+		return true;
+	}
 }
 
 export async function clearAccountState(): Promise<void> {

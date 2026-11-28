@@ -2,7 +2,7 @@ use std::sync::atomic::{AtomicBool, Ordering};
 use std::time::{Duration, SystemTime, UNIX_EPOCH};
 
 use serde::Serialize;
-use tauri::{AppHandle, Emitter, Manager};
+use tauri::{AppHandle, Emitter, Manager, Runtime};
 
 use crate::error::{AppError, BanInfo};
 use crate::state::AppState;
@@ -50,17 +50,21 @@ fn now_unix() -> u64 {
 		.unwrap_or(0)
 }
 
+pub(crate) fn profile_id_of(session: &grindr::Session) -> Option<u64> {
+	session
+		.credentials
+		.profile_id
+		.as_ref()
+		.and_then(|id| id.parse().ok())
+}
+
 fn session_of(session: Option<&grindr::Session>) -> CurrentSession {
 	match session {
 		Some(session) => {
 			let expires_at =
 				session.token.as_ref().map(|token| token.expires_at);
 			CurrentSession {
-				profile_id: session
-					.credentials
-					.profile_id
-					.as_ref()
-					.and_then(|id| id.parse().ok()),
+				profile_id: profile_id_of(session),
 				expires_at,
 				stale: expires_at
 					.is_none_or(|at| at < now_unix() + REFRESH_BUFFER_SECS),
@@ -74,8 +78,8 @@ fn still_stale(client: &grindr::GrindrClient) -> bool {
 	session_of(client.session_receiver().borrow().as_ref()).stale
 }
 
-pub fn report_refresh_failure(
-	app: &AppHandle,
+pub fn report_refresh_failure<R: Runtime>(
+	app: &AppHandle<R>,
 	message: String,
 	transient: bool,
 ) {

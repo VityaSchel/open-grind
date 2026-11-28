@@ -186,6 +186,7 @@ describe("SessionErrorAlert", () => {
 		await settle();
 
 		expect(signOutMock).toHaveBeenCalledOnce();
+		expect(signOutMock).toHaveBeenCalledWith({ sessionEnded: true });
 		expect(sessionErrorState.open).toBe(false);
 	});
 
@@ -269,7 +270,17 @@ describe("SessionErrorAlert", () => {
 		await fireEvent.click(button("Try again"));
 
 		expect(signOutMock).toHaveBeenCalledOnce();
+		expect(signOutMock).toHaveBeenCalledWith();
 		expect(sessionErrorState.open).toBe(false);
+	});
+
+	it("signs out whichever account is signed in when the user asks", async () => {
+		render(SessionErrorAlert);
+
+		await fireEvent.click(button("Sign out"));
+
+		expect(signOutMock).toHaveBeenCalledOnce();
+		expect(signOutMock).toHaveBeenCalledWith();
 	});
 
 	it("shows a bounded excerpt of a huge error but copies all of it", async () => {
