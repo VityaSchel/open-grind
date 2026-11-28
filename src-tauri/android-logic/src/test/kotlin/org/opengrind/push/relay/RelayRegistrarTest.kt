@@ -194,6 +194,11 @@ class RelayRegistrarTest {
 		grindr.registerAnswer = { RelayAnswer.AccountChanged }
 		assertEquals(RelayOutcome.AccountChanged, registrar.register())
 		assertEquals(RelayBreak.AccountChanged, ledger.broken())
+		assertEquals(emptySet<String>(), ledger.registered())
+		assertEquals(setOf("id:t0"), ledger.everyToken())
+		ledger.forget()
+		assertEquals(setOf("id:t0"), ledger.orphans()?.tokens)
+		assertEquals(PROFILE, ledger.orphans()?.profileId)
 	}
 
 	@Test

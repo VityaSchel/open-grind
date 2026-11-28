@@ -107,8 +107,21 @@ async fn send(
 		request = request.json(body);
 	}
 	let sessions = client.session_receiver();
-	settle(call, sessions, profile_id, async {
-		request.send().await.ok().map(|response| response.status)
-	})
+	let withdraw = async {
+		let planned = Call::Unregister.request(token)?;
+		client
+			.request(planned.method, &planned.path)
+			.send()
+			.await
+			.ok()
+			.map(|response| response.status)
+	};
+	settle(
+		call,
+		sessions,
+		profile_id,
+		async { request.send().await.ok().map(|response| response.status) },
+		withdraw,
+	)
 	.await
 }
