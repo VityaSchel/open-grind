@@ -132,12 +132,18 @@ async fn handle_auth_event<R: Runtime>(
 					kind: "Unauthorized".to_owned(),
 					attempts: 0,
 					transient: false,
+					profile_id,
 				},
 			)
 			.ok();
 		}
 		grindr::AuthEvent::RefreshFailed { message, kind, .. } => {
-			report_refresh_failure(app, message, kind.is_transient());
+			report_refresh_failure(
+				app,
+				message,
+				kind.is_transient(),
+				profile_id,
+			);
 		}
 		grindr::AuthEvent::RefreshRecovered => {
 			app.emit("auth:session-ok", ()).ok();
@@ -429,6 +435,14 @@ mod tests {
 				runtime.block_on(async {
 					let app = app_with_a_disconnected_client(current);
 					let reported = reports(&app);
+					let named = Arc::new(std::sync::Mutex::new(None));
+					let seen = named.clone();
+					app.listen("auth:session-error", move |event| {
+						let payload: serde_json::Value =
+							serde_json::from_str(event.payload()).unwrap();
+						*seen.lock().unwrap() =
+							Some(payload["profileId"].clone());
+					});
 
 					handle_auth_event(
 						app.handle(),
@@ -439,6 +453,10 @@ mod tests {
 
 					assert!(reported.load(Ordering::SeqCst), "{last_seen:?}");
 					assert!(!signed_in(&app));
+					assert_eq!(
+						*named.lock().unwrap(),
+						Some(serde_json::json!(last_seen))
+					);
 				});
 			}
 		});

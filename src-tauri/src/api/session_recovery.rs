@@ -1,3 +1,4 @@
+use std::future::Future;
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::time::{Duration, SystemTime, UNIX_EPOCH};
 
@@ -27,6 +28,7 @@ pub struct SessionErrorPayload {
 	pub kind: String,
 	pub attempts: u32,
 	pub transient: bool,
+	pub profile_id: Option<u64>,
 }
 
 pub struct SessionRecovery {
@@ -78,27 +80,37 @@ fn still_stale(client: &grindr::GrindrClient) -> bool {
 	session_of(client.session_receiver().borrow().as_ref()).stale
 }
 
+pub(crate) fn another_account_signed_in(
+	session: Option<&grindr::Session>,
+	profile_id: Option<u64>,
+) -> bool {
+	session.is_some_and(|session| profile_id_of(session) != profile_id)
+}
+
 pub fn report_refresh_failure<R: Runtime>(
 	app: &AppHandle<R>,
 	message: String,
 	transient: bool,
+	profile_id: Option<u64>,
 ) {
 	let Ok(client) = app.state::<AppState>().client().cloned() else {
 		return;
 	};
 
 	if !transient {
-		app.emit(
-			"auth:session-error",
-			SessionErrorPayload {
+		let report = Report {
+			profile_id,
+			outcome: Outcome::Failed(SessionErrorPayload {
 				message,
 				unauthorized: false,
 				kind: "Auth".to_owned(),
 				attempts: 0,
 				transient: false,
-			},
-		)
-		.ok();
+				profile_id,
+			}),
+		};
+		let current = client.session_receiver().borrow().clone();
+		deliver(app, report, current.as_ref());
 		return;
 	}
 
@@ -113,23 +125,35 @@ pub fn report_refresh_failure<R: Runtime>(
 
 	let app = app.clone();
 	tauri::async_runtime::spawn(async move {
-		let outcome = supervise(&client).await;
+		let report = supervise(
+			|| client.is_active() && still_stale(&client),
+			|| {
+				client
+					.session_receiver()
+					.borrow()
+					.as_ref()
+					.and_then(profile_id_of)
+			},
+			|| async {
+				client
+					.refresh_session()
+					.await
+					.map(drop)
+					.map_err(|e| AppError::from_client_error(e, &client))
+			},
+		)
+		.await;
 		app.state::<SessionRecovery>()
 			.running
 			.store(false, Ordering::SeqCst);
-		match outcome {
-			Outcome::Quiet => {}
-			Outcome::Failed(payload) => {
-				app.emit("auth:session-error", payload).ok();
-			}
-			Outcome::Banned(info) => {
-				app.emit("auth:banned", info).ok();
-			}
-			Outcome::UnsupportedVersion(error) => {
-				app.emit("auth:unsupported-version", &error).ok();
-			}
-		}
+		let current = client.session_receiver().borrow().clone();
+		deliver(&app, report, current.as_ref());
 	});
+}
+
+struct Report {
+	profile_id: Option<u64>,
+	outcome: Outcome,
 }
 
 enum Outcome {
@@ -139,7 +163,31 @@ enum Outcome {
 	UnsupportedVersion(AppError),
 }
 
-fn settled_by(error: AppError, attempts: u32) -> Result<Outcome, AppError> {
+fn deliver<R: Runtime>(
+	app: &AppHandle<R>,
+	report: Report,
+	current: Option<&grindr::Session>,
+) {
+	let replaced = another_account_signed_in(current, report.profile_id);
+	match report.outcome {
+		Outcome::Failed(payload) if !replaced => {
+			app.emit("auth:session-error", payload).ok();
+		}
+		Outcome::Banned(info) if !replaced => {
+			app.emit("auth:banned", info).ok();
+		}
+		Outcome::UnsupportedVersion(error) => {
+			app.emit("auth:unsupported-version", &error).ok();
+		}
+		_ => {}
+	}
+}
+
+fn settled_by(
+	error: AppError,
+	attempts: u32,
+	profile_id: Option<u64>,
+) -> Result<Outcome, AppError> {
 	match error {
 		AppError::Banned(info) => Ok(Outcome::Banned(info)),
 		refused @ AppError::Api {
@@ -153,49 +201,68 @@ fn settled_by(error: AppError, attempts: u32) -> Result<Outcome, AppError> {
 				kind: error.kind().to_owned(),
 				attempts,
 				transient: false,
+				profile_id,
 			}))
 		}
 		other => Err(other),
 	}
 }
 
-async fn supervise(client: &grindr::GrindrClient) -> Outcome {
+async fn supervise<Refreshed>(
+	owed: impl Fn() -> bool,
+	signed_in: impl Fn() -> Option<u64>,
+	refresh: impl Fn() -> Refreshed,
+) -> Report
+where
+	Refreshed: Future<Output = Result<(), AppError>>,
+{
 	tokio::time::sleep(COALESCE).await;
 
 	let mut attempts = 0;
 	let mut last: Option<AppError> = None;
+	let mut profile_id = None;
 
 	for delay in ATTEMPT_DELAYS {
 		tokio::time::sleep(delay).await;
 
-		if !client.is_active() || !still_stale(client) {
-			return Outcome::Quiet;
+		if !owed() {
+			return Report {
+				profile_id,
+				outcome: Outcome::Quiet,
+			};
 		}
 
 		attempts += 1;
-		match client.refresh_session().await {
-			Ok(_) => return Outcome::Quiet,
-			Err(error) => {
-				match settled_by(
-					AppError::from_client_error(error, client),
-					attempts,
-				) {
-					Ok(outcome) => return outcome,
-					Err(retryable) => last = Some(retryable),
+		profile_id = signed_in();
+		let outcome = match refresh().await {
+			Ok(()) => Ok(Outcome::Quiet),
+			Err(error) => settled_by(error, attempts, profile_id),
+		};
+		match outcome {
+			Ok(outcome) => {
+				return Report {
+					profile_id,
+					outcome,
 				}
 			}
+			Err(retryable) => last = Some(retryable),
 		}
 	}
 
-	match last {
+	let outcome = match last {
 		Some(error) => Outcome::Failed(SessionErrorPayload {
 			message: error.to_string(),
 			unauthorized: false,
 			kind: error.kind().to_owned(),
 			attempts,
 			transient: true,
+			profile_id,
 		}),
 		None => Outcome::Quiet,
+	};
+	Report {
+		profile_id,
+		outcome,
 	}
 }
 
@@ -254,6 +321,12 @@ pub struct CurrentSession {
 
 #[cfg(test)]
 mod tests {
+	use std::sync::{Arc, Mutex};
+
+	use tauri::test::{mock_builder, mock_context, noop_assets, MockRuntime};
+	use tauri::Listener;
+	use tokio::sync::watch;
+
 	use super::*;
 
 	fn session_expiring_at(expires_at: u64) -> grindr::Session {
@@ -332,6 +405,7 @@ mod tests {
 				message: "The client version is deprecated".to_owned(),
 			},
 			1,
+			Some(42),
 		);
 
 		let Ok(Outcome::UnsupportedVersion(error)) = outcome else {
@@ -354,6 +428,7 @@ mod tests {
 				message: "internal".to_owned(),
 			},
 			1,
+			Some(42),
 		)
 		.is_err());
 	}
@@ -366,6 +441,7 @@ mod tests {
 			kind: "Http".to_owned(),
 			attempts: 3,
 			transient: true,
+			profile_id: Some(42),
 		})
 		.unwrap();
 		assert_eq!(json["message"], "connection reset");
@@ -373,5 +449,146 @@ mod tests {
 		assert_eq!(json["kind"], "Http");
 		assert_eq!(json["attempts"], 3);
 		assert_eq!(json["transient"], true);
+		assert_eq!(json["profileId"], 42);
+	}
+
+	fn signed_in_as(profile_id: &str) -> Option<grindr::Session> {
+		let mut session = session_awaiting_its_first_token();
+		session.credentials.profile_id = Some(profile_id.to_owned());
+		Some(session)
+	}
+
+	fn unauthorized() -> AppError {
+		AppError::Unauthorized {
+			code: 401,
+			message: "revoked".to_owned(),
+		}
+	}
+
+	type Reported = Arc<Mutex<Vec<(String, serde_json::Value)>>>;
+
+	fn reported(app: &tauri::App<MockRuntime>) -> Reported {
+		let reported = Reported::default();
+		for event in ["auth:session-error", "auth:banned"] {
+			let reported = reported.clone();
+			app.listen(event, move |emitted| {
+				reported.lock().unwrap().push((
+					event.to_owned(),
+					serde_json::from_str(emitted.payload()).unwrap(),
+				));
+			});
+		}
+		reported
+	}
+
+	async fn supervised_while(
+		sessions: &watch::Sender<Option<grindr::Session>>,
+		next: Option<grindr::Session>,
+		failure: impl Fn() -> AppError,
+	) -> Report {
+		let current = sessions.subscribe();
+		supervise(
+			|| true,
+			|| current.borrow().as_ref().and_then(profile_id_of),
+			|| {
+				sessions.send_replace(next.clone());
+				let failed = failure();
+				async { Err(failed) }
+			},
+		)
+		.await
+	}
+
+	fn delivered(
+		sessions: &watch::Sender<Option<grindr::Session>>,
+		report: Report,
+	) -> Reported {
+		let app = mock_builder().build(mock_context(noop_assets())).unwrap();
+		let reported = reported(&app);
+		deliver(app.handle(), report, sessions.borrow().as_ref());
+		reported
+	}
+
+	#[tokio::test(start_paused = true)]
+	async fn a_refusal_for_one_account_reports_nothing_once_another_signed_in()
+	{
+		let (sessions, _) = watch::channel(signed_in_as("101"));
+
+		let report =
+			supervised_while(&sessions, signed_in_as("202"), unauthorized)
+				.await;
+
+		assert_eq!(report.profile_id, Some(101));
+		assert!(delivered(&sessions, report).lock().unwrap().is_empty());
+	}
+
+	#[tokio::test(start_paused = true)]
+	async fn a_ban_for_one_account_reports_nothing_once_another_signed_in() {
+		let (sessions, _) = watch::channel(signed_in_as("101"));
+
+		let report = supervised_while(&sessions, signed_in_as("202"), || {
+			AppError::Banned(BanInfo {
+				kind: "profile".to_owned(),
+				code: 27,
+				message: "banned".to_owned(),
+				reason: None,
+				sub_reason: None,
+				automated: None,
+			})
+		})
+		.await;
+
+		assert!(delivered(&sessions, report).lock().unwrap().is_empty());
+	}
+
+	#[tokio::test(start_paused = true)]
+	async fn an_accounts_own_refusal_still_reports_it_as_unauthorized() {
+		let (sessions, _) = watch::channel(signed_in_as("202"));
+
+		let report =
+			supervised_while(&sessions, signed_in_as("202"), unauthorized)
+				.await;
+
+		let events = delivered(&sessions, report).lock().unwrap().clone();
+		assert_eq!(events.len(), 1);
+		let (event, payload) = &events[0];
+		assert_eq!(event, "auth:session-error");
+		assert_eq!(payload["unauthorized"], true);
+		assert_eq!(payload["profileId"], 202);
+	}
+
+	#[tokio::test(start_paused = true)]
+	async fn a_refusal_after_the_session_ended_still_reports_it() {
+		let (sessions, _) = watch::channel(signed_in_as("101"));
+
+		let report = supervised_while(&sessions, None, unauthorized).await;
+
+		let events = delivered(&sessions, report).lock().unwrap().clone();
+		assert_eq!(events.len(), 1);
+		assert_eq!(events[0].1["unauthorized"], true);
+		assert_eq!(events[0].1["profileId"], 101);
+	}
+
+	#[tokio::test(start_paused = true)]
+	async fn a_refused_app_version_is_reported_whoever_is_signed_in() {
+		let (sessions, _) = watch::channel(signed_in_as("101"));
+
+		let report = supervised_while(&sessions, signed_in_as("202"), || {
+			AppError::Api {
+				code: 8,
+				message: "The client version is deprecated".to_owned(),
+			}
+		})
+		.await;
+
+		assert!(matches!(report.outcome, Outcome::UnsupportedVersion(_)));
+		let app = mock_builder().build(mock_context(noop_assets())).unwrap();
+		let refused = Arc::new(Mutex::new(false));
+		let seen = refused.clone();
+		app.listen("auth:unsupported-version", move |_| {
+			*seen.lock().unwrap() = true;
+		});
+		deliver(app.handle(), report, sessions.borrow().as_ref());
+		assert!(*refused.lock().unwrap());
 	}
 }

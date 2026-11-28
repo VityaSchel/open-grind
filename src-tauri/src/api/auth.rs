@@ -3,7 +3,7 @@ use std::future::Future;
 use base64::{engine::general_purpose::URL_SAFE_NO_PAD, Engine as _};
 use serde::{Deserialize, Serialize};
 
-use crate::api::session_recovery::profile_id_of;
+use crate::api::session_recovery::another_account_signed_in;
 use crate::error::AppError;
 use crate::media::MediaProxy;
 use crate::state::AppState;
@@ -229,11 +229,10 @@ where
 	Ended: Future<Output = Result<(), AppError>>,
 {
 	let another_account = if_signed_in_as.is_some_and(|account| {
-		client
-			.session_receiver()
-			.borrow()
-			.as_ref()
-			.is_some_and(|session| profile_id_of(session) != account.profile_id)
+		another_account_signed_in(
+			client.session_receiver().borrow().as_ref(),
+			account.profile_id,
+		)
 	});
 	if another_account {
 		return Ok(false);

@@ -72,6 +72,7 @@
 		kind: z.enum(sessionErrorKinds).catch("Http"),
 		attempts: z.number().catch(0),
 		transient: z.boolean().catch(true),
+		profileId: z.int().nonnegative().nullable().catch(null),
 	});
 
 	onMount(() => {
@@ -91,7 +92,9 @@
 
 				if (report.unauthorized) {
 					sessionRecovery.recover();
-					void signOut({ sessionEnded: true });
+					void signOut({
+						endedSessionOf: { profileId: report.profileId },
+					});
 					return;
 				}
 				sessionRecovery.report(report);

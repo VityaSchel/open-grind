@@ -186,8 +186,28 @@ describe("SessionErrorAlert", () => {
 		await settle();
 
 		expect(signOutMock).toHaveBeenCalledOnce();
-		expect(signOutMock).toHaveBeenCalledWith({ sessionEnded: true });
+		expect(signOutMock).toHaveBeenCalledWith({
+			endedSessionOf: { profileId: null },
+		});
 		expect(sessionErrorState.open).toBe(false);
+	});
+
+	it("signs out only the account whose session the server revoked", async () => {
+		sessionErrorState.open = false;
+		render(SessionErrorAlert);
+
+		emit("auth:session-error", {
+			message: "Session expired",
+			unauthorized: true,
+			kind: "Unauthorized",
+			attempts: 0,
+			profileId: 101,
+		});
+		await settle();
+
+		expect(signOutMock).toHaveBeenCalledWith({
+			endedSessionOf: { profileId: 101 },
+		});
 	});
 
 	it("does not raise a dialog for an unreachable network", async () => {

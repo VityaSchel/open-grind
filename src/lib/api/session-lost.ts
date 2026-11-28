@@ -21,5 +21,5 @@ async function confirmSessionLost(): Promise<void> {
 	const profileId = await signedInProfileId().catch(() => null);
 	if (profileId !== null) return;
 
-	await signOut({ sessionEnded: true });
+	await signOut({ endedSessionOf: { profileId } });
 }

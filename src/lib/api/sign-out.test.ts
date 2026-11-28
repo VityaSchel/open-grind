@@ -363,7 +363,7 @@ describe("whose session a sign-out ends", () => {
 		const module = await lastSaw(101);
 		signedInAs(null);
 
-		await module.signOut({ sessionEnded: true });
+		await module.signOut({ endedSessionOf: { profileId: 101 } });
 
 		expect(callMethod).toHaveBeenCalledWith("sign_out", {
 			ifSignedInAs: { profileId: 101 },
@@ -372,12 +372,12 @@ describe("whose session a sign-out ends", () => {
 	});
 
 	it("touches nothing when the session ended for an account another one has replaced", async () => {
-		const module = await lastSaw(101);
+		const module = await lastSaw(202);
 		signedInAs(202);
 		const release = vi.fn(() => Promise.resolve());
 		module.onSignOut(release);
 
-		await module.signOut({ sessionEnded: true });
+		await module.signOut({ endedSessionOf: { profileId: 101 } });
 
 		expect(release).not.toHaveBeenCalled();
 		expect(order).not.toContain("sign_out");
@@ -393,7 +393,7 @@ describe("whose session a sign-out ends", () => {
 			return Promise.resolve(method === "sign_out" ? false : null);
 		});
 
-		await module.signOut({ sessionEnded: true });
+		await module.signOut({ endedSessionOf: { profileId: 101 } });
 
 		expect(order).toEqual(["sign_out"]);
 		expectNothingCleared();
