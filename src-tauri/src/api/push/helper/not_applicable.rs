@@ -1,7 +1,19 @@
-use tauri::AppHandle;
+use tauri::{AppHandle, Runtime};
+use tokio::time::Instant;
 
 use super::HelperState;
 use crate::error::AppError;
+
+#[must_use = "dropping this ends the release before the session is forgotten"]
+pub struct AccountRelease;
+
+pub async fn release_account<R: Runtime>(
+	_app: &AppHandle<R>,
+	_ended: Option<&str>,
+	_deadline: Instant,
+) -> AccountRelease {
+	AccountRelease
+}
 
 pub async fn state(_app: &AppHandle) -> HelperState {
 	HelperState::NotApplicable

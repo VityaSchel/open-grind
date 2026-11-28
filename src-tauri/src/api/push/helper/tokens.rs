@@ -35,6 +35,7 @@ pub(super) async fn within<T>(
 pub(super) enum Account {
 	Paired,
 	Changed,
+	SignedOut,
 	Unknown,
 }
 
@@ -45,6 +46,8 @@ pub(super) trait GrindrCalls: Clone + Send + Sync + 'static {
 		&self,
 		request: TokenRequest,
 	) -> impl Future<Output = Option<u16>> + Send;
+
+	fn left(&self, profile_id: &str) -> impl Future<Output = ()> + Send;
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -134,23 +137,75 @@ fn unregister_path(token: &str) -> String {
 	format!("{UNREGISTER_PATH}{encoded}")
 }
 
-pub(super) async fn answered<C: GrindrCalls>(
-	calls: C,
-	call: TokenCall,
-	token: String,
-	profile_id: String,
-) -> RelayAnswer {
-	match calls.account(&profile_id) {
-		Account::Paired => {}
-		Account::Changed => return RelayAnswer::AccountChanged,
-		Account::Unknown => return RelayAnswer::Retryable,
+pub(super) struct Answering<C, P> {
+	pub(super) calls: C,
+	pub(super) spawner: P,
+}
+
+impl<C: GrindrCalls, P: Spawner> Answering<C, P> {
+	pub(super) async fn answered(
+		self,
+		call: TokenCall,
+		token: String,
+		profile_id: String,
+	) -> RelayAnswer {
+		let Answering { calls, spawner } = self;
+		match calls.account(&profile_id) {
+			Account::Paired => {}
+			Account::Changed | Account::SignedOut => {
+				return RelayAnswer::AccountChanged;
+			}
+			Account::Unknown => return RelayAnswer::Retryable,
+		}
+		let Some(request) = call.request(&token) else {
+			return RelayAnswer::Retryable;
+		};
+		let status = match call {
+			TokenCall::Register => {
+				let status = calls.send(request).await;
+				return registered(&calls, &token, &profile_id, status).await;
+			}
+			TokenCall::Unregister => {
+				let sending = calls.clone();
+				let answer =
+					detached(
+						&spawner,
+						async move { sending.send(request).await },
+					);
+				tokio::select! {
+					biased;
+					() = calls.left(&profile_id) => {
+						return RelayAnswer::AccountChanged;
+					}
+					status = answer => status.ok().flatten(),
+				}
+			}
+		};
+		status.map_or(RelayAnswer::Retryable, |status| call.answer(status))
 	}
-	let Some(request) = call.request(&token) else {
-		return RelayAnswer::Retryable;
-	};
-	match calls.send(request).await {
-		Some(status) => call.answer(status),
-		None => RelayAnswer::Retryable,
+}
+
+async fn registered<C: GrindrCalls>(
+	calls: &C,
+	token: &str,
+	profile_id: &str,
+	status: Option<u16>,
+) -> RelayAnswer {
+	let answer = status.map_or(RelayAnswer::Retryable, |status| {
+		TokenCall::Register.answer(status)
+	});
+	if answer != RelayAnswer::Accepted {
+		return answer;
+	}
+	match calls.account(profile_id) {
+		Account::Paired | Account::Unknown => RelayAnswer::Accepted,
+		Account::SignedOut => RelayAnswer::AccountChanged,
+		Account::Changed => {
+			if let Some(withdrawal) = TokenCall::Unregister.request(token) {
+				calls.send(withdrawal).await;
+			}
+			RelayAnswer::AccountChanged
+		}
 	}
 }
 
@@ -159,14 +214,22 @@ pub(super) struct GrindrRegistry<C, P> {
 	pub(super) spawner: P,
 }
 
+impl<C: GrindrCalls, P: Spawner> GrindrRegistry<C, P> {
+	fn answering(&self) -> Answering<C, P> {
+		Answering {
+			calls: self.calls.clone(),
+			spawner: self.spawner.clone(),
+		}
+	}
+}
+
 impl<C: GrindrCalls, P: Spawner> TokenRegistry for GrindrRegistry<C, P> {
 	fn register(
 		&self,
 		token: &str,
 		profile_id: &str,
 	) -> impl Future<Output = RelayAnswer> + Send {
-		answered(
-			self.calls.clone(),
+		self.answering().answered(
 			TokenCall::Register,
 			token.to_owned(),
 			profile_id.to_owned(),
@@ -178,8 +241,7 @@ impl<C: GrindrCalls, P: Spawner> TokenRegistry for GrindrRegistry<C, P> {
 		token: &str,
 		profile_id: &str,
 	) -> impl Future<Output = RelayAnswer> + Send {
-		answered(
-			self.calls.clone(),
+		self.answering().answered(
 			TokenCall::Unregister,
 			token.to_owned(),
 			profile_id.to_owned(),
@@ -194,8 +256,7 @@ impl<C: GrindrCalls, P: Spawner> TokenRegistry for GrindrRegistry<C, P> {
 	) -> impl Future<Output = Option<RelayAnswer>> + Send {
 		let answer = detached(
 			&self.spawner,
-			answered(
-				self.calls.clone(),
+			self.answering().answered(
 				TokenCall::Unregister,
 				token.to_owned(),
 				profile_id.to_owned(),

@@ -1,6 +1,8 @@
 mod answer;
 mod counter;
 mod error;
+#[cfg(any(test, feature = "test-support"))]
+pub mod fixtures;
 mod json;
 mod key;
 mod ledger;

@@ -35,7 +35,8 @@ pub use ios::{install, register_refresh};
 use not_applicable as backend;
 
 use serde::Serialize;
-use tauri::AppHandle;
+use tauri::{AppHandle, Runtime};
+use tokio::time::Instant;
 
 use crate::error::AppError;
 
@@ -68,6 +69,22 @@ impl From<HelperState> for HelperStatePayload {
 	fn from(state: HelperState) -> HelperStatePayload {
 		HelperStatePayload { state }
 	}
+}
+
+pub use backend::AccountRelease;
+#[cfg(test)]
+pub(crate) use test_support::Releases;
+
+pub async fn release_account<R: Runtime>(
+	app: &AppHandle<R>,
+	ended: Option<&str>,
+	deadline: Instant,
+) -> AccountRelease {
+	#[cfg(test)]
+	if let Some(releases) = tauri::Manager::try_state::<Releases>(app) {
+		releases.note(ended, deadline);
+	}
+	backend::release_account(app, ended, deadline).await
 }
 
 #[tauri::command]

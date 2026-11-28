@@ -5,14 +5,15 @@ use push_client::{
 	Anchors, Credential, CustomAnchors, PushError, Record, Registration,
 	Transient, VerificationFailure,
 };
+use push_helper_link::fixtures::FakeHelper;
 use push_helper_link::HelperView;
 use relay_protocol::{Edit, Stop, STOP_RETRY_SECONDS};
 
-use super::*;
+use super::{released as released_by, *};
 use crate::api::push::helper::test_support::{
 	alone_in_the_grindr_lane, custom_push_server, custom_server_wire,
-	official_push_server, FakeDevice, APP_KEY, FCM_TOKEN, NOW, P256DH, PROFILE,
-	VAPID_KEY,
+	official_push_server, test_relay_key, FakeDevice, APP_KEY, AWAITING_SETUP,
+	FCM_TOKEN, NOW, P256DH, PROFILE, VAPID_KEY,
 };
 
 const NEW_TOKEN: &str = "fid:APA91bNew";
@@ -196,7 +197,7 @@ async fn a_damaged_ledger_stops_a_paired_helper_once() {
 async fn launching_foregrounding_and_the_stop_retry_task_each_finish_a_stop() {
 	for trigger in ["launched", "foregrounded", "refreshed"] {
 		let device = FakeDevice::new();
-		*device.0.profile.lock().unwrap() = None;
+		device.sign_in(None);
 		let relay = device.relay();
 		relay.ledger.begin_stop(Stop::Unverified).unwrap();
 		match trigger {
@@ -346,6 +347,33 @@ async fn an_unenroll_that_did_not_reach_the_server_goes_out_at_the_next_foregrou
 }
 
 #[tokio::test]
+async fn an_unenroll_refused_for_an_unapproved_image_at_turning_off_stays_queued_for_an_updated_build(
+) {
+	let _lane = alone_in_the_grindr_lane().await;
+	let device = FakeDevice::new();
+	paired_and_registered(&device);
+	device
+		.0
+		.script
+		.answer_unenroll(failed_check(VerificationFailure::DigestNotAllowed));
+	turn_off(&device).await.unwrap();
+	let relay = device.relay();
+	assert_eq!(device.0.script.unenrolled(), [helper_record()]);
+	assert_eq!(
+		relay.ledger.orphaned_records(),
+		[helper_enrollment().record()].into()
+	);
+	a_lookup_later(&device);
+	device.0.script.answer_unenroll(Ok(()));
+	foregrounded(&device).await;
+	assert_eq!(
+		device.0.script.unenrolled(),
+		[helper_record(), helper_record()]
+	);
+	assert!(relay.ledger.orphaned_records().is_empty());
+}
+
+#[tokio::test]
 async fn turning_on_opens_a_pair_link_only_once_the_helper_is_installed() {
 	let device = FakeDevice::new();
 	device
@@ -368,7 +396,7 @@ async fn turning_on_opens_a_pair_link_only_once_the_helper_is_installed() {
 #[tokio::test]
 async fn turning_on_while_signed_out_is_refused() {
 	let device = FakeDevice::new();
-	*device.0.profile.lock().unwrap() = None;
+	device.sign_in(None);
 	assert!(matches!(turn_on(&device).await, Err(AppError::NotSignedIn)));
 	assert!(device.0.opened.lock().unwrap().is_empty());
 }
@@ -455,7 +483,7 @@ async fn every_flow_does_its_storage_and_network_work_inside_a_background_task()
 #[tokio::test]
 async fn a_flow_that_returns_early_still_ends_its_background_task() {
 	let signed_out = FakeDevice::new();
-	*signed_out.0.profile.lock().unwrap() = None;
+	signed_out.sign_in(None);
 	assert!(turn_on(&signed_out).await.is_err());
 	assert!(turn_off(&signed_out).await.is_err());
 	receive(&signed_out, "opengrind://push-helper?v=1&m=AAAA").await;
@@ -683,7 +711,7 @@ async fn a_trigger_that_cannot_get_the_flow_lock_gives_up_and_the_next_one_works
 		})
 		.await;
 		assert!(gave_up.is_ok(), "{trigger}");
-		assert_eq!(started.elapsed(), TRIGGER_LOCK_WAIT, "{trigger}");
+		assert_eq!(started.elapsed(), LOCK_WAIT, "{trigger}");
 		assert!(relay.kill_switch.unfinished(), "{trigger}");
 	}
 	assert!(device.0.published.lock().unwrap().is_empty());
@@ -733,6 +761,90 @@ async fn a_recorded_abort_of_an_earlier_setup_leaves_a_newer_one_alone() {
 	*device.0.aborted.lock().unwrap() = Some(earlier);
 	assert_eq!(state(&device).await, HelperState::Pairing);
 	assert_ne!(device.ledger().setup(), Some(earlier));
+}
+
+async fn released(
+	device: &FakeDevice,
+	ended: Option<&str>,
+) -> Option<Releasing<'static>> {
+	released_by(device, ended, Instant::now() + TOKEN_WAIT).await
+}
+
+const OTHER: &str = "5678";
+
+#[tokio::test]
+async fn signing_out_tears_down_the_pairing_so_nothing_of_it_reaches_the_next_account(
+) {
+	let _lane = alone_in_the_grindr_lane().await;
+	let device = FakeDevice::new();
+	paired_and_registered(&device);
+	device.0.script.answer_unenroll(Ok(()));
+	released(&device, Some(PROFILE)).await;
+	let relay = device.relay();
+	let sent: Vec<(String, Option<String>)> = device
+		.0
+		.grindr
+		.0
+		.sent_while_signed_in()
+		.into_iter()
+		.map(|(request, signed_in)| {
+			(format!("{} {}", request.method, request.path), signed_in)
+		})
+		.collect();
+	assert_eq!(
+		sent,
+		[(
+			"DELETE /v3/push-tokens/fid%3AAPA91bX".to_owned(),
+			Some(PROFILE.to_owned())
+		)]
+	);
+	assert_eq!(device.0.script.unenrolled(), [helper_record()]);
+	assert!(!relay.ledger.paired());
+	assert_eq!(relay.ledger.profile_id(), None);
+	assert_eq!(relay.ledger.orphans(), None);
+	assert!(relay.ledger.orphaned_records().is_empty());
+	assert!(!device.0.ledgers.lock().unwrap().contains_key(PROFILE));
+	assert!(every_hold_ended(&device));
+	device.sign_in(Some(OTHER));
+	foregrounded(&device).await;
+	assert_eq!(device.0.grindr.0.sent().len(), 1);
+	assert_eq!(device.last_published(), Some(HelperState::Off));
+}
+
+#[tokio::test(start_paused = true)]
+async fn signing_out_waits_for_grindr_only_up_to_the_prompt_limit_and_drops_the_rest(
+) {
+	let _lane = alone_in_the_grindr_lane().await;
+	let device = FakeDevice::new();
+	paired_and_registered(&device);
+	device.0.grindr.0.set_delay(Duration::from_secs(60));
+	device.0.script.answer_unenroll(Ok(()));
+	let started = tokio::time::Instant::now();
+	released(&device, Some(PROFILE)).await;
+	assert_eq!(started.elapsed(), TOKEN_WAIT);
+	let relay = device.relay();
+	assert!(!relay.ledger.paired());
+	assert_eq!(relay.ledger.orphans(), None);
+	assert_eq!(device.0.script.unenrolled(), [helper_record()]);
+	assert_eq!(device.0.grindr.0.answered(), 0);
+	assert_eq!(
+		device
+			.0
+			.dropped_tokens
+			.load(std::sync::atomic::Ordering::SeqCst),
+		1
+	);
+	tokio::time::sleep(Duration::from_secs(41)).await;
+	assert_eq!(device.0.grindr.0.answered(), 1);
+}
+
+#[tokio::test]
+async fn signing_out_while_a_pairing_still_waits_for_its_token_clears_it_too() {
+	let device = FakeDevice::new();
+	turn_on(&device).await.unwrap();
+	released(&device, Some(PROFILE)).await;
+	assert!(!device.0.ledgers.lock().unwrap().contains_key(PROFILE));
+	assert_eq!(state(&device).await, HelperState::Off);
 }
 
 fn recorded(device: &FakeDevice) -> Option<String> {
@@ -799,7 +911,7 @@ async fn a_stopped_helper_ledger_stops_a_relay_pairing_that_outlived_it() {
 }
 
 #[tokio::test]
-async fn a_relay_pairing_no_helper_ledger_owns_is_stopped_as_damaged() {
+async fn a_relay_pairing_no_helper_ledger_owns_is_forgotten_and_unenrolled() {
 	let _lane = alone_in_the_grindr_lane().await;
 	let device = FakeDevice::new();
 	paired_and_registered(&device);
@@ -881,6 +993,49 @@ async fn a_registration_that_failed_asks_for_a_refresh_that_registers_it() {
 }
 
 #[tokio::test]
+async fn a_server_that_fails_its_check_on_unenroll_is_never_asked_again() {
+	let _lane = alone_in_the_grindr_lane().await;
+	let device = FakeDevice::new();
+	paired_and_registered(&device);
+	device.0.script.answer_unenroll(Err(PushError::Verification(
+		VerificationFailure::KeysMismatch,
+	)));
+	turn_off(&device).await.unwrap();
+	let relay = device.relay();
+	assert!(relay.ledger.orphaned_records().is_empty());
+	foregrounded(&device).await;
+	foregrounded(&device).await;
+	assert_eq!(device.0.script.unenrolled(), [helper_record()]);
+}
+
+#[tokio::test]
+async fn queued_unenrolls_stop_at_the_first_one_that_fails_its_check() {
+	for (failure, kept) in [
+		(VerificationFailure::KeysBinding, 0),
+		(VerificationFailure::DigestNotAllowed, 2),
+	] {
+		let device = FakeDevice::new();
+		let relay = device.relay();
+		for p256dh in ["BFirstKey", "BSecondKey"] {
+			relay
+				.ledger
+				.queue_unenroll(&relay_protocol::RelayRecord {
+					p256dh: p256dh.to_owned(),
+					credential: Credential::AppKey(APP_KEY.to_owned()),
+				})
+				.unwrap();
+		}
+		device
+			.0
+			.script
+			.answer_unenroll(Err(PushError::Verification(failure)));
+		foregrounded(&device).await;
+		assert_eq!(device.0.script.unenrolled().len(), 1, "{failure:?}");
+		assert_eq!(relay.ledger.orphaned_records().len(), kept, "{failure:?}");
+	}
+}
+
+#[tokio::test]
 async fn a_flow_dropped_while_its_background_task_is_still_being_granted_leaves_none_open(
 ) {
 	let device = FakeDevice::new();
@@ -904,6 +1059,162 @@ fn futures_poll_once<F: std::future::Future>(
 }
 
 #[tokio::test]
+async fn a_session_that_already_ended_is_released_by_the_relay_s_own_profile() {
+	let _lane = alone_in_the_grindr_lane().await;
+	let device = FakeDevice::new();
+	paired_and_registered(&device);
+	device.0.script.answer_unenroll(Ok(()));
+	device.sign_in(None);
+	released(&device, None).await;
+	let relay = device.relay();
+	assert_eq!(device.0.script.unenrolled(), [helper_record()]);
+	assert!(!relay.ledger.paired());
+	assert_eq!(relay.ledger.orphans(), None);
+	assert!(relay.ledger.orphaned_records().is_empty());
+	assert!(device.0.grindr.0.sent().is_empty());
+	assert!(!device.0.ledgers.lock().unwrap().contains_key(PROFILE));
+}
+
+#[tokio::test]
+async fn an_ended_profile_named_after_another_signed_in_is_released_without_their_session(
+) {
+	let _lane = alone_in_the_grindr_lane().await;
+	let device = FakeDevice::new();
+	paired_and_registered(&device);
+	device.0.script.answer_unenroll(Ok(()));
+	device.sign_in(Some(OTHER));
+	released(&device, Some(PROFILE)).await;
+	assert_eq!(device.0.script.unenrolled(), [helper_record()]);
+	assert!(!device.relay().ledger.paired());
+	assert!(device.0.grindr.0.sent().is_empty());
+}
+
+#[tokio::test]
+async fn another_account_s_relay_pairing_is_unenrolled_rather_than_stopped() {
+	let _lane = alone_in_the_grindr_lane().await;
+	let device = FakeDevice::new();
+	paired_and_registered(&device);
+	device.0.script.answer_unenroll(Ok(()));
+	device.sign_in(Some(OTHER));
+	foregrounded(&device).await;
+	let relay = device.relay();
+	assert!(!relay.ledger.paired());
+	assert_eq!(device.0.script.unenrolled(), [helper_record()]);
+	assert_eq!(recorded(&device), None);
+	assert!(device.0.grindr.0.sent().is_empty());
+	assert!(device.notices().is_empty());
+}
+
+#[tokio::test(start_paused = true)]
+async fn a_sign_out_waits_for_the_flow_lock_only_briefly_and_no_flow_stores_the_ledger_after_it(
+) {
+	let _lane = alone_in_the_grindr_lane().await;
+	let device = FakeDevice::new();
+	paired_and_registered(&device);
+	device.0.script.delay_lookups(Duration::from_secs(30));
+	device
+		.0
+		.script
+		.answer_lookup(Ok(Registration::Ready(NEW_TOKEN.to_owned())));
+	device.0.script.answer_unenroll(Ok(()));
+	let looking_up = tokio::spawn({
+		let device = device.clone();
+		async move { foregrounded(&device).await }
+	});
+	tokio::time::sleep(Duration::from_secs(1)).await;
+	assert_eq!(device.0.script.looked_up().len(), 1);
+	let started = tokio::time::Instant::now();
+	released(&device, Some(PROFILE)).await;
+	assert_eq!(started.elapsed(), LOCK_WAIT);
+	assert_eq!(
+		sent_paths(&device),
+		["DELETE /v3/push-tokens/fid%3AAPA91bX"]
+	);
+	device.sign_in(Some(OTHER));
+	looking_up.await.unwrap();
+	assert!(!device.0.ledgers.lock().unwrap().contains_key(PROFILE));
+	assert!(!device.relay().ledger.paired());
+	assert_eq!(device.relay().ledger.fcm_token(), None);
+}
+
+#[tokio::test(start_paused = true)]
+async fn a_token_the_server_answers_after_sign_out_is_never_committed() {
+	let _lane = alone_in_the_grindr_lane().await;
+	let device = FakeDevice::new();
+	device.awaiting_token();
+	device.relay();
+	device.0.script.delay_lookups(Duration::from_secs(30));
+	device
+		.0
+		.script
+		.answer_lookup(Ok(Registration::Ready(FCM_TOKEN.to_owned())));
+	let looking_up = tokio::spawn({
+		let device = device.clone();
+		async move { foregrounded(&device).await }
+	});
+	tokio::time::sleep(Duration::from_secs(1)).await;
+	assert_eq!(device.0.script.looked_up(), [helper_record()]);
+	device.sign_in(Some(OTHER));
+	looking_up.await.unwrap();
+	let relay = device.relay();
+	assert!(!relay.ledger.paired());
+	assert!(relay.ledger.orphaned_records().is_empty());
+	assert_eq!(relay.ledger.orphans(), None);
+	assert!(device.0.grindr.0.sent().is_empty());
+}
+
+#[tokio::test]
+async fn a_helper_ledger_is_kept_only_for_the_profile_signed_in() {
+	let device = FakeDevice::new();
+	device.sign_in(Some(OTHER));
+	assert!(!kept(&device, PROFILE, &device.ready_pairing()));
+	assert!(!device.0.ledgers.lock().unwrap().contains_key(PROFILE));
+	device.sign_in(Some(PROFILE));
+	assert!(kept(&device, PROFILE, &device.ready_pairing()));
+}
+
+#[tokio::test]
+async fn a_paired_helper_ledger_whose_relay_pairing_is_gone_shows_as_damaged() {
+	let device = FakeDevice::new();
+	device
+		.0
+		.ledgers
+		.lock()
+		.unwrap()
+		.insert(PROFILE.to_owned(), device.ready_pairing());
+	assert_eq!(state(&device).await, HelperState::Damaged);
+	assert_eq!(view(&device), HelperView::Damaged);
+	assert_eq!(device.notices(), [Notice::Damaged]);
+	assert_eq!(state(&device).await, HelperState::Damaged);
+	assert_eq!(device.notices(), [Notice::Damaged]);
+}
+
+#[tokio::test]
+async fn a_helper_asked_to_pair_again_keeps_asking_although_its_relay_pairing_is_gone(
+) {
+	let _lane = alone_in_the_grindr_lane().await;
+	let device = FakeDevice::new();
+	paired_and_registered(&device);
+	device.0.script.answer_lookup(Ok(Registration::Rejected));
+	foregrounded(&device).await;
+	assert!(!device.relay().ledger.paired());
+	assert_eq!(state(&device).await, HelperState::PairAgain);
+	assert!(device.notices().is_empty());
+}
+
+#[tokio::test]
+async fn an_aborted_setup_still_waiting_for_its_token_is_not_taken_for_damage()
+{
+	let device = FakeDevice::new();
+	device.awaiting_token();
+	*device.0.aborted.lock().unwrap() =
+		push_helper_link::SetupId::of_wire(AWAITING_SETUP);
+	foregrounded(&device).await;
+	assert!(device.notices().is_empty());
+	assert_ne!(view(&device), HelperView::Damaged);
+}
+
+#[tokio::test]
 async fn a_pairing_broken_by_an_account_change_asks_for_no_more_refreshes() {
 	let device = FakeDevice::new();
 	device.paired(Some(FCM_TOKEN));
@@ -919,4 +1230,834 @@ async fn a_pairing_broken_by_an_account_change_asks_for_no_more_refreshes() {
 	assert!(relay.ledger.registration_due());
 	schedule_refresh(&device, relay.ledger, None);
 	assert!(device.submitted().is_empty());
+}
+
+fn helper_enrollment() -> relay_protocol::Enrollment {
+	relay_protocol::Enrollment {
+		to: None,
+		p256dh: P256DH.to_owned(),
+		credential: Credential::AppKey(APP_KEY.to_owned()),
+	}
+}
+
+fn helper_answering(device: &FakeDevice) -> FakeHelper {
+	let opened = device.0.opened.lock().unwrap();
+	FakeHelper::taking(opened.last().unwrap()).unwrap()
+}
+
+#[tokio::test]
+async fn a_paired_answer_commits_the_relay_and_registers_its_token() {
+	let _lane = alone_in_the_grindr_lane().await;
+	let device = FakeDevice::new();
+	turn_on(&device).await.unwrap();
+	let answer = helper_answering(&device)
+		.paired(1, &helper_enrollment(), &test_relay_key(), Some(FCM_TOKEN))
+		.unwrap();
+	receive(&device, &answer).await;
+	let relay = device.relay();
+	assert!(relay.ledger.paired());
+	assert!(relay.ledger.registered().contains(FCM_TOKEN));
+	assert_eq!(view(&device), HelperView::Paired);
+}
+
+#[tokio::test]
+async fn a_paired_answer_waits_until_an_unfinished_stop_settles() {
+	let _lane = alone_in_the_grindr_lane().await;
+	let device = FakeDevice::new();
+	paired_and_registered(&device);
+	assert_eq!(turn_on(&device).await.unwrap(), HelperState::Pairing);
+	let answer = helper_answering(&device)
+		.paired(1, &helper_enrollment(), &test_relay_key(), Some(NEW_TOKEN))
+		.unwrap();
+	let relay = device.relay();
+	relay.ledger.begin_stop(Stop::Unverified).unwrap();
+	device.0.shelf.refuse_edits_of(Some("stop"));
+	receive(&device, &answer).await;
+	device.0.shelf.refuse_edits_of(None);
+	assert!(relay.kill_switch.unfinished());
+	assert_eq!(relay.ledger.fcm_token().as_deref(), Some(FCM_TOKEN));
+}
+
+#[tokio::test(start_paused = true)]
+async fn a_commit_answered_while_the_account_is_being_released_never_lands() {
+	let _lane = alone_in_the_grindr_lane().await;
+	let device = FakeDevice::new();
+	device.paired(Some(FCM_TOKEN));
+	device.relay().ledger.forget(None).unwrap();
+	device.awaiting_token();
+	device.0.grindr.0.set_delay(Duration::from_secs(15));
+	device.0.script.delay_lookups(Duration::from_secs(7));
+	device
+		.0
+		.script
+		.answer_lookup(Ok(Registration::Ready(NEW_TOKEN.to_owned())));
+	device.0.script.answer_unenroll(Ok(()));
+	let looking_up = tokio::spawn({
+		let device = device.clone();
+		async move { foregrounded(&device).await }
+	});
+	tokio::time::sleep(Duration::from_secs(1)).await;
+	released(&device, Some(PROFILE)).await;
+	looking_up.await.unwrap();
+	let relay = device.relay();
+	assert!(!relay.ledger.paired());
+	assert!(!device.0.ledgers.lock().unwrap().contains_key(PROFILE));
+	assert!(!device.home().is_releasing(PROFILE));
+	assert_eq!(
+		sent_paths(&device),
+		["DELETE /v3/push-tokens/fid%3AAPA91bX"]
+	);
+}
+
+#[tokio::test]
+async fn an_unenroll_refused_for_an_old_digest_list_waits_for_the_next_lookup_time(
+) {
+	let _lane = alone_in_the_grindr_lane().await;
+	let device = FakeDevice::new();
+	let relay = device.relay();
+	relay
+		.ledger
+		.queue_unenroll(&relay_protocol::RelayRecord {
+			p256dh: "BQueuedKey".to_owned(),
+			credential: Credential::AppKey(APP_KEY.to_owned()),
+		})
+		.unwrap();
+	device.0.script.answer_unenroll(Err(PushError::Verification(
+		VerificationFailure::DigestNotAllowed,
+	)));
+	foregrounded(&device).await;
+	foregrounded(&device).await;
+	assert_eq!(device.0.script.unenrolled().len(), 1);
+	assert_eq!(relay.ledger.orphaned_records().len(), 1);
+	device.0.now.store(
+		NOW + push_helper_link::LOOKUP_INTERVAL_SECONDS,
+		std::sync::atomic::Ordering::SeqCst,
+	);
+	device.0.script.answer_unenroll(Ok(()));
+	foregrounded(&device).await;
+	assert_eq!(device.0.script.unenrolled().len(), 2);
+	assert!(relay.ledger.orphaned_records().is_empty());
+}
+
+#[tokio::test(start_paused = true)]
+async fn a_commit_answered_after_the_release_but_before_sign_out_never_lands() {
+	let _lane = alone_in_the_grindr_lane().await;
+	let device = FakeDevice::new();
+	device.awaiting_token();
+	device.relay();
+	device.0.script.delay_lookups(Duration::from_secs(10));
+	device
+		.0
+		.script
+		.answer_lookup(Ok(Registration::Ready(NEW_TOKEN.to_owned())));
+	device.0.script.answer_unenroll(Ok(()));
+	let looking_up = tokio::spawn({
+		let device = device.clone();
+		async move { foregrounded(&device).await }
+	});
+	tokio::time::sleep(Duration::from_secs(1)).await;
+	let releasing = released(&device, Some(PROFILE)).await;
+	assert!(releasing.is_some());
+	assert!(device.home().is_releasing(PROFILE));
+	tokio::time::sleep(Duration::from_secs(10)).await;
+	looking_up.await.unwrap();
+	assert!(!device.relay().ledger.paired());
+	assert!(!device.0.ledgers.lock().unwrap().contains_key(PROFILE));
+	drop(releasing);
+	assert!(!device.home().is_releasing(PROFILE));
+	device.sign_in(None);
+	assert!(device.0.grindr.0.sent().is_empty());
+}
+
+const RENEWED_P256DH: &str =
+	"BGD-1LolWp0xyWHrdMY1bWjASbiSO2H6bOZpYi5g8p-2eQP-EAi4vJmkGunpVii8ZPLxsgwtfp9Rd6PClNRGIpk";
+const RENEWED_APP_KEY: &str = "EBESExQVFhcYGRobHB0eHw";
+
+fn renewed_enrollment() -> relay_protocol::Enrollment {
+	relay_protocol::Enrollment {
+		to: None,
+		p256dh: RENEWED_P256DH.to_owned(),
+		credential: Credential::AppKey(RENEWED_APP_KEY.to_owned()),
+	}
+}
+
+fn renewed_record() -> Record {
+	Record {
+		p256dh: RENEWED_P256DH.to_owned(),
+		credential: Credential::AppKey(RENEWED_APP_KEY.to_owned()),
+	}
+}
+
+fn a_lookup_later(device: &FakeDevice) {
+	device.0.now.fetch_add(
+		push_helper_link::LOOKUP_INTERVAL_SECONDS,
+		std::sync::atomic::Ordering::SeqCst,
+	);
+}
+
+async fn renewed_after_a_server_restart(
+	device: &FakeDevice,
+	renewed_token: Option<&str>,
+) {
+	turn_on(device).await.unwrap();
+	let helper = helper_answering(device);
+	let paired = helper
+		.paired(1, &helper_enrollment(), &test_relay_key(), Some(FCM_TOKEN))
+		.unwrap();
+	receive(device, &paired).await;
+	a_lookup_later(device);
+	device.0.script.answer_lookup(Err(PushError::Gone));
+	foregrounded(device).await;
+	assert_eq!(device.0.script.looked_up(), [helper_record()]);
+	assert_eq!(device.0.opened.lock().unwrap().len(), 2);
+	let renewed = helper
+		.paired(2, &renewed_enrollment(), &test_relay_key(), renewed_token)
+		.unwrap();
+	receive(device, &renewed).await;
+	assert_eq!(view(device), HelperView::Paired);
+}
+
+async fn signing_out_after_a_renewal_unenrolls_the_renewed_enrollment(
+	renewed_token: Option<&str>,
+) {
+	let device = FakeDevice::new();
+	renewed_after_a_server_restart(&device, renewed_token).await;
+	device.0.script.answer_unenroll(Ok(()));
+	device.0.script.answer_unenroll(Ok(()));
+	released(&device, None).await;
+	let relay = device.relay();
+	assert!(device.0.script.unenrolled().contains(&renewed_record()));
+	assert!(!relay.ledger.paired());
+	assert!(relay.ledger.orphaned_records().is_empty());
+	assert!(!device.0.ledgers.lock().unwrap().contains_key(PROFILE));
+}
+
+#[tokio::test]
+async fn signing_out_after_a_renewal_with_a_token_unenrolls_the_renewed_enrollment(
+) {
+	let _lane = alone_in_the_grindr_lane().await;
+	signing_out_after_a_renewal_unenrolls_the_renewed_enrollment(Some(
+		NEW_TOKEN,
+	))
+	.await;
+}
+
+#[tokio::test]
+async fn signing_out_after_a_renewal_still_registering_unenrolls_the_renewed_enrollment(
+) {
+	let _lane = alone_in_the_grindr_lane().await;
+	signing_out_after_a_renewal_unenrolls_the_renewed_enrollment(None).await;
+}
+
+async fn a_lookup_after_a_renewal_asks_for_the_renewed_enrollment(
+	renewed_token: Option<&str>,
+) {
+	let device = FakeDevice::new();
+	renewed_after_a_server_restart(&device, renewed_token).await;
+	a_lookup_later(&device);
+	device
+		.0
+		.script
+		.answer_lookup(Ok(Registration::Ready(NEW_TOKEN.to_owned())));
+	foregrounded(&device).await;
+	assert_eq!(
+		device.0.script.looked_up(),
+		[helper_record(), renewed_record()]
+	);
+	assert_eq!(
+		device.relay().ledger.enrollment(),
+		Some(renewed_enrollment())
+	);
+}
+
+#[tokio::test]
+async fn a_lookup_after_a_renewal_with_a_token_asks_for_the_renewed_enrollment()
+{
+	let _lane = alone_in_the_grindr_lane().await;
+	a_lookup_after_a_renewal_asks_for_the_renewed_enrollment(Some(NEW_TOKEN))
+		.await;
+}
+
+#[tokio::test]
+async fn a_lookup_after_a_renewal_still_registering_asks_for_the_renewed_enrollment(
+) {
+	let _lane = alone_in_the_grindr_lane().await;
+	a_lookup_after_a_renewal_asks_for_the_renewed_enrollment(None).await;
+}
+
+fn renewed_relay_record() -> relay_protocol::RelayRecord {
+	renewed_enrollment().record()
+}
+
+fn renewed_unenrolls(device: &FakeDevice) -> usize {
+	device
+		.0
+		.script
+		.unenrolled()
+		.iter()
+		.filter(|record| **record == renewed_record())
+		.count()
+}
+
+async fn a_renewed_enrollment_left_by_a_failed_sign_out_is_unenrolled_later(
+	renewed_token: Option<&str>,
+) {
+	let device = FakeDevice::new();
+	renewed_after_a_server_restart(&device, renewed_token).await;
+	let script = &device.0.script;
+	script.answer_unenroll_of(P256DH, Err(PushError::Gone));
+	script.answer_unenroll_of(
+		RENEWED_P256DH,
+		Err(PushError::Transient(Transient::Network)),
+	);
+	released(&device, None).await;
+	device.sign_in(None);
+	let relay = device.relay();
+	assert_eq!(script.unenrolled().first(), Some(&renewed_record()));
+	assert_eq!(renewed_unenrolls(&device), 1);
+	assert!(!relay.ledger.paired());
+	assert_eq!(
+		relay.ledger.orphaned_records(),
+		[renewed_relay_record()].into()
+	);
+	script.answer_unenroll_of(RENEWED_P256DH, Ok(()));
+	foregrounded(&device).await;
+	assert_eq!(renewed_unenrolls(&device), 2);
+	assert!(relay.ledger.orphaned_records().is_empty());
+}
+
+#[tokio::test]
+async fn a_renewal_still_registering_left_by_a_failed_sign_out_is_unenrolled_later(
+) {
+	let _lane = alone_in_the_grindr_lane().await;
+	a_renewed_enrollment_left_by_a_failed_sign_out_is_unenrolled_later(None)
+		.await;
+}
+
+#[tokio::test]
+async fn a_renewal_with_a_token_left_by_a_failed_sign_out_is_unenrolled_later()
+{
+	let _lane = alone_in_the_grindr_lane().await;
+	a_renewed_enrollment_left_by_a_failed_sign_out_is_unenrolled_later(Some(
+		NEW_TOKEN,
+	))
+	.await;
+}
+
+#[tokio::test]
+async fn a_renewal_still_registering_left_by_a_failed_turn_off_is_unenrolled_later(
+) {
+	let _lane = alone_in_the_grindr_lane().await;
+	let device = FakeDevice::new();
+	renewed_after_a_server_restart(&device, None).await;
+	let script = &device.0.script;
+	script.answer_unenroll_of(P256DH, Err(PushError::Gone));
+	script.answer_unenroll_of(
+		RENEWED_P256DH,
+		Err(PushError::Transient(Transient::Network)),
+	);
+	turn_off(&device).await.unwrap();
+	let relay = device.relay();
+	assert_eq!(renewed_unenrolls(&device), 1);
+	assert!(relay
+		.ledger
+		.orphaned_records()
+		.contains(&renewed_relay_record()));
+	script.answer_unenroll_of(RENEWED_P256DH, Ok(()));
+	foregrounded(&device).await;
+	assert_eq!(renewed_unenrolls(&device), 2);
+	assert!(relay.ledger.orphaned_records().is_empty());
+}
+
+fn failed_check(failure: VerificationFailure) -> Result<(), PushError> {
+	Err(PushError::Verification(failure))
+}
+
+fn both_relay_records(
+) -> std::collections::BTreeSet<relay_protocol::RelayRecord> {
+	[renewed_relay_record(), helper_enrollment().record()].into()
+}
+
+async fn later_unenrolls_as_an_updated_build(
+	device: &FakeDevice,
+) -> Vec<Record> {
+	let before = device.0.script.unenrolled().len();
+	device.sign_in(None);
+	a_lookup_later(device);
+	device.0.script.answer_unenroll(Ok(()));
+	device.0.script.answer_unenroll(Ok(()));
+	foregrounded(device).await;
+	device.0.script.unenrolled().split_off(before)
+}
+
+#[tokio::test]
+async fn a_sign_out_whose_awaiting_unenroll_is_unverified_asks_that_server_nothing_more(
+) {
+	let _lane = alone_in_the_grindr_lane().await;
+	let device = FakeDevice::new();
+	renewed_after_a_server_restart(&device, None).await;
+	device.0.script.answer_unenroll_of(
+		RENEWED_P256DH,
+		failed_check(VerificationFailure::KeysMismatch),
+	);
+	released(&device, None).await;
+	let relay = device.relay();
+	assert_eq!(device.0.script.unenrolled(), [renewed_record()]);
+	assert!(!relay.ledger.paired());
+	assert!(relay.ledger.orphaned_records().is_empty());
+	assert_eq!(later_unenrolls_as_an_updated_build(&device).await, []);
+}
+
+#[tokio::test]
+async fn a_sign_out_whose_committed_unenroll_is_unverified_asks_that_server_nothing_more(
+) {
+	let _lane = alone_in_the_grindr_lane().await;
+	let device = FakeDevice::new();
+	renewed_after_a_server_restart(&device, None).await;
+	let script = &device.0.script;
+	script.answer_unenroll_of(
+		RENEWED_P256DH,
+		Err(PushError::Transient(Transient::Network)),
+	);
+	script.answer_unenroll_of(
+		P256DH,
+		failed_check(VerificationFailure::KeysBinding),
+	);
+	released(&device, None).await;
+	let relay = device.relay();
+	assert_eq!(script.unenrolled(), [renewed_record(), helper_record()]);
+	assert!(!relay.ledger.paired());
+	assert!(relay.ledger.orphaned_records().is_empty());
+	assert_eq!(later_unenrolls_as_an_updated_build(&device).await, []);
+}
+
+#[tokio::test]
+async fn a_sign_out_whose_awaiting_unenroll_is_outdated_keeps_both_for_an_updated_build(
+) {
+	let _lane = alone_in_the_grindr_lane().await;
+	let device = FakeDevice::new();
+	renewed_after_a_server_restart(&device, None).await;
+	device.0.script.answer_unenroll_of(
+		RENEWED_P256DH,
+		failed_check(VerificationFailure::DigestNotAllowed),
+	);
+	released(&device, None).await;
+	let relay = device.relay();
+	assert_eq!(device.0.script.unenrolled(), [renewed_record()]);
+	assert!(!relay.ledger.paired());
+	assert_eq!(relay.ledger.orphaned_records(), both_relay_records());
+	let later = later_unenrolls_as_an_updated_build(&device).await;
+	assert_eq!(later.len(), 2);
+	assert!(later.contains(&renewed_record()));
+	assert!(later.contains(&helper_record()));
+	assert!(relay.ledger.orphaned_records().is_empty());
+}
+
+#[tokio::test]
+async fn a_sign_out_whose_second_unenroll_is_outdated_keeps_both_for_an_updated_build(
+) {
+	let _lane = alone_in_the_grindr_lane().await;
+	let device = FakeDevice::new();
+	renewed_after_a_server_restart(&device, None).await;
+	let script = &device.0.script;
+	script.answer_unenroll_of(
+		RENEWED_P256DH,
+		Err(PushError::Transient(Transient::Network)),
+	);
+	script.answer_unenroll_of(
+		P256DH,
+		failed_check(VerificationFailure::DigestNotAllowed),
+	);
+	released(&device, None).await;
+	let relay = device.relay();
+	assert_eq!(script.unenrolled(), [renewed_record(), helper_record()]);
+	assert!(!relay.ledger.paired());
+	assert_eq!(relay.ledger.orphaned_records(), both_relay_records());
+}
+
+#[tokio::test]
+async fn a_sign_out_before_any_pairing_committed_bars_an_unverified_unenroll() {
+	let _lane = alone_in_the_grindr_lane().await;
+	let device = FakeDevice::new();
+	device.awaiting_token();
+	device
+		.0
+		.script
+		.answer_unenroll(failed_check(VerificationFailure::KeysMismatch));
+	released(&device, Some(PROFILE)).await;
+	let relay = device.relay();
+	assert_eq!(device.0.script.unenrolled(), [helper_record()]);
+	assert!(relay.ledger.orphaned_records().is_empty());
+	assert_eq!(later_unenrolls_as_an_updated_build(&device).await, []);
+}
+
+#[tokio::test]
+async fn a_sign_out_before_any_pairing_committed_keeps_an_outdated_unenroll() {
+	let _lane = alone_in_the_grindr_lane().await;
+	let device = FakeDevice::new();
+	device.awaiting_token();
+	device
+		.0
+		.script
+		.answer_unenroll(failed_check(VerificationFailure::DigestNotAllowed));
+	released(&device, Some(PROFILE)).await;
+	let relay = device.relay();
+	assert_eq!(device.0.script.unenrolled(), [helper_record()]);
+	assert_eq!(relay.ledger.orphaned_records().len(), 1);
+	assert_eq!(
+		later_unenrolls_as_an_updated_build(&device).await,
+		[helper_record()]
+	);
+}
+
+async fn renewed_with_an_outdated_unenroll() -> FakeDevice {
+	let device = FakeDevice::new();
+	renewed_after_a_server_restart(&device, Some(NEW_TOKEN)).await;
+	device.0.script.answer_unenroll_of(
+		RENEWED_P256DH,
+		failed_check(VerificationFailure::DigestNotAllowed),
+	);
+	device
+}
+
+#[tokio::test]
+async fn a_sign_out_whose_only_unenroll_is_outdated_keeps_it_for_an_updated_build(
+) {
+	let _lane = alone_in_the_grindr_lane().await;
+	let device = renewed_with_an_outdated_unenroll().await;
+	released(&device, None).await;
+	let relay = device.relay();
+	assert_eq!(device.0.script.unenrolled(), [renewed_record()]);
+	assert!(!relay.ledger.paired());
+	assert_eq!(
+		relay.ledger.orphaned_records(),
+		[renewed_relay_record()].into()
+	);
+	assert_eq!(
+		later_unenrolls_as_an_updated_build(&device).await,
+		[renewed_record()]
+	);
+	assert!(relay.ledger.orphaned_records().is_empty());
+}
+
+#[tokio::test]
+async fn a_sign_out_whose_outdated_stop_cannot_settle_sends_its_queue_only_once_it_does(
+) {
+	let _lane = alone_in_the_grindr_lane().await;
+	for stuck in ["stop", "unfinished_stop"] {
+		let device = FakeDevice::new();
+		renewed_after_a_server_restart(&device, None).await;
+		device.0.script.answer_unenroll_of(
+			RENEWED_P256DH,
+			failed_check(VerificationFailure::DigestNotAllowed),
+		);
+		device.0.shelf.refuse_edits_of(Some(stuck));
+		released(&device, None).await;
+		let relay = device.relay();
+		assert!(relay.kill_switch.unfinished(), "{stuck}");
+		assert_eq!(
+			relay.ledger.orphaned_records(),
+			both_relay_records(),
+			"{stuck}"
+		);
+		device.sign_in(None);
+		a_lookup_later(&device);
+		device.0.script.answer_unenroll(Ok(()));
+		device.0.script.answer_unenroll(Ok(()));
+		foregrounded(&device).await;
+		assert!(relay.kill_switch.unfinished(), "{stuck}");
+		assert_eq!(device.0.script.unenrolled(), [renewed_record()], "{stuck}");
+		assert_eq!(
+			relay.ledger.orphaned_records(),
+			both_relay_records(),
+			"{stuck}"
+		);
+		device.0.shelf.refuse_edits_of(None);
+		foregrounded(&device).await;
+		assert!(!relay.kill_switch.unfinished(), "{stuck}");
+		assert!(!relay.ledger.paired(), "{stuck}");
+		foregrounded(&device).await;
+		let unenrolled = device.0.script.unenrolled();
+		assert_eq!(unenrolled.len(), 3, "{stuck}");
+		assert!(unenrolled[1..].contains(&renewed_record()), "{stuck}");
+		assert!(unenrolled[1..].contains(&helper_record()), "{stuck}");
+		assert!(relay.ledger.orphaned_records().is_empty(), "{stuck}");
+	}
+}
+
+#[tokio::test]
+async fn a_sign_out_whose_only_unenroll_is_unverified_leaves_nothing_queued() {
+	let _lane = alone_in_the_grindr_lane().await;
+	let device = FakeDevice::new();
+	renewed_after_a_server_restart(&device, Some(NEW_TOKEN)).await;
+	device.0.script.answer_unenroll_of(
+		RENEWED_P256DH,
+		failed_check(VerificationFailure::KeysMismatch),
+	);
+	released(&device, None).await;
+	let relay = device.relay();
+	assert_eq!(device.0.script.unenrolled(), [renewed_record()]);
+	assert!(!relay.ledger.paired());
+	assert!(relay.ledger.orphaned_records().is_empty());
+	assert_eq!(later_unenrolls_as_an_updated_build(&device).await, []);
+}
+
+#[tokio::test]
+async fn dropping_a_signed_out_account_s_tokens_keeps_its_outdated_unenroll() {
+	let _lane = alone_in_the_grindr_lane().await;
+	let device = renewed_with_an_outdated_unenroll().await;
+	device.0.grindr.0.set_status(500);
+	released(&device, None).await;
+	let relay = device.relay();
+	assert_eq!(relay.ledger.orphans(), None);
+	assert!(
+		device
+			.0
+			.dropped_tokens
+			.load(std::sync::atomic::Ordering::SeqCst)
+			> 0
+	);
+	assert_eq!(
+		relay.ledger.orphaned_records(),
+		[renewed_relay_record()].into()
+	);
+}
+
+#[tokio::test(start_paused = true)]
+async fn a_sign_out_killed_before_its_answer_leaves_the_live_pairing_unqueued()
+{
+	let _lane = alone_in_the_grindr_lane().await;
+	let device = FakeDevice::new();
+	renewed_after_a_server_restart(&device, Some(NEW_TOKEN)).await;
+	device.0.script.delay_unenrolls(Duration::from_secs(10));
+	let signing_out = tokio::spawn({
+		let device = device.clone();
+		async move {
+			released(&device, None).await;
+		}
+	});
+	tokio::time::sleep(Duration::from_secs(5)).await;
+	assert_eq!(device.0.script.unenrolled(), [renewed_record()]);
+	signing_out.abort();
+	assert!(signing_out.await.unwrap_err().is_cancelled());
+	let relay = device.relay();
+	assert!(relay.ledger.paired());
+	assert!(relay.ledger.orphaned_records().is_empty());
+}
+
+#[tokio::test(start_paused = true)]
+async fn a_release_ends_by_the_deadline_it_was_given_whatever_holds_it_up() {
+	let _lane = alone_in_the_grindr_lane().await;
+	for given in [0, 3, 8] {
+		let given = Duration::from_secs(given);
+		let device = FakeDevice::new();
+		paired_and_registered(&device);
+		device.0.grindr.0.set_delay(Duration::from_secs(60));
+		device.0.script.delay_unenrolls(Duration::from_secs(60));
+		let _busy = device.home().flow.lock().await;
+		let started = Instant::now();
+		released_by(&device, Some(PROFILE), started + given).await;
+		assert_eq!(started.elapsed(), given);
+		let relay = device.relay();
+		assert!(!relay.ledger.paired());
+		assert!(!device.0.ledgers.lock().unwrap().contains_key(PROFILE));
+	}
+}
+
+#[tokio::test(start_paused = true)]
+async fn a_sign_in_over_a_hidden_session_takes_twenty_seconds_at_most() {
+	use crate::api::auth::hidden_account::{
+		end_hidden_session, hidden_account_released, HiddenAccountRequests,
+	};
+	use tauri::{Listener, Manager};
+	let _lane = alone_in_the_grindr_lane().await;
+	for (answers_after, takes) in [(Some(0), 15), (Some(12), 20), (None, 20)] {
+		let app = tauri::test::mock_builder()
+			.manage(HiddenAccountRequests::default())
+			.build(tauri::test::mock_context(tauri::test::noop_assets()))
+			.unwrap();
+		if let Some(after) = answers_after {
+			let handle = app.handle().clone();
+			app.listen("auth:release-hidden-account", move |event| {
+				let request: serde_json::Value =
+					serde_json::from_str(event.payload()).unwrap();
+				let id = request["id"].as_u64().unwrap();
+				let handle = handle.clone();
+				tokio::spawn(async move {
+					tokio::time::sleep(Duration::from_secs(after)).await;
+					hidden_account_released(handle.state(), id);
+				});
+			});
+		}
+		let client = grindr::GrindrClient::new(
+			grindr::DeviceInfo::generate(),
+			Some(grindr::Session {
+				credentials: grindr::Credentials {
+					email: "user@example.com".to_owned(),
+					profile_id: Some(PROFILE.to_owned()),
+					auth_token: "auth-token".to_owned(),
+					kind: grindr::SessionKind::Email,
+					third_party_user_id: None,
+				},
+				token: None,
+			}),
+		)
+		.unwrap();
+		let device = FakeDevice::new();
+		paired_and_registered(&device);
+		device.0.grindr.0.set_delay(Duration::from_secs(60));
+		device.0.script.delay_unenrolls(Duration::from_secs(60));
+		let _busy = device.home().flow.lock().await;
+		let started = Instant::now();
+		end_hidden_session(app.handle(), &client, |deadline| {
+			let device = device.clone();
+			async move {
+				released_by(&device, None, deadline).await;
+				assert_eq!(
+					started.elapsed(),
+					Duration::from_secs(15),
+					"{answers_after:?}"
+				);
+				Ok(())
+			}
+		})
+		.await
+		.unwrap();
+		assert_eq!(
+			started.elapsed(),
+			Duration::from_secs(takes),
+			"{answers_after:?}"
+		);
+	}
+}
+
+#[tokio::test]
+async fn a_release_naming_an_account_leaves_another_account_s_pairing_alone() {
+	let _lane = alone_in_the_grindr_lane().await;
+	let device = FakeDevice::new();
+	another_account_awaits_beside_a_live_pairing(&device).await;
+	device.sign_in(Some(PROFILE));
+	device.0.script.answer_unenroll_of(RENEWED_P256DH, Ok(()));
+	let sent = device.0.grindr.0.sent().len();
+	let releasing = released(&device, Some(OTHER)).await;
+	let relay = device.relay();
+	assert!(relay.ledger.paired());
+	assert_eq!(relay.ledger.profile_id().as_deref(), Some(PROFILE));
+	assert_eq!(device.0.script.unenrolled(), [renewed_record()]);
+	assert!(relay.ledger.orphaned_records().is_empty());
+	assert!(device.0.ledgers.lock().unwrap().contains_key(PROFILE));
+	assert!(!device.0.ledgers.lock().unwrap().contains_key(OTHER));
+	assert_eq!(device.0.grindr.0.sent().len(), sent);
+	assert!(!device.home().is_releasing(PROFILE));
+	drop(releasing);
+}
+
+async fn another_account_awaits_beside_a_live_pairing(device: &FakeDevice) {
+	renewed_after_a_server_restart(device, None).await;
+	{
+		let mut ledgers = device.0.ledgers.lock().unwrap();
+		let awaiting = ledgers.remove(PROFILE).unwrap();
+		ledgers.insert(OTHER.to_owned(), awaiting);
+	}
+	device.paired(Some(FCM_TOKEN));
+	device.sign_in(None);
+	assert!(device.relay().ledger.paired());
+}
+
+fn nothing_of_either_account_is_left(device: &FakeDevice) {
+	let relay = device.relay();
+	assert!(!relay.ledger.paired());
+	assert_eq!(relay.ledger.orphans(), None);
+	let ledgers = device.0.ledgers.lock().unwrap();
+	assert!(!ledgers.contains_key(PROFILE));
+	assert!(!ledgers.contains_key(OTHER));
+}
+
+#[tokio::test]
+async fn a_release_with_nobody_signed_in_frees_the_pairing_of_the_account_it_names(
+) {
+	let _lane = alone_in_the_grindr_lane().await;
+	let device = FakeDevice::new();
+	paired_and_registered(&device);
+	device.sign_in(None);
+	device.0.script.answer_unenroll(Ok(()));
+	released(&device, Some(PROFILE)).await;
+	assert_eq!(device.0.script.unenrolled(), [helper_record()]);
+	assert!(device.relay().ledger.orphaned_records().is_empty());
+	nothing_of_either_account_is_left(&device);
+}
+
+#[tokio::test]
+async fn a_release_with_nobody_signed_in_frees_both_the_named_account_and_the_pairing(
+) {
+	let _lane = alone_in_the_grindr_lane().await;
+	let device = FakeDevice::new();
+	another_account_awaits_beside_a_live_pairing(&device).await;
+	device.0.script.answer_unenroll(Ok(()));
+	device.0.script.answer_unenroll(Ok(()));
+	let releasing = released(&device, Some(OTHER)).await;
+	assert!(device.home().is_releasing(PROFILE));
+	assert!(device.home().is_releasing(OTHER));
+	assert_eq!(
+		device.0.script.unenrolled(),
+		[renewed_record(), helper_record()]
+	);
+	assert!(device.relay().ledger.orphaned_records().is_empty());
+	nothing_of_either_account_is_left(&device);
+	drop(releasing);
+	assert!(!device.home().is_releasing(PROFILE));
+	assert!(!device.home().is_releasing(OTHER));
+}
+
+#[tokio::test(start_paused = true)]
+async fn releasing_two_accounts_shares_one_deadline_and_loses_neither_record() {
+	let _lane = alone_in_the_grindr_lane().await;
+	for given in [0, 3, 8] {
+		let given = Duration::from_secs(given);
+		let device = FakeDevice::new();
+		another_account_awaits_beside_a_live_pairing(&device).await;
+		device.0.script.delay_unenrolls(Duration::from_secs(60));
+		let started = Instant::now();
+		released_by(&device, Some(OTHER), started + given).await;
+		assert_eq!(started.elapsed(), given);
+		assert_eq!(
+			device.relay().ledger.orphaned_records(),
+			both_relay_records()
+		);
+		nothing_of_either_account_is_left(&device);
+	}
+}
+
+#[tokio::test]
+async fn releasing_two_accounts_stops_at_a_failed_check_of_the_first() {
+	let _lane = alone_in_the_grindr_lane().await;
+	for (failure, kept) in [
+		(VerificationFailure::KeysMismatch, 0),
+		(VerificationFailure::DigestNotAllowed, 2),
+	] {
+		let device = FakeDevice::new();
+		another_account_awaits_beside_a_live_pairing(&device).await;
+		device
+			.0
+			.script
+			.answer_unenroll_of(RENEWED_P256DH, failed_check(failure));
+		released(&device, Some(OTHER)).await;
+		assert_eq!(device.0.script.unenrolled(), [renewed_record()]);
+		assert_eq!(device.relay().ledger.orphaned_records().len(), kept);
+		nothing_of_either_account_is_left(&device);
+	}
+}
+
+#[tokio::test]
+async fn a_stale_account_name_with_nobody_signed_in_still_frees_the_live_pairing(
+) {
+	let _lane = alone_in_the_grindr_lane().await;
+	let device = FakeDevice::new();
+	paired_and_registered(&device);
+	device.sign_in(None);
+	device.0.script.answer_unenroll(Ok(()));
+	released(&device, Some("999")).await;
+	assert_eq!(device.0.script.unenrolled(), [helper_record()]);
+	assert!(device.relay().ledger.orphaned_records().is_empty());
+	nothing_of_either_account_is_left(&device);
 }

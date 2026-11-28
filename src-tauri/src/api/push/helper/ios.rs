@@ -1,5 +1,6 @@
+use std::any::Any;
 use std::cell::{Cell, OnceCell};
-use std::future::Future;
+use std::future::{pending, Future};
 use std::sync::{Mutex, OnceLock, PoisonError};
 use std::time::{Instant, SystemTime, UNIX_EPOCH};
 
@@ -16,13 +17,14 @@ use push_client::{PushClient, ServerConfig};
 use push_helper_link::{HelperLedger, SealedLink, SetupId, HELPER_SCHEME};
 use push_store::{GroupStore, Unavailable, Vault};
 use relay_protocol::{KillSwitch, Ledger, Stop};
-use tauri::{AppHandle, Emitter, Manager};
+use tauri::{AppHandle, Emitter, Manager, Runtime};
 use tokio::sync::oneshot;
 
 use super::app_store::{app_group, AppVault, NoPreferences};
 use super::flow;
 use super::relay::{
 	Device, HelperKillSwitch, HelperShutdown, Home, LoadFailure, Notice,
+	Releasing,
 };
 use super::rules::{is_helper_answer, is_self_signed};
 use super::tokens::{
@@ -107,14 +109,35 @@ impl GrindrCalls for SharedGrindr {
 			return Account::Unknown;
 		};
 		let sessions = client.session_receiver();
-		let signed_in = sessions
-			.borrow()
-			.as_ref()
-			.and_then(|session| session.credentials.profile_id.clone());
-		if !profile_id.is_empty() && signed_in.as_deref() == Some(profile_id) {
-			Account::Paired
-		} else {
-			Account::Changed
+		let signed_in = sessions.borrow().as_ref().map(|session| {
+			session.credentials.profile_id.clone().unwrap_or_default()
+		});
+		match signed_in {
+			None => Account::SignedOut,
+			Some(signed_in)
+				if !profile_id.is_empty() && signed_in == profile_id =>
+			{
+				Account::Paired
+			}
+			Some(_) => Account::Changed,
+		}
+	}
+
+	async fn left(&self, profile_id: &str) {
+		let Some(client) = state::shared() else {
+			return pending().await;
+		};
+		let left = client
+			.session_receiver()
+			.wait_for(|session| {
+				session.as_ref().and_then(|session| {
+					session.credentials.profile_id.as_deref()
+				}) != Some(profile_id)
+			})
+			.await
+			.is_ok();
+		if !left {
+			pending::<()>().await;
 		}
 	}
 
@@ -215,6 +238,15 @@ impl Device for IosDevice {
 	fn store(&self, profile_id: &str, ledger: &HelperLedger) -> bool {
 		storage::entry(&entry_name(profile_id))
 			.is_ok_and(|entry| entry.set_secret(&ledger.to_stored()).is_ok())
+	}
+
+	fn forget(&self, profile_id: &str) -> bool {
+		storage::entry(&entry_name(profile_id)).is_ok_and(|entry| {
+			matches!(
+				entry.delete_credential(),
+				Ok(()) | Err(keyring_core::Error::NoEntry)
+			)
+		})
 	}
 
 	fn helper_installed(&self) -> impl Future<Output = bool> + Send {
@@ -348,6 +380,28 @@ pub fn install(app: &AppHandle) {
 	tauri::async_runtime::spawn(async move {
 		flow::launched(&device).await;
 	});
+}
+
+#[must_use = "dropping this ends the release before the session is forgotten"]
+pub struct AccountRelease {
+	_releasing: Option<Releasing<'static>>,
+}
+
+pub async fn release_account<R: Runtime>(
+	app: &AppHandle<R>,
+	ended: Option<&str>,
+	deadline: tokio::time::Instant,
+) -> AccountRelease {
+	let app = (app as &dyn Any).downcast_ref::<AppHandle>().cloned();
+	debug_assert!(app.is_some(), "the release needs the app's own runtime");
+	AccountRelease {
+		_releasing: match app {
+			Some(app) => {
+				flow::released(&IosDevice { app }, ended, deadline).await
+			}
+			None => None,
+		},
+	}
 }
 
 pub async fn state(app: &AppHandle) -> HelperState {

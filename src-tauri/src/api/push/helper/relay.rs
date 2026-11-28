@@ -1,4 +1,6 @@
+use std::collections::BTreeSet;
 use std::future::Future;
+use std::sync::atomic::AtomicI64;
 use std::sync::{Mutex, OnceLock, PoisonError};
 
 use push_client::ServerConfig;
@@ -68,6 +70,8 @@ pub(super) trait Device: Clone + Send + Sync + 'static {
 	fn load(&self, profile_id: &str) -> Result<HelperLedger, LoadFailure>;
 
 	fn store(&self, profile_id: &str, ledger: &HelperLedger) -> bool;
+
+	fn forget(&self, profile_id: &str) -> bool;
 
 	fn helper_installed(&self) -> impl Future<Output = bool> + Send;
 
@@ -184,6 +188,7 @@ pub(super) struct Relay<D: Device> {
 	pub(super) kill_switch: &'static HelperKillSwitch<D::Store>,
 	pub(super) registrar: &'static HelperRegistrar<D::Store, D::Registry>,
 	pub(super) server: Option<&'static D::Server>,
+	pub(super) unenrolls_put_off_until: AtomicI64,
 }
 
 impl<D: Device> Relay<D> {
@@ -230,6 +235,7 @@ impl<D: Device> Relay<D> {
 			kill_switch,
 			registrar,
 			server,
+			unenrolls_put_off_until: AtomicI64::new(i64::MIN),
 		}));
 		shutdown
 			.prompt_deletion
@@ -250,6 +256,20 @@ impl<D: Device> Relay<D> {
 pub(super) struct Home<D: Device> {
 	relay: Mutex<Option<&'static Relay<D>>>,
 	pub(super) flow: tokio::sync::Mutex<()>,
+	releasing: Mutex<BTreeSet<String>>,
+}
+
+pub(super) struct Releasing<'a> {
+	releasing: &'a Mutex<BTreeSet<String>>,
+}
+
+impl Drop for Releasing<'_> {
+	fn drop(&mut self) {
+		self.releasing
+			.lock()
+			.unwrap_or_else(PoisonError::into_inner)
+			.clear();
+	}
 }
 
 impl<D: Device> Home<D> {
@@ -257,7 +277,28 @@ impl<D: Device> Home<D> {
 		Home {
 			relay: Mutex::new(None),
 			flow: tokio::sync::Mutex::const_new(()),
+			releasing: Mutex::new(BTreeSet::new()),
 		}
+	}
+
+	pub(super) fn releasing(
+		&self,
+		profiles: &BTreeSet<String>,
+	) -> Releasing<'_> {
+		self.releasing
+			.lock()
+			.unwrap_or_else(PoisonError::into_inner)
+			.clone_from(profiles);
+		Releasing {
+			releasing: &self.releasing,
+		}
+	}
+
+	pub(super) fn is_releasing(&self, profile_id: &str) -> bool {
+		self.releasing
+			.lock()
+			.unwrap_or_else(PoisonError::into_inner)
+			.contains(profile_id)
 	}
 
 	pub(super) fn relay(&self, device: &D) -> Option<&'static Relay<D>> {

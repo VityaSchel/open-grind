@@ -9,6 +9,9 @@ license = "MIT"
 publish = false
 edition = "2021"
 
+[features]
+test-support = []
+
 [dependencies]
 base64 = "0.22"
 boring2 = "4.15.11"

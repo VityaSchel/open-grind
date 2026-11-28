@@ -51,7 +51,7 @@ serde_json = "1"
 [dev-dependencies]
 boring2 = "4.15.11"
 push-gate = { path = "crates/push-gate" }
-push-helper-link = { path = "crates/push-helper-link" }
+push-helper-link = { path = "crates/push-helper-link", features = ["test-support"] }
 push-store = { path = "crates/push-store", features = ["test-support"] }
 relay-protocol = { path = "crates/relay-protocol", features = ["test-support"] }
 tauri = { version = "2", features = ["test"] }

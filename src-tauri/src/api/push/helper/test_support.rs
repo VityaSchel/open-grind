@@ -1,5 +1,5 @@
 use std::collections::{BTreeMap, BTreeSet, HashMap, VecDeque};
-use std::future::{ready, Future};
+use std::future::{pending, ready, Future};
 use std::sync::atomic::{AtomicBool, AtomicI64, AtomicUsize, Ordering};
 use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
 use std::time::Duration;
@@ -16,6 +16,8 @@ use relay_protocol::{
 	Store, Unwritten,
 };
 
+use tokio::sync::watch;
+
 use super::relay::{
 	Device, HelperKillSwitch, HelperShutdown, Home, LoadFailure, Notice, Relay,
 };
@@ -30,6 +32,10 @@ pub(super) const FCM_TOKEN: &str = "fid:APA91bX";
 pub(super) const P256DH: &str =
 	"BCVxsr7N_eNgVRqvHtD0zTZsEc6-VV-JvLexhqUzORcxaOzi6-AYWXvTBHm4bjyPjs7Vd8pZGH6SRpkNtoIAiw4";
 pub(super) const APP_KEY: &str = "BTBZMqHH6r4Tts7J_aSIgg";
+pub(super) fn test_relay_key() -> relay_protocol::RelayKey {
+	relay_protocol::RelayKey::from_hex(RELAY_KEY).unwrap()
+}
+
 const RELAY_KEY: &str = concat!(
 	"04",
 	"60fed4ba255a9d31c961eb74c6356d68c049b8923b61fa6ce669622e60f29fb6",
@@ -71,6 +77,7 @@ pub(super) fn custom_server_wire() -> serde_json::Value {
 	})
 }
 
+pub(super) const AWAITING_SETUP: &str = "00000000000000aa";
 const READY_PAIRING: &str = concat!(
 	r#"{"nextLookup":0,"pairing":{"current":{"account":"AAECAwQFBgcICQoLDA0ODw","#,
 	r#""key":"AAECAwQFBgcICQoLDA0ODxAREhMUFRYXGBkaGxwdHh8","received":1,"#,
@@ -139,6 +146,7 @@ pub(super) struct Shelf {
 	holds: Arc<Holds>,
 	values: Mutex<BTreeMap<String, Edit>>,
 	refusing: AtomicBool,
+	refused_key: Mutex<Option<&'static str>>,
 	damaged: AtomicBool,
 	opened: AtomicUsize,
 }
@@ -146,6 +154,10 @@ pub(super) struct Shelf {
 impl Shelf {
 	pub(super) fn refuse_writes(&self, refusing: bool) {
 		self.refusing.store(refusing, Ordering::SeqCst);
+	}
+
+	pub(super) fn refuse_edits_of(&self, key: Option<&'static str>) {
+		*locked(&self.refused_key) = key;
 	}
 
 	pub(super) fn damage(&self) {
@@ -185,6 +197,15 @@ fn apply(values: &mut BTreeMap<String, Edit>, edits: Vec<Edit>) {
 	}
 }
 
+fn edited_key(edit: &Edit) -> &str {
+	match edit {
+		Edit::Remove { key }
+		| Edit::PutString { key, .. }
+		| Edit::PutLong { key, .. }
+		| Edit::PutStrings { key, .. } => key,
+	}
+}
+
 pub(super) struct ShelfStore(Arc<Shelf>);
 
 impl Store for ShelfStore {
@@ -219,6 +240,11 @@ impl Store for ShelfStore {
 
 	fn edit(&self, edits: Vec<Edit>) -> Result<(), Unwritten> {
 		self.0.writable()?;
+		if let Some(refused) = *locked(&self.0.refused_key) {
+			if edits.iter().any(|edit| edited_key(edit) == refused) {
+				return Err(Unwritten);
+			}
+		}
 		apply(&mut locked(&self.0.values), edits);
 		Ok(())
 	}
@@ -244,8 +270,10 @@ impl Store for ShelfStore {
 pub(super) struct Script {
 	holds: Arc<Holds>,
 	lookup_delay: Mutex<Duration>,
+	unenroll_delay: Mutex<Duration>,
 	lookups: Mutex<VecDeque<Result<Registration, PushError>>>,
 	unenrolls: Mutex<VecDeque<Result<(), PushError>>>,
+	unenrolls_of: Mutex<HashMap<String, VecDeque<Result<(), PushError>>>>,
 	looked_up: Mutex<Vec<Record>>,
 	unenrolled: Mutex<Vec<Record>>,
 }
@@ -253,6 +281,10 @@ pub(super) struct Script {
 impl Script {
 	pub(super) fn delay_lookups(&self, delay: Duration) {
 		*locked(&self.lookup_delay) = delay;
+	}
+
+	pub(super) fn delay_unenrolls(&self, delay: Duration) {
+		*locked(&self.unenroll_delay) = delay;
 	}
 
 	pub(super) fn answer_lookup(
@@ -264,6 +296,17 @@ impl Script {
 
 	pub(super) fn answer_unenroll(&self, answer: Result<(), PushError>) {
 		locked(&self.unenrolls).push_back(answer);
+	}
+
+	pub(super) fn answer_unenroll_of(
+		&self,
+		p256dh: &str,
+		answer: Result<(), PushError>,
+	) {
+		locked(&self.unenrolls_of)
+			.entry(p256dh.to_owned())
+			.or_default()
+			.push_back(answer);
 	}
 
 	pub(super) fn looked_up(&self) -> Vec<Record> {
@@ -331,20 +374,26 @@ impl PushServer for FakeServer {
 	) -> impl Future<Output = Result<(), PushError>> + Send {
 		self.0.holds.note();
 		locked(&self.0.unenrolled).push(record.clone());
-		ready(
-			locked(&self.0.unenrolls)
-				.pop_front()
-				.unwrap_or(Err(unreached())),
-		)
+		let answer = locked(&self.0.unenrolls_of)
+			.get_mut(&record.p256dh)
+			.and_then(VecDeque::pop_front)
+			.or_else(|| locked(&self.0.unenrolls).pop_front())
+			.unwrap_or(Err(unreached()));
+		let delay = *locked(&self.0.unenroll_delay);
+		async move {
+			tokio::time::sleep(delay).await;
+			answer
+		}
 	}
 }
 
 pub(super) struct Grindr {
 	holds: Arc<Holds>,
-	account: Mutex<Account>,
+	signed_in: watch::Sender<Option<String>>,
+	unknown: AtomicBool,
 	status: Mutex<u16>,
 	delay: Mutex<Duration>,
-	sent: Mutex<Vec<TokenRequest>>,
+	sent: Mutex<Vec<(TokenRequest, Option<String>)>>,
 	answered: AtomicUsize,
 }
 
@@ -352,7 +401,8 @@ impl Default for Grindr {
 	fn default() -> Grindr {
 		Grindr {
 			holds: Arc::default(),
-			account: Mutex::new(Account::Paired),
+			signed_in: watch::Sender::new(Some(PROFILE.to_owned())),
+			unknown: AtomicBool::new(false),
 			status: Mutex::new(200),
 			delay: Mutex::new(Duration::ZERO),
 			sent: Mutex::new(Vec::new()),
@@ -362,8 +412,16 @@ impl Default for Grindr {
 }
 
 impl Grindr {
-	pub(super) fn set_account(&self, account: Account) {
-		*locked(&self.account) = account;
+	pub(super) fn sign_in(&self, profile_id: Option<&str>) {
+		self.signed_in.send_replace(profile_id.map(str::to_owned));
+	}
+
+	pub(super) fn signed_in(&self) -> Option<String> {
+		self.signed_in.borrow().clone()
+	}
+
+	pub(super) fn lose_the_client(&self, lost: bool) {
+		self.unknown.store(lost, Ordering::SeqCst);
 	}
 
 	pub(super) fn set_status(&self, status: u16) {
@@ -375,6 +433,15 @@ impl Grindr {
 	}
 
 	pub(super) fn sent(&self) -> Vec<TokenRequest> {
+		locked(&self.sent)
+			.iter()
+			.map(|(request, _)| request.clone())
+			.collect()
+	}
+
+	pub(super) fn sent_while_signed_in(
+		&self,
+	) -> Vec<(TokenRequest, Option<String>)> {
 		locked(&self.sent).clone()
 	}
 
@@ -387,8 +454,15 @@ impl Grindr {
 pub(super) struct FakeGrindr(pub(super) Arc<Grindr>);
 
 impl GrindrCalls for FakeGrindr {
-	fn account(&self, _profile_id: &str) -> Account {
-		*locked(&self.0.account)
+	fn account(&self, profile_id: &str) -> Account {
+		if self.0.unknown.load(Ordering::SeqCst) {
+			return Account::Unknown;
+		}
+		match self.0.signed_in() {
+			None => Account::SignedOut,
+			Some(signed_in) if signed_in == profile_id => Account::Paired,
+			Some(_) => Account::Changed,
+		}
 	}
 
 	fn send(
@@ -398,11 +472,28 @@ impl GrindrCalls for FakeGrindr {
 		let grindr = Arc::clone(&self.0);
 		async move {
 			grindr.holds.note();
-			locked(&grindr.sent).push(request);
+			let signed_in = grindr.signed_in();
+			locked(&grindr.sent).push((request, signed_in));
 			let delay = *locked(&grindr.delay);
 			tokio::time::sleep(delay).await;
 			grindr.answered.fetch_add(1, Ordering::SeqCst);
 			Some(*locked(&grindr.status))
+		}
+	}
+
+	fn left(&self, profile_id: &str) -> impl Future<Output = ()> + Send {
+		let mut signed_in = self.0.signed_in.subscribe();
+		let profile_id = profile_id.to_owned();
+		async move {
+			let left = signed_in
+				.wait_for(|signed_in| {
+					signed_in.as_deref() != Some(profile_id.as_str())
+				})
+				.await
+				.is_ok();
+			if !left {
+				pending::<()>().await;
+			}
 		}
 	}
 }
@@ -426,7 +517,6 @@ pub(super) struct Phone {
 	pub(super) store_available: AtomicBool,
 	pub(super) now: AtomicI64,
 	started: tokio::time::Instant,
-	pub(super) profile: Mutex<Option<String>>,
 	pub(super) ledgers: Mutex<HashMap<String, HelperLedger>>,
 	pub(super) installed: AtomicBool,
 	pub(super) opened: Mutex<Vec<SealedLink>>,
@@ -468,7 +558,6 @@ impl FakeDevice {
 			store_available: AtomicBool::new(true),
 			now: AtomicI64::new(NOW),
 			started: tokio::time::Instant::now(),
-			profile: Mutex::new(Some(PROFILE.to_owned())),
 			ledgers: Mutex::new(HashMap::new()),
 			installed: AtomicBool::new(true),
 			opened: Mutex::new(Vec::new()),
@@ -486,12 +575,30 @@ impl FakeDevice {
 		}))
 	}
 
+	pub(super) fn sign_in(&self, profile_id: Option<&str>) {
+		self.0.grindr.0.sign_in(profile_id);
+	}
+
 	pub(super) fn relay(&self) -> &'static Relay<FakeDevice> {
 		self.0.home.relay(self).unwrap()
 	}
 
 	pub(super) fn ready_pairing(&self) -> HelperLedger {
 		HelperLedger::from_stored(READY_PAIRING.as_bytes()).unwrap()
+	}
+
+	pub(super) fn awaiting_token(&self) {
+		let stored = READY_PAIRING
+			.replace("\"status\":\"ready\"", "\"status\":\"registering\"")
+			.replace("\"pairing\"", &format!("\"setup\":\"{AWAITING_SETUP}\",\"pairing\""))
+			.replace(
+				"{\"nextLookup\"",
+				&format!(
+					"{{\"awaitingToken\":{{\"appKey\":\"{APP_KEY}\",\"p256dh\":\"{P256DH}\",\"relayKey\":\"{RELAY_KEY}\"}},\"nextLookup\""
+				),
+			);
+		let ledger = HelperLedger::from_stored(stored.as_bytes()).unwrap();
+		locked(&self.0.ledgers).insert(PROFILE.to_owned(), ledger);
 	}
 
 	pub(super) fn paired(&self, fcm_token: Option<&str>) {
@@ -608,7 +715,7 @@ impl Device for FakeDevice {
 	}
 
 	fn signed_in_profile(&self) -> Option<String> {
-		locked(&self.0.profile).clone()
+		self.0.grindr.0.signed_in()
 	}
 
 	fn load(&self, profile_id: &str) -> Result<HelperLedger, LoadFailure> {
@@ -627,6 +734,11 @@ impl Device for FakeDevice {
 		}
 		*locked(&self.0.load_failure) = None;
 		locked(&self.0.ledgers).insert(profile_id.to_owned(), ledger.clone());
+		true
+	}
+
+	fn forget(&self, profile_id: &str) -> bool {
+		locked(&self.0.ledgers).remove(profile_id);
 		true
 	}
 
@@ -673,5 +785,32 @@ impl Device for FakeDevice {
 
 	fn records_dropped(&self, count: usize) {
 		self.0.dropped_records.fetch_add(count, Ordering::SeqCst);
+	}
+}
+
+#[derive(Default)]
+pub(crate) struct Releases(Mutex<Vec<(Option<String>, tokio::time::Instant)>>);
+
+impl Releases {
+	pub(super) fn note(
+		&self,
+		ended: Option<&str>,
+		deadline: tokio::time::Instant,
+	) {
+		locked(&self.0).push((ended.map(str::to_owned), deadline));
+	}
+
+	pub(crate) fn accounts(&self) -> Vec<Option<String>> {
+		locked(&self.0)
+			.iter()
+			.map(|(ended, _)| ended.clone())
+			.collect()
+	}
+
+	pub(crate) fn deadlines(&self) -> Vec<tokio::time::Instant> {
+		locked(&self.0)
+			.iter()
+			.map(|(_, deadline)| *deadline)
+			.collect()
 	}
 }
