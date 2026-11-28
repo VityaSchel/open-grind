@@ -292,7 +292,7 @@ fn every_server_call_is_refused_while_a_stop_is_unfinished_and_reaches_the_serve
 	for (name, call) in calls() {
 		let ledger = paired_ledger();
 		let open = Phone { stuck: false };
-		let kill_switch = KillSwitch::new(&ledger, &open);
+		let kill_switch = KillSwitch::isolated(&ledger, &open);
 		let server = Server::default();
 		let gated = GatedServer::new(&server, &kill_switch);
 		let failed = call(&gated);
@@ -301,7 +301,7 @@ fn every_server_call_is_refused_while_a_stop_is_unfinished_and_reaches_the_serve
 		assert_eq!(server.calls(), [reached], "{name}");
 
 		let stuck = Phone { stuck: true };
-		let kill_switch = KillSwitch::new(&ledger, &stuck);
+		let kill_switch = KillSwitch::isolated(&ledger, &stuck);
 		kill_switch.fire_on(Stop::Unverified);
 		assert!(kill_switch.unfinished(), "{name}");
 		let server = Server::default();
@@ -315,7 +315,7 @@ fn every_server_call_is_refused_while_a_stop_is_unfinished_and_reaches_the_serve
 fn a_check_compares_the_server_keys_with_the_pinned_relay_key() {
 	let ledger = paired_ledger();
 	let open = Phone { stuck: false };
-	let kill_switch = KillSwitch::new(&ledger, &open);
+	let kill_switch = KillSwitch::isolated(&ledger, &open);
 	let server = Server::default();
 	let gated = GatedServer::new(&server, &kill_switch);
 	let pinned = RelayKey::from_hex(REFERENCE_PUBLIC).unwrap();
@@ -328,7 +328,7 @@ fn a_check_compares_the_server_keys_with_the_pinned_relay_key() {
 fn a_failed_call_hands_its_error_back() {
 	let ledger = paired_ledger();
 	let open = Phone { stuck: false };
-	let kill_switch = KillSwitch::new(&ledger, &open);
+	let kill_switch = KillSwitch::isolated(&ledger, &open);
 	let server = Server::default();
 	let gated = GatedServer::new(&server, &kill_switch);
 	let record = Record {

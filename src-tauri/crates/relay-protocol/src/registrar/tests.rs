@@ -869,7 +869,7 @@ fn a_registration_finishes_a_stop_whose_prompt_delete_takes_the_lane_before_it_t
 		let bench = PairingBench::new();
 		stop_unfinished(&bench, stop);
 		let shutdown = DeletesInLane { bench: &bench };
-		let kill_switch = KillSwitch::new(&bench.ledger, &shutdown);
+		let kill_switch = KillSwitch::isolated(&bench.ledger, &shutdown);
 		let registrar = Registrar::in_lane(
 			&bench.ledger,
 			&bench.grindr,
@@ -906,7 +906,7 @@ fn an_adoption_finishes_a_stop_whose_prompt_delete_takes_the_lane_before_it_take
 			enrollment: bench.ledger.enrollment().unwrap(),
 		};
 		let shutdown = DeletesInLane { bench: &bench };
-		let kill_switch = KillSwitch::new(&bench.ledger, &shutdown);
+		let kill_switch = KillSwitch::isolated(&bench.ledger, &shutdown);
 		let registrar = Registrar::in_lane(
 			&bench.ledger,
 			&bench.grindr,
@@ -1020,7 +1020,7 @@ fn a_registration_in_flight_when_fast_mode_stops_cannot_land_after_the_delete()
 		let prompt = Prompt {
 			requested: Cell::new(false),
 		};
-		let kill_switch = KillSwitch::new(&held.ledger, &prompt);
+		let kill_switch = KillSwitch::isolated(&held.ledger, &prompt);
 		kill_switch.fire_on(stop);
 		assert_eq!(held.ledger.instance(), None, "{stop:?}");
 		assert!(!kill_switch.unfinished(), "{stop:?}");

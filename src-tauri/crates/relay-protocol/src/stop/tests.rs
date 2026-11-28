@@ -1,5 +1,6 @@
 use super::{
-	Admission, KillSwitch, ServerCall, Stop, StopGate, STOP_RETRY_SECONDS,
+	Admission, KillSwitch, PendingStop, ServerCall, Stop, StopGate,
+	STOP_RETRY_SECONDS,
 };
 use crate::credential::Credential;
 use crate::fixtures::REFERENCE_PUBLIC;
@@ -912,5 +913,177 @@ fn a_stop_neither_recorded_nor_finished_rides_on_its_retry_which_finishes_it() {
 		assert!(next.kill_switch().retried(Some(stop)), "{stop:?}");
 		assert_eq!(next.ledger.instance(), None, "{stop:?}");
 		assert_eq!(next.ledger.take_stop().unwrap(), Some(stop));
+	}
+}
+
+#[test]
+fn a_stop_that_could_not_be_recorded_still_forgets_the_pairing_with_its_reason_and_queues_no_unenroll(
+) {
+	for stop in [Stop::Unverified, Stop::Outdated] {
+		let device = Device::new();
+		device.refuse("unfinished_stop");
+		let steps = Steps::new(None);
+		let process = Process::start(Phone::new(&device, &steps));
+		assert!(process.kill_switch().fire_on(stop));
+		assert_eq!(*process.phone.retried_stop.borrow(), Some(stop));
+		assert_eq!(process.ledger.instance(), None, "{stop:?}");
+		assert_eq!(
+			process.ledger.orphaned_records(),
+			Default::default(),
+			"{stop:?}"
+		);
+		assert_eq!(process.ledger.take_stop().unwrap(), Some(stop));
+	}
+}
+
+#[test]
+fn a_stop_neither_recorded_nor_finished_keeps_this_process_off_the_server_until_it_is(
+) {
+	for stop in [Stop::Unverified, Stop::Outdated] {
+		let device = Device::new();
+		device.refuse("unfinished_stop");
+		let steps = Steps::new(None);
+		let failing = std::rc::Rc::new(std::cell::Cell::new(true));
+		let fails = std::rc::Rc::clone(&failing);
+		let process =
+			Process::start(Phone::failing(&device, &steps, move |effect| {
+				fails.get() && effect == "unregister distributor"
+			}));
+		let kill_switch = process.kill_switch();
+		process.ledger.queue_unenroll(&other_record()).unwrap();
+		assert!(kill_switch.fire_on(stop));
+		assert!(!process.ledger.stopping(), "{stop:?}");
+		assert!(kill_switch.unfinished(), "{stop:?}");
+		assert!(!process.server_call(&kill_switch, ServerCall::Lookup));
+		assert_eq!(
+			unenroll_job(&process, &kill_switch),
+			RelayOutcome::Failed,
+			"{stop:?}"
+		);
+		assert!(device.server_calls().is_empty(), "{stop:?}");
+		assert_eq!(
+			process.ledger.orphaned_records(),
+			[other_record()].into(),
+			"{stop:?}"
+		);
+
+		device.store.refused.borrow_mut().clear();
+		failing.set(false);
+		assert!(kill_switch.settled(), "{stop:?}");
+		assert_eq!(process.ledger.instance(), None, "{stop:?}");
+		assert!(!kill_switch.unfinished(), "{stop:?}");
+		assert!(process.server_call(&kill_switch, ServerCall::Lookup));
+	}
+}
+
+#[test]
+fn a_stop_that_forgot_the_pairing_but_failed_after_finishes_its_remaining_steps_once_recorded(
+) {
+	let device = Device::new();
+	device.refuse("unfinished_stop");
+	let steps = Steps::new(None);
+	let failing = std::rc::Rc::new(std::cell::Cell::new(true));
+	let fails = std::rc::Rc::clone(&failing);
+	let process =
+		Process::start(Phone::failing(&device, &steps, move |effect| {
+			fails.get() && effect == "cancel jobs"
+		}));
+	let kill_switch = process.kill_switch();
+	assert!(kill_switch.fire_on(Stop::Unverified));
+	assert_eq!(process.ledger.instance(), None);
+	assert!(kill_switch.unfinished());
+	assert!(!device.effects().contains(&"leave relay".to_owned()));
+
+	device.store.refused.borrow_mut().clear();
+	failing.set(false);
+	assert!(kill_switch.settled());
+	assert!(!kill_switch.unfinished());
+	let effects = device.effects();
+	assert!(effects.contains(&"cancel jobs".to_owned()), "{effects:?}");
+	assert!(effects.contains(&"leave relay".to_owned()), "{effects:?}");
+	assert_eq!(process.ledger.unfinished_stop(), None);
+}
+
+#[test]
+fn a_pending_stop_is_cleared_only_by_recording_that_same_stop() {
+	let pending = PendingStop::none();
+	*pending.stop() = Some(Stop::Outdated);
+	pending.recorded(Stop::Unverified);
+	assert_eq!(*pending.stop(), Some(Stop::Outdated));
+	pending.recorded(Stop::Outdated);
+	assert_eq!(*pending.stop(), None);
+}
+
+struct CommitsMeanwhile<'d> {
+	device: &'d Device,
+	committed: std::cell::Cell<bool>,
+}
+
+impl super::Shutdown for CommitsMeanwhile<'_> {
+	type Failure = crate::ledger::Unwritten;
+
+	fn abort_setup(&self) -> Result<(), Self::Failure> {
+		Ok(())
+	}
+
+	fn cancel_jobs(&self) -> Result<(), Self::Failure> {
+		Ok(())
+	}
+
+	fn unregister_distributor(
+		&self,
+		_instance: &str,
+	) -> Result<(), Self::Failure> {
+		if !self.committed.replace(true) {
+			Ledger::new(&self.device.store, || NOW).commit(
+				&RelayCommitment {
+					instance: "relay-b".to_owned(),
+					relay_key_hex: REFERENCE_PUBLIC.to_owned(),
+					profile_id: PROFILE.to_owned(),
+					fcm_token: Some("id:new".to_owned()),
+					to: None,
+					p256dh: crate::test_support::OTHER_P256DH.to_owned(),
+					credential: Credential::Auth(AUTH_SECRET.to_owned()),
+					resync_ts: NOW,
+				},
+			)?;
+		}
+		Ok(())
+	}
+
+	fn schedule_orphan_cleanup(&self) -> Result<(), Self::Failure> {
+		Ok(())
+	}
+
+	fn leave_relay(&self) -> Result<(), Self::Failure> {
+		Ok(())
+	}
+
+	fn delete_orphans_promptly(&self) -> Result<(), Self::Failure> {
+		Ok(())
+	}
+
+	fn schedule_stop_retry(&self, _retry: super::StopRetry<Self::Failure>) {}
+}
+
+#[test]
+fn a_pairing_committed_while_another_finishes_the_stop_ends_as_stopped_queues_nothing_and_tells_the_stop_once(
+) {
+	for stop in [Stop::Unverified, Stop::Outdated] {
+		let device = Device::new();
+		let ledger = Ledger::new(&device.store, || NOW);
+		ledger.begin_stop(stop).unwrap();
+		let shutdown = CommitsMeanwhile {
+			device: &device,
+			committed: std::cell::Cell::new(false),
+		};
+		let kill_switch = KillSwitch::isolated(&ledger, &shutdown);
+		assert!(kill_switch.settled(), "{stop:?}");
+		assert!(shutdown.committed.get(), "{stop:?}");
+		assert_eq!(ledger.instance(), None, "{stop:?}");
+		assert!(!ledger.stopping(), "{stop:?}");
+		assert_eq!(ledger.orphaned_records(), Default::default(), "{stop:?}");
+		assert_eq!(ledger.take_stop().unwrap(), Some(stop));
+		assert_eq!(ledger.take_stop().unwrap(), None, "{stop:?}");
 	}
 }

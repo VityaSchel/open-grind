@@ -19,7 +19,9 @@ use crate::ledger::{
 };
 use crate::registrar::{Registrar, RelayAnswer, Settling, TokenRegistry};
 use crate::relay_key::RelayKey;
-use crate::stop::{KillSwitch, Shutdown, Stop, StopGate, StopRetry};
+use crate::stop::{
+	KillSwitch, PendingStop, Shutdown, Stop, StopGate, StopRetry,
+};
 
 pub(crate) const SMALL_PUBLIC: &str = concat!(
 	"04",
@@ -739,6 +741,7 @@ pub(crate) struct Process<'d> {
 	pub(crate) phone: Phone<'d>,
 	pub(crate) ledger: Ledger<Killable<'d>>,
 	pub(crate) lane: GrindrLane,
+	pub(crate) pending: PendingStop,
 }
 
 impl<'d> Process<'d> {
@@ -755,13 +758,14 @@ impl<'d> Process<'d> {
 			phone,
 			ledger,
 			lane: GrindrLane::new(),
+			pending: PendingStop::none(),
 		}
 	}
 
 	pub(crate) fn kill_switch(
 		&self,
 	) -> KillSwitch<'_, Killable<'d>, Phone<'d>> {
-		KillSwitch::new(&self.ledger, &self.phone)
+		KillSwitch::in_process(&self.ledger, &self.phone, &self.pending)
 	}
 
 	pub(crate) fn server_call(

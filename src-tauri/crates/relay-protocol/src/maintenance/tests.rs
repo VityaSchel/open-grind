@@ -82,7 +82,7 @@ fn check(
 	server: &Server,
 	trigger: CheckTrigger,
 ) -> Upkeep {
-	let kill_switch = KillSwitch::new(&bench.ledger, &Idle);
+	let kill_switch = KillSwitch::isolated(&bench.ledger, &Idle);
 	let maintenance = Maintenance::new(&kill_switch);
 	match maintenance.start_check(trigger) {
 		CheckStart::Skip(upkeep) => upkeep,
@@ -110,7 +110,7 @@ fn unenroll_orphans(
 	bench: &PairingBench,
 	send: impl Fn(&RelayRecord) -> UnenrollAnswer,
 ) -> (RelayOutcome, Vec<RelayRecord>) {
-	let kill_switch = KillSwitch::new(&bench.ledger, &Idle);
+	let kill_switch = KillSwitch::isolated(&bench.ledger, &Idle);
 	let mut unenrolls = Maintenance::new(&kill_switch).unenrolls();
 	let mut sent = Vec::new();
 	while let Some(record) = unenrolls.next_record() {
@@ -236,7 +236,7 @@ fn a_record_the_server_lost_breaks_nothing_and_asks_for_a_new_enrollment() {
 fn a_record_lost_by_a_pairing_that_was_replaced_meanwhile_asks_for_nothing() {
 	let bench = PairingBench::new();
 	bench.pair_instance("relay-a");
-	let kill_switch = KillSwitch::new(&bench.ledger, &Idle);
+	let kill_switch = KillSwitch::isolated(&bench.ledger, &Idle);
 	let maintenance = Maintenance::new(&kill_switch);
 	let CheckStart::Lookup(target) =
 		maintenance.start_check(CheckTrigger::Scheduled)
@@ -274,7 +274,7 @@ fn commitment_of(bench: &PairingBench) -> crate::ledger::RelayCommitment {
 fn a_lookup_answer_for_a_pairing_that_changed_meanwhile_adopts_nothing() {
 	let bench = PairingBench::new();
 	bench.pair_token("relay-a", "id:t0");
-	let kill_switch = KillSwitch::new(&bench.ledger, &Idle);
+	let kill_switch = KillSwitch::isolated(&bench.ledger, &Idle);
 	let maintenance = Maintenance::new(&kill_switch);
 	let CheckStart::Lookup(target) =
 		maintenance.start_check(CheckTrigger::Scheduled)
@@ -583,7 +583,7 @@ fn a_late_rejection_for_a_pairing_replaced_meanwhile_breaks_nothing() {
 	for answer in [LookupAnswer::Rejected, LookupAnswer::CredentialRejected] {
 		let bench = PairingBench::new();
 		bench.pair_instance("relay-a");
-		let kill_switch = KillSwitch::new(&bench.ledger, &Idle);
+		let kill_switch = KillSwitch::isolated(&bench.ledger, &Idle);
 		let maintenance = Maintenance::new(&kill_switch);
 		let CheckStart::Lookup(target) =
 			maintenance.start_check(CheckTrigger::Scheduled)

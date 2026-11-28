@@ -1,3 +1,5 @@
+use std::sync::{Mutex, MutexGuard, PoisonError};
+
 use crate::ledger::{Ledger, Store, Unwritten};
 use crate::registrar::Settling;
 
@@ -65,14 +67,69 @@ pub trait Shutdown {
 	fn schedule_stop_retry(&self, retry: StopRetry<Self::Failure>);
 }
 
+pub(crate) struct PendingStop {
+	stop: Mutex<Option<Stop>>,
+}
+
+impl PendingStop {
+	pub(crate) const fn none() -> PendingStop {
+		PendingStop {
+			stop: Mutex::new(None),
+		}
+	}
+
+	fn stop(&self) -> MutexGuard<'_, Option<Stop>> {
+		self.stop.lock().unwrap_or_else(PoisonError::into_inner)
+	}
+
+	fn recorded(&self, stop: Stop) {
+		let mut pending = self.stop();
+		if *pending == Some(stop) {
+			*pending = None;
+		}
+	}
+}
+
+static PENDING_STOP: PendingStop = PendingStop::none();
+
 pub struct KillSwitch<'a, S, D> {
 	ledger: &'a Ledger<S>,
 	shutdown: &'a D,
+	pending: &'a PendingStop,
 }
 
 impl<'a, S: Store, D: Shutdown> KillSwitch<'a, S, D> {
 	pub fn new(ledger: &'a Ledger<S>, shutdown: &'a D) -> KillSwitch<'a, S, D> {
-		KillSwitch { ledger, shutdown }
+		KillSwitch {
+			ledger,
+			shutdown,
+			pending: &PENDING_STOP,
+		}
+	}
+
+	#[cfg(test)]
+	pub(crate) fn in_process(
+		ledger: &'a Ledger<S>,
+		shutdown: &'a D,
+		pending: &'a PendingStop,
+	) -> KillSwitch<'a, S, D> {
+		KillSwitch {
+			ledger,
+			shutdown,
+			pending,
+		}
+	}
+
+	#[cfg(any(test, feature = "test-support"))]
+	pub fn isolated(
+		ledger: &'a Ledger<S>,
+		shutdown: &'a D,
+	) -> KillSwitch<'a, S, D> {
+		KillSwitch {
+			ledger,
+			shutdown,
+			pending: Box::leak(Box::new(PendingStop::none())),
+		}
 	}
 
 	pub fn ledger(&self) -> &'a Ledger<S> {
@@ -93,7 +150,7 @@ impl<'a, S: Store, D: Shutdown> KillSwitch<'a, S, D> {
 	}
 
 	pub fn unfinished(&self) -> bool {
-		self.ledger.stopping()
+		self.ledger.stopping() || self.pending.stop().is_some()
 	}
 
 	pub fn retried(&self, stop: Option<Stop>) -> bool {
@@ -111,6 +168,7 @@ impl<'a, S: Store, D: Shutdown> KillSwitch<'a, S, D> {
 			.ledger
 			.repair()
 			.map_err(D::Failure::from)
+			.and_then(|()| self.record_pending())
 			.and_then(|()| self.finish_stop());
 		match finished {
 			Ok(()) => {
@@ -136,7 +194,17 @@ impl<'a, S: Store, D: Shutdown> KillSwitch<'a, S, D> {
 		});
 	}
 
+	fn record_pending(&self) -> Result<(), D::Failure> {
+		let Some(stop) = *self.pending.stop() else {
+			return Ok(());
+		};
+		self.ledger.begin_stop(stop)?;
+		self.pending.recorded(stop);
+		Ok(())
+	}
+
 	fn stop_unrecorded(&self, stop: Stop, unwritten: Unwritten) {
+		self.pending.stop().replace(stop);
 		let stopped = self.stop(stop);
 		self.retry_later(
 			Some(stop),

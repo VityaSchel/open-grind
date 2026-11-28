@@ -27,3 +27,6 @@ objc2 = "0.6"
 objc2-foundation = { version = "0.3", default-features = false, features = ["std", "NSArray", "NSDictionary", "NSEnumerator", "NSFileManager", "NSObject", "NSString", "NSURL", "NSUserDefaults", "NSValue"] }
 security-framework = "3.7"
 security-framework-sys = "2.17"
+
+[dev-dependencies]
+relay-protocol = { path = "../relay-protocol", features = ["test-support"] }

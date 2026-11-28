@@ -899,7 +899,7 @@ fn a_damaged_ledger_file_is_set_aside_and_stops_fast_mode_once_until_it_is_set_u
 	assert!(!ledger.paired());
 
 	let effects = Effects::default();
-	let kill_switch = KillSwitch::new(&ledger, &effects);
+	let kill_switch = KillSwitch::isolated(&ledger, &effects);
 	assert!(kill_switch.settled());
 	assert_eq!(
 		fs::read(shared.scratch.path().join(PUSH_LEDGER_DAMAGED)).unwrap(),
@@ -937,7 +937,7 @@ fn a_repair_whose_write_fails_keeps_the_damaged_ledger_and_is_tried_again() {
 
 	let ledger = shared.ledger();
 	let effects = Effects::default();
-	let kill_switch = KillSwitch::new(&ledger, &effects);
+	let kill_switch = KillSwitch::isolated(&ledger, &effects);
 	assert!(!kill_switch.settled());
 	assert_eq!(fs::read(&path).unwrap(), b"{\"values\":");
 	assert!(ledger.stopping());
@@ -963,13 +963,13 @@ fn a_downgrade_repair_whose_write_fails_keeps_the_defaults_and_stays_stopped() {
 
 	let ledger = shared.ledger();
 	let effects = Effects::default();
-	assert!(!KillSwitch::new(&ledger, &effects).settled());
+	assert!(!KillSwitch::isolated(&ledger, &effects).settled());
 	assert!(shared.preferences.contains("push.ledger.instance"));
 	assert!(ledger.stopping());
 	assert!(!ledger.paired());
 
 	fs::remove_dir(&blocker).unwrap();
-	assert!(KillSwitch::new(&ledger, &effects).settled());
+	assert!(KillSwitch::isolated(&ledger, &effects).settled());
 	assert!(!shared.preferences.contains("push.ledger.instance"));
 	assert_eq!(ledger.take_stop().unwrap(), Some(Stop::Damaged));
 }
@@ -988,7 +988,7 @@ fn an_unreadable_ledger_file_refuses_every_write_and_asks_for_the_stop_to_be_ret
 	assert_eq!(ledger.seen_before("aa"), Err(Unwritten));
 	assert_eq!(ledger.commit(&commitment()), Err(Unwritten));
 	let effects = Effects::default();
-	let kill_switch = KillSwitch::new(&ledger, &effects);
+	let kill_switch = KillSwitch::isolated(&ledger, &effects);
 	assert!(!kill_switch.settled());
 	assert_eq!(*effects.retries.borrow(), [None]);
 	assert!(effects.done().is_empty());
@@ -1013,7 +1013,7 @@ fn a_ledger_file_this_process_may_not_open_stays_shut_and_is_never_taken_for_dam
 	assert!(ledger.stopping());
 	assert_eq!(ledger.commit(&commitment()), Err(Unwritten));
 	let effects = Effects::default();
-	assert!(!KillSwitch::new(&ledger, &effects).settled());
+	assert!(!KillSwitch::isolated(&ledger, &effects).settled());
 	assert_eq!(*effects.retries.borrow(), [None]);
 	assert!(!shared.scratch.path().join(PUSH_LEDGER_DAMAGED).exists());
 
@@ -1034,7 +1034,7 @@ fn ledger_defaults_written_again_after_the_move_count_as_damage() {
 	let ledger = shared.ledger();
 	assert!(ledger.stopping());
 	let effects = Effects::default();
-	assert!(KillSwitch::new(&ledger, &effects).settled());
+	assert!(KillSwitch::isolated(&ledger, &effects).settled());
 	assert!(shared.scratch.path().join(PUSH_LEDGER_DAMAGED).exists());
 	assert!(!shared.preferences.contains("push.ledger.instance"));
 	assert_eq!(
@@ -1071,7 +1071,7 @@ fn a_downgrade_repair_hands_every_undeleted_token_over_for_deletion() {
 	let ledger = shared.ledger();
 	assert!(ledger.stopping());
 	let effects = Effects::default();
-	assert!(KillSwitch::new(&ledger, &effects).settled());
+	assert!(KillSwitch::isolated(&ledger, &effects).settled());
 	assert_eq!(
 		ledger
 			.orphans()
@@ -1158,7 +1158,7 @@ fn a_downgrade_repair_hands_the_latest_accounts_tokens_over_and_counts_the_other
 		.on_tokens_dropped(move |count| counted.lock().unwrap().push(count));
 
 	let effects = Effects::default();
-	assert!(KillSwitch::new(&ledger, &effects).settled());
+	assert!(KillSwitch::isolated(&ledger, &effects).settled());
 	assert_eq!(
 		ledger
 			.orphans()
@@ -1167,6 +1167,6 @@ fn a_downgrade_repair_hands_the_latest_accounts_tokens_over_and_counts_the_other
 	);
 	assert_eq!(*dropped.lock().unwrap(), [1]);
 	assert!(!ledger.store().contains("repair_dropped_tokens"));
-	assert!(KillSwitch::new(&ledger, &effects).settled());
+	assert!(KillSwitch::isolated(&ledger, &effects).settled());
 	assert_eq!(*dropped.lock().unwrap(), [1]);
 }
