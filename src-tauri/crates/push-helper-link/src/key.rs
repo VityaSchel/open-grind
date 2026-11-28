@@ -60,6 +60,32 @@ impl AccountTag {
 	}
 }
 
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
+pub struct SetupId(u64);
+
+impl SetupId {
+	pub fn generate() -> Result<SetupId, LinkError> {
+		let mut bytes = [0u8; 8];
+		fill_random(&mut bytes)?;
+		Ok(SetupId(u64::from_be_bytes(bytes)))
+	}
+
+	pub fn wire(self) -> String {
+		format!("{:016x}", self.0)
+	}
+
+	pub fn of_wire(wire: &str) -> Option<SetupId> {
+		let valid = wire.len() == 16
+			&& wire
+				.bytes()
+				.all(|byte| matches!(byte, b'0'..=b'9' | b'a'..=b'f'));
+		valid
+			.then(|| u64::from_str_radix(wire, 16).ok())
+			.flatten()
+			.map(SetupId)
+	}
+}
+
 pub(crate) fn fill_random(bytes: &mut [u8]) -> Result<(), LinkError> {
 	getrandom::fill(bytes).map_err(|_| LinkError::Random)
 }

@@ -5,6 +5,8 @@ mod ios;
 mod ledger;
 
 #[cfg(target_os = "ios")]
-pub use ios::{deactivated, install, while_held};
+pub use ios::{
+	background_hold, deactivated, install, while_held, BackgroundHold,
+};
 #[cfg(target_os = "ios")]
 pub use ledger::Purpose;

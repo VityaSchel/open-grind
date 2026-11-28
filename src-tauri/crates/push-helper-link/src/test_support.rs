@@ -1,7 +1,11 @@
-use std::cell::RefCell;
+use std::cell::{Cell, RefCell};
 use std::collections::{BTreeMap, BTreeSet};
+use std::ops::Deref;
 
-use relay_protocol::{Credential, Edit, Ledger, RelayKey, Store, Unwritten};
+use relay_protocol::{
+	Credential, Edit, KillSwitch, Ledger, RelayKey, Shutdown, Stop, StopRetry,
+	Store, Unwritten,
+};
 use serde_json::{json, Map, Value};
 
 use crate::answer::{Answer, AnswerMessage, BrokenCause, EnrollmentState};
@@ -214,4 +218,110 @@ impl Store for MemoryStore {
 
 pub(crate) fn relay_ledger() -> Ledger<MemoryStore> {
 	Ledger::new(MemoryStore::default(), || 1_795_000_000)
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(crate) enum Step {
+	AbortSetup,
+	CancelJobs,
+	UnregisterDistributor,
+	OrphanCleanup,
+	LeaveRelay,
+	DeleteOrphansPromptly,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(crate) struct Stuck;
+
+impl From<Unwritten> for Stuck {
+	fn from(_: Unwritten) -> Stuck {
+		Stuck
+	}
+}
+
+#[derive(Default)]
+pub(crate) struct Phone {
+	stuck: Cell<bool>,
+	steps: RefCell<Vec<Step>>,
+	retries: RefCell<Vec<Option<Stop>>>,
+}
+
+impl Phone {
+	pub(crate) fn get_stuck(&self, stuck: bool) {
+		self.stuck.set(stuck);
+	}
+
+	pub(crate) fn steps(&self) -> Vec<Step> {
+		self.steps.borrow().clone()
+	}
+
+	pub(crate) fn retries(&self) -> Vec<Option<Stop>> {
+		self.retries.borrow().clone()
+	}
+
+	fn step(&self, step: Step) -> Result<(), Stuck> {
+		if self.stuck.get() {
+			return Err(Stuck);
+		}
+		self.steps.borrow_mut().push(step);
+		Ok(())
+	}
+}
+
+impl Shutdown for Phone {
+	type Failure = Stuck;
+
+	fn abort_setup(&self) -> Result<(), Stuck> {
+		self.step(Step::AbortSetup)
+	}
+
+	fn cancel_jobs(&self) -> Result<(), Stuck> {
+		self.step(Step::CancelJobs)
+	}
+
+	fn unregister_distributor(&self, _instance: &str) -> Result<(), Stuck> {
+		self.step(Step::UnregisterDistributor)
+	}
+
+	fn schedule_orphan_cleanup(&self) -> Result<(), Stuck> {
+		self.step(Step::OrphanCleanup)
+	}
+
+	fn leave_relay(&self) -> Result<(), Stuck> {
+		self.step(Step::LeaveRelay)
+	}
+
+	fn delete_orphans_promptly(&self) -> Result<(), Stuck> {
+		self.step(Step::DeleteOrphansPromptly)
+	}
+
+	fn schedule_stop_retry(&self, retry: StopRetry<Stuck>) {
+		self.retries.borrow_mut().push(retry.stop);
+	}
+}
+
+pub(crate) struct TestRelay {
+	pub(crate) ledger: Ledger<MemoryStore>,
+	pub(crate) phone: Phone,
+}
+
+impl TestRelay {
+	pub(crate) fn new() -> TestRelay {
+		TestRelay {
+			ledger: relay_ledger(),
+			phone: Phone::default(),
+		}
+	}
+
+	pub(crate) fn kill_switch(&self) -> KillSwitch<'_, MemoryStore, Phone> {
+		KillSwitch::isolated(&self.ledger, &self.phone)
+	}
+}
+
+impl Deref for TestRelay {
+	type Target = Ledger<MemoryStore>;
+
+	fn deref(&self) -> &Ledger<MemoryStore> {
+		&self.ledger
+	}
 }

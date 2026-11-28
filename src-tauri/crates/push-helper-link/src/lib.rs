@@ -21,7 +21,7 @@ pub use answer::{
 };
 pub use counter::{InboundCounter, OutboundCounter};
 pub use error::{CounterError, Field, LinkError, PairingError, TemplateFault};
-pub use key::{AccountTag, PairingKey, PAIRING_KEY_SIZE};
+pub use key::{AccountTag, PairingKey, SetupId, PAIRING_KEY_SIZE};
 pub use ledger::{
 	Effect, HelperLedger, HelperView, LookupAnswer, TokenChange,
 	LOOKUP_INTERVAL_SECONDS, LOOKUP_RETRY_SECONDS,

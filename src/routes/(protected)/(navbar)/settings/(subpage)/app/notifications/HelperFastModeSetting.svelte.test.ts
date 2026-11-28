@@ -200,6 +200,26 @@ describe("the helper Fast Mode actions", () => {
 		expect(screen.queryByRole("status", { hidden: true })).toBeNull();
 	});
 
+	it("keeps the running command busy when a state arrives before it answers", async () => {
+		const turningOff = Promise.withResolvers<HelperState>();
+		mocks.turnOffHelper.mockReturnValue(turningOff.promise);
+		shown("paired");
+
+		await fireEvent.click(screen.getByRole("button", { name: "Turn off" }));
+		publishState("off");
+
+		await screen.findByText(
+			"Get instant notifications through Open Grind Notifications",
+		);
+		expect(busy(screen.getByRole("button", { name: "Turn off" }))).toBe(
+			true,
+		);
+		expect(screen.queryByRole("button", { name: "Turn on" })).toBeNull();
+		turningOff.resolve("off");
+		const turnOn = await screen.findByRole("button", { name: "Turn on" });
+		expect(busy(turnOn)).toBe(false);
+	});
+
 	it("swaps the waiting spinner for the button’s own while Cancel runs", async () => {
 		const cancelling = Promise.withResolvers<HelperState>();
 		mocks.cancelHelperPairing.mockReturnValue(cancelling.promise);

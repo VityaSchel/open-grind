@@ -207,6 +207,9 @@ fn reseed_ios_page(
 
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
 pub fn run() {
+	#[cfg(target_os = "ios")]
+	api::push::helper::register_refresh();
+
 	#[cfg(target_os = "linux")]
 	appearance::apply_environment_defaults();
 

@@ -75,10 +75,10 @@
 	};
 
 	let shown = $derived(initialState);
-	let running = $state(false);
+	let running = $state<HelperAction | null>(null);
 
 	const description = $derived(descriptionKeys[shown]);
-	const action = $derived(actions[shown]);
+	const action = $derived(running ?? actions[shown]);
 
 	onMount(() =>
 		followHelperState((next) => {
@@ -86,19 +86,19 @@
 		}),
 	);
 
-	async function perform({ run, failure }: HelperAction): Promise<void> {
-		if (running) return;
-		running = true;
+	async function perform(chosen: HelperAction): Promise<void> {
+		if (running !== null) return;
+		running = chosen;
 		try {
-			shown = await run();
+			shown = await chosen.run();
 		} catch (error) {
 			showErrorToast({
-				label: failure === null ? undefined : t(failure),
+				label: chosen.failure === null ? undefined : t(chosen.failure),
 				error,
 			});
 			shown = await helperState().catch(() => shown);
 		} finally {
-			running = false;
+			running = null;
 		}
 	}
 </script>
@@ -119,17 +119,17 @@
 	</Item.Content>
 	{#if action !== null}
 		<Item.Actions>
-			{#if shown === "pairing" && !running}
+			{#if shown === "pairing" && running === null}
 				<Spinner class="text-muted-foreground" aria-hidden="true" />
 			{/if}
 			<Button
 				variant="outline"
 				size="sm"
-				disabled={running}
-				aria-busy={running}
+				disabled={running !== null}
+				aria-busy={running !== null}
 				onclick={() => void perform(action)}
 			>
-				{#if running}
+				{#if running !== null}
 					<Spinner aria-hidden="true" />
 				{/if}
 				{t(action.label)}

@@ -1,4 +1,8 @@
 #[cfg(target_os = "android")]
+#[allow(
+	clippy::disallowed_methods,
+	reason = "Kotlin's StopGate admits each call before it crosses JNI"
+)]
 mod android;
 
 use std::time::Duration;

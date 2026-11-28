@@ -3864,6 +3864,7 @@ dependencies = [
  "objc2-ui-kit",
  "objc2-user-notifications",
  "push-client",
+ "push-gate",
  "push-helper-link",
  "push-store",
  "relay-protocol",

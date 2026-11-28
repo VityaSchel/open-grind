@@ -1,14 +1,20 @@
 use std::time::Duration;
 
+use base64::engine::general_purpose::URL_SAFE_NO_PAD;
+use base64::Engine;
 use push_client::{
-	Credential, PushError, Record, Registration, Transient, VerificationFailure,
+	Anchors, Credential, PushError, Record, Registration, ServerConfig,
+	Transient, VerificationFailure,
 };
-use push_helper_link::{HelperView, LookupAnswer, Route};
-use relay_protocol::Enrollment;
+use push_helper_link::{
+	CustomServer, HelperServer, HelperView, LookupAnswer, Route,
+};
+use relay_protocol::{Enrollment, RelayKey};
 
 use super::HelperState;
 
 const OFFICIAL_BUNDLE_IDENTIFIER: &str = "org.opengrind.app";
+pub(super) const REFRESH_TASK: &str = "org.opengrind.app.push-refresh";
 const SCHEME_SEPARATOR: &str = "://";
 const AUTHORITY_END: [char; 3] = ['/', '?', '#'];
 
@@ -49,6 +55,19 @@ pub(super) fn is_helper_answer(url: &str) -> bool {
 		.and_then(|rest| rest.strip_prefix(SCHEME_SEPARATOR))
 		.and_then(|rest| rest.split(AUTHORITY_END).next())
 		.is_some_and(|host| host == route.host())
+}
+
+pub(super) fn helper_server(server: &ServerConfig<'_>) -> Option<HelperServer> {
+	match server.anchors {
+		Anchors::Official(_) => Some(HelperServer::Official),
+		Anchors::Custom(custom) => {
+			let relay_key = RelayKey::from_hex(custom.relay_key)?;
+			let vapid_key = URL_SAFE_NO_PAD.decode(custom.vapid_key).ok()?;
+			CustomServer::new(server.url, relay_key, &vapid_key)
+				.ok()
+				.map(HelperServer::Custom)
+		}
+	}
 }
 
 pub(super) fn helper_record(enrollment: Enrollment) -> Option<Record> {
@@ -117,6 +136,40 @@ mod tests {
 
 	const TAURI_IOS_CONF: &str =
 		include_str!("../../../../tauri.ios.conf.json");
+	const INFO_PLIST_SOURCES: [&str; 2] = [
+		include_str!("../../../../Info.ios.plist"),
+		include_str!("../../../../gen/apple/open-grind_iOS/Info.plist"),
+	];
+
+	fn plist_strings<'a>(plist: &'a str, key: &str) -> Vec<&'a str> {
+		let Some((_, after)) = plist.split_once(&format!("<key>{key}</key>"))
+		else {
+			return Vec::new();
+		};
+		let Some((array, _)) = after
+			.trim_start()
+			.strip_prefix("<array>")
+			.and_then(|array| array.split_once("</array>"))
+		else {
+			return Vec::new();
+		};
+		array
+			.split("<string>")
+			.filter_map(|item| item.split_once("</string>"))
+			.map(|(value, _)| value)
+			.collect()
+	}
+
+	#[test]
+	fn both_ios_plist_sources_permit_the_refresh_task_and_app_refresh() {
+		for plist in INFO_PLIST_SOURCES {
+			assert_eq!(
+				plist_strings(plist, "BGTaskSchedulerPermittedIdentifiers"),
+				[REFRESH_TASK]
+			);
+			assert_eq!(plist_strings(plist, "UIBackgroundModes"), ["fetch"]);
+		}
+	}
 
 	#[test]
 	fn the_official_bundle_identifier_is_the_one_the_ios_build_signs() {

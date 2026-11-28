@@ -39,6 +39,9 @@ devtools = ["dep:tauri-plugin-devtools"]
 demo = []
 push-e2e = ["push-client/e2e-root"]
 
+[lints.clippy]
+disallowed_methods = "deny"
+
 [build-dependencies]
 tauri-build = { version = "2", features = [] }
 cc = "1"
@@ -47,8 +50,10 @@ serde_json = "1"
 
 [dev-dependencies]
 boring2 = "4.15.11"
+push-gate = { path = "crates/push-gate" }
 push-helper-link = { path = "crates/push-helper-link" }
-relay-protocol = { path = "crates/relay-protocol" }
+push-store = { path = "crates/push-store", features = ["test-support"] }
+relay-protocol = { path = "crates/relay-protocol", features = ["test-support"] }
 tauri = { version = "2", features = ["test"] }
 tokio = { version = "1", features = ["net", "io-util", "rt-multi-thread", "test-util"] }
 
@@ -96,6 +101,7 @@ objc2-image-io = { version = "0.3", default-features = false, features = ["std",
 apple-native-keyring-store = { version = "1.0.1", features = ["keychain", "protected"] }
 boring2 = "4.15.11"
 push-client = { path = "crates/push-client" }
+push-gate = { path = "crates/push-gate" }
 push-helper-link = { path = "crates/push-helper-link" }
 push-store = { path = "crates/push-store" }
 relay-protocol = { path = "crates/relay-protocol" }

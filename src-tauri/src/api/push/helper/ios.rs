@@ -1,76 +1,327 @@
 use std::cell::{Cell, OnceCell};
-use std::sync::{Mutex as StateMutex, OnceLock, PoisonError};
-use std::time::{SystemTime, UNIX_EPOCH};
+use std::future::Future;
+use std::sync::{Mutex, OnceLock, PoisonError};
+use std::time::{Instant, SystemTime, UNIX_EPOCH};
 
-use base64::engine::general_purpose::URL_SAFE_NO_PAD;
-use base64::Engine;
 use block2::RcBlock;
 use objc2::runtime::{AnyObject, Bool};
 use objc2::MainThreadMarker;
-use objc2_foundation::{NSBundle, NSDictionary, NSString, NSURL};
+use objc2_foundation::{
+	NSBundle, NSDictionary, NSString, NSUserDefaults, NSURL,
+};
 use objc2_ui_kit::{
 	UIApplication, UIApplicationWillEnterForegroundNotification,
 };
-use push_client::{Anchors, Lookup, PushClient, ServerConfig};
-use push_helper_link::{
-	CustomServer, Effect, HelperLedger, HelperServer, SealedLink, TokenChange,
-	HELPER_SCHEME,
-};
-use push_store::{GroupStore, Keychain, Suite};
-use relay_protocol::{Enrollment, Ledger, RelayKey};
+use push_client::{PushClient, ServerConfig};
+use push_helper_link::{HelperLedger, SealedLink, SetupId, HELPER_SCHEME};
+use push_store::{GroupStore, Unavailable, Vault};
+use relay_protocol::{KillSwitch, Ledger, Stop};
 use tauri::{AppHandle, Emitter, Manager};
-use tokio::sync::{oneshot, Mutex};
+use tokio::sync::oneshot;
 
-use super::rules::{
-	helper_record, is_helper_answer, is_self_signed, lookup_answer, state_of,
-	Availability,
+use super::app_store::{app_group, AppVault, NoPreferences};
+use super::flow;
+use super::relay::{
+	Device, HelperKillSwitch, HelperShutdown, Home, LoadFailure, Notice,
+};
+use super::rules::{is_helper_answer, is_self_signed};
+use super::tokens::{
+	Account, GrindrCalls, GrindrRegistry, Spawner, TokenRequest,
 };
 use super::{
 	HelperState, HelperStatePayload, OUTDATED_EVENT, STATE_EVENT, STOPPED_EVENT,
 };
-use crate::api::push::PushError;
+use crate::background_task::{background_hold, BackgroundHold};
 use crate::error::AppError;
 use crate::push_server::PUSH_SERVER;
-use crate::state::AppState;
+use crate::state::{self, AppState};
 use crate::storage;
 use crate::uikit::{observe, on_main_thread, Observer};
 
-type RelayLedger = Ledger<GroupStore<Keychain, Suite>>;
+mod refresh;
+
+pub use refresh::register as register_refresh;
 
 const LEDGER_ENTRY_PREFIX: &str = "push-helper.";
+const KEPT_STOP_KEY: &str = "push-helper.stop-retry";
+const SETUP_ABORTED_KEY: &str = "push-helper.setup-aborted";
 const MAIN_THREAD_TAG: &str = "push-helper";
 
-static FLOW: Mutex<()> = Mutex::const_new(());
-static PUBLISHED: StateMutex<Option<HelperState>> = StateMutex::new(None);
+static HOME: Home<IosDevice> = Home::new();
+static PUBLISHED: Mutex<Option<HelperState>> = Mutex::new(None);
+static APP: OnceLock<AppHandle> = OnceLock::new();
 
 thread_local! {
 	static FOREGROUND: OnceCell<Observer> = const { OnceCell::new() };
 }
 
-enum Reach {
-	NotApplicable,
-	Unavailable,
-	Ready(RelayLedger),
+#[derive(Clone)]
+struct IosDevice {
+	app: AppHandle,
 }
 
-trait GrindrTokens {
-	async fn apply(&self, change: TokenChange);
+#[derive(Clone, Copy)]
+struct TauriSpawner;
+
+impl Spawner for TauriSpawner {
+	fn spawn(&self, task: impl Future<Output = ()> + Send + 'static) {
+		tauri::async_runtime::spawn(task);
+	}
 }
 
-struct NoOpUntilRelayExtension;
+struct AppKeychain;
 
-impl GrindrTokens for NoOpUntilRelayExtension {
-	async fn apply(&self, _change: TokenChange) {}
+impl Vault for AppKeychain {
+	fn read(&self, account: &str) -> Result<Option<Vec<u8>>, Unavailable> {
+		let entry = storage::entry(account).map_err(|_| Unavailable)?;
+		match entry.get_secret() {
+			Ok(secret) => Ok(Some(secret)),
+			Err(keyring_core::Error::NoEntry) => Ok(None),
+			Err(_) => Err(Unavailable),
+		}
+	}
+
+	fn write(&self, account: &str, secret: &[u8]) -> Result<(), Unavailable> {
+		storage::entry(account)
+			.map_err(|_| Unavailable)?
+			.set_secret(secret)
+			.map_err(|_| Unavailable)
+	}
+
+	fn delete(&self, account: &str) -> Result<(), Unavailable> {
+		let entry = storage::entry(account).map_err(|_| Unavailable)?;
+		match entry.delete_credential() {
+			Ok(()) | Err(keyring_core::Error::NoEntry) => Ok(()),
+			Err(_) => Err(Unavailable),
+		}
+	}
+}
+
+#[derive(Clone, Copy)]
+struct SharedGrindr;
+
+impl GrindrCalls for SharedGrindr {
+	fn account(&self, profile_id: &str) -> Account {
+		let Some(client) = state::shared() else {
+			return Account::Unknown;
+		};
+		let sessions = client.session_receiver();
+		let signed_in = sessions
+			.borrow()
+			.as_ref()
+			.and_then(|session| session.credentials.profile_id.clone());
+		if !profile_id.is_empty() && signed_in.as_deref() == Some(profile_id) {
+			Account::Paired
+		} else {
+			Account::Changed
+		}
+	}
+
+	async fn send(&self, request: TokenRequest) -> Option<u16> {
+		let client = state::shared()?;
+		let mut planned = client.request(request.method, &request.path);
+		if let Some(body) = &request.body {
+			planned = planned.json(body);
+		}
+		planned.send().await.ok().map(|response| response.status)
+	}
+}
+
+impl Device for IosDevice {
+	type Store = GroupStore<AppVault<AppKeychain>, NoPreferences>;
+	type Registry = GrindrRegistry<SharedGrindr, TauriSpawner>;
+	type Server = PushClient;
+	type Spawner = TauriSpawner;
+	type Hold = BackgroundHold<tauri::Wry>;
+
+	fn home(&self) -> &'static Home<IosDevice> {
+		&HOME
+	}
+
+	fn applicable(&self) -> bool {
+		!cfg!(demo) && is_self_signed(bundle_identifier().as_deref())
+	}
+
+	fn open_store(&self) -> Option<Self::Store> {
+		let app_data = self.app.path().app_local_data_dir().ok()?;
+		app_group(AppKeychain, &app_data).open_for_app().ok()
+	}
+
+	fn registry(&self) -> GrindrRegistry<SharedGrindr, TauriSpawner> {
+		GrindrRegistry {
+			calls: SharedGrindr,
+			spawner: TauriSpawner,
+		}
+	}
+
+	fn server(&self) -> Option<PushClient> {
+		PushClient::new(&PUSH_SERVER).ok()
+	}
+
+	fn push_server(&self) -> ServerConfig<'static> {
+		PUSH_SERVER
+	}
+
+	fn spawner(&self) -> TauriSpawner {
+		TauriSpawner
+	}
+
+	fn kill_switch(
+		&self,
+		ledger: &'static Ledger<Self::Store>,
+		shutdown: &'static HelperShutdown,
+	) -> HelperKillSwitch<Self::Store> {
+		KillSwitch::new(ledger, shutdown)
+	}
+
+	fn hold(&self) -> impl Future<Output = BackgroundHold<tauri::Wry>> + Send {
+		background_hold(&self.app)
+	}
+
+	fn now_seconds(&self) -> i64 {
+		SystemTime::now()
+			.duration_since(UNIX_EPOCH)
+			.map_or(0, |elapsed| {
+				i64::try_from(elapsed.as_secs()).unwrap_or(i64::MAX)
+			})
+	}
+
+	fn monotonic_ms(&self) -> i64 {
+		static STARTED: OnceLock<Instant> = OnceLock::new();
+		let elapsed = STARTED.get_or_init(Instant::now).elapsed();
+		i64::try_from(elapsed.as_millis()).unwrap_or(i64::MAX)
+	}
+
+	fn signed_in_profile(&self) -> Option<String> {
+		let state = self.app.try_state::<AppState>()?;
+		let sessions = state.client().ok()?.session_receiver();
+		let profile_id =
+			sessions.borrow().as_ref()?.credentials.profile_id.clone();
+		profile_id
+	}
+
+	fn load(&self, profile_id: &str) -> Result<HelperLedger, LoadFailure> {
+		let entry = storage::entry(&entry_name(profile_id))
+			.map_err(|_| LoadFailure::Unreadable)?;
+		match entry.get_secret() {
+			Ok(stored) => HelperLedger::from_stored(&stored)
+				.map_err(|_| LoadFailure::Undecodable),
+			Err(keyring_core::Error::NoEntry) => Ok(HelperLedger::new()),
+			Err(_) => Err(LoadFailure::Unreadable),
+		}
+	}
+
+	fn store(&self, profile_id: &str, ledger: &HelperLedger) -> bool {
+		storage::entry(&entry_name(profile_id))
+			.is_ok_and(|entry| entry.set_secret(&ledger.to_stored()).is_ok())
+	}
+
+	fn helper_installed(&self) -> impl Future<Output = bool> + Send {
+		let (sender, receiver) = oneshot::channel();
+		on_main_thread(&self.app, MAIN_THREAD_TAG, move |mtm| {
+			sender
+				.send(can_open(mtm, &format!("{HELPER_SCHEME}://")))
+				.ok();
+		});
+		async move { receiver.await.unwrap_or(false) }
+	}
+
+	fn open(&self, link: SealedLink) -> impl Future<Output = bool> + Send {
+		let (sender, receiver) = oneshot::channel();
+		on_main_thread(&self.app, MAIN_THREAD_TAG, move |mtm| {
+			open_url(mtm, link.as_str(), sender);
+		});
+		async move { receiver.await.unwrap_or(false) }
+	}
+
+	fn notify(&self, notice: Notice) {
+		let event = match notice {
+			Notice::Stopped => STOPPED_EVENT,
+			Notice::Outdated => OUTDATED_EVENT,
+		};
+		self.app.emit(event, ()).ok();
+	}
+
+	fn publish(&self, state: HelperState) {
+		let mut published =
+			PUBLISHED.lock().unwrap_or_else(PoisonError::into_inner);
+		if *published != Some(state) {
+			*published = Some(state);
+			self.app
+				.emit(STATE_EVENT, HelperStatePayload::from(state))
+				.ok();
+		}
+	}
+
+	fn kept_stop(&self) -> Option<Stop> {
+		let kept = NSUserDefaults::standardUserDefaults()
+			.stringForKey(&NSString::from_str(KEPT_STOP_KEY))?;
+		Stop::of_wire(&kept.to_string())
+	}
+
+	fn keep_stop(&self, stop: Option<Stop>) {
+		let defaults = NSUserDefaults::standardUserDefaults();
+		let key = NSString::from_str(KEPT_STOP_KEY);
+		match stop {
+			Some(stop) => unsafe {
+				defaults.setObject_forKey(
+					Some(&NSString::from_str(stop.wire())),
+					&key,
+				);
+			},
+			None => defaults.removeObjectForKey(&key),
+		}
+	}
+
+	fn aborted_setup(&self) -> Option<SetupId> {
+		let aborted = NSUserDefaults::standardUserDefaults()
+			.stringForKey(&NSString::from_str(SETUP_ABORTED_KEY))?;
+		SetupId::of_wire(&aborted.to_string())
+	}
+
+	fn mark_aborted_setup(&self, setup: Option<SetupId>) {
+		let defaults = NSUserDefaults::standardUserDefaults();
+		let key = NSString::from_str(SETUP_ABORTED_KEY);
+		match setup {
+			Some(setup) => unsafe {
+				defaults.setObject_forKey(
+					Some(&NSString::from_str(&setup.wire())),
+					&key,
+				);
+			},
+			None => defaults.removeObjectForKey(&key),
+		}
+	}
+
+	fn submit_refresh(&self, due_seconds: i64) {
+		refresh::submit(due_seconds);
+	}
+
+	fn tokens_dropped(&self, count: usize) {
+		tracing::warn!(
+			"[push-helper] dropped {count} Grindr tokens it could not delete"
+		);
+	}
+
+	fn records_dropped(&self, count: usize) {
+		tracing::warn!(
+			"[push-helper] dropped {count} unenrolls it could not keep"
+		);
+	}
 }
 
 pub fn install(app: &AppHandle) {
+	APP.set(app.clone()).ok();
 	let opened = app.clone();
 	tao::platform::ios::set_open_url_handler(move |url| {
 		if is_helper_answer(url) {
-			tauri::async_runtime::spawn(receive(
-				opened.clone(),
-				url.to_owned(),
-			));
+			let device = IosDevice {
+				app: opened.clone(),
+			};
+			let url = url.to_owned();
+			tauri::async_runtime::spawn(async move {
+				flow::receive(&device, &url).await;
+			});
 		}
 	});
 	let foregrounded = app.clone();
@@ -80,199 +331,42 @@ pub fn install(app: &AppHandle) {
 				observe(
 					UIApplicationWillEnterForegroundNotification,
 					move |_, _| {
-						tauri::async_runtime::spawn(foreground(
-							foregrounded.clone(),
-						));
+						let device = IosDevice {
+							app: foregrounded.clone(),
+						};
+						tauri::async_runtime::spawn(async move {
+							flow::foregrounded(&device).await;
+						});
 					},
 				)
 			});
 		});
 	});
-	tauri::async_runtime::spawn(foreground(app.clone()));
+	let device = IosDevice { app: app.clone() };
+	tauri::async_runtime::spawn(async move {
+		flow::launched(&device).await;
+	});
 }
 
 pub async fn state(app: &AppHandle) -> HelperState {
-	let _flow = FLOW.lock().await;
-	settled(app).await
+	flow::state(&IosDevice { app: app.clone() }).await
 }
 
 pub async fn turn_on(app: &AppHandle) -> Result<HelperState, AppError> {
-	let _flow = FLOW.lock().await;
-	let Reach::Ready(relay) = reach() else {
-		return Ok(settled(app).await);
-	};
-	if !helper_installed(app).await {
-		return Ok(settled(app).await);
-	}
-	let server = helper_server(&PUSH_SERVER).ok_or_else(failed)?;
-	let profile_id = signed_in_profile(app).ok_or(AppError::NotSignedIn)?;
-	let mut ledger = load(&profile_id).ok_or_else(failed)?;
-	let effects = ledger.turn_on(server, None, &relay).map_err(|_| failed())?;
-	store(&profile_id, &ledger)?;
-	if !execute(app, effects).await {
-		ledger.cancel();
-		store(&profile_id, &ledger)?;
-	}
-	Ok(settled(app).await)
+	flow::turn_on(&IosDevice { app: app.clone() }).await
 }
 
 pub async fn cancel(app: &AppHandle) -> Result<HelperState, AppError> {
-	let _flow = FLOW.lock().await;
-	let Reach::Ready(_) = reach() else {
-		return Ok(settled(app).await);
-	};
-	let profile_id = signed_in_profile(app).ok_or(AppError::NotSignedIn)?;
-	let mut ledger = load(&profile_id).ok_or_else(failed)?;
-	ledger.cancel();
-	store(&profile_id, &ledger)?;
-	Ok(settled(app).await)
+	flow::cancel(&IosDevice { app: app.clone() }).await
 }
 
 pub async fn turn_off(app: &AppHandle) -> Result<HelperState, AppError> {
-	let _flow = FLOW.lock().await;
-	let Reach::Ready(relay) = reach() else {
-		return Ok(settled(app).await);
-	};
-	let profile_id = signed_in_profile(app).ok_or(AppError::NotSignedIn)?;
-	let mut ledger = load(&profile_id).ok_or_else(failed)?;
-	let effects = ledger.turn_off(&relay).map_err(|_| failed())?;
-	store(&profile_id, &ledger)?;
-	execute(app, effects).await;
-	Ok(settled(app).await)
+	flow::turn_off(&IosDevice { app: app.clone() }).await
 }
 
-async fn receive(app: AppHandle, url: String) {
-	let _flow = FLOW.lock().await;
-	let (Reach::Ready(relay), Some(profile_id)) =
-		(reach(), signed_in_profile(&app))
-	else {
-		return;
-	};
-	let Some(mut ledger) = load(&profile_id) else {
-		return;
-	};
-	let Ok(effects) = ledger.receive(&url, &relay, &profile_id, unix_now())
-	else {
-		return;
-	};
-	if store(&profile_id, &ledger).is_err() {
-		return;
-	}
-	execute(&app, effects).await;
-	settled(&app).await;
-}
-
-async fn foreground(app: AppHandle) {
-	let _flow = FLOW.lock().await;
-	if let (Reach::Ready(relay), Some(profile_id)) =
-		(reach(), signed_in_profile(&app))
-	{
-		look_up(&app, &relay, &profile_id).await;
-	}
-	settled(&app).await;
-}
-
-async fn look_up(app: &AppHandle, relay: &RelayLedger, profile_id: &str) {
-	let Some(mut ledger) = load(profile_id) else {
-		return;
-	};
-	let (Some(record), Some(client)) = (
-		ledger.lookup_due(relay, unix_now()).and_then(helper_record),
-		push_client(),
-	) else {
-		return;
-	};
-	let answer = lookup_answer(
-		client
-			.lookup(Lookup {
-				record: &record,
-				app: None,
-			})
-			.await
-			.outcome,
-	);
-	let Ok(effects) =
-		ledger.after_lookup(answer, relay, profile_id, unix_now())
-	else {
-		return;
-	};
-	if store(profile_id, &ledger).is_err() {
-		return;
-	}
-	execute(app, effects).await;
-}
-
-async fn execute(app: &AppHandle, effects: Vec<Effect>) -> bool {
-	let mut every_link_opened = true;
-	for effect in effects {
-		match effect {
-			Effect::GrindrToken(change) => {
-				NoOpUntilRelayExtension.apply(change).await;
-			}
-			Effect::Unenroll(enrollment) => unenroll(enrollment).await,
-			Effect::Open(link) => {
-				let opened = open(app, link).await;
-				every_link_opened &= opened;
-			}
-			Effect::StoppedNotice => {
-				app.emit(STOPPED_EVENT, ()).ok();
-			}
-			Effect::OutdatedNotice => {
-				app.emit(OUTDATED_EVENT, ()).ok();
-			}
-		}
-	}
-	every_link_opened
-}
-
-async fn unenroll(enrollment: Enrollment) {
-	if let (Some(record), Some(client)) =
-		(helper_record(enrollment), push_client())
-	{
-		client.unenroll(&record).await.ok();
-	}
-}
-
-async fn settled(app: &AppHandle) -> HelperState {
-	let availability = match reach() {
-		Reach::NotApplicable => Availability::NotApplicable,
-		Reach::Unavailable => Availability::Unavailable,
-		Reach::Ready(_) => {
-			let ledger = match signed_in_profile(app) {
-				Some(profile_id) => load(&profile_id),
-				None => Some(HelperLedger::new()),
-			};
-			match ledger {
-				Some(ledger) => Availability::Available {
-					installed: helper_installed(app).await,
-					view: ledger.view(),
-				},
-				None => Availability::Unavailable,
-			}
-		}
-	};
-	let state = state_of(availability);
-	publish(app, state);
-	state
-}
-
-fn publish(app: &AppHandle, state: HelperState) {
-	let mut published =
-		PUBLISHED.lock().unwrap_or_else(PoisonError::into_inner);
-	if *published != Some(state) {
-		*published = Some(state);
-		app.emit(STATE_EVENT, HelperStatePayload::from(state)).ok();
-	}
-}
-
-fn reach() -> Reach {
-	if cfg!(demo) || !is_self_signed(bundle_identifier().as_deref()) {
-		return Reach::NotApplicable;
-	}
-	match push_store::shared_group().map(|group| group.open_for_app()) {
-		Some(Ok(store)) => Reach::Ready(Ledger::new(store, unix_now)),
-		Some(Err(_)) | None => Reach::Unavailable,
-	}
+async fn refreshed() -> Option<bool> {
+	let app = APP.get()?.clone();
+	Some(flow::refreshed(&IosDevice { app }).await)
 }
 
 fn bundle_identifier() -> Option<String> {
@@ -281,89 +375,14 @@ fn bundle_identifier() -> Option<String> {
 		.map(|identifier| identifier.to_string())
 }
 
-fn signed_in_profile(app: &AppHandle) -> Option<String> {
-	let state = app.try_state::<AppState>()?;
-	let sessions = state.client().ok()?.session_receiver();
-	let profile_id = sessions.borrow().as_ref()?.credentials.profile_id.clone();
-	profile_id
-}
-
 fn entry_name(profile_id: &str) -> String {
 	format!("{LEDGER_ENTRY_PREFIX}{profile_id}")
-}
-
-fn load(profile_id: &str) -> Option<HelperLedger> {
-	let entry = storage::entry(&entry_name(profile_id)).ok()?;
-	match entry.get_secret() {
-		Ok(stored) => {
-			Some(HelperLedger::from_stored(&stored).unwrap_or_default())
-		}
-		Err(keyring_core::Error::NoEntry) => Some(HelperLedger::new()),
-		Err(_) => None,
-	}
-}
-
-fn store(profile_id: &str, ledger: &HelperLedger) -> Result<(), AppError> {
-	storage::entry(&entry_name(profile_id))
-		.map_err(|_| failed())?
-		.set_secret(&ledger.to_stored())
-		.map_err(|_| failed())
-}
-
-fn failed() -> AppError {
-	AppError::Push(PushError::Failed)
-}
-
-fn helper_server(server: &ServerConfig<'_>) -> Option<HelperServer> {
-	match server.anchors {
-		Anchors::Official(_) => Some(HelperServer::Official),
-		Anchors::Custom(custom) => {
-			let relay_key = RelayKey::from_hex(custom.relay_key)?;
-			let vapid_key = URL_SAFE_NO_PAD.decode(custom.vapid_key).ok()?;
-			CustomServer::new(server.url, relay_key, &vapid_key)
-				.ok()
-				.map(HelperServer::Custom)
-		}
-	}
-}
-
-fn push_client() -> Option<&'static PushClient> {
-	static CLIENT: OnceLock<Option<PushClient>> = OnceLock::new();
-	CLIENT
-		.get_or_init(|| PushClient::new(&PUSH_SERVER).ok())
-		.as_ref()
-}
-
-fn unix_now() -> i64 {
-	SystemTime::now()
-		.duration_since(UNIX_EPOCH)
-		.map_or(0, |elapsed| {
-			i64::try_from(elapsed.as_secs()).unwrap_or(i64::MAX)
-		})
-}
-
-async fn helper_installed(app: &AppHandle) -> bool {
-	let (sender, receiver) = oneshot::channel();
-	on_main_thread(app, MAIN_THREAD_TAG, move |mtm| {
-		sender
-			.send(can_open(mtm, &format!("{HELPER_SCHEME}://")))
-			.ok();
-	});
-	receiver.await.unwrap_or(false)
 }
 
 fn can_open(mtm: MainThreadMarker, url: &str) -> bool {
 	NSURL::URLWithString(&NSString::from_str(url)).is_some_and(|url| {
 		UIApplication::sharedApplication(mtm).canOpenURL(&url)
 	})
-}
-
-async fn open(app: &AppHandle, link: SealedLink) -> bool {
-	let (sender, receiver) = oneshot::channel();
-	on_main_thread(app, MAIN_THREAD_TAG, move |mtm| {
-		open_url(mtm, link.as_str(), sender);
-	});
-	receiver.await.unwrap_or(false)
 }
 
 fn open_url(mtm: MainThreadMarker, url: &str, sender: oneshot::Sender<bool>) {

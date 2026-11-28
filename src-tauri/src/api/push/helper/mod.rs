@@ -1,3 +1,9 @@
+#[cfg(any(target_os = "ios", test))]
+mod app_store;
+#[cfg(any(target_os = "ios", test))]
+mod finish;
+#[cfg(any(target_os = "ios", test))]
+mod flow;
 #[cfg(target_os = "ios")]
 mod ios;
 #[cfg(any(
@@ -8,12 +14,18 @@ mod ios;
 ))]
 mod not_applicable;
 #[cfg(any(target_os = "ios", test))]
+mod relay;
+#[cfg(any(target_os = "ios", test))]
 mod rules;
+#[cfg(test)]
+mod test_support;
+#[cfg(any(target_os = "ios", test))]
+mod tokens;
 
 #[cfg(target_os = "ios")]
 use ios as backend;
 #[cfg(target_os = "ios")]
-pub use ios::install;
+pub use ios::{install, register_refresh};
 #[cfg(any(
 	target_os = "android",
 	target_os = "linux",

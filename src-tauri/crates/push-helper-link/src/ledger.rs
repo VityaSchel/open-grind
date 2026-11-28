@@ -1,6 +1,6 @@
 use relay_protocol::{
-	Credential, Enrollment, Ledger, RelayCommitment, RelayKey, Stop, Store,
-	Unwritten,
+	Credential, Enrollment, KillSwitch, Ledger, RelayCommitment, RelayKey,
+	Shutdown, Stop, Store, Unwritten,
 };
 use serde_json::{json, Map, Value};
 use zeroize::Zeroizing;
@@ -8,6 +8,7 @@ use zeroize::Zeroizing;
 use crate::answer::{Broken, BrokenCause, EnrollmentState};
 use crate::error::PairingError;
 use crate::json::canonical;
+use crate::key::SetupId;
 use crate::link::SealedLink;
 use crate::pairing::{
 	ForegroundStep, HelperPairing, Lookup, PairingStatus, Received,
@@ -18,7 +19,8 @@ use crate::template::NotificationTemplate;
 pub const LOOKUP_INTERVAL_SECONDS: i64 = 15 * 60;
 pub const LOOKUP_RETRY_SECONDS: i64 = 60;
 const STORED_VERSION: i64 = 1;
-const LOCAL_STOP_CODE: &str = "open-grind:verification";
+const VERIFICATION_STOP_CODE: &str = "open-grind:verification";
+const DAMAGED_STOP_CODE: &str = "open-grind:damaged";
 const OFFICIAL_INSTANCE: &str = "official";
 
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -70,6 +72,7 @@ pub struct HelperLedger {
 	pairing: Option<HelperPairing>,
 	awaiting_token: Option<AwaitingToken>,
 	next_lookup: i64,
+	setup: Option<SetupId>,
 }
 
 impl HelperLedger {
@@ -96,13 +99,14 @@ impl HelperLedger {
 		}
 	}
 
-	pub fn turn_on<S: Store>(
+	pub fn turn_on<S: Store, D: Shutdown>(
 		&mut self,
 		server: HelperServer,
 		template: Option<&NotificationTemplate>,
-		relay: &Ledger<S>,
+		kill_switch: &KillSwitch<'_, S, D>,
 	) -> Result<Vec<Effect>, PairingError> {
 		let mut effects = Vec::new();
+		let setup = SetupId::generate()?;
 		let link = match self
 			.pairing
 			.as_mut()
@@ -116,7 +120,7 @@ impl HelperLedger {
 						| PairingStatus::Outdated
 				) {
 					self.awaiting_token = None;
-					forget_relay(relay, None, &mut effects)?;
+					forget_pairing(kill_switch.ledger(), &mut effects)?;
 				}
 				pairing.pair_again(server, template)?
 			}
@@ -126,8 +130,56 @@ impl HelperLedger {
 				link
 			}
 		};
+		self.setup = Some(setup);
 		effects.push(Effect::Open(link));
 		Ok(effects)
+	}
+
+	pub fn stopped(&self) -> Option<Stop> {
+		match self.pairing.as_ref()?.status() {
+			PairingStatus::Broken(broken) => Some(broken.stop()),
+			PairingStatus::Outdated => Some(Stop::Outdated),
+			PairingStatus::Pairing
+			| PairingStatus::Registering
+			| PairingStatus::Ready
+			| PairingStatus::Renewing { .. }
+			| PairingStatus::PairAgain(_)
+			| PairingStatus::Unpaired => None,
+		}
+	}
+
+	pub fn has_account(&self) -> bool {
+		self.pairing
+			.as_ref()
+			.is_some_and(|pairing| pairing.account().is_some())
+	}
+
+	pub fn setup(&self) -> Option<SetupId> {
+		let setting_up = self.awaiting_token.is_some()
+			|| self
+				.pairing
+				.as_ref()
+				.is_some_and(HelperPairing::awaits_pairing);
+		self.setup.filter(|_| setting_up)
+	}
+
+	pub fn awaiting_enrollment(&self) -> Option<Enrollment> {
+		self.awaiting_token
+			.as_ref()
+			.map(|awaiting| awaiting.enrollment.clone())
+	}
+
+	pub fn abort_setup(&mut self, aborted: SetupId) -> bool {
+		if self.setup() != Some(aborted) {
+			return false;
+		}
+		self.setup = None;
+		self.awaiting_token = None;
+		if let Some(pairing) = &mut self.pairing {
+			pairing.cancel_pairing();
+		}
+		self.drop_empty_pairing();
+		true
 	}
 
 	pub fn cancel(&mut self) {
@@ -137,10 +189,11 @@ impl HelperLedger {
 		self.drop_empty_pairing();
 	}
 
-	pub fn turn_off<S: Store>(
+	pub fn turn_off<S: Store, D: Shutdown>(
 		&mut self,
-		relay: &Ledger<S>,
+		kill_switch: &KillSwitch<'_, S, D>,
 	) -> Result<Vec<Effect>, PairingError> {
+		let relay = kill_switch.ledger();
 		let mut effects = Vec::new();
 		let is_stopped =
 			matches!(self.view(), HelperView::Stopped | HelperView::Outdated);
@@ -149,10 +202,11 @@ impl HelperLedger {
 			.take()
 			.map(|awaiting| awaiting.enrollment)
 			.or_else(|| relay.enrollment());
-		forget_relay(relay, None, &mut effects)?;
+		forget_pairing(relay, &mut effects)?;
 		if let Some(enrollment) = enrollment.filter(|_| !is_stopped) {
 			effects.push(Effect::Unenroll(enrollment));
 		}
+		self.setup = None;
 		if let Some(link) = self
 			.pairing
 			.take()
@@ -190,13 +244,14 @@ impl HelperLedger {
 			.or_else(|| relay.enrollment())
 	}
 
-	pub fn after_lookup<S: Store>(
+	pub fn after_lookup<S: Store, D: Shutdown>(
 		&mut self,
 		answer: LookupAnswer,
-		relay: &Ledger<S>,
+		kill_switch: &KillSwitch<'_, S, D>,
 		profile_id: &str,
 		now: i64,
 	) -> Result<Vec<Effect>, PairingError> {
+		let relay = kill_switch.ledger();
 		let mut effects = Vec::new();
 		let Some(pairing) = self.pairing.as_mut() else {
 			return Ok(effects);
@@ -221,8 +276,9 @@ impl HelperLedger {
 						effects
 							.push(Effect::GrindrToken(TokenChange::Register));
 					}
-					_ if relay.fcm_token().as_deref()
-						!= Some(token.as_str()) =>
+					_ if relay
+						.fcm_token()
+						.is_some_and(|stored| stored != token) =>
 					{
 						effects.push(Effect::GrindrToken(TokenChange::Adopt(
 							token,
@@ -241,7 +297,7 @@ impl HelperLedger {
 					== ForegroundStep::ShowPairAgain
 				{
 					self.awaiting_token = None;
-					forget_relay(relay, None, &mut effects)?;
+					forget_pairing(relay, &mut effects)?;
 				}
 			}
 			LookupAnswer::Gone => {
@@ -252,32 +308,29 @@ impl HelperLedger {
 				}
 			}
 			LookupAnswer::Verification => {
-				pairing.stop(Broken {
-					cause: BrokenCause::Verification,
-					code: LOCAL_STOP_CODE.to_owned(),
-					ts: now,
-				});
+				pairing.stop(local_stop(Stop::Unverified, now));
 				self.awaiting_token = None;
-				forget_relay(relay, Some(Stop::Unverified), &mut effects)?;
+				kill_switch.fire_on(Stop::Unverified);
 				effects.push(Effect::StoppedNotice);
 			}
 			LookupAnswer::Outdated => {
 				pairing.stop_outdated();
 				self.awaiting_token = None;
-				forget_relay(relay, Some(Stop::Outdated), &mut effects)?;
+				kill_switch.fire_on(Stop::Outdated);
 				effects.push(Effect::OutdatedNotice);
 			}
 		}
 		Ok(effects)
 	}
 
-	pub fn receive<S: Store>(
+	pub fn receive<S: Store, D: Shutdown>(
 		&mut self,
 		url: &str,
-		relay: &Ledger<S>,
+		kill_switch: &KillSwitch<'_, S, D>,
 		profile_id: &str,
 		now: i64,
 	) -> Result<Vec<Effect>, PairingError> {
+		let relay = kill_switch.ledger();
 		let pairing = self.pairing.as_mut().ok_or(PairingError::NotPaired)?;
 		let received = pairing.receive(url, relay)?;
 		let mut effects = Vec::new();
@@ -302,7 +355,7 @@ impl HelperLedger {
 			}
 			Received::Broken(broken) => {
 				self.awaiting_token = None;
-				forget_relay(relay, Some(broken.stop()), &mut effects)?;
+				kill_switch.fire_on(broken.stop());
 				effects.push(Effect::StoppedNotice);
 			}
 			Received::Refused => {}
@@ -318,10 +371,36 @@ impl HelperLedger {
 		Ok(effects)
 	}
 
+	pub fn stopped_by(&mut self, stop: Stop, now: i64) -> Vec<Effect> {
+		let Some(pairing) = self.pairing.as_mut().filter(|pairing| {
+			pairing.account().is_some()
+				&& !matches!(
+					pairing.status(),
+					PairingStatus::Broken(_) | PairingStatus::Outdated
+				)
+		}) else {
+			return Vec::new();
+		};
+		self.awaiting_token = None;
+		match stop {
+			Stop::Outdated => {
+				pairing.stop_outdated();
+				vec![Effect::OutdatedNotice]
+			}
+			Stop::Unverified | Stop::Damaged => {
+				pairing.stop(local_stop(stop, now));
+				vec![Effect::StoppedNotice]
+			}
+		}
+	}
+
 	pub fn to_stored(&self) -> Zeroizing<Vec<u8>> {
 		let mut members = Map::new();
 		members.insert("v".to_owned(), json!(STORED_VERSION));
 		members.insert("nextLookup".to_owned(), json!(self.next_lookup));
+		if let Some(setup) = self.setup {
+			members.insert("setup".to_owned(), json!(setup.wire()));
+		}
 		if let Some(pairing) = &self.pairing {
 			members.insert("pairing".to_owned(), pairing.stored());
 		}
@@ -358,10 +437,20 @@ impl HelperLedger {
 			.transpose()?;
 		let awaiting_token =
 			root.get("awaitingToken").map(awaiting_of).transpose()?;
+		let setup = root
+			.get("setup")
+			.map(|setup| {
+				setup
+					.as_str()
+					.and_then(SetupId::of_wire)
+					.ok_or(PairingError::Stored)
+			})
+			.transpose()?;
 		Ok(HelperLedger {
 			pairing,
 			awaiting_token,
 			next_lookup,
+			setup,
 		})
 	}
 
@@ -372,6 +461,7 @@ impl HelperLedger {
 			.is_some_and(|pairing| !has_channel(pairing))
 		{
 			self.pairing = None;
+			self.setup = None;
 		}
 	}
 }
@@ -380,15 +470,28 @@ fn has_channel(pairing: &HelperPairing) -> bool {
 	pairing.account().is_some() || pairing.awaits_pairing()
 }
 
-fn forget_relay<S: Store>(
+fn forget_pairing<S: Store>(
 	relay: &Ledger<S>,
-	stop: Option<Stop>,
 	effects: &mut Vec<Effect>,
 ) -> Result<(), Unwritten> {
-	if relay.forget(stop)? {
+	if relay.forget(None)? {
 		effects.push(Effect::GrindrToken(TokenChange::DeleteOrphans));
 	}
 	Ok(())
+}
+
+fn local_stop(stop: Stop, now: i64) -> Broken {
+	let (cause, code) = match stop {
+		Stop::Damaged => (BrokenCause::Verification, DAMAGED_STOP_CODE),
+		Stop::Unverified | Stop::Outdated => {
+			(BrokenCause::Verification, VERIFICATION_STOP_CODE)
+		}
+	};
+	Broken {
+		cause,
+		code: code.to_owned(),
+		ts: now,
+	}
 }
 
 fn commit<S: Store>(
