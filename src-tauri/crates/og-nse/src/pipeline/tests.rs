@@ -796,3 +796,30 @@ fn an_unfinished_stop_quiets_every_message_until_the_app_finishes_it() {
 		);
 	}
 }
+
+#[test]
+fn a_forgotten_message_is_ignored_quietly_and_writes_nothing() {
+	let phone = Phone::paired();
+	let ledger_file = phone
+		.scratch
+		.0
+		.join(PUSH_KEY_DIRECTORY)
+		.join(PUSH_LEDGER_FILE);
+	let ledger_before = fs::read(&ledger_file).ok();
+	let writes = phone.preferences.writes();
+	let forgotten: Value = serde_json::from_str(&RelayMessage::forgotten_json(
+		NOW - 30,
+		b"p256dh",
+		b"auth",
+	))
+	.unwrap();
+
+	assert_eq!(
+		phone.receive(Some(&sealed(&phone.keys, &signed(&forgotten)))),
+		Outcome::Quiet(Quiet::Ignored)
+	);
+	assert_eq!(fs::read(&ledger_file).ok(), ledger_before);
+	assert_eq!(phone.preferences.writes(), writes);
+	assert!(!phone.ledger().stopping());
+	assert_eq!(phone.ledger().broken(), None);
+}

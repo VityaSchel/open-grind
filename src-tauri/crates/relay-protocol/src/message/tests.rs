@@ -1,8 +1,15 @@
 use std::collections::BTreeMap;
 
-use super::{is_fresh, is_registrable_token, RelayMessage};
+use base64::engine::general_purpose::URL_SAFE_NO_PAD;
+use base64::Engine;
+use boring2::sha::sha256;
+
+use super::{
+	forgotten_enrollment, is_fresh, is_registrable_token, RelayMessage,
+};
 use crate::test_support::{
-	reference_key, resync_json, PUSH_JSON, REFERENCE_PUBLIC,
+	reference_key, resync_json, AUTH_SECRET, NOW, OTHER_P256DH, P256DH,
+	PUSH_JSON, REFERENCE_PUBLIC,
 };
 
 fn message(json: &str) -> Option<RelayMessage> {
@@ -404,4 +411,131 @@ fn freshness_never_overflows_at_the_extremes() {
 	assert!(is_fresh(i64::MIN, i64::MIN));
 	assert!(is_fresh(i64::MAX - 3600, i64::MAX));
 	assert!(is_fresh(i64::MIN + 3600, i64::MIN));
+}
+
+const FORGOTTEN_DIGEST: &str = "ll2ijunEzfSAxbNZnb4FZ_E07QEObOVQ090M6HH_-CQ";
+
+fn decoded(value: &str) -> Vec<u8> {
+	URL_SAFE_NO_PAD.decode(value).unwrap()
+}
+
+fn forgotten_json(enrollment: &str) -> String {
+	format!(
+		r#"{{"type":"forgotten","ts":1793000000,"enrollment":{enrollment}}}"#
+	)
+}
+
+fn forgotten_of(p256dh: &str, auth: &str) -> RelayMessage {
+	message(&RelayMessage::forgotten_json(
+		1793000000,
+		&decoded(p256dh),
+		&decoded(auth),
+	))
+	.unwrap()
+}
+
+#[test]
+fn the_record_digest_is_sha_256_of_the_domain_the_p256dh_and_the_auth_secret() {
+	assert_eq!(
+		URL_SAFE_NO_PAD.encode(forgotten_enrollment(
+			&decoded(P256DH),
+			&decoded(AUTH_SECRET)
+		)),
+		FORGOTTEN_DIGEST
+	);
+}
+
+#[test]
+fn a_forgotten_message_carries_its_timestamp_and_the_digest_of_its_record() {
+	let json = RelayMessage::forgotten_json(
+		1793000000,
+		&decoded(P256DH),
+		&decoded(AUTH_SECRET),
+	);
+	assert_eq!(json, forgotten_json(&format!(r#""{FORGOTTEN_DIGEST}""#)));
+	let parsed = message(&json).unwrap();
+	assert_eq!(parsed.ts(), 1793000000);
+	assert!(parsed.forgets(&decoded(P256DH), &decoded(AUTH_SECRET)));
+}
+
+#[test]
+fn a_forgotten_message_forgets_no_other_record() {
+	let parsed = forgotten_of(P256DH, AUTH_SECRET);
+	assert!(!parsed.forgets(&decoded(OTHER_P256DH), &decoded(AUTH_SECRET)));
+	assert!(!parsed.forgets(&decoded(P256DH), &[0; 16]));
+	assert!(!parsed.forgets(&[], &[]));
+	let reenroll = message(r#"{"type":"reenroll","ts":1793000000}"#).unwrap();
+	assert!(!reenroll.forgets(&decoded(P256DH), &decoded(AUTH_SECRET)));
+}
+
+#[test]
+fn the_record_digest_needs_the_domain_the_p256dh_and_the_auth_secret() {
+	let p256dh = decoded(P256DH);
+	let auth = decoded(AUTH_SECRET);
+	let digest = forgotten_enrollment(&p256dh, &auth);
+	assert_ne!(digest, sha256(&[p256dh.as_slice(), &auth].concat()));
+	assert_ne!(digest, forgotten_enrollment(&p256dh, &[]));
+	assert_ne!(digest, forgotten_enrollment(&[], &auth));
+}
+
+#[test]
+fn a_forgotten_message_with_any_other_digest_is_not_a_message() {
+	let standard = FORGOTTEN_DIGEST.replace('-', "+").replace('_', "/");
+	let extra_bits = format!("{}R", &FORGOTTEN_DIGEST[..42]);
+	for enrollment in [
+		format!(r#""{FORGOTTEN_DIGEST}=""#),
+		format!(r#""{standard}""#),
+		format!(r#""{}""#, &FORGOTTEN_DIGEST[..42]),
+		format!(r#""{FORGOTTEN_DIGEST}A""#),
+		format!(r#""{extra_bits}""#),
+		r#""""#.to_owned(),
+		"null".to_owned(),
+		"42".to_owned(),
+		format!(r#"["{FORGOTTEN_DIGEST}"]"#),
+	] {
+		assert_eq!(message(&forgotten_json(&enrollment)), None, "{enrollment}");
+	}
+}
+
+#[test]
+fn a_forgotten_message_with_an_extra_or_missing_field_is_not_a_message() {
+	for json in [
+		format!(
+			r#"{{"type":"forgotten","ts":1793000000,"enrollment":"{FORGOTTEN_DIGEST}","reason":"x"}}"#
+		),
+		format!(r#"{{"type":"forgotten","enrollment":"{FORGOTTEN_DIGEST}"}}"#),
+		format!(
+			r#"{{"type":"forgotten","ts":"1793000000","enrollment":"{FORGOTTEN_DIGEST}"}}"#
+		),
+		r#"{"type":"forgotten","ts":1793000000}"#.to_owned(),
+	] {
+		assert_eq!(message(&json), None, "{json}");
+	}
+}
+
+#[test]
+fn a_forgotten_message_more_than_an_hour_off_is_stale() {
+	let parsed = forgotten_of(P256DH, AUTH_SECRET);
+	assert!(is_fresh(parsed.ts(), parsed.ts() + 3600));
+	assert!(!is_fresh(parsed.ts(), parsed.ts() + 3601));
+	assert!(!is_fresh(parsed.ts(), parsed.ts() - 3601));
+	assert!(!is_fresh(parsed.ts(), NOW + 86_400));
+}
+
+#[test]
+fn a_forgotten_message_never_matches_keys_of_the_wrong_length() {
+	let p256dh = decoded(P256DH);
+	let auth = decoded(AUTH_SECRET);
+	for (short_p256dh, short_auth) in [
+		(&p256dh[..64], auth.as_slice()),
+		(p256dh.as_slice(), &auth[..15]),
+	] {
+		let parsed = message(&RelayMessage::forgotten_json(
+			1793000000,
+			short_p256dh,
+			short_auth,
+		))
+		.unwrap();
+		assert!(!parsed.forgets(short_p256dh, short_auth));
+	}
 }

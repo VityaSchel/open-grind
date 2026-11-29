@@ -32,7 +32,8 @@ pub use maintenance::{
 	Unenrolls, Upkeep, CHECK_INTERVAL_SECONDS, CHECK_SPACING_SECONDS,
 };
 pub use message::{
-	is_fresh, is_proof_code, is_registrable_token, RelayMessage,
+	forgotten_enrollment, is_fresh, is_proof_code, is_registrable_token,
+	RelayMessage, ENROLLMENT_DIGEST_BYTES,
 };
 pub use payload::{
 	conversation_posted_id, decide, tap_posted_id, Decision, Notify, PushKind,

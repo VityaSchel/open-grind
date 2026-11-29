@@ -182,6 +182,9 @@ fn verified<V: Vault, P: Preferences>(
 	if !relay_key.is_some_and(|key| envelope.verify(&key)) {
 		return Ok(Outcome::Quiet(Quiet::Unverified));
 	}
+	if matches!(message, RelayMessage::Forgotten { .. }) {
+		return Ok(Outcome::Quiet(Quiet::Ignored));
+	}
 	if !is_timely(&message, now_seconds) {
 		return Ok(Outcome::Quiet(Quiet::Stale));
 	}
@@ -201,6 +204,7 @@ fn verified<V: Vault, P: Preferences>(
 			store.set_reenroll_requested(true)?;
 			Outcome::Quiet(Quiet::Reenroll)
 		}
+		RelayMessage::Forgotten { .. } => Outcome::Quiet(Quiet::Ignored),
 		RelayMessage::Push { .. } if slot == KeySlot::Setup => {
 			Outcome::Quiet(Quiet::Unpaired)
 		}
@@ -220,7 +224,9 @@ fn verified<V: Vault, P: Preferences>(
 
 fn is_timely(message: &RelayMessage, now_seconds: i64) -> bool {
 	match message {
-		RelayMessage::Reenroll { ts } => is_fresh(*ts, now_seconds),
+		RelayMessage::Reenroll { ts } | RelayMessage::Forgotten { ts, .. } => {
+			is_fresh(*ts, now_seconds)
+		}
 		RelayMessage::Push { .. }
 		| RelayMessage::Resync { .. }
 		| RelayMessage::Proof { .. } => true,
