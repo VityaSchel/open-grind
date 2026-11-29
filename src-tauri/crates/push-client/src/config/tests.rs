@@ -1,3 +1,7 @@
+use std::collections::{BTreeMap, BTreeSet};
+use std::fs;
+use std::path::Path;
+
 #[cfg(feature = "e2e-root")]
 use super::CustomAnchors;
 use super::{
@@ -45,6 +49,8 @@ fn an_origin_url_parses_into_host_port_and_audience() {
 			host: "push.opengrind.org".to_owned(),
 			port: 443,
 			dialed: None,
+			#[cfg(debug_assertions)]
+			connect: None,
 		})
 	);
 	assert_eq!(
@@ -55,6 +61,8 @@ fn an_origin_url_parses_into_host_port_and_audience() {
 			host: "relay.example.org".to_owned(),
 			port: 8443,
 			dialed: None,
+			#[cfg(debug_assertions)]
+			connect: None,
 		})
 	);
 	assert_eq!(
@@ -238,6 +246,116 @@ fn only_tests_can_dial_another_address() {
 		.split_once("#[cfg(test)]\nimpl PushClient {")
 		.unwrap();
 	assert!(!shipped.contains("dial"));
+}
+
+const DEBUG_GATE: &str = "#[cfg(debug_assertions)]";
+const DEV_TARGET_LINES: [(&str, &str); 8] = [
+	("client.rs", "mod dev;"),
+	("client.rs", "_ => Ok(client.toward(dev::BUILT_TARGET)),"),
+	("config.rs", "pub connect: Option<String>,"),
+	("config.rs", "pub audience: Option<String>,"),
+	("config.rs", "connect: None,"),
+	("config.rs", "if let Some(audience) = &self.audience {"),
+	("config.rs", "audience: None,"),
+	("transport.rs", "if let Some(connect) = &endpoint.connect {"),
+];
+const UNRELATED_FIELDS: [(&str, &str); 8] = [
+	(
+		"attestation/gate.rs",
+		"fn audience_matches(audience: Option<&Value>, expected: &str) -> bool {",
+	),
+	("attestation/gate.rs", "pub audience: &'a str,"),
+	(
+		"attestation/gate.rs",
+		"audience_matches(jwt.claims.get(\"aud\"), self.audience),",
+	),
+	(
+		"client.rs",
+		"audience: official.audience(&self.endpoint.origin),",
+	),
+	("transport.rs", "connect: Duration::from_secs(15),"),
+	("transport.rs", "pub connect: Duration,"),
+	("transport.rs", "timeout(limits.connect, dial(endpoint))"),
+	("transport.rs", "timeout(limits.connect, handshake)"),
+];
+
+fn shipped_sources(root: &Path) -> BTreeMap<String, String> {
+	let mut folders = vec![root.to_owned()];
+	let mut sources = BTreeMap::new();
+	while let Some(folder) = folders.pop() {
+		for entry in fs::read_dir(folder).unwrap() {
+			let path = entry.unwrap().path();
+			let name = path
+				.strip_prefix(root)
+				.unwrap()
+				.to_string_lossy()
+				.replace('\\', "/");
+			let tests_only = name.ends_with("tests")
+				|| name.ends_with("tests.rs")
+				|| ["client/dev", "client/dev.rs"].contains(&name.as_str())
+				|| ["test_support.rs", "trust_scan.rs"]
+					.contains(&name.as_str());
+			if tests_only {
+				continue;
+			}
+			if path.is_dir() {
+				folders.push(path);
+			} else if name.ends_with(".rs") {
+				sources.insert(name, fs::read_to_string(path).unwrap());
+			}
+		}
+	}
+	sources
+}
+
+fn names_field(line: &str, field: &str) -> bool {
+	line.match_indices(field).any(|(start, _)| {
+		let before = line[..start].chars().next_back();
+		let after = line[start + field.len()..].chars().next();
+		let is_word = |character: char| {
+			character.is_ascii_alphanumeric() || character == '_'
+		};
+		!before.is_some_and(is_word)
+			&& !after.is_some_and(is_word)
+			&& after != Some('(')
+			&& (before == Some('.') || after == Some(':'))
+	})
+}
+
+fn reaches_the_dev_target(line: &str) -> bool {
+	line.contains("mod dev")
+		|| line.contains("dev::")
+		|| line.contains("toward(")
+		|| names_field(line, "connect")
+		|| names_field(line, "audience")
+}
+
+#[test]
+fn only_debug_builds_can_reach_the_dev_target() {
+	let root = Path::new(env!("CARGO_MANIFEST_DIR")).join("src");
+	let sources = shipped_sources(&root);
+	let mut gated = Vec::new();
+	let mut ungated = Vec::new();
+	let mut unrelated = BTreeSet::new();
+	for (path, source) in &sources {
+		let lines: Vec<&str> = source.lines().map(str::trim).collect();
+		for (at, line) in lines.iter().copied().enumerate() {
+			let found = (path.as_str(), line);
+			if !reaches_the_dev_target(line) {
+				continue;
+			}
+			if UNRELATED_FIELDS.contains(&found) {
+				unrelated.insert(found);
+			} else if at > 0 && lines[at - 1] == DEBUG_GATE {
+				gated.push(found);
+			} else {
+				ungated.push(found);
+			}
+		}
+	}
+	assert_eq!(ungated, []);
+	assert_eq!(gated, DEV_TARGET_LINES);
+	assert_eq!(unrelated, BTreeSet::from(UNRELATED_FIELDS));
 }
 
 #[test]

@@ -222,7 +222,7 @@ impl Compat {
 	}
 
 	fn client(&self) -> Checked<PushClient> {
-		PushClient::new(&ServerConfig {
+		PushClient::unbound(&ServerConfig {
 			url: OFFICIAL_URL,
 			anchors: Anchors::Official(OfficialAnchors {
 				attestation_root_sha256: &self.root_sha256,

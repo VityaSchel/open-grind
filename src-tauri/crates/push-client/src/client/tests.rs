@@ -32,6 +32,8 @@ mod answering_keys;
 mod compat_server;
 mod kill_switch;
 mod not_ready;
+#[cfg(not(debug_assertions))]
+mod release;
 mod reuse;
 mod rotation;
 

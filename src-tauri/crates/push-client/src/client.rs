@@ -20,6 +20,9 @@ use crate::wire::{
 	Update,
 };
 
+#[cfg(debug_assertions)]
+mod dev;
+
 const ATTESTATION_PATH: &str = "/v1/attestation";
 const KEYS_PATH: &str = "/v1/keys";
 const ENROLL_PATH: &str = "/v1/enroll";
@@ -49,6 +52,9 @@ impl PushClient {
 			Trust::Official(_) if !client.endpoint.is_official() => {
 				Err(ConfigError::OfficialUrl)
 			}
+			#[cfg(debug_assertions)]
+			_ => Ok(client.toward(dev::BUILT_TARGET)),
+			#[cfg(not(debug_assertions))]
 			_ => Ok(client),
 		}
 	}
@@ -228,7 +234,7 @@ impl PushClient {
 			.map_err(Transient::without_retry_after)?;
 		let gated = Gate {
 			root_sha256: &official.root_sha256,
-			audience: &self.endpoint.origin,
+			audience: official.audience(&self.endpoint.origin),
 			project_id: &official.project_id,
 			tls_nonce: &attestation::tls_nonce(connection.spki_sha256()),
 			tokens_from: official.tokens_from,

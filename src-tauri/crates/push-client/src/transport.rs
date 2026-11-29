@@ -95,6 +95,10 @@ async fn dial(endpoint: &Endpoint) -> io::Result<TcpStream> {
 	if let Some(address) = endpoint.dialed {
 		return TcpStream::connect(address).await;
 	}
+	#[cfg(debug_assertions)]
+	if let Some(connect) = &endpoint.connect {
+		return TcpStream::connect((connect.as_str(), endpoint.port)).await;
+	}
 	TcpStream::connect((endpoint.host.as_str(), endpoint.port)).await
 }
 
