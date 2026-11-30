@@ -34,8 +34,8 @@ use super::tokens::{
 	Account, GrindrCalls, GrindrRegistry, Spawner, TokenRequest,
 };
 use super::{
-	HelperState, HelperStatePayload, DAMAGED_EVENT, OUTDATED_EVENT,
-	STATE_EVENT, STOPPED_EVENT,
+	HelperState, HelperStatePayload, DAMAGED_EVENT, MISSING_EVENT,
+	OUTDATED_EVENT, STATE_EVENT, STOPPED_EVENT,
 };
 use crate::background_task::{background_hold, BackgroundHold};
 use crate::error::AppError;
@@ -276,6 +276,7 @@ impl Device for IosDevice {
 			Notice::Stopped => STOPPED_EVENT,
 			Notice::Outdated => OUTDATED_EVENT,
 			Notice::Damaged => DAMAGED_EVENT,
+			Notice::Missing => MISSING_EVENT,
 		};
 		self.app.emit(event, ()).ok();
 	}

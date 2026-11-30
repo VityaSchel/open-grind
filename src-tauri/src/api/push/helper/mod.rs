@@ -44,6 +44,7 @@ pub const STATE_EVENT: &str = "push-helper-state";
 pub const STOPPED_EVENT: &str = "push-helper-stopped";
 pub const OUTDATED_EVENT: &str = "push-helper-outdated";
 pub const DAMAGED_EVENT: &str = "push-helper-damaged";
+pub const MISSING_EVENT: &str = "push-helper-missing";
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize)]
 #[serde(rename_all = "camelCase")]
@@ -148,5 +149,6 @@ mod tests {
 		assert_eq!(STOPPED_EVENT, "push-helper-stopped");
 		assert_eq!(OUTDATED_EVENT, "push-helper-outdated");
 		assert_eq!(DAMAGED_EVENT, "push-helper-damaged");
+		assert_eq!(MISSING_EVENT, "push-helper-missing");
 	}
 }

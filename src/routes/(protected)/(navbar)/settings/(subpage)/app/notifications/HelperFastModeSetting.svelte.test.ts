@@ -197,6 +197,31 @@ describe("the helper Fast Mode actions", () => {
 		},
 	);
 
+	it.each([
+		["stopped", STOPPED],
+		["outdated", OUTDATED],
+		["damaged", DAMAGED],
+	] as const)(
+		"keeps %s’s reason and button when Turn on again finds the helper isn’t installed",
+		async (state, reason) => {
+			mocks.turnOnHelper.mockResolvedValue(state);
+			shown(state);
+			const button = screen.getByRole("button", {
+				name: "Turn on again",
+			});
+
+			await fireEvent.click(button);
+
+			await waitFor(() => expect(busy(button)).toBe(false));
+			expect(mocks.turnOnHelper).toHaveBeenCalledOnce();
+			expect(screen.getByText(reason)).toBeTruthy();
+			expect(
+				screen.getByRole("button", { name: "Turn on again" }),
+			).toBeTruthy();
+			expect(mocks.showErrorToast).not.toHaveBeenCalled();
+		},
+	);
+
 	it("shows that the helper is missing when Pair again finds it isn’t installed", async () => {
 		mocks.turnOnHelper.mockResolvedValue("missing");
 		shown("pairAgain");
@@ -359,7 +384,7 @@ describe("the helper events", () => {
 		).toBeTruthy();
 	});
 
-	it("leaves the stopped, outdated and damaged toasts to the app-wide watch", () => {
+	it("leaves the stopped, outdated, damaged and missing toasts to the app-wide watch", () => {
 		shown("paired");
 
 		expect(mocks.followHelperNotices).not.toHaveBeenCalled();

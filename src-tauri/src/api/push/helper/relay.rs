@@ -30,6 +30,7 @@ pub(super) enum Notice {
 	Stopped,
 	Outdated,
 	Damaged,
+	Missing,
 }
 
 pub(super) trait Device: Clone + Send + Sync + 'static {

@@ -4,7 +4,7 @@ import z from "zod";
 
 const STATE_EVENT = "push-helper-state";
 
-const HELPER_NOTICES = ["stopped", "outdated", "damaged"] as const;
+const HELPER_NOTICES = ["stopped", "outdated", "damaged", "missing"] as const;
 
 export type HelperNotice = (typeof HELPER_NOTICES)[number];
 
@@ -12,6 +12,7 @@ const NOTICE_EVENTS = {
 	stopped: "push-helper-stopped",
 	outdated: "push-helper-outdated",
 	damaged: "push-helper-damaged",
+	missing: "push-helper-missing",
 } as const satisfies Record<HelperNotice, string>;
 
 const helperStateSchema = z.enum([

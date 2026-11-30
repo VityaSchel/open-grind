@@ -2430,22 +2430,27 @@ async fn pairing_again_says_so_when_the_missing_helper_cannot_be_recorded() {
 }
 
 #[tokio::test]
-async fn turning_on_while_the_helper_is_missing_notes_nothing_unless_it_pairs_again(
-) {
+async fn turning_on_while_off_and_the_helper_is_missing_says_and_notes_nothing()
+{
 	let _lane = alone_in_the_grindr_lane().await;
 	let off = FakeDevice::new();
 	missing(&off, true);
 	assert_eq!(turn_on(&off).await.unwrap(), HelperState::NotInstalled);
-	assert_eq!(off.ledger(), HelperLedger::new());
-	let stopped = FakeDevice::new();
-	paired_and_registered(&stopped);
-	stopped.0.script.answer_lookup(Err(PushError::Verification(
-		VerificationFailure::KeysMismatch,
-	)));
-	foregrounded(&stopped).await;
-	missing(&stopped, true);
-	assert_eq!(turn_on(&stopped).await.unwrap(), HelperState::Stopped);
-	assert!(!stopped.ledger().helper_missing());
+	assert!(off.notices().is_empty());
+	assert!(off.0.ledgers.lock().unwrap().is_empty());
+	let pairing = FakeDevice::new();
+	turn_on(&pairing).await.unwrap();
+	missing(&pairing, true);
+	let before = pairing.ledger();
+	assert_eq!(turn_on(&pairing).await.unwrap(), HelperState::Pairing);
+	assert_eq!(pairing.ledger(), before);
+	assert!(pairing.notices().is_empty());
+	let paired = FakeDevice::new();
+	paired_and_registered(&paired);
+	missing(&paired, true);
+	assert_eq!(turn_on(&paired).await.unwrap(), HelperState::Paired);
+	assert!(!paired.ledger().helper_missing());
+	assert!(paired.notices().is_empty());
 	let signed_out = FakeDevice::new();
 	signed_out.sign_in(None);
 	missing(&signed_out, true);
@@ -2453,6 +2458,84 @@ async fn turning_on_while_the_helper_is_missing_notes_nothing_unless_it_pairs_ag
 		turn_on(&signed_out).await.unwrap(),
 		HelperState::NotInstalled
 	);
+	assert!(signed_out.notices().is_empty());
+}
+
+async fn stopped_by(device: &FakeDevice, stop: Stop) -> (HelperState, Notice) {
+	paired_and_registered(device);
+	match stop {
+		Stop::Unverified => {
+			device.0.script.answer_lookup(Err(PushError::Verification(
+				VerificationFailure::KeysMismatch,
+			)));
+		}
+		Stop::Outdated => {
+			device.0.script.answer_lookup(Err(PushError::Verification(
+				VerificationFailure::DigestNotAllowed,
+			)));
+		}
+		Stop::Damaged => device.0.shelf.damage(),
+	}
+	foregrounded(device).await;
+	match stop {
+		Stop::Unverified => (HelperState::Stopped, Notice::Stopped),
+		Stop::Outdated => (HelperState::Outdated, Notice::Outdated),
+		Stop::Damaged => (HelperState::Damaged, Notice::Damaged),
+	}
+}
+
+#[tokio::test]
+async fn turning_on_again_without_the_helper_says_so_and_keeps_the_reason() {
+	let _lane = alone_in_the_grindr_lane().await;
+	for stop in [Stop::Unverified, Stop::Outdated, Stop::Damaged] {
+		let device = FakeDevice::new();
+		let (shown, notice) = stopped_by(&device, stop).await;
+		missing(&device, true);
+		let before = (device.ledger(), open_attempts(&device));
+		for taps in 1..3 {
+			assert_eq!(turn_on(&device).await.unwrap(), shown, "{stop:?}");
+			let mut said = vec![notice];
+			said.extend([Notice::Missing].repeat(taps));
+			assert_eq!(device.notices(), said, "{stop:?}");
+		}
+		assert_eq!((device.ledger(), open_attempts(&device)), before);
+		foregrounded(&device).await;
+		assert_eq!(device.last_published(), Some(shown), "{stop:?}");
+		assert_eq!(device.notices().len(), 3, "{stop:?}");
+		missing(&device, false);
+		assert_eq!(turn_on(&device).await.unwrap(), HelperState::Pairing);
+		assert_eq!(device.notices().len(), 3, "{stop:?}");
+	}
+}
+
+#[tokio::test]
+async fn turning_on_again_says_so_when_the_helper_goes_missing_as_it_opens() {
+	let _lane = alone_in_the_grindr_lane().await;
+	for stop in [Stop::Unverified, Stop::Outdated, Stop::Damaged] {
+		for front in [true, false] {
+			let device = FakeDevice::new();
+			let (shown, notice) = stopped_by(&device, stop).await;
+			device.0.goes_missing.store(true, Ordering::SeqCst);
+			in_front(&device, front);
+			assert_eq!(turn_on(&device).await.unwrap(), shown, "{stop:?}");
+			let mut said = vec![notice];
+			said.extend(front.then_some(Notice::Missing));
+			assert_eq!(device.notices(), said, "{stop:?} {front}");
+			assert!(!device.ledger().helper_missing(), "{stop:?} {front}");
+		}
+	}
+}
+
+#[tokio::test]
+async fn pairing_again_without_the_helper_is_shown_in_the_row_and_not_as_a_toast(
+) {
+	let _lane = alone_in_the_grindr_lane().await;
+	let device = FakeDevice::new();
+	asked_to_pair_again(&device).await;
+	missing(&device, true);
+	assert_eq!(turn_on(&device).await.unwrap(), HelperState::Missing);
+	assert_eq!(turn_on(&device).await.unwrap(), HelperState::Missing);
+	assert!(device.notices().is_empty());
 }
 
 #[tokio::test]

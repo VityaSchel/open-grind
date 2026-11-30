@@ -445,3 +445,28 @@ export const helperFastModeNotices: Scene[] = [
 		id: "settings/notifications/helper-damaged",
 	}),
 ];
+
+export const helperMissingToast: Scene = {
+	platform: "phone",
+	shim: "ios",
+	native: { push_helper_state: { answer: { state: "stopped" } } },
+	views: [
+		{
+			id: "settings/notifications/helper-missing/toast",
+			screen: "settings/notifications/helper-stopped",
+			survivesLocaleSwitch: false,
+			drive: async (page) => {
+				await visitHelperFastMode(page);
+				await addingToast({
+					page,
+					action: () =>
+						emitEvent({
+							page,
+							event: "push-helper-missing",
+							payload: null,
+						}),
+				});
+			},
+		},
+	],
+};

@@ -19,6 +19,7 @@ const STOPPED =
 	"Fast Mode stopped because Open Grind’s server failed its security check.";
 const OUTDATED = "Update Open Grind to keep Fast Mode notifications.";
 const DAMAGED = "Fast Mode stopped working. Set it up again.";
+const MISSING = "Open Grind Notifications isn’t installed";
 
 function deliver(event: string): void {
 	const handler = mocks.handlers.get(event);
@@ -74,18 +75,30 @@ describe("the helper notices on iOS", () => {
 		});
 	});
 
+	it("says the helper isn’t installed when Fast Mode can’t be turned on again without it", () => {
+		watchHelperNotices();
+
+		deliver("push-helper-missing");
+
+		expect(mocks.toastError).toHaveBeenCalledExactlyOnceWith(MISSING, {
+			id: "push-helper-missing",
+		});
+	});
+
 	it("keeps each notice under its own toast", () => {
 		watchHelperNotices();
 
 		deliver("push-helper-stopped");
 		deliver("push-helper-outdated");
 		deliver("push-helper-damaged");
+		deliver("push-helper-missing");
 		deliver("push-helper-stopped");
 
 		expect(mocks.toastError.mock.calls).toEqual([
 			[STOPPED, { id: "push-helper-stopped" }],
 			[OUTDATED, { id: "push-helper-outdated" }],
 			[DAMAGED, { id: "push-helper-damaged" }],
+			[MISSING, { id: "push-helper-missing" }],
 			[STOPPED, { id: "push-helper-stopped" }],
 		]);
 	});
@@ -95,7 +108,7 @@ describe("the helper notices on iOS", () => {
 
 		release();
 
-		await vi.waitFor(() => expect(mocks.unlisten).toHaveBeenCalledTimes(3));
+		await vi.waitFor(() => expect(mocks.unlisten).toHaveBeenCalledTimes(4));
 	});
 
 	it("words each notice in the active locale", async () => {
@@ -105,8 +118,9 @@ describe("the helper notices on iOS", () => {
 		deliver("push-helper-stopped");
 		deliver("push-helper-outdated");
 		deliver("push-helper-damaged");
+		deliver("push-helper-missing");
 
-		expect(mocks.toastError).toHaveBeenCalledTimes(3);
+		expect(mocks.toastError).toHaveBeenCalledTimes(4);
 		for (const [message] of mocks.toastError.mock.calls)
 			expect(message).toMatch(PSEUDO_MESSAGE);
 	});

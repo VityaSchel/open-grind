@@ -73,7 +73,7 @@ async fn turning_on<D: Device>(device: &D) -> Result<TokenWaits, AppError> {
 		return Ok(waits);
 	};
 	if !device.helper_installed().await {
-		note_helper_missing_for_pair_again(device, relay)?;
+		turning_on_without_the_helper(device, relay)?;
 		return Ok(waits);
 	}
 	if !relay.kill_switch.settled() {
@@ -89,13 +89,15 @@ async fn turning_on<D: Device>(device: &D) -> Result<TokenWaits, AppError> {
 	stored(device, &profile_id, &ledger)?;
 	if let Err(why) = execute(device, relay, effects, &mut waits).await {
 		ledger.cancel();
-		ledger.note_helper_missing(why == NotOpened::HelperMissing);
+		if why == NotOpened::HelperMissing {
+			say_helper_missing(device, &mut ledger);
+		}
 		stored(device, &profile_id, &ledger)?;
 	}
 	Ok(waits)
 }
 
-fn note_helper_missing_for_pair_again<D: Device>(
+fn turning_on_without_the_helper<D: Device>(
 	device: &D,
 	relay: &Relay<D>,
 ) -> Result<(), AppError> {
@@ -105,11 +107,22 @@ fn note_helper_missing_for_pair_again<D: Device>(
 	let Some(mut ledger) = loaded(device, relay, &profile_id) else {
 		return Ok(());
 	};
-	if ledger.view() != HelperView::PairAgain {
+	let before = ledger.clone();
+	say_helper_missing(device, &mut ledger);
+	if ledger == before {
 		return Ok(());
 	}
-	ledger.note_helper_missing(true);
 	stored(device, &profile_id, &ledger)
+}
+
+fn say_helper_missing<D: Device>(device: &D, ledger: &mut HelperLedger) {
+	match ledger.view() {
+		HelperView::PairAgain => ledger.note_helper_missing(true),
+		HelperView::Stopped | HelperView::Outdated | HelperView::Damaged => {
+			device.notify(Notice::Missing);
+		}
+		HelperView::Off | HelperView::Pairing | HelperView::Paired => {}
+	}
 }
 
 pub(super) async fn cancel<D: Device>(

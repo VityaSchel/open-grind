@@ -129,12 +129,14 @@ describe("following helper notices", () => {
 		deliver({ event: "push-helper-stopped" });
 		deliver({ event: "push-helper-outdated" });
 		deliver({ event: "push-helper-damaged" });
+		deliver({ event: "push-helper-missing" });
 		deliver({ event: "push-helper-stopped" });
 
 		expect(handler.mock.calls).toEqual([
 			["stopped"],
 			["outdated"],
 			["damaged"],
+			["missing"],
 			["stopped"],
 		]);
 	});
@@ -147,6 +149,7 @@ describe("following helper notices", () => {
 			"push-helper-stopped",
 			"push-helper-outdated",
 			"push-helper-damaged",
+			"push-helper-missing",
 			"push-helper-state",
 		]);
 	});
@@ -165,6 +168,6 @@ describe("following helper notices", () => {
 
 		stop();
 
-		await vi.waitFor(() => expect(mocks.unlisten).toHaveBeenCalledTimes(3));
+		await vi.waitFor(() => expect(mocks.unlisten).toHaveBeenCalledTimes(4));
 	});
 });
