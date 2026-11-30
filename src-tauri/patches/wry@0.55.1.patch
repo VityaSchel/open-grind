@@ -189,7 +189,7 @@ index 0000000..2aa7046
 +    override fun close() = Rust.streamClose(handle)
 +}
 diff --git a/src/android/kotlin/RustWebChromeClient.kt b/src/android/kotlin/RustWebChromeClient.kt
-index bba26db..f6958a2 100644
+index bba26db..4f04f03 100644
 --- a/src/android/kotlin/RustWebChromeClient.kt
 +++ b/src/android/kotlin/RustWebChromeClient.kt
 @@ -14,6 +14,7 @@ import android.app.AlertDialog
@@ -211,6 +211,25 @@ index bba26db..f6958a2 100644
    override fun onPermissionRequest(request: PermissionRequest) {
      val isRequestPermissionRequired = Build.VERSION.SDK_INT >= Build.VERSION_CODES.M
      val permissionList: MutableList<String> = ArrayList()
+@@ -102,17 +107,7 @@ class RustWebChromeClient(appActivity: WryActivity) : WebChromeClient() {
+       permissionList.add(Manifest.permission.RECORD_AUDIO)
+     }
+     if (permissionList.isNotEmpty() && isRequestPermissionRequired) {
+-      val permissions = permissionList.toTypedArray()
+-      permissionListener = object : PermissionListener {
+-        override fun onPermissionSelect(isGranted: Boolean?) {
+-          if (isGranted == true) {
+-            request.grant(request.resources)
+-          } else {
+-            request.deny()
+-          }
+-        }
+-      }
+-      permissionLauncher.launch(permissions)
++      request.deny()
+     } else {
+       request.grant(request.resources)
+     }
 diff --git a/src/android/kotlin/RustWebView.kt b/src/android/kotlin/RustWebView.kt
 index 31356c3..5b25ff6 100644
 --- a/src/android/kotlin/RustWebView.kt
@@ -1611,6 +1630,19 @@ index 11dca16..5884e5e 100644
    #[cfg(target_os = "macos")]
    pub(crate) accept_first_mouse: objc2::runtime::Bool,
    #[cfg(target_os = "ios")]
+diff --git a/src/wkwebview/class/wry_web_view_ui_delegate.rs b/src/wkwebview/class/wry_web_view_ui_delegate.rs
+index 9b21cc0..c72e15c 100644
+--- a/src/wkwebview/class/wry_web_view_ui_delegate.rs
++++ b/src/wkwebview/class/wry_web_view_ui_delegate.rs
+@@ -133,7 +133,7 @@ define_class!(
+       decision_handler: &Block<dyn Fn(WKPermissionDecision)>,
+     ) {
+       //https://developer.apple.com/documentation/webkit/wkpermissiondecision?language=objc
+-      (*decision_handler).call((WKPermissionDecision::Grant,));
++      (*decision_handler).call((WKPermissionDecision::Deny,));
+     }
+ 
+     #[cfg(target_os = "macos")]
 diff --git a/src/wkwebview/drag_drop.rs b/src/wkwebview/drag_drop.rs
 index e28364e..3f6bce2 100644
 --- a/src/wkwebview/drag_drop.rs
