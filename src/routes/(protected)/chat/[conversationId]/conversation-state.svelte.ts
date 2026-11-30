@@ -8,7 +8,6 @@ import { markConversationAsRead } from "#lib/api/messaging/conversations.ts";
 import {
 	ConversationUnavailableError,
 	reactToMessage,
-	sendMessage,
 } from "#lib/api/messaging/messages.ts";
 import { getPreferences } from "#lib/app-data/preferences.svelte.ts";
 import {
@@ -40,6 +39,12 @@ import {
 	sentMessages,
 } from "./merge-messages";
 import { getConversation } from "./messages";
+import {
+	inboxPreviews,
+	type MessageDelivery,
+	pendingMessage,
+	sendBeforeSuspending,
+} from "./outgoing-messages";
 import { ReadReceiptQueue } from "./read-receipts";
 
 export type { OptimisticMessage };
@@ -51,12 +56,6 @@ export type ConversationProfile = Awaited<
 function asSent(message: ApiResponseMessage): OptimisticMessage {
 	return { ...message, status: "sent" };
 }
-
-type MessageDelivery = {
-	tempId: string;
-	message: MessageDraft["outbound"];
-	replyToMessageId?: string;
-};
 
 export class ConversationState {
 	messages: OptimisticMessage[] = $state([]);
@@ -391,37 +390,25 @@ export class ConversationState {
 	send(drafts: MessageDraft[], { includeReply = true } = {}): void {
 		if (!this.profile) return;
 		const replyToMessage = includeReply ? this.replyTo : null;
-		for (const draft of drafts) this.#sendOne({ draft, replyToMessage });
+		for (const draft of drafts) {
+			const optimistic = pendingMessage({
+				draft,
+				conversationId: this.conversationId,
+				senderId: this.ourProfileId,
+				replyToMessage,
+			});
+			this.messages = removeDuplicateMessages([
+				optimistic,
+				...this.messages,
+			]);
+			this.#updatePreview(optimistic);
+			void this.#deliverMessage({
+				tempId: optimistic.messageId,
+				draft,
+				replyToMessageId: replyToMessage?.messageId,
+			});
+		}
 		if (replyToMessage) this.clearReplyTo();
-	}
-
-	#sendOne({
-		draft,
-		replyToMessage,
-	}: {
-		draft: MessageDraft;
-		replyToMessage: ApiResponseMessage | null;
-	}): void {
-		const tempId = `pending-${crypto.randomUUID()}`;
-		const optimistic: OptimisticMessage = {
-			...draft.optimistic,
-			messageId: tempId,
-			conversationId: this.conversationId,
-			senderId: this.ourProfileId,
-			timestamp: Date.now(),
-			unsent: false,
-			reactions: [],
-			dynamic: false,
-			replyToMessage,
-			status: "pending" as const,
-		};
-		this.messages = removeDuplicateMessages([optimistic, ...this.messages]);
-		this.#updatePreview(optimistic);
-		void this.#deliverMessage({
-			tempId,
-			message: draft.outbound,
-			replyToMessageId: replyToMessage?.messageId,
-		});
 	}
 
 	async #deliverMessage(delivery: MessageDelivery): Promise<void> {
@@ -435,8 +422,8 @@ export class ConversationState {
 			);
 			if (
 				!this.#destroyed &&
-				typeof delivery.message !== "function" &&
-				delivery.message.type === "ExpiringImage" &&
+				typeof delivery.draft.outbound !== "function" &&
+				delivery.draft.outbound.type === "ExpiringImage" &&
 				urn === "urn:gr:err:entitlement_limit"
 			) {
 				const lease = await offerEntitlementBypass({
@@ -452,7 +439,7 @@ export class ConversationState {
 
 	async #attemptSend({
 		tempId,
-		message,
+		draft: { outbound, onFailed },
 		replyToMessageId,
 	}: MessageDelivery): Promise<void> {
 		if (this.#destroyed) return;
@@ -463,9 +450,9 @@ export class ConversationState {
 		sending.status = "pending";
 		sending.sendError = undefined;
 		try {
-			const sent = await sendMessage({
+			const sent = await sendBeforeSuspending({
 				toUserId: this.profile!.profileId,
-				message,
+				message: outbound,
 				replyToMessageId,
 			});
 			if (this.#destroyed) return;
@@ -478,11 +465,20 @@ export class ConversationState {
 			void this.#conversations.ensureLoaded(this.conversationId);
 		} catch (error) {
 			const msg = findOptimistic();
+			const visible = !!msg && !this.#destroyed && !this.error;
 			if (msg) {
 				msg.status = "error";
 				msg.sendError = error;
 			}
-			if (!this.#destroyed) this.#updatePreview();
+			if (
+				!this.#destroyed ||
+				inboxPreviews({
+					conversations: this.#conversations,
+					message: sending,
+				})
+			)
+				this.#updatePreview();
+			if (sending.messageId === tempId) onFailed?.({ error, visible });
 			throw error;
 		}
 	}
