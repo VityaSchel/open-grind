@@ -42,6 +42,7 @@ pub enum Field {
 	Cause,
 	Code,
 	Ts,
+	RetryAfter,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]

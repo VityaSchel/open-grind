@@ -103,7 +103,7 @@ fn the_answer_opens_under_whichever_candidate_key_sealed_it() {
 }
 
 #[test]
-fn broken_refused_and_unpaired_answers_open_with_their_fields() {
+fn broken_refused_later_and_unpaired_answers_open_with_their_fields() {
 	let verification = Answer {
 		counter: 3,
 		account: account(),
@@ -123,7 +123,23 @@ fn broken_refused_and_unpaired_answers_open_with_their_fields() {
 		account: account(),
 		message: AnswerMessage::Unpaired,
 	};
-	for answer in [broken(), verification, refused, unpaired] {
+	let later = |retry_after_seconds| Answer {
+		counter: 6,
+		account: account(),
+		message: AnswerMessage::Later {
+			retry_after_seconds,
+		},
+	};
+	for answer in [
+		broken(),
+		verification,
+		refused,
+		unpaired,
+		later(None),
+		later(Some(1)),
+		later(Some(90)),
+		later(Some(3_600)),
+	] {
 		let link = answer_link(&key(), &answer, Nonce::Random);
 		assert_eq!(
 			read_answer(link.as_str(), &[&key()]).unwrap().answer,
@@ -161,8 +177,11 @@ fn a_broken_answer_takes_any_timestamp_the_helper_recorded() {
 }
 
 #[test]
-fn only_paired_broken_refused_and_unpaired_are_answers() {
-	for kind in ["other", "Paired", "pair", "", "proof", "Unpaired", "unpair"] {
+fn only_paired_broken_refused_later_and_unpaired_are_answers() {
+	for kind in [
+		"other", "Paired", "pair", "", "proof", "Unpaired", "unpair", "Later",
+		"late",
+	] {
 		assert_eq!(
 			edited(&ready(), "type", Some(json!(kind))),
 			Err(LinkError::UnknownType),
@@ -333,6 +352,65 @@ fn a_broken_answer_needs_a_known_cause_a_well_formed_code_and_a_timestamp() {
 	}
 	assert!(edited(&broken(), "code", Some(json!("a".repeat(64)))).is_ok());
 	assert!(edited(&broken(), "code", Some(json!("status-alarm"))).is_ok());
+}
+
+#[test]
+fn a_later_answer_takes_only_a_whole_retry_delay_of_a_second_to_an_hour() {
+	let later = Answer {
+		counter: 1,
+		account: account(),
+		message: AnswerMessage::Later {
+			retry_after_seconds: Some(60),
+		},
+	};
+	for retry_after in [
+		json!(0),
+		json!(-1),
+		json!(3_601),
+		json!(86_400),
+		json!(i64::MAX),
+		json!(i64::MIN),
+		json!(u64::MAX),
+		json!(60.0),
+		json!(1.5),
+		json!("60"),
+		json!(""),
+		json!(true),
+		json!([60]),
+		json!({ "seconds": 60 }),
+		Value::Null,
+	] {
+		assert_eq!(
+			edited(&later, "retryAfter", Some(retry_after.clone())),
+			Err(LinkError::Field(Field::RetryAfter)),
+			"{retry_after}"
+		);
+	}
+	for raw in ["-0", "6e1", "60.5", "9223372036854775808"] {
+		let json = format!(
+			r#"{{"n":1,"type":"later","account":"AAECAwQFBgcICQoLDA0ODw","retryAfter":{raw}}}"#
+		);
+		assert_eq!(
+			parse_answer(json.as_bytes()),
+			Err(LinkError::Field(Field::RetryAfter)),
+			"{raw}"
+		);
+	}
+	for seconds in [1, 60, 3_599, 3_600] {
+		assert_eq!(
+			edited(&later, "retryAfter", Some(json!(seconds)))
+				.map(|answer| answer.message),
+			Ok(AnswerMessage::Later {
+				retry_after_seconds: Some(seconds),
+			})
+		);
+	}
+	assert_eq!(
+		edited(&later, "retryAfter", None).map(|answer| answer.message),
+		Ok(AnswerMessage::Later {
+			retry_after_seconds: None,
+		})
+	);
 }
 
 #[test]

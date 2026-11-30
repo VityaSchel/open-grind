@@ -55,6 +55,25 @@ impl FakeHelper {
 		if let Some(token) = fcm_token {
 			members.insert("fcmToken".to_owned(), json!(token));
 		}
+		self.answer(members)
+	}
+
+	pub fn later(
+		&self,
+		counter: i64,
+		retry_after_seconds: Option<i64>,
+	) -> Result<String, LinkError> {
+		let mut members = Map::new();
+		members.insert("n".to_owned(), json!(counter));
+		members.insert("account".to_owned(), json!(self.account.as_str()));
+		members.insert("type".to_owned(), json!("later"));
+		if let Some(seconds) = retry_after_seconds {
+			members.insert("retryAfter".to_owned(), json!(seconds));
+		}
+		self.answer(members)
+	}
+
+	fn answer(&self, members: Map<String, Value>) -> Result<String, LinkError> {
 		seal_link(Route::PushHelper, &self.key, members, Nonce::Random)
 			.map(SealedLink::into_string)
 	}

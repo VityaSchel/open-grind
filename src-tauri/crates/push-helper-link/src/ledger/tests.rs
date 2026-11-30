@@ -289,6 +289,90 @@ fn lookups_run_at_most_every_15_minutes_and_a_failed_one_soon_again() {
 		.is_some());
 }
 
+fn lookup_due_at(ledger: &HelperLedger, relay: &TestRelay, now: i64) -> bool {
+	ledger.lookup_due(&relay.ledger, now).is_some()
+}
+
+#[test]
+fn a_lookup_more_than_an_hour_ahead_is_due() {
+	let relay = TestRelay::new();
+	let (ledger, _) = paired_ledger(&relay);
+	for (ahead, due) in [
+		(i64::MIN, true),
+		(-1, true),
+		(0, true),
+		(1, false),
+		(LOOKUP_INTERVAL_SECONDS, false),
+		(60 * 60, false),
+		(60 * 60 + 1, true),
+		(24 * 60 * 60, true),
+		(400 * 24 * 60 * 60, true),
+		(i64::MAX - NOW, true),
+	] {
+		let ledger = HelperLedger {
+			next_lookup: NOW.saturating_add(ahead),
+			..ledger.clone()
+		};
+		assert_eq!(lookup_due_at(&ledger, &relay, NOW), due, "{ahead}");
+	}
+}
+
+#[test]
+fn a_clock_that_was_ahead_and_is_set_back_delays_no_lookup() {
+	for answer in [
+		LookupAnswer::Ready(FCM_TOKEN.to_owned()),
+		LookupAnswer::Gone,
+		LookupAnswer::Transient {
+			retry_after_seconds: Some(i64::MAX),
+		},
+	] {
+		let relay = TestRelay::new();
+		let (mut ledger, _) = paired_ledger(&relay);
+		let ahead = NOW + 400 * 24 * 60 * 60;
+		ledger
+			.after_lookup(answer.clone(), &relay.kill_switch(), PROFILE, ahead)
+			.unwrap();
+		for back in [NOW, NOW + 24 * 60 * 60, ahead - 60 * 60 - 1] {
+			assert!(lookup_due_at(&ledger, &relay, back), "{answer:?} {back}");
+		}
+		assert!(!lookup_due_at(&ledger, &relay, ahead), "{answer:?}");
+	}
+}
+
+#[test]
+fn a_lookup_waits_a_minute_to_an_hour_for_a_server_that_asks_for_it() {
+	for (retry_after_seconds, waits) in [
+		(None, 60),
+		(Some(i64::MIN), 60),
+		(Some(59), 60),
+		(Some(61), 61),
+		(Some(60 * 60), 60 * 60),
+		(Some(60 * 60 + 1), 60 * 60),
+		(Some(24 * 60 * 60), 60 * 60),
+		(Some(i64::MAX), 60 * 60),
+	] {
+		let relay = TestRelay::new();
+		let (mut ledger, _) = paired_ledger(&relay);
+		ledger
+			.after_lookup(
+				LookupAnswer::Transient {
+					retry_after_seconds,
+				},
+				&relay.kill_switch(),
+				PROFILE,
+				NOW,
+			)
+			.unwrap();
+		for (after, due) in [(0, false), (waits - 1, false), (waits, true)] {
+			assert_eq!(
+				lookup_due_at(&ledger, &relay, NOW + after),
+				due,
+				"{retry_after_seconds:?} {after}"
+			);
+		}
+	}
+}
+
 #[test]
 fn a_gone_lookup_sends_renew_and_pair_again_waits_for_a_day_without_an_answer()
 {
@@ -931,4 +1015,78 @@ fn a_stopped_pairing_names_the_stop_its_relay_needs() {
 	assert!(!pairing.has_account());
 	assert_eq!(pairing.stopped(), None);
 	assert!(!HelperLedger::new().has_account());
+}
+
+fn put_off(retry_after_seconds: Option<i64>) -> AnswerMessage {
+	AnswerMessage::Later {
+		retry_after_seconds,
+	}
+}
+
+#[test]
+fn a_later_answer_puts_off_the_next_renewal_and_touches_nothing_else() {
+	for token in [Some(FCM_TOKEN), None] {
+		let relay = TestRelay::new();
+		let (mut ledger, helper) = turned_on(&relay);
+		ledger
+			.receive(
+				&answer(&helper, 1, paired(token)),
+				&relay.kill_switch(),
+				PROFILE,
+				NOW,
+			)
+			.unwrap();
+		later(&mut ledger, &relay, LookupAnswer::Gone);
+		let before = ledger.clone();
+		let enrolled = relay.enrollment();
+		let answered = NOW + LOOKUP_INTERVAL_SECONDS + 10;
+		assert_eq!(
+			ledger.receive(
+				&answer(&helper, 2, put_off(Some(60 * 60))),
+				&relay.kill_switch(),
+				PROFILE,
+				answered
+			),
+			Ok(vec![])
+		);
+		assert_eq!(ledger.view(), HelperView::Paired);
+		assert_eq!(ledger.next_lookup, before.next_lookup);
+		assert_eq!(ledger.awaiting_token, before.awaiting_token);
+		assert_eq!(ledger.setup, before.setup);
+		assert_eq!(relay.enrollment(), enrolled);
+		assert_eq!(relay.phone.steps(), []);
+		for (after, links) in [(60 * 60 - 1, 0), (60 * 60, 1)] {
+			let effects = ledger
+				.after_lookup(
+					LookupAnswer::Gone,
+					&relay.kill_switch(),
+					PROFILE,
+					answered + after,
+				)
+				.unwrap();
+			assert_eq!(effects.len(), links, "{token:?} {after}");
+		}
+	}
+}
+
+#[test]
+fn a_later_answer_never_revives_a_stopped_pairing() {
+	for stop in Failed::ALL {
+		let relay = TestRelay::new();
+		let (mut ledger, helper) = paired_ledger(&relay);
+		stopping(&relay, &mut ledger, &helper, stop);
+		let before = ledger.clone();
+		assert_eq!(
+			ledger.receive(
+				&answer(&helper, 3, put_off(None)),
+				&relay.kill_switch(),
+				PROFILE,
+				NOW
+			),
+			Err(PairingError::UnexpectedAnswer),
+			"{stop:?}"
+		);
+		assert_eq!(ledger, before, "{stop:?}");
+		assert!(!relay.paired(), "{stop:?}");
+	}
 }

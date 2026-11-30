@@ -2061,3 +2061,164 @@ async fn a_stale_account_name_with_nobody_signed_in_still_frees_the_live_pairing
 	assert!(device.relay().ledger.orphaned_records().is_empty());
 	nothing_of_either_account_is_left(&device);
 }
+
+const HOUR: i64 = 60 * 60;
+const DAY: i64 = 24 * HOUR;
+
+fn links_opened(device: &FakeDevice) -> usize {
+	device.0.opened.lock().unwrap().len()
+}
+
+async fn gone_at(device: &FakeDevice, now: i64) -> usize {
+	let before = links_opened(device);
+	device.0.now.store(now, Ordering::SeqCst);
+	device.0.script.answer_lookup(Err(PushError::Gone));
+	foregrounded(device).await;
+	links_opened(device) - before
+}
+
+async fn renewing_since(device: &FakeDevice) -> (FakeHelper, i64) {
+	turn_on(device).await.unwrap();
+	let helper = helper_answering(device);
+	let paired = helper
+		.paired(1, &helper_enrollment(), &test_relay_key(), Some(FCM_TOKEN))
+		.unwrap();
+	receive(device, &paired).await;
+	let since = NOW + LOOKUP_INTERVAL_SECONDS;
+	assert_eq!(gone_at(device, since).await, 1);
+	(helper, since)
+}
+
+#[tokio::test]
+async fn a_renewal_that_is_not_due_yet_does_not_open_the_helper() {
+	let _lane = alone_in_the_grindr_lane().await;
+	let device = FakeDevice::new();
+	let (helper, since) = renewing_since(&device).await;
+	receive(&device, &helper.later(2, Some(HOUR)).unwrap()).await;
+	for check in 1..4 {
+		let now = since + check * LOOKUP_INTERVAL_SECONDS;
+		assert_eq!(gone_at(&device, now).await, 0, "{check}");
+		assert_eq!(view(&device), HelperView::Paired, "{check}");
+	}
+	assert_eq!(gone_at(&device, since + HOUR).await, 1);
+	assert_eq!(device.0.script.looked_up().len(), 5);
+}
+
+#[tokio::test]
+async fn a_week_of_later_answers_never_asks_to_pair_again() {
+	let _lane = alone_in_the_grindr_lane().await;
+	let device = FakeDevice::new();
+	let (helper, since) = renewing_since(&device).await;
+	let mut tries = 1;
+	receive(&device, &helper.later(1 + tries, Some(60)).unwrap()).await;
+	for check in 1..7 * 24 * 4 {
+		let now = since + check * LOOKUP_INTERVAL_SECONDS;
+		if gone_at(&device, now).await > 0 {
+			tries += 1;
+			let answer = helper.later(1 + tries, Some(60)).unwrap();
+			receive(&device, &answer).await;
+		}
+		assert_eq!(view(&device), HelperView::Paired, "{check}");
+	}
+	assert!((42..=46).contains(&tries), "{tries}");
+	assert!(device.relay().ledger.paired());
+	assert!(device.notices().is_empty());
+	let renewed = helper
+		.paired(
+			2 + tries,
+			&renewed_enrollment(),
+			&test_relay_key(),
+			Some(NEW_TOKEN),
+		)
+		.unwrap();
+	receive(&device, &renewed).await;
+	assert_eq!(
+		device.relay().ledger.enrollment(),
+		Some(renewed_enrollment())
+	);
+}
+
+#[tokio::test]
+async fn a_helper_that_never_answers_asks_to_pair_again_after_a_day() {
+	let _lane = alone_in_the_grindr_lane().await;
+	let device = FakeDevice::new();
+	let (_, since) = renewing_since(&device).await;
+	assert_eq!(gone_at(&device, since + 23 * HOUR).await, 1);
+	assert_eq!(view(&device), HelperView::Paired);
+	assert_eq!(gone_at(&device, since + DAY).await, 0);
+	assert_eq!(view(&device), HelperView::PairAgain);
+	assert_eq!(device.last_published(), Some(HelperState::PairAgain));
+	assert!(device.relay().ledger.paired());
+}
+
+#[tokio::test]
+async fn a_later_answer_after_turning_off_does_nothing() {
+	let _lane = alone_in_the_grindr_lane().await;
+	let device = FakeDevice::new();
+	let (helper, _) = renewing_since(&device).await;
+	device.0.script.answer_unenroll(Ok(()));
+	assert_eq!(turn_off(&device).await.unwrap(), HelperState::Off);
+	let before = (device.ledger(), links_opened(&device));
+	receive(&device, &helper.later(2, None).unwrap()).await;
+	assert_eq!((device.ledger(), links_opened(&device)), before);
+	assert_eq!(view(&device), HelperView::Off);
+	assert!(!device.relay().ledger.paired());
+}
+
+#[tokio::test]
+async fn a_later_answer_after_signing_out_does_nothing() {
+	let _lane = alone_in_the_grindr_lane().await;
+	for next in [None, Some(OTHER), Some(PROFILE)] {
+		let device = FakeDevice::new();
+		let (helper, _) = renewing_since(&device).await;
+		device.0.script.answer_unenroll(Ok(()));
+		released(&device, Some(PROFILE)).await;
+		device.sign_in(next);
+		let opened = links_opened(&device);
+		receive(&device, &helper.later(2, None).unwrap()).await;
+		assert!(device.0.ledgers.lock().unwrap().is_empty(), "{next:?}");
+		assert!(!device.relay().ledger.paired(), "{next:?}");
+		assert_eq!(links_opened(&device), opened, "{next:?}");
+	}
+}
+
+#[tokio::test]
+async fn a_later_answer_never_revives_a_helper_the_kill_switch_stopped() {
+	let _lane = alone_in_the_grindr_lane().await;
+	for (failure, stopped) in [
+		(VerificationFailure::KeysBinding, HelperView::Stopped),
+		(VerificationFailure::DigestNotAllowed, HelperView::Outdated),
+	] {
+		let device = FakeDevice::new();
+		let (helper, since) = renewing_since(&device).await;
+		device
+			.0
+			.now
+			.store(since + LOOKUP_INTERVAL_SECONDS, Ordering::SeqCst);
+		device
+			.0
+			.script
+			.answer_lookup(Err(PushError::Verification(failure)));
+		foregrounded(&device).await;
+		assert_eq!(view(&device), stopped, "{failure:?}");
+		let before = (device.ledger(), device.notices());
+		receive(&device, &helper.later(2, None).unwrap()).await;
+		assert_eq!((device.ledger(), device.notices()), before, "{failure:?}");
+		assert!(!device.relay().ledger.paired(), "{failure:?}");
+	}
+}
+
+#[tokio::test]
+async fn a_later_answer_of_another_helper_or_an_older_one_changes_nothing() {
+	let _lane = alone_in_the_grindr_lane().await;
+	let other = FakeDevice::new();
+	let (stranger, _) = renewing_since(&other).await;
+	let device = FakeDevice::new();
+	let (helper, _) = renewing_since(&device).await;
+	let before = device.ledger();
+	receive(&device, &stranger.later(2, None).unwrap()).await;
+	receive(&device, &helper.later(1, None).unwrap()).await;
+	assert_eq!(device.ledger(), before);
+	receive(&device, &helper.later(2, None).unwrap()).await;
+	assert_ne!(device.ledger(), before);
+}

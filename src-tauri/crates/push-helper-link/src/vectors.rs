@@ -40,6 +40,12 @@ const UNPAIRED: &str =
 	"opengrind://push-helper?v=1&m=CwsLCwsLCwsLCwsL06xzwuwD-Mev6yGd5AmQ2-6GWVQMJJtc-U-PI8zq5qiMA2BEbqxh4X57UQ4TsSgqHbmwBQvuEFjnD6F0pVhnvVhKiUm--0HeKk0vTw";
 const REFUSED: &str =
 	"opengrind://push-helper?v=1&m=CgoKCgoKCgoKCgoK0gA-86lBApxEpOKHLPr8YtFl9U_qXSA3kDFgS-l98fUrAw0cYxwH4qEBsrUen6TTXgVX1LuHhdhNaCGRnK9pBFpdf5ftrvdZ3E0s";
+const LATER: &str =
+	"opengrind://push-helper?v=1&m=DAwMDAwMDAwMDAwMj5F6mj12HwG31Qppl8PBfe_Q0qniAmJwcL5vTkeGDqAtUAaq3a7nVzFK4-PWnKr_IAED1dSYV9Mis73ySDnhDuUUoJc3e8CBRQ";
+const LATER_RETRY_AFTER: &str =
+	"opengrind://push-helper?v=1&m=DQ0NDQ0NDQ0NDQ0N2YUfa-2Ke5ynMVxbSMbogJrpG7jUwxQj0R7xoB7kWn3WDspie7hcSA4uRvgi61yZQqtQMYSG7mZY4COgh-q0X4F7M7UhGnQaGCGB4bBwMULKCMrnWcgpnmw";
+const LATER_LONGEST_RETRY_AFTER: &str =
+	"opengrind://push-helper?v=1&m=Dg4ODg4ODg4ODg4OzIcfVO0WWlAjMu-gutdVMz9KHAjkuzFcjLys-QLnEL-xZ_zKt86XDspxx0XSI00-rUTi035AJlioUY9sCG1vC9-T8LkMQ3NCvjH-kXUHl8HguktWt3H_hHwMPg";
 
 fn nonce(byte: u8) -> Nonce {
 	Nonce::Fixed([byte; NONCE_SIZE])
@@ -104,6 +110,12 @@ fn paired(state: EnrollmentState, fcm_token: Option<&str>) -> AnswerMessage {
 	})
 }
 
+fn later(retry_after_seconds: Option<i64>) -> AnswerMessage {
+	AnswerMessage::Later {
+		retry_after_seconds,
+	}
+}
+
 fn inbound() -> Vec<(&'static str, u8, Answer)> {
 	let answer = |counter: i64, message: AnswerMessage| Answer {
 		counter,
@@ -135,6 +147,9 @@ fn inbound() -> Vec<(&'static str, u8, Answer)> {
 		),
 		(REFUSED, 10, answer(5, AnswerMessage::Refused)),
 		(UNPAIRED, 11, answer(6, AnswerMessage::Unpaired)),
+		(LATER, 12, answer(7, later(None))),
+		(LATER_RETRY_AFTER, 13, answer(8, later(Some(90)))),
+		(LATER_LONGEST_RETRY_AFTER, 14, answer(9, later(Some(3_600)))),
 	]
 }
 

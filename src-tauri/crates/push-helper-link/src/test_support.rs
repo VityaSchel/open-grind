@@ -121,6 +121,14 @@ pub(crate) fn answer_members(answer: &Answer) -> Map<String, Value> {
 		AnswerMessage::Refused => {
 			members.insert("type".to_owned(), json!("refused"));
 		}
+		AnswerMessage::Later {
+			retry_after_seconds,
+		} => {
+			members.insert("type".to_owned(), json!("later"));
+			if let Some(seconds) = retry_after_seconds {
+				members.insert("retryAfter".to_owned(), json!(seconds));
+			}
+		}
 		AnswerMessage::Unpaired => {
 			members.insert("type".to_owned(), json!("unpaired"));
 		}

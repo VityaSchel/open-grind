@@ -38,7 +38,7 @@ fn receive(
 	pairing: &mut HelperPairing,
 	url: &str,
 ) -> Result<Received, PairingError> {
-	pairing.receive(url, &relay_ledger())
+	pairing.receive(url, &relay_ledger(), NOW)
 }
 
 fn started() -> HelperPairing {
@@ -636,7 +636,8 @@ fn an_unpaired_answer_ends_the_pairing_and_forgets_its_relay_ledger() {
 	assert_eq!(
 		pairing.receive(
 			&from_helper(&channel, 2, AnswerMessage::Unpaired),
-			&relay
+			&relay,
+			NOW
 		),
 		Ok(Received::Unpaired {
 			orphaned_tokens: true
@@ -787,4 +788,5 @@ fn an_unpaired_answer_before_the_first_pairing_answered_ends_it() {
 	assert!(!pairing.awaits_pairing());
 }
 
+mod later;
 mod renewal;

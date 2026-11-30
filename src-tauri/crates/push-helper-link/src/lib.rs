@@ -26,7 +26,7 @@ pub use error::{CounterError, Field, LinkError, PairingError, TemplateFault};
 pub use key::{AccountTag, PairingKey, SetupId, PAIRING_KEY_SIZE};
 pub use ledger::{
 	Effect, HelperLedger, HelperView, LookupAnswer, TokenChange,
-	LOOKUP_INTERVAL_SECONDS, LOOKUP_RETRY_SECONDS,
+	LOOKUP_INTERVAL_SECONDS, LOOKUP_LONGEST_WAIT_SECONDS, LOOKUP_RETRY_SECONDS,
 };
 pub use link::{
 	Route, SealedLink, APP_SCHEME, HELPER_SCHEME, MAXIMUM_LINK_LENGTH,

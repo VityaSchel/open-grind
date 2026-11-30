@@ -2,27 +2,28 @@ use serde_json::Value;
 
 use super::*;
 
-const MINUTE: i64 = 60;
-const HOUR: i64 = 60 * MINUTE;
-const DAY: i64 = 24 * HOUR;
-const WAITS: [i64; 5] = [15 * MINUTE, 30 * MINUTE, HOUR, 2 * HOUR, 4 * HOUR];
+pub(super) const MINUTE: i64 = 60;
+pub(super) const HOUR: i64 = 60 * MINUTE;
+pub(super) const DAY: i64 = 24 * HOUR;
+pub(super) const WAITS: [i64; 5] =
+	[15 * MINUTE, 30 * MINUTE, HOUR, 2 * HOUR, 4 * HOUR];
 
-fn gone_at(pairing: &mut HelperPairing, now: i64) -> ForegroundStep {
+pub(super) fn gone_at(pairing: &mut HelperPairing, now: i64) -> ForegroundStep {
 	pairing.foreground(Lookup::Gone, now).unwrap()
 }
 
-fn tried_at(pairing: &mut HelperPairing, now: i64) {
+pub(super) fn tried_at(pairing: &mut HelperPairing, now: i64) {
 	let step = gone_at(pairing, now);
 	assert!(matches!(step, ForegroundStep::Open(_)), "{step:?}");
 }
 
-fn waits_at(pairing: &mut HelperPairing, now: i64) {
+pub(super) fn waits_at(pairing: &mut HelperPairing, now: i64) {
 	let before = pairing.clone();
 	assert_eq!(gone_at(pairing, now), ForegroundStep::Nothing);
 	assert_eq!(pairing, &before);
 }
 
-fn asks_to_pair_again_at(pairing: &mut HelperPairing, now: i64) {
+pub(super) fn asks_to_pair_again_at(pairing: &mut HelperPairing, now: i64) {
 	assert_eq!(gone_at(pairing, now), ForegroundStep::ShowPairAgain);
 	assert_eq!(
 		pairing.status(),
@@ -30,20 +31,20 @@ fn asks_to_pair_again_at(pairing: &mut HelperPairing, now: i64) {
 	);
 }
 
-fn renewal(pairing: &HelperPairing) -> Renewal {
+pub(super) fn renewal(pairing: &HelperPairing) -> Renewal {
 	match pairing.status() {
 		PairingStatus::Renewing(renewal) => *renewal,
 		status => panic!("not renewing: {status:?}"),
 	}
 }
 
-fn renewing(renewal: Renewal) -> HelperPairing {
+pub(super) fn renewing(renewal: Renewal) -> HelperPairing {
 	let mut pairing = paired_pairing();
 	pairing.status = PairingStatus::Renewing(renewal);
 	pairing
 }
 
-fn unanswered(renewals: u8, since: i64) -> Renewal {
+pub(super) fn unanswered(renewals: u8, since: i64) -> Renewal {
 	Renewal {
 		tries: renewals,
 		next_try: 0,
@@ -273,17 +274,14 @@ fn the_farthest_clock_and_the_most_tries_do_not_overflow() {
 }
 
 #[test]
-fn turning_off_or_stopping_ends_the_renewal() {
-	let stops: [(fn(&mut HelperPairing), PairingStatus); 2] = [
-		(
-			|pairing| pairing.stop(broken()),
-			PairingStatus::Broken(broken()),
-		),
-		(HelperPairing::stop_outdated, PairingStatus::Outdated),
-	];
-	for (stop, stopped) in stops {
+fn stopping_ends_the_renewal() {
+	for stopped in [PairingStatus::Broken(broken()), PairingStatus::Outdated] {
 		let mut pairing = renewing(unanswered(1, NOW));
-		stop(&mut pairing);
+		if stopped == PairingStatus::Outdated {
+			pairing.stop_outdated();
+		} else {
+			pairing.stop(broken());
+		}
 		assert_eq!(pairing.status(), &stopped);
 		waits_at(&mut pairing, NOW + 2 * DAY);
 		assert!(pairing.stored().get("renewal").is_none());

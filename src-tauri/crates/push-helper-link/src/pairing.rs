@@ -49,6 +49,7 @@ pub enum Received {
 	},
 	Broken(Broken),
 	Refused,
+	Later,
 	Unpaired {
 		orphaned_tokens: bool,
 	},
@@ -137,6 +138,7 @@ impl HelperPairing {
 		&mut self,
 		url: &str,
 		relay: &Ledger<S>,
+		now: i64,
 	) -> Result<Received, PairingError> {
 		let candidates: Vec<(Slot, &PairingKey)> = [
 			(Slot::Pending, self.pending.as_ref()),
@@ -166,12 +168,15 @@ impl HelperPairing {
 			PairingStatus::Broken(_) | PairingStatus::Outdated
 		);
 		match (slot, answer.message) {
-			(Slot::Pending, AnswerMessage::Refused) => {
-				Err(PairingError::UnexpectedAnswer)
-			}
+			(
+				Slot::Pending,
+				AnswerMessage::Refused | AnswerMessage::Later { .. },
+			) => Err(PairingError::UnexpectedAnswer),
 			(
 				Slot::Current,
-				AnswerMessage::Paired(_) | AnswerMessage::Refused,
+				AnswerMessage::Paired(_)
+				| AnswerMessage::Refused
+				| AnswerMessage::Later { .. },
 			) if is_broken => Err(PairingError::UnexpectedAnswer),
 			(Slot::Pending, AnswerMessage::Paired(paired)) => {
 				let replaced = self.adopt_pending(answer.counter)?;
@@ -207,6 +212,18 @@ impl HelperPairing {
 				self.status =
 					PairingStatus::PairAgain(PairAgainReason::Refused);
 				Ok(Received::Refused)
+			}
+			(
+				Slot::Current,
+				AnswerMessage::Later {
+					retry_after_seconds,
+				},
+			) => {
+				channel.received.accept(answer.counter)?;
+				if let PairingStatus::Renewing(renewal) = &mut self.status {
+					*renewal = renewal.put_off(retry_after_seconds, now);
+				}
+				Ok(Received::Later)
 			}
 			(Slot::Pending, AnswerMessage::Unpaired) => {
 				self.pending = None;

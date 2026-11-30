@@ -53,6 +53,21 @@ impl Renewal {
 		}
 	}
 
+	pub(super) fn put_off(
+		self,
+		retry_after_seconds: Option<i64>,
+		now: i64,
+	) -> Renewal {
+		let wait = self
+			.remaining_wait(now)
+			.max(retry_after_seconds.unwrap_or(0));
+		Renewal {
+			tries: self.tries,
+			next_try: now.saturating_add(wait),
+			unanswered: None,
+		}
+	}
+
 	fn remaining_wait(&self, now: i64) -> i64 {
 		let wait = self.next_try.saturating_sub(now);
 		if (1..=LONGEST_WAIT_SECONDS).contains(&wait) {

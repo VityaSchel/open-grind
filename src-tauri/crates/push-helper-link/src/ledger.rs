@@ -18,6 +18,7 @@ use crate::template::NotificationTemplate;
 
 pub const LOOKUP_INTERVAL_SECONDS: i64 = 15 * 60;
 pub const LOOKUP_RETRY_SECONDS: i64 = 60;
+pub const LOOKUP_LONGEST_WAIT_SECONDS: i64 = 60 * 60;
 const STORED_VERSION: i64 = 1;
 const VERIFICATION_STOP_CODE: &str = "open-grind:verification";
 const DAMAGED_STOP_CODE: &str = "open-grind:damaged";
@@ -243,7 +244,9 @@ impl HelperLedger {
 			| PairingStatus::Outdated
 			| PairingStatus::Unpaired => false,
 		};
-		if !looks_up || pairing.account().is_none() || now < self.next_lookup {
+		let waits = (1..=LOOKUP_LONGEST_WAIT_SECONDS)
+			.contains(&self.next_lookup.saturating_sub(now));
+		if !looks_up || pairing.account().is_none() || waits {
 			return None;
 		}
 		self.awaiting_token
@@ -270,9 +273,10 @@ impl HelperLedger {
 				retry_after_seconds,
 			} => {
 				self.next_lookup = now
-					+ retry_after_seconds
-						.unwrap_or(0)
-						.max(LOOKUP_RETRY_SECONDS);
+					+ retry_after_seconds.unwrap_or(0).clamp(
+						LOOKUP_RETRY_SECONDS,
+						LOOKUP_LONGEST_WAIT_SECONDS,
+					);
 			}
 			LookupAnswer::Ready(token) => {
 				pairing.foreground(
@@ -344,7 +348,7 @@ impl HelperLedger {
 	) -> Result<Vec<Effect>, PairingError> {
 		let relay = kill_switch.ledger();
 		let pairing = self.pairing.as_mut().ok_or(PairingError::NotPaired)?;
-		let received = pairing.receive(url, relay)?;
+		let received = pairing.receive(url, relay, now)?;
 		let mut effects = Vec::new();
 		match received {
 			Received::Paired { paired, .. } => {
@@ -370,7 +374,7 @@ impl HelperLedger {
 				kill_switch.fire_on(broken.stop());
 				effects.push(Effect::StoppedNotice);
 			}
-			Received::Refused => {}
+			Received::Refused | Received::Later => {}
 			Received::Unpaired { orphaned_tokens } => {
 				self.awaiting_token = None;
 				if orphaned_tokens {

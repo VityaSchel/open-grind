@@ -1,3 +1,5 @@
+use std::ops::RangeInclusive;
+
 use relay_protocol::{
 	is_registrable_token, Credential, Enrollment, RelayKey, Stop,
 };
@@ -13,6 +15,7 @@ const POINT_SIZE: usize = 65;
 const APP_KEY_LENGTH: usize = 22;
 const APP_KEY_BYTES: usize = 16;
 const CODE_MAXIMUM_BYTES: usize = 64;
+const RETRY_AFTER_SECONDS: RangeInclusive<i64> = 1..=60 * 60;
 
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct OpenedAnswer {
@@ -32,6 +35,7 @@ pub enum AnswerMessage {
 	Paired(Paired),
 	Broken(Broken),
 	Refused,
+	Later { retry_after_seconds: Option<i64> },
 	Unpaired,
 }
 
@@ -108,6 +112,9 @@ pub(crate) fn parse_answer(json: &[u8]) -> Result<Answer, LinkError> {
 			"paired" => AnswerMessage::Paired(paired(&root)?),
 			"broken" => AnswerMessage::Broken(broken(&root)?),
 			"refused" => AnswerMessage::Refused,
+			"later" => AnswerMessage::Later {
+				retry_after_seconds: retry_after_seconds(&root)?,
+			},
 			"unpaired" => AnswerMessage::Unpaired,
 			_ => return Err(LinkError::UnknownType),
 		};
@@ -169,6 +176,19 @@ fn broken(root: &Map<String, Value>) -> Result<Broken, LinkError> {
 		code: code.to_owned(),
 		ts,
 	})
+}
+
+fn retry_after_seconds(
+	root: &Map<String, Value>,
+) -> Result<Option<i64>, LinkError> {
+	root.get("retryAfter")
+		.map(|retry_after| {
+			retry_after
+				.as_i64()
+				.filter(|seconds| RETRY_AFTER_SECONDS.contains(seconds))
+				.ok_or(LinkError::Field(Field::RetryAfter))
+		})
+		.transpose()
 }
 
 fn text<'a>(root: &'a Map<String, Value>, name: &str) -> Option<&'a str> {
