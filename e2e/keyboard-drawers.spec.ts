@@ -242,6 +242,7 @@ test.describe("the report sheet", () => {
 		await visitProfile(page);
 		await page.getByRole("button", { name: "Profile menu" }).focus();
 		await page.keyboard.press("Enter");
+		await expect(page.getByRole("menuitem").first()).toBeFocused();
 		await page.getByRole("menuitem", { name: "Report user" }).focus();
 		await page.keyboard.press("Enter");
 		const overlay = dialog(page);
