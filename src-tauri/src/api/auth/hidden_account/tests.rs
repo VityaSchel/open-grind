@@ -123,7 +123,7 @@ async fn the_old_account_releases_while_its_session_works_and_clears_after_it_en
 	assert_eq!(
 		entries(&log),
 		[
-			"release signed in 20000ms",
+			"release signed in 15000ms",
 			"end",
 			"clear signed out 20000ms"
 		]
@@ -157,8 +157,38 @@ async fn a_frontend_that_never_answers_holds_the_sign_in_for_twenty_seconds_at_m
 
 	assert!(result.is_ok());
 	assert_eq!(took, Duration::from_secs(20));
-	assert_eq!(entries(&log), ["release signed in 20000ms", "end"]);
+	assert_eq!(
+		entries(&log),
+		[
+			"release signed in 15000ms",
+			"end",
+			"clear signed out 5000ms"
+		]
+	);
 	assert!(client.session_receiver().borrow().is_none());
+}
+
+#[tokio::test(start_paused = true)]
+async fn a_release_that_never_answers_leaves_time_to_clear_the_old_account() {
+	let app = app();
+	let client = client(Some("101"));
+	let log = frontend(&app, &client, |phase| match phase {
+		"clear" => AT_ONCE,
+		_ => None,
+	});
+
+	let (took, result) = sign_in_over(&app, &client, &log, false).await;
+
+	assert!(result.is_ok());
+	assert_eq!(took, Duration::from_secs(15));
+	assert_eq!(
+		entries(&log),
+		[
+			"release signed in 15000ms",
+			"end",
+			"clear signed out 5000ms"
+		]
+	);
 }
 
 #[tokio::test(start_paused = true)]
@@ -167,7 +197,7 @@ async fn both_phases_share_one_twenty_second_limit() {
 	let client = client(Some("101"));
 	let log = frontend(&app, &client, |phase| {
 		(phase == "release").then_some(Answer {
-			after: Duration::from_secs(15),
+			after: Duration::from_secs(12),
 			id_offset: 0,
 		})
 	});
@@ -179,9 +209,9 @@ async fn both_phases_share_one_twenty_second_limit() {
 	assert_eq!(
 		entries(&log),
 		[
-			"release signed in 20000ms",
+			"release signed in 15000ms",
 			"end",
-			"clear signed out 5000ms"
+			"clear signed out 8000ms"
 		]
 	);
 }
@@ -216,7 +246,7 @@ async fn a_session_that_fails_to_end_still_clears_the_old_account_and_fails_the_
 	assert_eq!(
 		entries(&log),
 		[
-			"release signed in 20000ms",
+			"release signed in 15000ms",
 			"end",
 			"clear signed in 20000ms"
 		]

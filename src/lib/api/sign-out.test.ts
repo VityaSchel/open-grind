@@ -59,6 +59,7 @@ beforeEach(() => {
 	sessionAfterSignOut = () => Promise.resolve({ profileId: null });
 	push.dropRelayOrphans.mockResolvedValue(undefined);
 	push.forgetRelay.mockResolvedValue(undefined);
+	push.setNotificationsEnabled.mockResolvedValue(undefined);
 	push.pushAvailableHere.mockReturnValue(true);
 	push.fastModeOptions.mockReturnValue(["addon", "relay"]);
 	push.fcmServiceInstalled.mockResolvedValue(false);
@@ -488,6 +489,33 @@ describe("a sign-in over a hidden session", () => {
 
 		expect(caches.clearAccountCaches).toHaveBeenCalledOnce();
 		expect(preferences.clearAccountPreferences).not.toHaveBeenCalled();
+	});
+
+	it("clears the preferences before it waits for the firebase token", async () => {
+		push.fcmServiceInstalled.mockResolvedValue(true);
+		push.deletePushToken.mockImplementation(() => {
+			clock.now += 20_000;
+			return Promise.resolve();
+		});
+		const { ask } = await watching();
+
+		await ask({ id: 1, phase: "clear", remainingMs: 5_000 });
+
+		expect(push.deletePushToken).toHaveBeenCalledOnce();
+		expect(preferences.clearAccountPreferences).toHaveBeenCalledOnce();
+	});
+
+	it("leaves the firebase token alone when the time ran out while the preferences cleared", async () => {
+		push.fcmServiceInstalled.mockResolvedValue(true);
+		preferences.clearAccountPreferences.mockImplementationOnce(() => {
+			clock.now += 5_000;
+			return Promise.resolve();
+		});
+		const { ask } = await watching();
+
+		await ask({ id: 1, phase: "clear", remainingMs: 5_000 });
+
+		expect(push.deletePushToken).not.toHaveBeenCalled();
 	});
 
 	it("stops no push when the clearing starts with no time left", async () => {

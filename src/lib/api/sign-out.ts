@@ -125,9 +125,8 @@ export async function clearAccountState({
 		marker.clearStored();
 	clearAccountCaches();
 
-	if (!__DEMO__ && pushAvailableHere() && now() < until) {
-		await stopAccountPush();
-	}
+	const pushHere = !__DEMO__ && pushAvailableHere();
+	if (pushHere && now() < until) await stopAccountPush();
 
 	if (now() >= until) return;
 	try {
@@ -135,6 +134,8 @@ export async function clearAccountState({
 	} catch (error) {
 		console.error(error);
 	}
+
+	if (pushHere && now() < until) await deleteAccountPushToken();
 }
 
 async function stopAccountPush(): Promise<void> {
@@ -153,12 +154,13 @@ async function stopAccountPush(): Promise<void> {
 			);
 		});
 	}
+}
 
-	if (await fcmServiceInstalled()) {
-		await deletePushToken().catch((error: unknown) => {
-			console.error("Failed to unregister push notifications", error);
-		});
-	}
+async function deleteAccountPushToken(): Promise<void> {
+	if (!(await fcmServiceInstalled())) return;
+	await deletePushToken().catch((error: unknown) => {
+		console.error("Failed to unregister push notifications", error);
+	});
 }
 
 async function dropUndeletableRelayOrphans(): Promise<void> {

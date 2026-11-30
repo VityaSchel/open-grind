@@ -11,6 +11,7 @@ use tokio::time::{timeout_at, Instant};
 use crate::error::AppError;
 
 const RELEASE_LIMIT: Duration = Duration::from_secs(20);
+const CLEAR_RESERVE: Duration = Duration::from_secs(5);
 const REQUEST_EVENT: &str = "auth:release-hidden-account";
 
 #[derive(Debug, Clone, Copy, Serialize)]
@@ -78,7 +79,7 @@ where
 		return Ok(());
 	}
 	let deadline = Instant::now() + RELEASE_LIMIT;
-	ask(app, Phase::Release, deadline).await;
+	ask(app, Phase::Release, deadline - CLEAR_RESERVE).await;
 	let ended = end().await;
 	ask(app, Phase::Clear, deadline).await;
 	ended
