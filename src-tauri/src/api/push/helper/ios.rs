@@ -15,7 +15,9 @@ use objc2_ui_kit::{
 	UIApplicationWillEnterForegroundNotification,
 };
 use push_client::{PushClient, ServerConfig};
-use push_helper_link::{HelperLedger, SealedLink, SetupId, HELPER_SCHEME};
+use push_helper_link::{
+	HelperLedger, NotOpened, SealedLink, SetupId, HELPER_SCHEME,
+};
 use push_store::{GroupStore, Unavailable, Vault};
 use relay_protocol::{KillSwitch, Ledger, Stop};
 use tauri::{AppHandle, Emitter, Manager, Runtime};
@@ -27,9 +29,7 @@ use super::relay::{
 	Device, HelperKillSwitch, HelperShutdown, Home, LoadFailure, Notice,
 	Releasing,
 };
-use super::rules::{
-	is_helper_answer, is_self_signed, opening, Attempt, Opening,
-};
+use super::rules::{is_helper_answer, is_self_signed, opening, Attempt};
 use super::tokens::{
 	Account, GrindrCalls, GrindrRegistry, Spawner, TokenRequest,
 };
@@ -260,12 +260,15 @@ impl Device for IosDevice {
 		async move { receiver.await.unwrap_or(false) }
 	}
 
-	fn open(&self, link: SealedLink) -> impl Future<Output = Opening> + Send {
+	fn open(
+		&self,
+		link: SealedLink,
+	) -> impl Future<Output = Result<(), NotOpened>> + Send {
 		let (sender, receiver) = oneshot::channel();
 		on_main_thread(&self.app, MAIN_THREAD_TAG, move |mtm| {
 			open_url(mtm, link.as_str(), sender);
 		});
-		async move { receiver.await.unwrap_or(Opening::Failed) }
+		async move { receiver.await.unwrap_or(Err(NotOpened::NotInFront)) }
 	}
 
 	fn notify(&self, notice: Notice) {
@@ -446,10 +449,10 @@ fn helper_can_be_opened(mtm: MainThreadMarker) -> bool {
 fn open_url(
 	mtm: MainThreadMarker,
 	url: &str,
-	sender: oneshot::Sender<Opening>,
+	sender: oneshot::Sender<Result<(), NotOpened>>,
 ) {
 	let Some(url) = NSURL::URLWithString(&NSString::from_str(url)) else {
-		sender.send(Opening::Failed).ok();
+		sender.send(Err(NotOpened::Declined)).ok();
 		return;
 	};
 	let application = UIApplication::sharedApplication(mtm);

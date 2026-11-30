@@ -1,7 +1,7 @@
 use relay_protocol::{Credential, Enrollment, Stop};
 
 use super::{
-	Effect, HelperLedger, HelperView, LookupAnswer, TokenChange,
+	Effect, HelperLedger, HelperView, LookupAnswer, NotOpened, TokenChange,
 	LOOKUP_INTERVAL_SECONDS, LOOKUP_RETRY_SECONDS,
 };
 use crate::answer::{
@@ -1099,50 +1099,144 @@ fn renewal_stored(ledger: &HelperLedger) -> serde_json::Value {
 	stored["pairing"].take()
 }
 
+fn gone_then_not_opened(
+	ledger: &mut HelperLedger,
+	relay: &TestRelay,
+	why: NotOpened,
+	now: i64,
+) -> SealedLink {
+	let before = ledger.clone();
+	let effects = ledger
+		.after_lookup(LookupAnswer::Gone, &relay.kill_switch(), PROFILE, now)
+		.unwrap();
+	ledger.renewal_not_opened(&before, why, now);
+	only_link(&effects).clone()
+}
+
 #[test]
-fn a_renewal_that_was_not_opened_leaves_the_pairing_as_it_was() {
-	for renewing in [false, true] {
-		let relay = TestRelay::new();
-		let (mut ledger, _) = paired_ledger(&relay);
-		let mut now = NOW + LOOKUP_INTERVAL_SECONDS;
-		if renewing {
-			later(&mut ledger, &relay, LookupAnswer::Gone);
-			now += LOOKUP_INTERVAL_SECONDS;
+fn a_renewal_not_opened_behind_or_without_the_helper_leaves_the_pairing_as_it_was(
+) {
+	for why in [NotOpened::NotInFront, NotOpened::HelperMissing] {
+		for renewing in [false, true] {
+			let relay = TestRelay::new();
+			let (mut ledger, _) = paired_ledger(&relay);
+			let mut now = NOW + LOOKUP_INTERVAL_SECONDS;
+			if renewing {
+				later(&mut ledger, &relay, LookupAnswer::Gone);
+				now += LOOKUP_INTERVAL_SECONDS;
+			}
+			let before = ledger.clone();
+			for _ in 0..9 {
+				gone_then_not_opened(&mut ledger, &relay, why, now);
+				assert_eq!(renewal_stored(&ledger), renewal_stored(&before));
+				assert!(relay.paired());
+				assert_eq!(relay.phone.steps(), []);
+				now += 24 * 60 * 60;
+			}
+			assert_eq!(ledger.view(), HelperView::Paired);
+			assert_eq!(
+				ledger.helper_missing(),
+				why == NotOpened::HelperMissing
+			);
 		}
-		let before = ledger.clone();
-		for _ in 0..9 {
-			let effects = ledger
-				.after_lookup(
-					LookupAnswer::Gone,
-					&relay.kill_switch(),
-					PROFILE,
-					now,
-				)
-				.unwrap();
-			only_link(&effects);
-			ledger.renewal_not_opened(&before);
-			assert_eq!(renewal_stored(&ledger), renewal_stored(&before));
-			assert!(relay.paired());
-			assert_eq!(relay.phone.steps(), []);
-			now += 24 * 60 * 60;
-		}
-		assert_eq!(ledger.view(), HelperView::Paired);
 	}
 }
 
 #[test]
-fn a_link_that_was_not_opened_never_lends_its_number_to_the_next_one() {
+fn a_renewal_not_opened_while_not_in_front_is_looked_up_again_after_a_minute() {
+	for (why, waits) in [
+		(NotOpened::NotInFront, LOOKUP_RETRY_SECONDS),
+		(NotOpened::HelperMissing, LOOKUP_INTERVAL_SECONDS),
+		(NotOpened::Declined, LOOKUP_INTERVAL_SECONDS),
+	] {
+		let relay = TestRelay::new();
+		let (mut ledger, _) = paired_ledger(&relay);
+		let now = NOW + LOOKUP_INTERVAL_SECONDS;
+		gone_then_not_opened(&mut ledger, &relay, why, now);
+		assert!(!lookup_due_at(&ledger, &relay, now), "{why:?}");
+		assert!(!lookup_due_at(&ledger, &relay, now + waits - 1), "{why:?}");
+		assert!(lookup_due_at(&ledger, &relay, now + waits), "{why:?}");
+	}
+}
+
+#[test]
+fn a_declined_renewal_spaces_out_and_never_counts_as_unanswered() {
 	let relay = TestRelay::new();
-	let (mut ledger, helper) = paired_ledger(&relay);
-	let before = ledger.clone();
-	for number in 2..5 {
-		let effects = later(&mut ledger, &relay, LookupAnswer::Gone);
-		ledger.renewal_not_opened(&before);
-		ledger.next_lookup = before.next_lookup;
+	let (mut ledger, _) = paired_ledger(&relay);
+	let mut now = NOW + LOOKUP_INTERVAL_SECONDS;
+	for (tries, minutes) in
+		[15, 30, 60, 120, 240, 240, 240].into_iter().enumerate()
+	{
+		gone_then_not_opened(&mut ledger, &relay, NotOpened::Declined, now);
 		assert_eq!(
-			opened_request(only_link(&effects), &helper.0)["n"],
-			serde_json::json!(number)
+			renewal_stored(&ledger)["renewal"],
+			serde_json::json!({
+				"tries": tries + 1,
+				"nextTry": now + minutes * 60,
+			})
 		);
+		assert_eq!(
+			renewal_stored(&ledger)["status"],
+			serde_json::json!({ "renewing": 0 })
+		);
+		now += minutes * 60;
+	}
+	assert!(!ledger.helper_missing());
+	assert!(relay.paired());
+}
+
+#[test]
+fn a_declined_renewal_keeps_the_unanswered_ones_before_it() {
+	let relay = TestRelay::new();
+	let (mut ledger, _) = paired_ledger(&relay);
+	later(&mut ledger, &relay, LookupAnswer::Gone);
+	let since = NOW + LOOKUP_INTERVAL_SECONDS;
+	let second = since + LOOKUP_INTERVAL_SECONDS;
+	gone_then_not_opened(&mut ledger, &relay, NotOpened::Declined, second);
+	let stored = renewal_stored(&ledger);
+	assert_eq!(stored["status"], serde_json::json!({ "renewing": 1 }));
+	assert_eq!(
+		stored["renewal"],
+		serde_json::json!({
+			"tries": 2,
+			"nextTry": second + 30 * 60,
+			"since": since,
+		})
+	);
+}
+
+#[test]
+fn a_link_that_was_not_opened_never_lends_its_number_to_the_next_one() {
+	for why in [
+		NotOpened::NotInFront,
+		NotOpened::HelperMissing,
+		NotOpened::Declined,
+	] {
+		let relay = TestRelay::new();
+		let (mut ledger, helper) = paired_ledger(&relay);
+		for number in 2..5 {
+			let now = NOW + i64::from(number) * 24 * 60 * 60;
+			let link = gone_then_not_opened(&mut ledger, &relay, why, now);
+			assert_eq!(
+				opened_request(&link, &helper.0)["n"],
+				serde_json::json!(number)
+			);
+		}
+	}
+}
+
+#[test]
+fn nothing_paired_has_no_renewal_to_take_back() {
+	for why in [
+		NotOpened::NotInFront,
+		NotOpened::HelperMissing,
+		NotOpened::Declined,
+	] {
+		let relay = TestRelay::new();
+		let (paired, _) = paired_ledger(&relay);
+		let mut off = HelperLedger::new();
+		off.renewal_not_opened(&paired, why, NOW);
+		assert_eq!(off, HelperLedger::new(), "{why:?}");
 	}
 }
 

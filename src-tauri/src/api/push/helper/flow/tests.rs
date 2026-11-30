@@ -6,7 +6,7 @@ use push_client::{
 	Transient, VerificationFailure,
 };
 use push_helper_link::fixtures::FakeHelper;
-use push_helper_link::HelperView;
+use push_helper_link::{HelperServer, HelperView};
 use relay_protocol::{Edit, Stop, STOP_RETRY_SECONDS};
 
 use super::{released as released_by, *};
@@ -2557,4 +2557,131 @@ async fn an_answered_lookup_leaves_a_missing_helper_shown_until_it_is_back() {
 	missing(&device, false);
 	foregrounded(&device).await;
 	assert_eq!(device.last_published(), Some(HelperState::Paired));
+}
+
+fn declines(device: &FakeDevice, declines: bool) {
+	device.0.declines.store(declines, Ordering::SeqCst);
+}
+
+#[tokio::test]
+async fn a_lookup_after_a_failed_open_while_not_in_front_is_due_in_a_minute() {
+	let _lane = alone_in_the_grindr_lane().await;
+	for not_installed in [true, false] {
+		let device = FakeDevice::new();
+		paired_and_registered(&device);
+		missing(&device, not_installed);
+		in_front(&device, false);
+		gone_at(&device, NOW).await;
+		missing(&device, false);
+		in_front(&device, true);
+		assert_eq!(gone_at(&device, NOW + 59).await, 0);
+		assert_eq!(open_attempts(&device), 1);
+		assert_eq!(gone_at(&device, NOW + 60).await, 1);
+		assert_eq!(open_attempts(&device), 2);
+	}
+}
+
+#[tokio::test]
+async fn a_failed_open_in_front_leaves_the_lookup_at_its_usual_time() {
+	let _lane = alone_in_the_grindr_lane().await;
+	for not_installed in [true, false] {
+		let device = FakeDevice::new();
+		paired_and_registered(&device);
+		missing(&device, not_installed);
+		declines(&device, true);
+		gone_at(&device, NOW).await;
+		gone_at(&device, NOW + 60).await;
+		gone_at(&device, NOW + LOOKUP_INTERVAL_SECONDS - 1).await;
+		assert_eq!(device.0.script.looked_up().len(), 1);
+		gone_at(&device, NOW + LOOKUP_INTERVAL_SECONDS).await;
+		assert_eq!(device.0.script.looked_up().len(), 2);
+	}
+}
+
+#[tokio::test]
+async fn ten_declines_in_front_end_four_hours_apart_and_never_lead_to_pair_again(
+) {
+	let _lane = alone_in_the_grindr_lane().await;
+	let device = FakeDevice::new();
+	paired_and_registered(&device);
+	declines(&device, true);
+	let mut asked = Vec::new();
+	for check in 0..7 * 24 * 4 {
+		let now = NOW + check * LOOKUP_INTERVAL_SECONDS;
+		let before = open_attempts(&device);
+		assert_eq!(gone_at(&device, now).await, 0);
+		if open_attempts(&device) > before {
+			asked.push(now);
+		}
+		assert_eq!(view(&device), HelperView::Paired, "{check}");
+		assert_eq!(device.last_published(), Some(HelperState::Paired));
+	}
+	let waits: Vec<i64> =
+		asked.windows(2).map(|pair| pair[1] - pair[0]).collect();
+	let first: Vec<i64> = [15, 30, 60, 120].map(|minutes| minutes * 60).into();
+	assert_eq!(waits[..4], first);
+	assert!(waits.len() > 10);
+	assert!(waits[4..].iter().all(|wait| *wait == 4 * HOUR), "{waits:?}");
+	assert!(nothing_was_torn_down(&device));
+	assert!(!device.ledger().helper_missing());
+	declines(&device, false);
+	let next = asked.last().unwrap() + 4 * HOUR;
+	assert_eq!(gone_at(&device, next).await, 1);
+	assert_eq!(gone_at(&device, next + 4 * HOUR).await, 1);
+	assert_eq!(view(&device), HelperView::Paired);
+}
+
+async fn opening_two(
+	first: Result<(), NotOpened>,
+	second: Result<(), NotOpened>,
+) -> Result<(), NotOpened> {
+	let device = FakeDevice::new();
+	let relay = device.relay();
+	let effects = HelperLedger::new()
+		.turn_on(HelperServer::Official, None, relay.kill_switch)
+		.unwrap();
+	device.0.openings.lock().unwrap().extend([first, second]);
+	let opening = execute(
+		&device,
+		relay,
+		[effects.clone(), effects].concat(),
+		&mut Vec::new(),
+	)
+	.await;
+	assert_eq!(open_attempts(&device), 2);
+	opening
+}
+
+#[tokio::test]
+async fn two_links_open_only_if_both_do_and_the_first_failure_is_the_one_reported(
+) {
+	let failures = [
+		NotOpened::NotInFront,
+		NotOpened::HelperMissing,
+		NotOpened::Declined,
+	];
+	assert_eq!(opening_two(Ok(()), Ok(())).await, Ok(()));
+	for failure in failures {
+		assert_eq!(opening_two(Err(failure), Ok(())).await, Err(failure));
+		assert_eq!(opening_two(Ok(()), Err(failure)).await, Err(failure));
+		for later in failures {
+			assert_eq!(
+				opening_two(Err(failure), Err(later)).await,
+				Err(failure)
+			);
+		}
+	}
+}
+
+#[tokio::test]
+async fn effects_without_a_link_open_nothing_and_fail_nothing() {
+	let device = FakeDevice::new();
+	let relay = device.relay();
+	missing(&device, true);
+	let effects = vec![Effect::StoppedNotice];
+	assert_eq!(
+		execute(&device, relay, effects, &mut Vec::new()).await,
+		Ok(())
+	);
+	assert_eq!(open_attempts(&device), 0);
 }

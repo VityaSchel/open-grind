@@ -5,7 +5,7 @@ use std::time::Duration;
 use push_client::{PushError, Record, Registration};
 use push_gate::{Gated, GatedServer};
 use push_helper_link::{
-	Effect, HelperLedger, HelperView, LookupAnswer, TokenChange,
+	Effect, HelperLedger, HelperView, LookupAnswer, NotOpened, TokenChange,
 	LOOKUP_INTERVAL_SECONDS,
 };
 use relay_protocol::{
@@ -21,7 +21,6 @@ use super::relay::{
 };
 use super::rules::{
 	helper_record, helper_server, lookup_answer, state_of, Availability,
-	Opening,
 };
 use super::tokens::detached;
 use super::HelperState;
@@ -88,10 +87,9 @@ async fn turning_on<D: Device>(device: &D) -> Result<TokenWaits, AppError> {
 		.turn_on(server, None, relay.kill_switch)
 		.map_err(|_| failed())?;
 	stored(device, &profile_id, &ledger)?;
-	let opening = execute(device, relay, effects, &mut waits).await;
-	if opening != Opening::Opened {
+	if let Err(why) = execute(device, relay, effects, &mut waits).await {
 		ledger.cancel();
-		ledger.note_helper_missing(opening == Opening::HelperMissing);
+		ledger.note_helper_missing(why == NotOpened::HelperMissing);
 		stored(device, &profile_id, &ledger)?;
 	}
 	Ok(waits)
@@ -151,7 +149,7 @@ async fn turning_off<D: Device>(device: &D) -> Result<TokenWaits, AppError> {
 	let effects = ledger.turn_off(relay.kill_switch).map_err(|_| failed())?;
 	stored(device, &profile_id, &ledger)?;
 	queue_awaiting(relay, awaiting);
-	execute(device, relay, effects, &mut waits).await;
+	execute(device, relay, effects, &mut waits).await.ok();
 	Ok(waits)
 }
 
@@ -189,7 +187,7 @@ async fn receiving<D: Device>(device: &D, url: &str) -> Option<TokenWaits> {
 		return None;
 	}
 	let mut waits = Vec::new();
-	execute(device, relay, effects, &mut waits).await;
+	execute(device, relay, effects, &mut waits).await.ok();
 	Some(waits)
 }
 
@@ -351,12 +349,8 @@ async fn look_up<D: Device>(
 	if !kept(device, profile_id, &ledger) {
 		return;
 	}
-	let opening = execute(device, relay, effects, waits).await;
-	if opening != Opening::Opened {
-		ledger.renewal_not_opened(&before);
-		if opening == Opening::HelperMissing {
-			ledger.note_helper_missing(true);
-		}
+	if let Err(why) = execute(device, relay, effects, waits).await {
+		ledger.renewal_not_opened(&before, why, device.now_seconds());
 		kept(device, profile_id, &ledger);
 	}
 }
@@ -632,8 +626,8 @@ async fn execute<D: Device>(
 	relay: &'static Relay<D>,
 	effects: Vec<Effect>,
 	waits: &mut TokenWaits,
-) -> Opening {
-	let mut opening = Opening::Opened;
+) -> Result<(), NotOpened> {
+	let mut opening = Ok(());
 	for effect in effects {
 		match effect {
 			Effect::GrindrToken(change) => {
@@ -643,7 +637,8 @@ async fn execute<D: Device>(
 				unenroll_now(relay, enrollment).await;
 			}
 			Effect::Open(link) => {
-				opening = device.open(link).await;
+				let opened = device.open(link).await;
+				opening = opening.and(opened);
 			}
 			Effect::StoppedNotice => device.notify(Notice::Stopped),
 			Effect::OutdatedNotice => device.notify(Notice::Outdated),

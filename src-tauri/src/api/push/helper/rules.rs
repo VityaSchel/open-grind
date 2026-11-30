@@ -7,7 +7,7 @@ use push_client::{
 	Transient, VerificationFailure,
 };
 use push_helper_link::{
-	CustomServer, HelperServer, HelperView, LookupAnswer, Route,
+	CustomServer, HelperServer, HelperView, LookupAnswer, NotOpened, Route,
 };
 use relay_protocol::{Enrollment, RelayKey};
 
@@ -36,22 +36,24 @@ pub(super) struct Attempt {
 	pub(super) installed: bool,
 }
 
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub(super) enum Opening {
-	Opened,
-	Failed,
-	HelperMissing,
-}
-
-pub(super) fn opening(attempt: Attempt) -> Opening {
+pub(super) fn opening(attempt: Attempt) -> Result<(), NotOpened> {
 	match attempt {
-		Attempt { opened: true, .. } => Opening::Opened,
+		Attempt { opened: true, .. } => Ok(()),
+		Attempt {
+			opened: false,
+			in_front: false,
+			..
+		} => Err(NotOpened::NotInFront),
 		Attempt {
 			opened: false,
 			in_front: true,
 			installed: false,
-		} => Opening::HelperMissing,
-		Attempt { opened: false, .. } => Opening::Failed,
+		} => Err(NotOpened::HelperMissing),
+		Attempt {
+			opened: false,
+			in_front: true,
+			installed: true,
+		} => Err(NotOpened::Declined),
 	}
 }
 
@@ -322,11 +324,10 @@ mod tests {
 			for in_front in [true, false] {
 				for installed in [true, false] {
 					let expected = match (opened, in_front, installed) {
-						(true, _, _) => Opening::Opened,
-						(false, true, false) => Opening::HelperMissing,
-						(false, false, _) | (false, true, true) => {
-							Opening::Failed
-						}
+						(true, _, _) => Ok(()),
+						(false, false, _) => Err(NotOpened::NotInFront),
+						(false, true, false) => Err(NotOpened::HelperMissing),
+						(false, true, true) => Err(NotOpened::Declined),
 					};
 					assert_eq!(
 						opening(Attempt {

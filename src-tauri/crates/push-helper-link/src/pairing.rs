@@ -285,8 +285,22 @@ impl HelperPairing {
 		Ok(ForegroundStep::Open(link))
 	}
 
-	pub fn renewal_not_opened(&mut self, before: &HelperPairing) {
+	pub fn renewal_not_tried(&mut self, before: &HelperPairing) {
 		self.status = before.status.clone();
+	}
+
+	pub fn renewal_declined(&mut self, before: &HelperPairing) {
+		if let PairingStatus::Renewing(renewal) = &mut self.status {
+			renewal.unanswered = before.unanswered();
+		}
+	}
+
+	fn unanswered(&self) -> Option<Unanswered> {
+		if let PairingStatus::Renewing(renewal) = &self.status {
+			renewal.unanswered
+		} else {
+			None
+		}
 	}
 
 	pub fn template(

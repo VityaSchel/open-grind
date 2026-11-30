@@ -10,7 +10,7 @@ use push_client::{
 	Transient, Update,
 };
 use push_gate::PushServer;
-use push_helper_link::{HelperLedger, SealedLink, SetupId};
+use push_helper_link::{HelperLedger, NotOpened, SealedLink, SetupId};
 use relay_protocol::{
 	damaged_ledger_edits, Edit, KillSwitch, Ledger, RelayCommitment, Stop,
 	Store, Unwritten,
@@ -21,7 +21,7 @@ use tokio::sync::watch;
 use super::relay::{
 	Device, HelperKillSwitch, HelperShutdown, Home, LoadFailure, Notice, Relay,
 };
-use super::rules::{opening, Attempt, Opening};
+use super::rules::{opening, Attempt};
 use super::tokens::{
 	Account, GrindrCalls, GrindrRegistry, Spawner, TokenRequest,
 };
@@ -522,6 +522,8 @@ pub(super) struct Phone {
 	pub(super) installed: AtomicBool,
 	pub(super) in_front: AtomicBool,
 	pub(super) goes_missing: AtomicBool,
+	pub(super) declines: AtomicBool,
+	pub(super) openings: Mutex<VecDeque<Result<(), NotOpened>>>,
 	pub(super) open_attempts: AtomicUsize,
 	pub(super) opened: Mutex<Vec<SealedLink>>,
 	pub(super) notices: Mutex<Vec<Notice>>,
@@ -566,6 +568,8 @@ impl FakeDevice {
 			installed: AtomicBool::new(true),
 			in_front: AtomicBool::new(true),
 			goes_missing: AtomicBool::new(false),
+			declines: AtomicBool::new(false),
+			openings: Mutex::new(VecDeque::new()),
 			open_attempts: AtomicUsize::new(0),
 			opened: Mutex::new(Vec::new()),
 			notices: Mutex::new(Vec::new()),
@@ -753,21 +757,28 @@ impl Device for FakeDevice {
 		ready(self.0.installed.load(Ordering::SeqCst))
 	}
 
-	fn open(&self, link: SealedLink) -> impl Future<Output = Opening> + Send {
+	fn open(
+		&self,
+		link: SealedLink,
+	) -> impl Future<Output = Result<(), NotOpened>> + Send {
 		self.0.open_attempts.fetch_add(1, Ordering::SeqCst);
 		if self.0.goes_missing.load(Ordering::SeqCst) {
 			self.0.installed.store(false, Ordering::SeqCst);
 		}
 		let installed = self.0.installed.load(Ordering::SeqCst);
 		let in_front = self.0.in_front.load(Ordering::SeqCst);
-		let opened = installed && in_front;
+		let declined = self.0.declines.load(Ordering::SeqCst);
+		let opened = installed && in_front && !declined;
 		if opened {
 			locked(&self.0.opened).push(link);
 		}
-		ready(opening(Attempt {
-			opened,
-			in_front,
-			installed,
+		let scripted = locked(&self.0.openings).pop_front();
+		ready(scripted.unwrap_or_else(|| {
+			opening(Attempt {
+				opened,
+				in_front,
+				installed,
+			})
 		}))
 	}
 

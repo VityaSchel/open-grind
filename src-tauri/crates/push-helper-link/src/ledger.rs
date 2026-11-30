@@ -64,6 +64,13 @@ pub enum HelperView {
 	Damaged,
 }
 
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum NotOpened {
+	NotInFront,
+	HelperMissing,
+	Declined,
+}
+
 #[derive(Debug, Clone, PartialEq, Eq)]
 struct AwaitingToken {
 	enrollment: Enrollment,
@@ -115,11 +122,27 @@ impl HelperLedger {
 		self.helper_missing = missing && self.pairing.is_some();
 	}
 
-	pub fn renewal_not_opened(&mut self, before: &HelperLedger) {
-		if let (Some(pairing), Some(before)) =
+	pub fn renewal_not_opened(
+		&mut self,
+		before: &HelperLedger,
+		why: NotOpened,
+		now: i64,
+	) {
+		let (Some(pairing), Some(before)) =
 			(&mut self.pairing, &before.pairing)
-		{
-			pairing.renewal_not_opened(before);
+		else {
+			return;
+		};
+		match why {
+			NotOpened::NotInFront => {
+				pairing.renewal_not_tried(before);
+				self.next_lookup = now.saturating_add(LOOKUP_RETRY_SECONDS);
+			}
+			NotOpened::HelperMissing => {
+				pairing.renewal_not_tried(before);
+				self.helper_missing = true;
+			}
+			NotOpened::Declined => pairing.renewal_declined(before),
 		}
 	}
 
