@@ -3,7 +3,9 @@ use base64::Engine;
 use relay_protocol::RelayKey;
 use serde_json::{json, Map, Value};
 
-use super::{Channel, HelperPairing, PairAgainReason, PairingStatus};
+use super::{
+	Channel, HelperPairing, PairAgainReason, PairingStatus, Renewal, Unanswered,
+};
 use crate::answer::{Broken, BrokenCause};
 use crate::counter::{InboundCounter, OutboundCounter};
 use crate::error::PairingError;
@@ -16,6 +18,9 @@ impl HelperPairing {
 	pub(crate) fn stored(&self) -> Value {
 		let mut members = Map::new();
 		members.insert("status".to_owned(), status_value(&self.status));
+		if let PairingStatus::Renewing(renewal) = &self.status {
+			members.insert("renewal".to_owned(), renewal_value(renewal));
+		}
 		if let Some(current) = &self.current {
 			members.insert("current".to_owned(), channel_value(current));
 		}
@@ -33,7 +38,10 @@ impl HelperPairing {
 		let pairing = HelperPairing {
 			current: channel("current")?,
 			pending: channel("pending")?,
-			status: status_of(root.get("status").ok_or(PairingError::Stored)?)?,
+			status: status_of(
+				root.get("status").ok_or(PairingError::Stored)?,
+				root.get("renewal"),
+			)?,
 		};
 		let consistent = match (&pairing.current, &pairing.pending) {
 			(Some(_), _) => !matches!(
@@ -110,9 +118,11 @@ fn status_value(status: &PairingStatus) -> Value {
 		PairingStatus::Ready => json!("ready"),
 		PairingStatus::Unpaired => json!("unpaired"),
 		PairingStatus::Outdated => json!("outdated"),
-		PairingStatus::Renewing { unanswered } => {
-			json!({ "renewing": unanswered })
-		}
+		PairingStatus::Renewing(renewal) => json!({
+			"renewing": renewal
+				.unanswered
+				.map_or(0, |unanswered| unanswered.renewals),
+		}),
 		PairingStatus::PairAgain(reason) => json!({ "pairAgain": match reason {
 			PairAgainReason::Refused => "refused",
 			PairAgainReason::Unanswered => "unanswered",
@@ -129,7 +139,43 @@ fn status_value(status: &PairingStatus) -> Value {
 	}
 }
 
-fn status_of(value: &Value) -> Result<PairingStatus, PairingError> {
+fn renewal_value(renewal: &Renewal) -> Value {
+	let mut members = Map::new();
+	members.insert("tries".to_owned(), json!(renewal.tries));
+	members.insert("nextTry".to_owned(), json!(renewal.next_try));
+	if let Some(unanswered) = renewal.unanswered {
+		members.insert("since".to_owned(), json!(unanswered.since));
+	}
+	Value::Object(members)
+}
+
+fn renewal_of(renewals: u8, stored: Option<&Value>) -> Option<Renewal> {
+	let members = stored?;
+	let tries = members.get("tries").and_then(small_number)?;
+	let next_try = members.get("nextTry").and_then(Value::as_i64)?;
+	let unanswered = match (renewals, members.get("since")) {
+		(0, None) => None,
+		(1.., Some(since)) => Some(Unanswered {
+			renewals,
+			since: since.as_i64()?,
+		}),
+		(0, Some(_)) | (1.., None) => return None,
+	};
+	Some(Renewal {
+		tries,
+		next_try,
+		unanswered,
+	})
+}
+
+fn small_number(value: &Value) -> Option<u8> {
+	value.as_u64().and_then(|number| u8::try_from(number).ok())
+}
+
+fn status_of(
+	value: &Value,
+	renewal: Option<&Value>,
+) -> Result<PairingStatus, PairingError> {
 	match value {
 		Value::String(name) => match name.as_str() {
 			"pairing" => Ok(PairingStatus::Pairing),
@@ -143,11 +189,14 @@ fn status_of(value: &Value) -> Result<PairingStatus, PairingError> {
 			let (name, inner) =
 				members.iter().next().ok_or(PairingError::Stored)?;
 			match name.as_str() {
-				"renewing" => inner
-					.as_u64()
-					.and_then(|unanswered| u8::try_from(unanswered).ok())
-					.map(|unanswered| PairingStatus::Renewing { unanswered })
-					.ok_or(PairingError::Stored),
+				"renewing" => {
+					let renewals =
+						small_number(inner).ok_or(PairingError::Stored)?;
+					Ok(PairingStatus::Renewing(
+						renewal_of(renewals, renewal)
+							.unwrap_or(Renewal::UNTRIED),
+					))
+				}
 				"pairAgain" => match inner.as_str() {
 					Some("refused") => {
 						Ok(PairingStatus::PairAgain(PairAgainReason::Refused))

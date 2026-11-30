@@ -13,14 +13,14 @@ use crate::outbound::{forget_link, pair_link, renew_link, template_link};
 use crate::server::HelperServer;
 use crate::template::NotificationTemplate;
 
-pub const RENEWALS_BEFORE_PAIR_AGAIN: u8 = 1;
+pub use renewal::{Renewal, Unanswered};
 
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum PairingStatus {
 	Pairing,
 	Registering,
 	Ready,
-	Renewing { unanswered: u8 },
+	Renewing(Renewal),
 	PairAgain(PairAgainReason),
 	Broken(Broken),
 	Outdated,
@@ -219,11 +219,12 @@ impl HelperPairing {
 	pub fn foreground(
 		&mut self,
 		lookup: Lookup,
+		now: i64,
 	) -> Result<ForegroundStep, PairingError> {
 		let Some(current) = self.current.as_mut() else {
 			return Ok(ForegroundStep::Nothing);
 		};
-		let unanswered = match (self.status.clone(), lookup) {
+		let renewal = match (self.status.clone(), lookup) {
 			(
 				PairingStatus::Pairing
 				| PairingStatus::Broken(_)
@@ -248,26 +249,22 @@ impl HelperPairing {
 			(PairingStatus::PairAgain(_), Lookup::Gone) => {
 				return Ok(ForegroundStep::Nothing);
 			}
-			(PairingStatus::Renewing { unanswered }, Lookup::Gone)
-				if unanswered >= RENEWALS_BEFORE_PAIR_AGAIN =>
-			{
-				self.status =
-					PairingStatus::PairAgain(PairAgainReason::Unanswered);
-				return Ok(ForegroundStep::ShowPairAgain);
-			}
-			(PairingStatus::Renewing { unanswered }, Lookup::Gone) => {
-				unanswered
-			}
+			(PairingStatus::Renewing(renewal), Lookup::Gone) => renewal,
 			(
 				PairingStatus::Ready | PairingStatus::Registering,
 				Lookup::Gone,
-			) => 0,
+			) => Renewal::UNTRIED,
 		};
+		if !renewal.due(now) {
+			return Ok(ForegroundStep::Nothing);
+		}
+		if renewal.given_up(now) {
+			self.status = PairingStatus::PairAgain(PairAgainReason::Unanswered);
+			return Ok(ForegroundStep::ShowPairAgain);
+		}
 		let link =
 			renew_link(&current.key, &mut current.sent, &current.account)?;
-		self.status = PairingStatus::Renewing {
-			unanswered: unanswered + 1,
-		};
+		self.status = PairingStatus::Renewing(renewal.tried(now));
 		Ok(ForegroundStep::Open(link))
 	}
 
@@ -363,6 +360,7 @@ fn settled(state: EnrollmentState) -> PairingStatus {
 	}
 }
 
+mod renewal;
 mod stored;
 #[cfg(test)]
 mod tests;

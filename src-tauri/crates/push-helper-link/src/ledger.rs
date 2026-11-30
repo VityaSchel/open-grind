@@ -93,7 +93,7 @@ impl HelperLedger {
 			PairingStatus::Pairing => HelperView::Pairing,
 			PairingStatus::Registering
 			| PairingStatus::Ready
-			| PairingStatus::Renewing { .. } => HelperView::Paired,
+			| PairingStatus::Renewing(_) => HelperView::Paired,
 			PairingStatus::PairAgain(_) => HelperView::PairAgain,
 			PairingStatus::Broken(Broken {
 				cause: BrokenCause::Damaged,
@@ -148,7 +148,7 @@ impl HelperLedger {
 			PairingStatus::Pairing
 			| PairingStatus::Registering
 			| PairingStatus::Ready
-			| PairingStatus::Renewing { .. }
+			| PairingStatus::Renewing(_)
 			| PairingStatus::PairAgain(_)
 			| PairingStatus::Unpaired => None,
 		}
@@ -236,7 +236,7 @@ impl HelperLedger {
 		let looks_up = match pairing.status() {
 			PairingStatus::Registering
 			| PairingStatus::Ready
-			| PairingStatus::Renewing { .. }
+			| PairingStatus::Renewing(_)
 			| PairingStatus::PairAgain(_) => true,
 			PairingStatus::Pairing
 			| PairingStatus::Broken(_)
@@ -275,7 +275,10 @@ impl HelperLedger {
 						.max(LOOKUP_RETRY_SECONDS);
 			}
 			LookupAnswer::Ready(token) => {
-				pairing.foreground(Lookup::Enrolled(EnrollmentState::Ready))?;
+				pairing.foreground(
+					Lookup::Enrolled(EnrollmentState::Ready),
+					now,
+				)?;
 				match (self.awaiting_token.take(), pairing.server()) {
 					(Some(awaiting), Some(server)) => {
 						commit(
@@ -296,12 +299,13 @@ impl HelperLedger {
 				}
 			}
 			LookupAnswer::Registering => {
-				pairing.foreground(Lookup::Enrolled(
-					EnrollmentState::Registering,
-				))?;
+				pairing.foreground(
+					Lookup::Enrolled(EnrollmentState::Registering),
+					now,
+				)?;
 			}
 			LookupAnswer::Rejected | LookupAnswer::CredentialRejected => {
-				if pairing.foreground(Lookup::Rejected)?
+				if pairing.foreground(Lookup::Rejected, now)?
 					== ForegroundStep::ShowPairAgain
 				{
 					self.awaiting_token = None;
@@ -310,7 +314,7 @@ impl HelperLedger {
 			}
 			LookupAnswer::Gone => {
 				if let ForegroundStep::Open(link) =
-					pairing.foreground(Lookup::Gone)?
+					pairing.foreground(Lookup::Gone, now)?
 				{
 					effects.push(Effect::Open(link));
 				}

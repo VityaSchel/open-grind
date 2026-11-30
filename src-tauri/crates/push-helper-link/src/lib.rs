@@ -34,7 +34,7 @@ pub use link::{
 pub use outbound::{forget_link, pair_link, renew_link, template_link};
 pub use pairing::{
 	ForegroundStep, HelperPairing, Lookup, PairAgainReason, PairedOrigin,
-	PairingStatus, Received, RENEWALS_BEFORE_PAIR_AGAIN,
+	PairingStatus, Received, Renewal, Unanswered,
 };
 pub use server::{CustomServer, HelperServer};
 pub use template::{NotificationTemplate, MAXIMUM_TEMPLATE_SIZE};

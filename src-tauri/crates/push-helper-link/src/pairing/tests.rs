@@ -5,7 +5,7 @@ use serde_json::{json, Map, Value};
 
 use super::{
 	ForegroundStep, HelperPairing, Lookup, PairAgainReason, PairedOrigin,
-	PairingStatus, Received,
+	PairingStatus, Received, Renewal, Unanswered,
 };
 use crate::answer::{
 	Answer, AnswerMessage, Broken, BrokenCause, EnrollmentState, Paired,
@@ -19,6 +19,20 @@ use crate::test_support::{
 	answer_link, opened_request, relay_key, relay_ledger, small_template,
 	APP_KEY, FCM_TOKEN, P256DH,
 };
+
+const NOW: i64 = 1_795_000_000;
+const FIRST_WAIT: i64 = 15 * 60;
+
+fn first_try() -> PairingStatus {
+	PairingStatus::Renewing(Renewal {
+		tries: 1,
+		next_try: NOW + FIRST_WAIT,
+		unanswered: Some(Unanswered {
+			renewals: 1,
+			since: NOW,
+		}),
+	})
+}
 
 fn receive(
 	pairing: &mut HelperPairing,
@@ -159,7 +173,7 @@ fn a_pairing_the_server_is_still_registering_waits_for_its_token() {
 	.unwrap();
 	assert_eq!(pairing.status(), &PairingStatus::Registering);
 	assert_eq!(
-		pairing.foreground(Lookup::Enrolled(EnrollmentState::Ready)),
+		pairing.foreground(Lookup::Enrolled(EnrollmentState::Ready), NOW),
 		Ok(ForegroundStep::Nothing)
 	);
 	assert_eq!(pairing.status(), &PairingStatus::Ready);
@@ -247,7 +261,7 @@ fn a_lookup_that_finds_the_enrollment_asks_nothing_of_the_helper() {
 	let mut pairing = paired_pairing();
 	for state in [EnrollmentState::Ready, EnrollmentState::Registering] {
 		assert_eq!(
-			pairing.foreground(Lookup::Enrolled(state)),
+			pairing.foreground(Lookup::Enrolled(state), NOW),
 			Ok(ForegroundStep::Nothing)
 		);
 	}
@@ -258,7 +272,8 @@ fn a_lookup_that_finds_the_enrollment_asks_nothing_of_the_helper() {
 fn a_lookup_that_answers_gone_sends_renew_under_the_current_key() {
 	let mut pairing = paired_pairing();
 	let (key, account) = current(&pairing);
-	let ForegroundStep::Open(link) = pairing.foreground(Lookup::Gone).unwrap()
+	let ForegroundStep::Open(link) =
+		pairing.foreground(Lookup::Gone, NOW).unwrap()
 	else {
 		panic!("no renew link");
 	};
@@ -267,14 +282,14 @@ fn a_lookup_that_answers_gone_sends_renew_under_the_current_key() {
 	let renew = request(&link, &key);
 	assert_eq!(renew["n"], json!(2));
 	assert_eq!(renew["account"], json!(account.as_str()));
-	assert_eq!(pairing.status(), &PairingStatus::Renewing { unanswered: 1 });
+	assert_eq!(pairing.status(), &first_try());
 }
 
 #[test]
 fn a_renewal_answer_replaces_the_enrollment_and_ends_renewing() {
 	let mut pairing = paired_pairing();
 	let channel = current(&pairing);
-	pairing.foreground(Lookup::Gone).unwrap();
+	pairing.foreground(Lookup::Gone, NOW).unwrap();
 	let received = receive(
 		&mut pairing,
 		&from_helper(&channel, 2, paired(EnrollmentState::Registering)),
@@ -289,60 +304,27 @@ fn a_renewal_answer_replaces_the_enrollment_and_ends_renewing() {
 	));
 	assert_eq!(pairing.status(), &PairingStatus::Registering);
 	assert_eq!(
-		renew_counter(pairing.foreground(Lookup::Gone).unwrap(), &channel.0),
+		renew_counter(
+			pairing.foreground(Lookup::Gone, NOW).unwrap(),
+			&channel.0
+		),
 		3
 	);
-	assert_eq!(pairing.status(), &PairingStatus::Renewing { unanswered: 1 });
-}
-
-#[test]
-fn the_first_unanswered_renewal_leads_to_pair_again_at_the_next_foreground() {
-	let mut pairing = paired_pairing();
-	let channel = current(&pairing);
-	assert_eq!(
-		renew_counter(pairing.foreground(Lookup::Gone).unwrap(), &channel.0),
-		2
-	);
-	assert_eq!(pairing.status(), &PairingStatus::Renewing { unanswered: 1 });
-	assert_eq!(
-		pairing.foreground(Lookup::Gone),
-		Ok(ForegroundStep::ShowPairAgain)
-	);
-	assert_eq!(
-		pairing.status(),
-		&PairingStatus::PairAgain(PairAgainReason::Unanswered)
-	);
-	assert_eq!(
-		pairing.foreground(Lookup::Gone),
-		Ok(ForegroundStep::Nothing)
-	);
-	let late = receive(
-		&mut pairing,
-		&from_helper(&channel, 2, paired(EnrollmentState::Ready)),
-	)
-	.unwrap();
-	assert!(matches!(
-		late,
-		Received::Paired {
-			origin: PairedOrigin::Renewal,
-			..
-		}
-	));
-	assert_eq!(pairing.status(), &PairingStatus::Ready);
+	assert_eq!(pairing.status(), &first_try());
 }
 
 #[test]
 fn a_lookup_that_finds_the_enrollment_again_ends_renewing() {
 	let mut pairing = paired_pairing();
-	pairing.foreground(Lookup::Gone).unwrap();
+	pairing.foreground(Lookup::Gone, NOW).unwrap();
 	assert_eq!(
-		pairing.foreground(Lookup::Enrolled(EnrollmentState::Ready)),
+		pairing.foreground(Lookup::Enrolled(EnrollmentState::Ready), NOW),
 		Ok(ForegroundStep::Nothing)
 	);
 	assert_eq!(pairing.status(), &PairingStatus::Ready);
-	let step = pairing.foreground(Lookup::Gone).unwrap();
+	let step = pairing.foreground(Lookup::Gone, NOW).unwrap();
 	assert!(matches!(step, ForegroundStep::Open(_)));
-	assert_eq!(pairing.status(), &PairingStatus::Renewing { unanswered: 1 });
+	assert_eq!(pairing.status(), &first_try());
 }
 
 #[test]
@@ -350,7 +332,7 @@ fn a_lookup_that_grindr_rejected_asks_the_user_to_pair_again_without_renewing()
 {
 	let mut pairing = paired_pairing();
 	assert_eq!(
-		pairing.foreground(Lookup::Rejected),
+		pairing.foreground(Lookup::Rejected, NOW),
 		Ok(ForegroundStep::ShowPairAgain)
 	);
 	assert_eq!(
@@ -358,10 +340,13 @@ fn a_lookup_that_grindr_rejected_asks_the_user_to_pair_again_without_renewing()
 		&PairingStatus::PairAgain(PairAgainReason::Rejected)
 	);
 	for lookup in [Lookup::Rejected, Lookup::Gone] {
-		assert_eq!(pairing.foreground(lookup), Ok(ForegroundStep::Nothing));
+		assert_eq!(
+			pairing.foreground(lookup, NOW),
+			Ok(ForegroundStep::Nothing)
+		);
 	}
 	assert_eq!(
-		started().foreground(Lookup::Rejected),
+		started().foreground(Lookup::Rejected, NOW),
 		Ok(ForegroundStep::Nothing)
 	);
 }
@@ -370,7 +355,7 @@ fn a_lookup_that_grindr_rejected_asks_the_user_to_pair_again_without_renewing()
 fn a_refused_renewal_asks_the_user_to_pair_again() {
 	let mut pairing = paired_pairing();
 	let channel = current(&pairing);
-	pairing.foreground(Lookup::Gone).unwrap();
+	pairing.foreground(Lookup::Gone, NOW).unwrap();
 	assert_eq!(
 		receive(
 			&mut pairing,
@@ -383,11 +368,11 @@ fn a_refused_renewal_asks_the_user_to_pair_again() {
 		&PairingStatus::PairAgain(PairAgainReason::Refused)
 	);
 	assert_eq!(
-		pairing.foreground(Lookup::Gone),
+		pairing.foreground(Lookup::Gone, NOW),
 		Ok(ForegroundStep::Nothing)
 	);
 	assert_eq!(
-		pairing.foreground(Lookup::Enrolled(EnrollmentState::Ready)),
+		pairing.foreground(Lookup::Enrolled(EnrollmentState::Ready), NOW),
 		Ok(ForegroundStep::Nothing)
 	);
 	assert_eq!(pairing.status(), &PairingStatus::Ready);
@@ -427,7 +412,10 @@ fn a_broken_answer_turns_fast_mode_off_until_the_user_turns_it_on_again() {
 	assert_eq!(pairing.status(), &PairingStatus::Broken(broken()));
 	assert!(!pairing.awaits_pairing());
 	for lookup in [Lookup::Gone, Lookup::Enrolled(EnrollmentState::Ready)] {
-		assert_eq!(pairing.foreground(lookup), Ok(ForegroundStep::Nothing));
+		assert_eq!(
+			pairing.foreground(lookup, NOW),
+			Ok(ForegroundStep::Nothing)
+		);
 	}
 	assert_eq!(pairing.status(), &PairingStatus::Broken(broken()));
 	for message in [paired(EnrollmentState::Ready), AnswerMessage::Refused] {
@@ -489,7 +477,7 @@ fn turning_fast_mode_on_again_after_a_broken_answer_pairs_anew() {
 fn the_old_key_keeps_working_until_the_new_pairing_answers() {
 	let mut pairing = paired_pairing();
 	let old = current(&pairing);
-	pairing.foreground(Lookup::Gone).unwrap();
+	pairing.foreground(Lookup::Gone, NOW).unwrap();
 	pairing.pair_again(HelperServer::Official, None).unwrap();
 	let new = pending(&pairing);
 	let template = pairing.template(&small_template()).unwrap();
@@ -515,7 +503,7 @@ fn the_old_key_keeps_working_until_the_new_pairing_answers() {
 	assert_eq!(pairing.account(), Some(&new.1));
 	assert_eq!(pairing.status(), &PairingStatus::Ready);
 	assert_eq!(
-		renew_counter(pairing.foreground(Lookup::Gone).unwrap(), &new.0),
+		renew_counter(pairing.foreground(Lookup::Gone, NOW).unwrap(), &new.0),
 		2
 	);
 	assert_eq!(
@@ -678,7 +666,10 @@ fn nothing_is_left_to_use_once_the_helper_unpaired() {
 	)
 	.unwrap();
 	for lookup in [Lookup::Gone, Lookup::Enrolled(EnrollmentState::Ready)] {
-		assert_eq!(pairing.foreground(lookup), Ok(ForegroundStep::Nothing));
+		assert_eq!(
+			pairing.foreground(lookup, NOW),
+			Ok(ForegroundStep::Nothing)
+		);
 	}
 	assert_eq!(
 		pairing.template(&small_template()),
@@ -795,3 +786,5 @@ fn an_unpaired_answer_before_the_first_pairing_answered_ends_it() {
 	assert_eq!(pairing.status(), &PairingStatus::Unpaired);
 	assert!(!pairing.awaits_pairing());
 }
+
+mod renewal;

@@ -290,25 +290,38 @@ fn lookups_run_at_most_every_15_minutes_and_a_failed_one_soon_again() {
 }
 
 #[test]
-fn a_gone_lookup_sends_renew_and_the_next_one_asks_to_pair_again() {
+fn a_gone_lookup_sends_renew_and_pair_again_waits_for_a_day_without_an_answer()
+{
 	let relay = TestRelay::new();
 	let (mut ledger, helper) = paired_ledger(&relay);
 	let effects = later(&mut ledger, &relay, LookupAnswer::Gone);
 	let renew = only_link(&effects);
 	assert_eq!(renew.route(), Route::Renew);
 	assert_eq!(opened_request(renew, &helper.0)["n"], serde_json::json!(2));
-	assert_eq!(ledger.view(), HelperView::Paired);
-	let now = NOW + 2 * LOOKUP_INTERVAL_SECONDS;
+	let first = NOW + LOOKUP_INTERVAL_SECONDS;
+	let mut gone = |now: i64| {
+		let due = ledger.lookup_due(&relay.ledger, now);
+		assert_eq!(due, Some(enrollment()), "{}", now - first);
+		ledger
+			.after_lookup(
+				LookupAnswer::Gone,
+				&relay.kill_switch(),
+				PROFILE,
+				now,
+			)
+			.map(|effects| (effects.len(), ledger.view()))
+			.unwrap()
+	};
 	assert_eq!(
-		ledger.after_lookup(
-			LookupAnswer::Gone,
-			&relay.kill_switch(),
-			PROFILE,
-			now
-		),
-		Ok(vec![])
+		gone(first + LOOKUP_INTERVAL_SECONDS),
+		(1, HelperView::Paired)
 	);
-	assert_eq!(ledger.view(), HelperView::PairAgain);
+	assert_eq!(
+		gone(first + 2 * LOOKUP_INTERVAL_SECONDS),
+		(0, HelperView::Paired)
+	);
+	assert_eq!(gone(first + 24 * 60 * 60 - 1), (1, HelperView::Paired));
+	assert_eq!(gone(first + 25 * 60 * 60), (0, HelperView::PairAgain));
 }
 
 #[test]
