@@ -22,7 +22,37 @@ const AUTHORITY_END: [char; 3] = ['/', '?', '#'];
 pub(super) enum Availability {
 	NotApplicable,
 	Unavailable,
-	Available { installed: bool, view: HelperView },
+	Available {
+		installed: bool,
+		missing: bool,
+		view: HelperView,
+	},
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(super) struct Attempt {
+	pub(super) opened: bool,
+	pub(super) in_front: bool,
+	pub(super) installed: bool,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(super) enum Opening {
+	Opened,
+	Failed,
+	HelperMissing,
+}
+
+pub(super) fn opening(attempt: Attempt) -> Opening {
+	match attempt {
+		Attempt { opened: true, .. } => Opening::Opened,
+		Attempt {
+			opened: false,
+			in_front: true,
+			installed: false,
+		} => Opening::HelperMissing,
+		Attempt { opened: false, .. } => Opening::Failed,
+	}
 }
 
 pub(super) fn is_self_signed(bundle_identifier: Option<&str>) -> bool {
@@ -37,7 +67,13 @@ pub(super) fn state_of(availability: Availability) -> HelperState {
 		Availability::Available {
 			installed: false,
 			view: HelperView::Off,
+			..
 		} => HelperState::NotInstalled,
+		Availability::Available {
+			installed: false,
+			missing: true,
+			view: HelperView::Paired | HelperView::PairAgain,
+		} => HelperState::Missing,
 		Availability::Available { view, .. } => match view {
 			HelperView::Off => HelperState::Off,
 			HelperView::Pairing => HelperState::Pairing,
@@ -173,6 +209,14 @@ mod tests {
 	}
 
 	#[test]
+	fn both_ios_plist_sources_let_the_app_ask_whether_the_helper_is_there() {
+		for plist in INFO_PLIST_SOURCES {
+			assert!(plist_strings(plist, "LSApplicationQueriesSchemes")
+				.contains(&push_helper_link::HELPER_SCHEME));
+		}
+	}
+
+	#[test]
 	fn the_official_bundle_identifier_is_the_one_the_ios_build_signs() {
 		let conf: serde_json::Value =
 			serde_json::from_str(TAURI_IOS_CONF).unwrap();
@@ -201,6 +245,7 @@ mod tests {
 			assert_eq!(
 				state_of(Availability::Available {
 					installed: true,
+					missing: false,
 					view,
 				}),
 				state
@@ -213,6 +258,7 @@ mod tests {
 		assert_eq!(
 			state_of(Availability::Available {
 				installed: false,
+				missing: false,
 				view: HelperView::Off,
 			}),
 			HelperState::NotInstalled
@@ -228,10 +274,70 @@ mod tests {
 			assert_eq!(
 				state_of(Availability::Available {
 					installed: false,
+					missing: false,
 					view,
 				}),
 				state
 			);
+		}
+	}
+
+	#[test]
+	fn only_a_paired_helper_that_could_not_be_opened_shows_as_missing() {
+		for view in [
+			HelperView::Off,
+			HelperView::Pairing,
+			HelperView::Paired,
+			HelperView::PairAgain,
+			HelperView::Stopped,
+			HelperView::Outdated,
+			HelperView::Damaged,
+		] {
+			for installed in [true, false] {
+				for missing in [true, false] {
+					let shown = state_of(Availability::Available {
+						installed,
+						missing,
+						view,
+					});
+					let expected = missing
+						&& !installed && matches!(
+						view,
+						HelperView::Paired | HelperView::PairAgain
+					);
+					assert_eq!(
+						shown == HelperState::Missing,
+						expected,
+						"{view:?} {installed} {missing}"
+					);
+				}
+			}
+		}
+	}
+
+	#[test]
+	fn a_helper_is_missing_only_after_a_failed_open_in_front_and_not_installed()
+	{
+		for opened in [true, false] {
+			for in_front in [true, false] {
+				for installed in [true, false] {
+					let expected = match (opened, in_front, installed) {
+						(true, _, _) => Opening::Opened,
+						(false, true, false) => Opening::HelperMissing,
+						(false, false, _) | (false, true, true) => {
+							Opening::Failed
+						}
+					};
+					assert_eq!(
+						opening(Attempt {
+							opened,
+							in_front,
+							installed,
+						}),
+						expected
+					);
+				}
+			}
 		}
 	}
 

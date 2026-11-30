@@ -62,6 +62,7 @@ const rows: [HelperState, string | null, string | null][] = [
 	["pairing", "Waiting for Open Grind Notifications", "Cancel"],
 	["paired", "Delivered by Open Grind Notifications", "Turn off"],
 	["pairAgain", null, "Pair again"],
+	["missing", "Open Grind Notifications isn’t installed", "Turn off"],
 	["stopped", STOPPED, "Turn on again"],
 	["outdated", OUTDATED, "Turn on again"],
 	["damaged", DAMAGED, "Turn on again"],
@@ -72,6 +73,7 @@ const commands = [
 	["pairing", "Cancel", mocks.cancelHelperPairing],
 	["paired", "Turn off", mocks.turnOffHelper],
 	["pairAgain", "Pair again", mocks.turnOnHelper],
+	["missing", "Turn off", mocks.turnOffHelper],
 	["stopped", "Turn on again", mocks.turnOnHelper],
 	["outdated", "Turn on again", mocks.turnOnHelper],
 	["damaged", "Turn on again", mocks.turnOnHelper],
@@ -142,6 +144,7 @@ describe("the helper Fast Mode row", () => {
 		"off",
 		"paired",
 		"pairAgain",
+		"missing",
 		"stopped",
 		"outdated",
 		"damaged",
@@ -160,14 +163,18 @@ describe("the helper Fast Mode row", () => {
 		expect(mocks.openExternalLink).toHaveBeenCalledExactlyOnceWith(GUIDE);
 	});
 
-	it.each(["unavailable", "off", "paired", "stopped", "outdated"] as const)(
-		"links no guide in %s",
-		(state) => {
-			shown(state);
+	it.each([
+		"unavailable",
+		"off",
+		"paired",
+		"missing",
+		"stopped",
+		"outdated",
+	] as const)("links no guide in %s", (state) => {
+		shown(state);
 
-			expect(screen.queryByRole("link")).toBeNull();
-		},
-	);
+		expect(screen.queryByRole("link")).toBeNull();
+	});
 });
 
 describe("the helper Fast Mode actions", () => {
@@ -189,6 +196,20 @@ describe("the helper Fast Mode actions", () => {
 				expect(other).not.toHaveBeenCalled();
 		},
 	);
+
+	it("shows that the helper is missing when Pair again finds it isn’t installed", async () => {
+		mocks.turnOnHelper.mockResolvedValue("missing");
+		shown("pairAgain");
+
+		await fireEvent.click(
+			screen.getByRole("button", { name: "Pair again" }),
+		);
+
+		await screen.findByText("Open Grind Notifications isn’t installed");
+		expect(screen.getByRole("button", { name: "Turn off" })).toBeTruthy();
+		expect(screen.queryByRole("button", { name: "Pair again" })).toBeNull();
+		expect(mocks.showErrorToast).not.toHaveBeenCalled();
+	});
 
 	it("spins on the button and locks it while the command runs", async () => {
 		const turningOn = Promise.withResolvers<HelperState>();
@@ -269,6 +290,7 @@ describe("the helper Fast Mode actions", () => {
 	it.each([
 		["pairing", "Cancel", mocks.cancelHelperPairing],
 		["paired", "Turn off", mocks.turnOffHelper],
+		["missing", "Turn off", mocks.turnOffHelper],
 	] as const)(
 		"shows the generic failure when %s’s %s fails",
 		async (state, label, command) => {
@@ -314,6 +336,10 @@ describe("the helper events", () => {
 		await screen.findByRole("button", { name: "Cancel" });
 		publishState("paired");
 		await screen.findByRole("button", { name: "Turn off" });
+		publishState("missing");
+		await screen.findByText("Open Grind Notifications isn’t installed");
+		publishState("paired");
+		await screen.findByText("Delivered by Open Grind Notifications");
 		publishState("stopped");
 
 		expect(await screen.findByText(STOPPED)).toBeTruthy();

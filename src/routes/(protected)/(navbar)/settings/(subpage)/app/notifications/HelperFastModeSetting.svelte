@@ -36,6 +36,7 @@
 		pairing: "settings.notifications.helper.pairing",
 		paired: "settings.notifications.helper.paired",
 		pairAgain: null,
+		missing: "settings.notifications.helper.missing",
 		stopped: pushFailures.relayStoppedUnverified,
 		outdated: pushFailures.relayStoppedOutdated,
 		damaged: pushFailures.relayStopped,
@@ -45,6 +46,12 @@
 		run: turnOnHelper,
 		label: "settings.notifications.helper.actions.turnOnAgain",
 		failure: pushFailures.enableFastMode,
+	};
+
+	const turnOff: HelperAction = {
+		run: turnOffHelper,
+		label: "settings.notifications.helper.actions.turnOff",
+		failure: null,
 	};
 
 	const actions: Record<HelperState, HelperAction | null> = {
@@ -61,16 +68,13 @@
 			label: "common.actions.cancel",
 			failure: null,
 		},
-		paired: {
-			run: turnOffHelper,
-			label: "settings.notifications.helper.actions.turnOff",
-			failure: null,
-		},
+		paired: turnOff,
 		pairAgain: {
 			run: turnOnHelper,
 			label: "settings.notifications.helper.actions.pairAgain",
 			failure: pushFailures.enableFastMode,
 		},
+		missing: turnOff,
 		stopped: turnOnAgain,
 		outdated: turnOnAgain,
 		damaged: turnOnAgain,

@@ -393,6 +393,10 @@ export const helperFastModeStates: Scene[] = [
 		state: "pairAgain",
 		id: "settings/notifications/helper-pair-again",
 	}),
+	helperFastMode({
+		state: "missing",
+		id: "settings/notifications/helper-missing",
+	}),
 ];
 
 function helperFastModeNotice({

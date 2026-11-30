@@ -1090,3 +1090,129 @@ fn a_later_answer_never_revives_a_stopped_pairing() {
 		assert!(!relay.paired(), "{stop:?}");
 	}
 }
+
+fn renewal_stored(ledger: &HelperLedger) -> serde_json::Value {
+	let mut stored: serde_json::Value =
+		serde_json::from_slice(&ledger.to_stored()).unwrap();
+	let pairing = stored["pairing"].as_object_mut().unwrap();
+	pairing["current"].as_object_mut().unwrap().remove("sent");
+	stored["pairing"].take()
+}
+
+#[test]
+fn a_renewal_that_was_not_opened_leaves_the_pairing_as_it_was() {
+	for renewing in [false, true] {
+		let relay = TestRelay::new();
+		let (mut ledger, _) = paired_ledger(&relay);
+		let mut now = NOW + LOOKUP_INTERVAL_SECONDS;
+		if renewing {
+			later(&mut ledger, &relay, LookupAnswer::Gone);
+			now += LOOKUP_INTERVAL_SECONDS;
+		}
+		let before = ledger.clone();
+		for _ in 0..9 {
+			let effects = ledger
+				.after_lookup(
+					LookupAnswer::Gone,
+					&relay.kill_switch(),
+					PROFILE,
+					now,
+				)
+				.unwrap();
+			only_link(&effects);
+			ledger.renewal_not_opened(&before);
+			assert_eq!(renewal_stored(&ledger), renewal_stored(&before));
+			assert!(relay.paired());
+			assert_eq!(relay.phone.steps(), []);
+			now += 24 * 60 * 60;
+		}
+		assert_eq!(ledger.view(), HelperView::Paired);
+	}
+}
+
+#[test]
+fn a_link_that_was_not_opened_never_lends_its_number_to_the_next_one() {
+	let relay = TestRelay::new();
+	let (mut ledger, helper) = paired_ledger(&relay);
+	let before = ledger.clone();
+	for number in 2..5 {
+		let effects = later(&mut ledger, &relay, LookupAnswer::Gone);
+		ledger.renewal_not_opened(&before);
+		ledger.next_lookup = before.next_lookup;
+		assert_eq!(
+			opened_request(only_link(&effects), &helper.0)["n"],
+			serde_json::json!(number)
+		);
+	}
+}
+
+#[test]
+fn a_missing_helper_is_noted_beside_the_pairing_and_comes_back_from_storage() {
+	let relay = TestRelay::new();
+	let (mut ledger, _) = paired_ledger(&relay);
+	later(&mut ledger, &relay, LookupAnswer::Gone);
+	let before = ledger.clone();
+	assert!(!ledger.helper_missing());
+	ledger.note_helper_missing(true);
+	assert!(ledger.helper_missing());
+	assert_eq!(ledger.view(), HelperView::Paired);
+	assert_eq!(ledger.pairing, before.pairing);
+	assert_eq!(
+		HelperLedger::from_stored(&ledger.to_stored()),
+		Ok(ledger.clone())
+	);
+	ledger.note_helper_missing(false);
+	assert_eq!(ledger, before);
+	assert_eq!(ledger.to_stored(), before.to_stored());
+}
+
+#[test]
+fn a_missing_helper_stored_as_anything_but_true_is_not_missing() {
+	let relay = TestRelay::new();
+	let (mut ledger, _) = paired_ledger(&relay);
+	let found = ledger.clone();
+	ledger.note_helper_missing(true);
+	let stored = String::from_utf8(ledger.to_stored().to_vec()).unwrap();
+	assert!(stored.contains("\"helperMissing\":true"));
+	for value in ["false", "null", "1", "\"true\"", "[]"] {
+		let damaged = stored.replace(
+			"\"helperMissing\":true",
+			&format!("\"helperMissing\":{value}"),
+		);
+		assert_eq!(
+			HelperLedger::from_stored(damaged.as_bytes()),
+			Ok(found.clone()),
+			"{value}"
+		);
+	}
+}
+
+#[test]
+fn nothing_is_missing_once_nothing_is_paired() {
+	let relay = TestRelay::new();
+	let mut off = HelperLedger::new();
+	off.note_helper_missing(true);
+	assert_eq!(off, HelperLedger::new());
+
+	let (mut ledger, _) = paired_ledger(&relay);
+	ledger.note_helper_missing(true);
+	ledger.turn_off(&relay.kill_switch()).unwrap();
+	assert!(!ledger.helper_missing());
+
+	let (mut ledger, helper) = paired_ledger(&relay);
+	ledger.note_helper_missing(true);
+	ledger
+		.receive(
+			&answer(&helper, 2, AnswerMessage::Unpaired),
+			&relay.kill_switch(),
+			PROFILE,
+			NOW,
+		)
+		.unwrap();
+	assert!(!ledger.helper_missing());
+
+	let (mut first, _) = turned_on(&relay);
+	first.note_helper_missing(true);
+	first.cancel();
+	assert_eq!(first, HelperLedger::new());
+}

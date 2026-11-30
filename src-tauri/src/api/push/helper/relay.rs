@@ -11,6 +11,7 @@ use relay_protocol::{
 	TokenRegistry, Unwritten, CHECK_SPACING_SECONDS,
 };
 
+use super::rules::Opening;
 use super::tokens::Spawner;
 use super::HelperState;
 
@@ -75,7 +76,7 @@ pub(super) trait Device: Clone + Send + Sync + 'static {
 
 	fn helper_installed(&self) -> impl Future<Output = bool> + Send;
 
-	fn open(&self, link: SealedLink) -> impl Future<Output = bool> + Send;
+	fn open(&self, link: SealedLink) -> impl Future<Output = Opening> + Send;
 
 	fn notify(&self, notice: Notice);
 

@@ -76,6 +76,7 @@ pub struct HelperLedger {
 	awaiting_token: Option<AwaitingToken>,
 	next_lookup: i64,
 	setup: Option<SetupId>,
+	helper_missing: bool,
 }
 
 impl HelperLedger {
@@ -103,6 +104,22 @@ impl HelperLedger {
 			PairingStatus::Broken(_) => HelperView::Stopped,
 			PairingStatus::Outdated => HelperView::Outdated,
 			PairingStatus::Unpaired => HelperView::Off,
+		}
+	}
+
+	pub fn helper_missing(&self) -> bool {
+		self.helper_missing
+	}
+
+	pub fn note_helper_missing(&mut self, missing: bool) {
+		self.helper_missing = missing && self.pairing.is_some();
+	}
+
+	pub fn renewal_not_opened(&mut self, before: &HelperLedger) {
+		if let (Some(pairing), Some(before)) =
+			(&mut self.pairing, &before.pairing)
+		{
+			pairing.renewal_not_opened(before);
 		}
 	}
 
@@ -216,6 +233,7 @@ impl HelperLedger {
 			effects.push(Effect::Unenroll(enrollment));
 		}
 		self.setup = None;
+		self.helper_missing = false;
 		if let Some(link) = self
 			.pairing
 			.take()
@@ -421,6 +439,9 @@ impl HelperLedger {
 		if let Some(setup) = self.setup {
 			members.insert("setup".to_owned(), json!(setup.wire()));
 		}
+		if self.helper_missing {
+			members.insert("helperMissing".to_owned(), json!(true));
+		}
 		if let Some(pairing) = &self.pairing {
 			members.insert("pairing".to_owned(), pairing.stored());
 		}
@@ -466,11 +487,14 @@ impl HelperLedger {
 					.ok_or(PairingError::Stored)
 			})
 			.transpose()?;
+		let helper_missing =
+			root.get("helperMissing").and_then(Value::as_bool) == Some(true);
 		Ok(HelperLedger {
 			pairing,
 			awaiting_token,
 			next_lookup,
 			setup,
+			helper_missing,
 		})
 	}
 
@@ -482,6 +506,7 @@ impl HelperLedger {
 		{
 			self.pairing = None;
 			self.setup = None;
+			self.helper_missing = false;
 		}
 	}
 }

@@ -2222,3 +2222,339 @@ async fn a_later_answer_of_another_helper_or_an_older_one_changes_nothing() {
 	receive(&device, &helper.later(2, None).unwrap()).await;
 	assert_ne!(device.ledger(), before);
 }
+
+fn missing(device: &FakeDevice, missing: bool) {
+	device.0.installed.store(!missing, Ordering::SeqCst);
+}
+
+fn in_front(device: &FakeDevice, in_front: bool) {
+	device.0.in_front.store(in_front, Ordering::SeqCst);
+}
+
+fn open_attempts(device: &FakeDevice) -> usize {
+	device.0.open_attempts.load(Ordering::SeqCst)
+}
+
+fn pairing_stored(device: &FakeDevice) -> serde_json::Value {
+	let mut stored: serde_json::Value =
+		serde_json::from_slice(&device.ledger().to_stored()).unwrap();
+	let pairing = stored["pairing"].as_object_mut().unwrap();
+	pairing["current"].as_object_mut().unwrap().remove("sent");
+	stored["pairing"].take()
+}
+
+fn nothing_was_torn_down(device: &FakeDevice) -> bool {
+	let relay = device.relay();
+	relay.ledger.paired()
+		&& relay.ledger.enrollment() == Some(helper_enrollment())
+		&& relay.ledger.orphaned_records().is_empty()
+		&& relay.ledger.orphans().is_none()
+		&& relay.ledger.unfinished_stop().is_none()
+		&& recorded(device).is_none()
+		&& !relay.kill_switch.unfinished()
+		&& device.0.script.unenrolled().is_empty()
+		&& device.notices().is_empty()
+}
+
+#[tokio::test]
+async fn a_helper_that_cannot_be_opened_and_is_not_installed_shows_at_once() {
+	let _lane = alone_in_the_grindr_lane().await;
+	let device = FakeDevice::new();
+	paired_and_registered(&device);
+	missing(&device, true);
+	let before = pairing_stored(&device);
+	assert_eq!(gone_at(&device, NOW).await, 0);
+	assert_eq!(open_attempts(&device), 1);
+	assert_eq!(device.last_published(), Some(HelperState::Missing));
+	assert_eq!(state(&device).await, HelperState::Missing);
+	assert_eq!(pairing_stored(&device), before);
+	assert!(nothing_was_torn_down(&device));
+	assert!(sent_paths(&device).is_empty());
+}
+
+#[tokio::test]
+async fn a_failed_open_while_open_grind_is_not_in_front_changes_nothing() {
+	let _lane = alone_in_the_grindr_lane().await;
+	for not_installed in [true, false] {
+		let device = FakeDevice::new();
+		paired_and_registered(&device);
+		missing(&device, not_installed);
+		in_front(&device, false);
+		let before = pairing_stored(&device);
+		assert_eq!(gone_at(&device, NOW).await, 0);
+		assert_eq!(open_attempts(&device), 1);
+		assert_eq!(device.last_published(), Some(HelperState::Paired));
+		assert!(!device.ledger().helper_missing());
+		assert_eq!(pairing_stored(&device), before);
+		assert!(nothing_was_torn_down(&device));
+		in_front(&device, true);
+		missing(&device, false);
+		let next = NOW + LOOKUP_INTERVAL_SECONDS;
+		assert_eq!(gone_at(&device, next).await, 1);
+		let again = next + LOOKUP_INTERVAL_SECONDS;
+		assert_eq!(gone_at(&device, again).await, 1);
+	}
+}
+
+#[tokio::test]
+async fn failed_opens_count_neither_as_tries_nor_as_unanswered() {
+	let _lane = alone_in_the_grindr_lane().await;
+	for (not_installed, front, shown) in [
+		(true, true, HelperState::Missing),
+		(true, false, HelperState::Paired),
+		(false, false, HelperState::Paired),
+	] {
+		let device = FakeDevice::new();
+		let (_, since) = renewing_since(&device).await;
+		let before = pairing_stored(&device);
+		missing(&device, not_installed);
+		in_front(&device, front);
+		for hours in 1..72 {
+			assert_eq!(gone_at(&device, since + hours * HOUR).await, 0);
+			assert_eq!(device.last_published(), Some(shown), "{hours}");
+			assert_eq!(pairing_stored(&device), before, "{hours}");
+		}
+		assert_eq!(open_attempts(&device), 2 + 71);
+		assert!(nothing_was_torn_down(&device));
+		missing(&device, false);
+		in_front(&device, true);
+		assert_eq!(gone_at(&device, since + 3 * DAY).await, 1);
+		assert_eq!(view(&device), HelperView::Paired);
+		let second = since + 3 * DAY + 2 * LOOKUP_INTERVAL_SECONDS;
+		assert_eq!(gone_at(&device, second).await, 0);
+		assert_eq!(view(&device), HelperView::PairAgain);
+	}
+}
+
+#[tokio::test]
+async fn a_missing_helper_that_is_back_is_seen_at_every_check_with_its_renewal_as_it_was(
+) {
+	let _lane = alone_in_the_grindr_lane().await;
+	for check in ["foregrounded", "launched", "state"] {
+		let device = FakeDevice::new();
+		let (helper, since) = renewing_since(&device).await;
+		receive(&device, &helper.later(2, None).unwrap()).await;
+		let due = since + LOOKUP_INTERVAL_SECONDS;
+		missing(&device, true);
+		let before = pairing_stored(&device);
+		assert_eq!(gone_at(&device, due).await, 0);
+		assert_eq!(device.last_published(), Some(HelperState::Missing));
+		for _ in 0..2 {
+			foregrounded(&device).await;
+			assert_eq!(device.last_published(), Some(HelperState::Missing));
+		}
+		missing(&device, false);
+		match check {
+			"foregrounded" => foregrounded(&device).await,
+			"launched" => launched(&device).await,
+			_ => {
+				state(&device).await;
+			}
+		}
+		assert_eq!(
+			device.last_published(),
+			Some(HelperState::Paired),
+			"{check}"
+		);
+		assert!(!device.ledger().helper_missing(), "{check}");
+		assert_eq!(pairing_stored(&device), before, "{check}");
+		missing(&device, true);
+		assert_eq!(state(&device).await, HelperState::Paired, "{check}");
+		missing(&device, false);
+		let next = due + LOOKUP_INTERVAL_SECONDS;
+		assert_eq!(gone_at(&device, next).await, 1, "{check}");
+	}
+}
+
+#[tokio::test]
+async fn turning_off_works_while_the_helper_is_missing() {
+	let _lane = alone_in_the_grindr_lane().await;
+	let device = FakeDevice::new();
+	paired_and_registered(&device);
+	missing(&device, true);
+	gone_at(&device, NOW).await;
+	assert_eq!(state(&device).await, HelperState::Missing);
+	device.0.script.answer_unenroll(Ok(()));
+	assert_eq!(turn_off(&device).await.unwrap(), HelperState::NotInstalled);
+	assert_eq!(view(&device), HelperView::Off);
+	assert!(!device.ledger().helper_missing());
+	assert!(!device.relay().ledger.paired());
+	assert_eq!(device.0.script.unenrolled(), [helper_record()]);
+	assert_eq!(
+		sent_paths(&device),
+		["DELETE /v3/push-tokens/fid%3AAPA91bX"]
+	);
+	assert!(device.relay().ledger.orphaned_records().is_empty());
+}
+
+async fn asked_to_pair_again(device: &FakeDevice) {
+	let (_, since) = renewing_since(device).await;
+	gone_at(device, since + 23 * HOUR).await;
+	gone_at(device, since + DAY).await;
+	assert_eq!(view(device), HelperView::PairAgain);
+}
+
+#[tokio::test]
+async fn pairing_again_while_the_helper_is_missing_says_so_and_touches_nothing()
+{
+	let _lane = alone_in_the_grindr_lane().await;
+	let device = FakeDevice::new();
+	asked_to_pair_again(&device).await;
+	let before = (pairing_stored(&device), open_attempts(&device));
+	missing(&device, true);
+	assert_eq!(state(&device).await, HelperState::PairAgain);
+	assert_eq!(turn_on(&device).await.unwrap(), HelperState::Missing);
+	assert_eq!((pairing_stored(&device), open_attempts(&device)), before);
+	assert!(nothing_was_torn_down(&device));
+	foregrounded(&device).await;
+	assert_eq!(device.last_published(), Some(HelperState::Missing));
+	missing(&device, false);
+	assert_eq!(state(&device).await, HelperState::PairAgain);
+	assert_eq!(turn_on(&device).await.unwrap(), HelperState::Pairing);
+	assert_eq!(open_attempts(&device), before.1 + 1);
+}
+
+#[tokio::test]
+async fn pairing_again_says_so_when_the_missing_helper_cannot_be_recorded() {
+	let _lane = alone_in_the_grindr_lane().await;
+	let device = FakeDevice::new();
+	asked_to_pair_again(&device).await;
+	missing(&device, true);
+	device.0.store_fails.store(true, Ordering::SeqCst);
+	assert!(matches!(
+		turn_on(&device).await,
+		Err(AppError::Push(AppPushError::Failed))
+	));
+	device.0.store_fails.store(false, Ordering::SeqCst);
+	assert_eq!(state(&device).await, HelperState::PairAgain);
+}
+
+#[tokio::test]
+async fn turning_on_while_the_helper_is_missing_notes_nothing_unless_it_pairs_again(
+) {
+	let _lane = alone_in_the_grindr_lane().await;
+	let off = FakeDevice::new();
+	missing(&off, true);
+	assert_eq!(turn_on(&off).await.unwrap(), HelperState::NotInstalled);
+	assert_eq!(off.ledger(), HelperLedger::new());
+	let stopped = FakeDevice::new();
+	paired_and_registered(&stopped);
+	stopped.0.script.answer_lookup(Err(PushError::Verification(
+		VerificationFailure::KeysMismatch,
+	)));
+	foregrounded(&stopped).await;
+	missing(&stopped, true);
+	assert_eq!(turn_on(&stopped).await.unwrap(), HelperState::Stopped);
+	assert!(!stopped.ledger().helper_missing());
+	let signed_out = FakeDevice::new();
+	signed_out.sign_in(None);
+	missing(&signed_out, true);
+	assert_eq!(
+		turn_on(&signed_out).await.unwrap(),
+		HelperState::NotInstalled
+	);
+}
+
+#[tokio::test]
+async fn a_helper_that_goes_missing_as_its_pair_link_opens_is_shown_only_for_a_pairing(
+) {
+	let _lane = alone_in_the_grindr_lane().await;
+	for (gone, front, first_shown, again_shown) in [
+		(true, true, HelperState::NotInstalled, HelperState::Missing),
+		(
+			true,
+			false,
+			HelperState::NotInstalled,
+			HelperState::PairAgain,
+		),
+		(false, false, HelperState::Off, HelperState::PairAgain),
+	] {
+		let first = FakeDevice::new();
+		first.0.goes_missing.store(gone, Ordering::SeqCst);
+		in_front(&first, front);
+		assert_eq!(turn_on(&first).await.unwrap(), first_shown);
+		assert_eq!(first.ledger(), HelperLedger::new());
+		let again = FakeDevice::new();
+		asked_to_pair_again(&again).await;
+		again.0.goes_missing.store(gone, Ordering::SeqCst);
+		in_front(&again, front);
+		assert_eq!(turn_on(&again).await.unwrap(), again_shown);
+		assert_eq!(
+			again.ledger().helper_missing(),
+			again_shown == HelperState::Missing
+		);
+	}
+}
+
+#[tokio::test]
+async fn a_stop_is_shown_although_the_helper_is_missing() {
+	let _lane = alone_in_the_grindr_lane().await;
+	for (failure, shown) in [
+		(VerificationFailure::KeysBinding, HelperState::Stopped),
+		(VerificationFailure::DigestNotAllowed, HelperState::Outdated),
+	] {
+		let device = FakeDevice::new();
+		paired_and_registered(&device);
+		missing(&device, true);
+		gone_at(&device, NOW).await;
+		assert_eq!(device.last_published(), Some(HelperState::Missing));
+		device
+			.0
+			.now
+			.store(NOW + LOOKUP_INTERVAL_SECONDS, Ordering::SeqCst);
+		device
+			.0
+			.script
+			.answer_lookup(Err(PushError::Verification(failure)));
+		foregrounded(&device).await;
+		assert_eq!(device.last_published(), Some(shown));
+	}
+}
+
+#[tokio::test]
+async fn damage_is_found_although_the_helper_is_missing() {
+	let _lane = alone_in_the_grindr_lane().await;
+	let device = FakeDevice::new();
+	paired_and_registered(&device);
+	missing(&device, true);
+	gone_at(&device, NOW).await;
+	assert_eq!(device.last_published(), Some(HelperState::Missing));
+	device.0.shelf.damage();
+	foregrounded(&device).await;
+	assert_eq!(device.last_published(), Some(HelperState::Damaged));
+}
+
+#[tokio::test]
+async fn signing_out_while_the_helper_is_missing_leaves_none_of_it() {
+	let _lane = alone_in_the_grindr_lane().await;
+	let device = FakeDevice::new();
+	paired_and_registered(&device);
+	missing(&device, true);
+	gone_at(&device, NOW).await;
+	device.0.script.answer_unenroll(Ok(()));
+	released(&device, Some(PROFILE)).await;
+	assert!(device.0.ledgers.lock().unwrap().is_empty());
+	assert_eq!(state(&device).await, HelperState::NotInstalled);
+}
+
+#[tokio::test]
+async fn an_answered_lookup_leaves_a_missing_helper_shown_until_it_is_back() {
+	let _lane = alone_in_the_grindr_lane().await;
+	let device = FakeDevice::new();
+	paired_and_registered(&device);
+	missing(&device, true);
+	gone_at(&device, NOW).await;
+	device
+		.0
+		.now
+		.store(NOW + LOOKUP_INTERVAL_SECONDS, Ordering::SeqCst);
+	device
+		.0
+		.script
+		.answer_lookup(Ok(Registration::Ready(FCM_TOKEN.to_owned())));
+	foregrounded(&device).await;
+	assert_eq!(device.last_published(), Some(HelperState::Missing));
+	missing(&device, false);
+	foregrounded(&device).await;
+	assert_eq!(device.last_published(), Some(HelperState::Paired));
+}

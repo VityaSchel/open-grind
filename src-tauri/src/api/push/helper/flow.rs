@@ -21,6 +21,7 @@ use super::relay::{
 };
 use super::rules::{
 	helper_record, helper_server, lookup_answer, state_of, Availability,
+	Opening,
 };
 use super::tokens::detached;
 use super::HelperState;
@@ -72,7 +73,11 @@ async fn turning_on<D: Device>(device: &D) -> Result<TokenWaits, AppError> {
 	let Reach::Ready(relay) = reach(device) else {
 		return Ok(waits);
 	};
-	if !device.helper_installed().await || !relay.kill_switch.settled() {
+	if !device.helper_installed().await {
+		note_helper_missing_for_pair_again(device, relay)?;
+		return Ok(waits);
+	}
+	if !relay.kill_switch.settled() {
 		return Ok(waits);
 	}
 	let server = helper_server(&device.push_server()).ok_or_else(failed)?;
@@ -83,11 +88,30 @@ async fn turning_on<D: Device>(device: &D) -> Result<TokenWaits, AppError> {
 		.turn_on(server, None, relay.kill_switch)
 		.map_err(|_| failed())?;
 	stored(device, &profile_id, &ledger)?;
-	if !execute(device, relay, effects, &mut waits).await {
+	let opening = execute(device, relay, effects, &mut waits).await;
+	if opening != Opening::Opened {
 		ledger.cancel();
+		ledger.note_helper_missing(opening == Opening::HelperMissing);
 		stored(device, &profile_id, &ledger)?;
 	}
 	Ok(waits)
+}
+
+fn note_helper_missing_for_pair_again<D: Device>(
+	device: &D,
+	relay: &Relay<D>,
+) -> Result<(), AppError> {
+	let Some(profile_id) = device.signed_in_profile() else {
+		return Ok(());
+	};
+	let Some(mut ledger) = loaded(device, relay, &profile_id) else {
+		return Ok(());
+	};
+	if ledger.view() != HelperView::PairAgain {
+		return Ok(());
+	}
+	ledger.note_helper_missing(true);
+	stored(device, &profile_id, &ledger)
 }
 
 pub(super) async fn cancel<D: Device>(
@@ -315,6 +339,7 @@ async fn look_up<D: Device>(
 	if !signed_in_as(device, profile_id) {
 		return;
 	}
+	let before = ledger.clone();
 	let Ok(effects) = ledger.after_lookup(
 		answer,
 		relay.kill_switch,
@@ -326,7 +351,14 @@ async fn look_up<D: Device>(
 	if !kept(device, profile_id, &ledger) {
 		return;
 	}
-	execute(device, relay, effects, waits).await;
+	let opening = execute(device, relay, effects, waits).await;
+	if opening != Opening::Opened {
+		ledger.renewal_not_opened(&before);
+		if opening == Opening::HelperMissing {
+			ledger.note_helper_missing(true);
+		}
+		kept(device, profile_id, &ledger);
+	}
 }
 
 pub(super) fn stop_on<S: Store, D: Shutdown>(
@@ -600,8 +632,8 @@ async fn execute<D: Device>(
 	relay: &'static Relay<D>,
 	effects: Vec<Effect>,
 	waits: &mut TokenWaits,
-) -> bool {
-	let mut every_link_opened = true;
+) -> Opening {
+	let mut opening = Opening::Opened;
 	for effect in effects {
 		match effect {
 			Effect::GrindrToken(change) => {
@@ -611,15 +643,14 @@ async fn execute<D: Device>(
 				unenroll_now(relay, enrollment).await;
 			}
 			Effect::Open(link) => {
-				let opened = device.open(link).await;
-				every_link_opened &= opened;
+				opening = device.open(link).await;
 			}
 			Effect::StoppedNotice => device.notify(Notice::Stopped),
 			Effect::OutdatedNotice => device.notify(Notice::Outdated),
 			Effect::DamagedNotice => device.notify(Notice::Damaged),
 		}
 	}
-	every_link_opened
+	opening
 }
 
 async fn published<D: Device>(device: &D) -> HelperState {
@@ -627,13 +658,17 @@ async fn published<D: Device>(device: &D) -> HelperState {
 		Reach::NotApplicable => Availability::NotApplicable,
 		Reach::Unavailable => Availability::Unavailable,
 		Reach::Ready(relay) => {
+			let installed = device.helper_installed().await;
 			let ledger = match device.signed_in_profile() {
-				Some(profile_id) => noticed(device, relay, &profile_id),
+				Some(profile_id) => {
+					rechecked(device, relay, &profile_id, installed)
+				}
 				None => Some(HelperLedger::new()),
 			};
 			match ledger {
 				Some(ledger) => Availability::Available {
-					installed: device.helper_installed().await,
+					installed,
+					missing: ledger.helper_missing(),
 					view: ledger.view(),
 				},
 				None => Availability::Unavailable,
@@ -643,6 +678,20 @@ async fn published<D: Device>(device: &D) -> HelperState {
 	let state = state_of(availability);
 	device.publish(state);
 	state
+}
+
+fn rechecked<D: Device>(
+	device: &D,
+	relay: &Relay<D>,
+	profile_id: &str,
+	installed: bool,
+) -> Option<HelperLedger> {
+	let mut ledger = noticed(device, relay, profile_id)?;
+	if installed && ledger.helper_missing() {
+		ledger.note_helper_missing(false);
+		kept(device, profile_id, &ledger);
+	}
+	Some(ledger)
 }
 
 fn loaded<D: Device>(

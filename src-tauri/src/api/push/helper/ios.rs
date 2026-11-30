@@ -11,7 +11,8 @@ use objc2_foundation::{
 	NSBundle, NSDictionary, NSString, NSUserDefaults, NSURL,
 };
 use objc2_ui_kit::{
-	UIApplication, UIApplicationWillEnterForegroundNotification,
+	UIApplication, UIApplicationState,
+	UIApplicationWillEnterForegroundNotification,
 };
 use push_client::{PushClient, ServerConfig};
 use push_helper_link::{HelperLedger, SealedLink, SetupId, HELPER_SCHEME};
@@ -26,7 +27,9 @@ use super::relay::{
 	Device, HelperKillSwitch, HelperShutdown, Home, LoadFailure, Notice,
 	Releasing,
 };
-use super::rules::{is_helper_answer, is_self_signed};
+use super::rules::{
+	is_helper_answer, is_self_signed, opening, Attempt, Opening,
+};
 use super::tokens::{
 	Account, GrindrCalls, GrindrRegistry, Spawner, TokenRequest,
 };
@@ -252,19 +255,17 @@ impl Device for IosDevice {
 	fn helper_installed(&self) -> impl Future<Output = bool> + Send {
 		let (sender, receiver) = oneshot::channel();
 		on_main_thread(&self.app, MAIN_THREAD_TAG, move |mtm| {
-			sender
-				.send(can_open(mtm, &format!("{HELPER_SCHEME}://")))
-				.ok();
+			sender.send(helper_can_be_opened(mtm)).ok();
 		});
 		async move { receiver.await.unwrap_or(false) }
 	}
 
-	fn open(&self, link: SealedLink) -> impl Future<Output = bool> + Send {
+	fn open(&self, link: SealedLink) -> impl Future<Output = Opening> + Send {
 		let (sender, receiver) = oneshot::channel();
 		on_main_thread(&self.app, MAIN_THREAD_TAG, move |mtm| {
 			open_url(mtm, link.as_str(), sender);
 		});
-		async move { receiver.await.unwrap_or(false) }
+		async move { receiver.await.unwrap_or(Opening::Failed) }
 	}
 
 	fn notify(&self, notice: Notice) {
@@ -435,30 +436,42 @@ fn entry_name(profile_id: &str) -> String {
 	format!("{LEDGER_ENTRY_PREFIX}{profile_id}")
 }
 
-fn can_open(mtm: MainThreadMarker, url: &str) -> bool {
-	NSURL::URLWithString(&NSString::from_str(url)).is_some_and(|url| {
+fn helper_can_be_opened(mtm: MainThreadMarker) -> bool {
+	let url = format!("{HELPER_SCHEME}://");
+	NSURL::URLWithString(&NSString::from_str(&url)).is_some_and(|url| {
 		UIApplication::sharedApplication(mtm).canOpenURL(&url)
 	})
 }
 
-fn open_url(mtm: MainThreadMarker, url: &str, sender: oneshot::Sender<bool>) {
+fn open_url(
+	mtm: MainThreadMarker,
+	url: &str,
+	sender: oneshot::Sender<Opening>,
+) {
 	let Some(url) = NSURL::URLWithString(&NSString::from_str(url)) else {
-		sender.send(false).ok();
+		sender.send(Opening::Failed).ok();
 		return;
 	};
+	let application = UIApplication::sharedApplication(mtm);
+	let in_front = application.applicationState() == UIApplicationState::Active;
 	let pending = Cell::new(Some(sender));
 	let completion = RcBlock::new(move |opened: Bool| {
 		if let Some(sender) = pending.take() {
-			sender.send(opened.as_bool()).ok();
+			let attempt = Attempt {
+				opened: opened.as_bool(),
+				in_front,
+				installed: MainThreadMarker::new()
+					.is_none_or(helper_can_be_opened),
+			};
+			sender.send(opening(attempt)).ok();
 		}
 	});
 	let options = NSDictionary::<NSString, AnyObject>::new();
 	unsafe {
-		UIApplication::sharedApplication(mtm)
-			.openURL_options_completionHandler(
-				&url,
-				&options,
-				Some(&completion),
-			);
+		application.openURL_options_completionHandler(
+			&url,
+			&options,
+			Some(&completion),
+		);
 	}
 }

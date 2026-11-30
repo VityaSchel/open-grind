@@ -234,6 +234,7 @@
 			"off": "Get instant notifications through Open Grind Notifications",
 			"pairing": "Waiting for Open Grind Notifications",
 			"paired": "Delivered by Open Grind Notifications",
+			"missing": "Open Grind Notifications isn’t installed",
 			"actions": {
 				"turnOn": "Turn on",
 				"turnOff": "Turn off",

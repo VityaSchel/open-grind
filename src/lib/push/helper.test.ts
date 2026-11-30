@@ -27,6 +27,7 @@ const STATES = [
 	"pairing",
 	"paired",
 	"pairAgain",
+	"missing",
 	"stopped",
 	"outdated",
 	"damaged",

@@ -285,6 +285,10 @@ impl HelperPairing {
 		Ok(ForegroundStep::Open(link))
 	}
 
+	pub fn renewal_not_opened(&mut self, before: &HelperPairing) {
+		self.status = before.status.clone();
+	}
+
 	pub fn template(
 		&mut self,
 		template: &NotificationTemplate,

@@ -1050,6 +1050,7 @@ export interface Messages {
 	"settings.notifications.helper.actions.turnOff": undefined;
 	"settings.notifications.helper.actions.turnOn": undefined;
 	"settings.notifications.helper.actions.turnOnAgain": undefined;
+	"settings.notifications.helper.missing": undefined;
 	"settings.notifications.helper.notInstalled": undefined;
 	"settings.notifications.helper.off": undefined;
 	"settings.notifications.helper.paired": undefined;

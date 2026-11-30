@@ -22,6 +22,7 @@ const helperStateSchema = z.enum([
 	"pairing",
 	"paired",
 	"pairAgain",
+	"missing",
 	"stopped",
 	"outdated",
 	"damaged",

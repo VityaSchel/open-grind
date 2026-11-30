@@ -21,6 +21,7 @@ use tokio::sync::watch;
 use super::relay::{
 	Device, HelperKillSwitch, HelperShutdown, Home, LoadFailure, Notice, Relay,
 };
+use super::rules::{opening, Attempt, Opening};
 use super::tokens::{
 	Account, GrindrCalls, GrindrRegistry, Spawner, TokenRequest,
 };
@@ -519,6 +520,9 @@ pub(super) struct Phone {
 	started: tokio::time::Instant,
 	pub(super) ledgers: Mutex<HashMap<String, HelperLedger>>,
 	pub(super) installed: AtomicBool,
+	pub(super) in_front: AtomicBool,
+	pub(super) goes_missing: AtomicBool,
+	pub(super) open_attempts: AtomicUsize,
 	pub(super) opened: Mutex<Vec<SealedLink>>,
 	pub(super) notices: Mutex<Vec<Notice>>,
 	pub(super) published: Mutex<Vec<HelperState>>,
@@ -560,6 +564,9 @@ impl FakeDevice {
 			started: tokio::time::Instant::now(),
 			ledgers: Mutex::new(HashMap::new()),
 			installed: AtomicBool::new(true),
+			in_front: AtomicBool::new(true),
+			goes_missing: AtomicBool::new(false),
+			open_attempts: AtomicUsize::new(0),
 			opened: Mutex::new(Vec::new()),
 			notices: Mutex::new(Vec::new()),
 			published: Mutex::new(Vec::new()),
@@ -746,9 +753,22 @@ impl Device for FakeDevice {
 		ready(self.0.installed.load(Ordering::SeqCst))
 	}
 
-	fn open(&self, link: SealedLink) -> impl Future<Output = bool> + Send {
-		locked(&self.0.opened).push(link);
-		ready(true)
+	fn open(&self, link: SealedLink) -> impl Future<Output = Opening> + Send {
+		self.0.open_attempts.fetch_add(1, Ordering::SeqCst);
+		if self.0.goes_missing.load(Ordering::SeqCst) {
+			self.0.installed.store(false, Ordering::SeqCst);
+		}
+		let installed = self.0.installed.load(Ordering::SeqCst);
+		let in_front = self.0.in_front.load(Ordering::SeqCst);
+		let opened = installed && in_front;
+		if opened {
+			locked(&self.0.opened).push(link);
+		}
+		ready(opening(Attempt {
+			opened,
+			in_front,
+			installed,
+		}))
 	}
 
 	fn notify(&self, notice: Notice) {
