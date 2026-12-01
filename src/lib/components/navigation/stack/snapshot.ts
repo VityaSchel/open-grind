@@ -34,6 +34,7 @@ const TRANSIENT_LAYERS = [
 	"page-stack-ghost",
 	"page-stack-dim",
 	"live-stack-dim",
+	"voice-recording-bar",
 ];
 const STACK_PANES = ["page-stack-pane", "live-stack-base", "live-stack-sheet"];
 const NAV_BAR = '[data-slot="navbar"]';

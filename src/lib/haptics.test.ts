@@ -66,6 +66,16 @@ describe("playHaptic", () => {
 		},
 	);
 
+	it("asks for the tap of a voice message", () => {
+		runningOn("android");
+
+		playHaptic("tap");
+
+		expect(invokeMock).toHaveBeenCalledExactlyOnceWith("play_haptic", {
+			kind: "tap",
+		});
+	});
+
 	it("stays quiet where nothing can be played", () => {
 		runningOn("windows");
 

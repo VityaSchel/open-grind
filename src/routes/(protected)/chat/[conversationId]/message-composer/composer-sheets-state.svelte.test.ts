@@ -17,6 +17,7 @@ function composerOf(conversationId: string): ComposerBinding {
 		context: () => ({
 			conversationId,
 			disabled: false,
+			recording: false,
 			sendMessages: () => {},
 		}),
 		focusTrigger: () => {},

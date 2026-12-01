@@ -3,6 +3,7 @@
 	import type { ComponentProps } from "svelte";
 	import type { ClassValue } from "svelte/elements";
 
+	import ModalPresence from "#lib/components/shared/ModalPresence.svelte";
 	import ScreenChromeCover from "#lib/components/shared/ScreenChromeCover.svelte";
 	import { focusOnOpen } from "#lib/components/ui/dialog/open-auto-focus.ts";
 	import { exemptToastsFromDismissal } from "#lib/util/toast-interaction.ts";
@@ -53,6 +54,7 @@
 		})}
 		{...restProps}
 	>
+		<ModalPresence />
 		<ScreenChromeCover />
 		{@render children?.()}
 	</AlertDialogPrimitive.Content>

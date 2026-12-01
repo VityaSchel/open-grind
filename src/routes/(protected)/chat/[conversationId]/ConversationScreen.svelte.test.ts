@@ -3,7 +3,8 @@
 import { cleanup, render } from "@testing-library/svelte";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
-const { conversation } = vi.hoisted(() => ({
+const { composer, conversation } = vi.hoisted(() => ({
+	composer: { props: { leaving: false } },
 	conversation: { profile: null as { name: string } | null },
 }));
 
@@ -42,14 +43,16 @@ vi.mock("./messages/ConversationMessages.svelte", () => ({
 	default: () => {},
 }));
 vi.mock("./message-composer/MessageComposer.svelte", () => ({
-	default: () => {},
+	default: (_anchor: unknown, props: typeof composer.props) => {
+		composer.props = props;
+	},
 }));
 
 import { resetPlatform, runningOn } from "#lib/test/platform.ts";
 import ConversationScreen from "./ConversationScreen.svelte";
 
 function openConversation({ leaving = false }: { leaving?: boolean } = {}) {
-	render(ConversationScreen, {
+	return render(ConversationScreen, {
 		props: { conversationId: "1:2", ourProfileId: 1, leaving },
 	});
 }
@@ -91,5 +94,16 @@ describe("ConversationScreen window title", () => {
 		openConversation({ leaving: true });
 
 		expect(document.title).toBe("Previous Page");
+	});
+});
+
+describe("ConversationScreen message composer", () => {
+	it("hears when the screen starts leaving", async () => {
+		const { rerender } = openConversation();
+		expect(composer.props.leaving).toBe(false);
+
+		await rerender({ leaving: true });
+
+		expect(composer.props.leaving).toBe(true);
 	});
 });

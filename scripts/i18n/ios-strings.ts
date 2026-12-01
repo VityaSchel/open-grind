@@ -108,11 +108,24 @@ export function renderPlistStrings({
 		.join("");
 }
 
+export const heldStrings = ({
+	plist,
+	manifest,
+}: {
+	plist: string;
+	manifest: IosManifest;
+}): IosManifest =>
+	new Map(
+		[...manifest].filter(([name]) => plist.includes(`<key>${name}</key>`)),
+	);
+
 export function withPlistStrings({
+	file,
 	plist,
 	manifest,
 	english,
 }: {
+	file: string;
 	plist: string;
 	manifest: IosManifest;
 	english: ReadonlyMap<string, string>;
@@ -125,7 +138,7 @@ export function withPlistStrings({
 		);
 		if (!entry.test(result)) {
 			errors.push(
-				`${IOS_INFO_PLIST}: has no <key>${name}</key> with a <string>; add one, and gen:i18n fills it with ${key}`,
+				`${file}: has no <key>${name}</key> with a <string>; add one, and gen:i18n fills it with ${key}`,
 			);
 			continue;
 		}

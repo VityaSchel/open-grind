@@ -1,6 +1,6 @@
 # Privacy Policy
 
-Effective date: 2026-11-19
+Effective date: 2026-11-30
 
 Open Grind Governance, an unregistered project represented by Viktor Shchelochkov, makes the Open Grind app and runs the servers below. Contact: [admin@opengrind.org](mailto:admin@opengrind.org)
 
@@ -10,7 +10,7 @@ For the features you use, the app sends data straight to these services over enc
 
 **Required:**
 
-- **Grindr**: everything you do on Grindr, including sign-in details, profile, photos, messages and location. [Policy](https://www.grindr.com/privacy-policy)
+- **Grindr**: everything you do on Grindr, including sign-in details, profile, photos, messages, voice messages and location. [Policy](https://www.grindr.com/privacy-policy)
 - **OpenStreetMap**: map tiles for the area shown. [Policy](https://osmfoundation.org/wiki/Privacy_Policy)
 
 **Optional:**
@@ -31,7 +31,7 @@ To stop sending data, turn the feature off or sign out. To delete data a service
 
 On iOS, a reinstall erases your session, and app data stays out of backups.
 
-The app's App Store privacy labels and privacy manifest list 12 data types as linked to you and used for app functionality, not for tracking. They describe what the app sends to Grindr, and to GIPHY for GIFs, to work. We receive none of it.
+The app's App Store privacy labels and privacy manifest list 13 data types as linked to you and used for app functionality, not for tracking. They describe what the app sends to Grindr, and to GIPHY for GIFs, to work. We receive none of it.
 
 ## Open Grind servers and websites
 

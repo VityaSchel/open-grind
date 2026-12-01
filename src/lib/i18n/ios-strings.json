@@ -1,3 +1,4 @@
 {
-	"NSLocationWhenInUseUsageDescription": "common.location.permissionReason"
+	"NSLocationWhenInUseUsageDescription": "common.location.permissionReason",
+	"NSMicrophoneUsageDescription": "common.microphone.permissionReason"
 }

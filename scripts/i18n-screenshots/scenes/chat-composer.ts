@@ -150,25 +150,6 @@ export const replyPreview: Scene = {
 	],
 };
 
-export const voiceMessage: Scene = {
-	platform: "phone",
-	demo: { inbox: PREVIEWS_INBOX },
-	views: [
-		{
-			id: "chat/composer/voice-unimplemented",
-			screen: "chat/conversation/quotes",
-			survivesLocaleSwitch: false,
-			drive: async (page) => {
-				await openConversation({ page, withId: QUOTES_ID });
-				await press(
-					page.getByRole("button", { name: "Record voice message" }),
-				);
-				await holdToast(page);
-			},
-		},
-	],
-};
-
 export const attachmentTabs: Scene = {
 	platform: "phone",
 	views: [

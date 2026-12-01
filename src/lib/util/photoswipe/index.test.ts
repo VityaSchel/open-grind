@@ -3,6 +3,7 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
 import type PhotoSwipeLightbox from "photoswipe/lightbox";
 
+import { modalShowing } from "#lib/platform/modal-presence.svelte.ts";
 import { isPhotoSwipeBusy, openLightbox } from ".";
 
 const PHOTO = {
@@ -52,6 +53,33 @@ describe("openLightbox", () => {
 		await vi.waitFor(() => expect(lightbox()?.pswp).toBeUndefined());
 		expect(onClosed).toHaveBeenCalledOnce();
 		expect(isPhotoSwipeBusy()).toBe(false);
+	});
+
+	it("counts as a modal from opening until the viewer has closed", async () => {
+		const { opening, lightbox } = openPhoto();
+		await opening;
+		expect(modalShowing()).toBe(false);
+		await vi.waitFor(() =>
+			expect(lightbox()?.pswp?.opener.isOpen).toBe(true),
+		);
+		expect(modalShowing()).toBe(true);
+
+		lightbox()?.pswp?.close();
+
+		await vi.waitFor(() => expect(lightbox()?.pswp).toBeUndefined());
+		expect(modalShowing()).toBe(false);
+	});
+
+	it("stops counting as a modal when an open viewer is torn down", async () => {
+		const { opening, controller, lightbox } = openPhoto();
+		await opening;
+		await vi.waitFor(() =>
+			expect(lightbox()?.pswp?.opener.isOpen).toBe(true),
+		);
+
+		controller.abort();
+
+		await vi.waitFor(() => expect(modalShowing()).toBe(false));
 	});
 
 	it("frees PhotoSwipe when called off before PhotoSwipe has loaded", async () => {

@@ -191,6 +191,19 @@ describe("snapshot sanitizing", () => {
 		}
 	});
 
+	it("leaves out a voice recording that is still fading away", () => {
+		const root = mountPane(
+			'<form><p>Message</p><div data-slot="voice-recording-bar">0:04,2</div></form>',
+		);
+
+		for (const snapshot of [
+			snapshotPane({ pane: root, path: "/chat" }),
+			snapshotScreen({ root, path: "/chat" }),
+		]) {
+			expect(snapshot.node.textContent).toBe("Message");
+		}
+	});
+
 	it("puts every stack pane it copied back at rest without its stack's handle", () => {
 		const root = mountPane(
 			'<div data-slot="live-stack-base" style="transform: translate3d(-33%, 0, 0); z-index: 10"></div><div data-slot="live-stack-sheet" style="transform: translate3d(40%, 0, 0); opacity: 0.5"></div>',

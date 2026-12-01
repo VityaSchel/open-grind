@@ -1,6 +1,7 @@
 <script lang="ts">
 	import { t } from "#lib/i18n/index.ts";
 	import { receiveKeyboardMedia } from "#lib/platform/keyboard-media.svelte.ts";
+	import { discardStagedMedia } from "#lib/platform/media-file.ts";
 	import { receiveMedia } from "#lib/platform/media-intake.svelte.ts";
 	import type { PickedMedia } from "#lib/platform/media-picker.ts";
 	import { getMessageComposerContext } from "../message-composer-context.svelte";
@@ -15,13 +16,20 @@
 		void offer.offer({ conversationId: composer().conversationId, media });
 	}
 
+	function refuse(media: PickedMedia[]) {
+		void discardStagedMedia(media);
+	}
+
 	receiveMedia(() =>
-		composer().disabled
+		composer().disabled || composer().recording
 			? null
 			: { label: t("chat.composer.dropToSend"), videos: true, receive },
 	);
 
-	receiveKeyboardMedia(() =>
-		composer().disabled ? null : (media) => receive([media]),
-	);
+	receiveKeyboardMedia(() => {
+		const { disabled, recording } = composer();
+		if (disabled) return null;
+		const take = recording ? refuse : receive;
+		return (media) => take([media]);
+	});
 </script>

@@ -3,6 +3,7 @@ import type { ClientInit, HandleClientError } from "@sveltejs/kit/hooks";
 import { startLanguage } from "#lib/platform/app-language.ts";
 import { currentPlatform } from "#lib/platform/os.ts";
 import { startRegionalSettings } from "#lib/platform/regional-settings.ts";
+import { cancelVoice } from "#lib/platform/voice-recorder.ts";
 import { ws } from "#lib/ws.svelte.ts";
 
 export const init: ClientInit = async () => {
@@ -11,6 +12,7 @@ export const init: ClientInit = async () => {
 			await import("#lib/demo/screenshot-hooks.ts");
 		installScreenshotHooks();
 	}
+	void cancelVoice(null).catch(console.error);
 	ws.connect();
 	await Promise.all([startRegionalSettings(), startLanguage()]);
 	switch (currentPlatform()) {

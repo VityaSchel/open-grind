@@ -10,6 +10,7 @@
 	import { type Snippet, untrack } from "svelte";
 
 	import { dismissOnBackGesture } from "#lib/platform/back-gesture-event.svelte.ts";
+	import { registerModal } from "#lib/platform/modal-presence.svelte.ts";
 	import { followViewportResizes } from "#lib/util/follow-viewport-resizes.ts";
 	import { safeAreaInsets } from "#lib/util/safe-area.ts";
 
@@ -55,6 +56,8 @@
 		active: () => true,
 		dismiss: () => contextMenuDialog?.close(),
 	});
+
+	$effect(registerModal);
 
 	function safeAreaPadding() {
 		const { top, right, bottom, left } = safeAreaInsets();

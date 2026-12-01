@@ -7,6 +7,10 @@
 		"reason": "Only shown when sending throws right away, and sending only queues the message: a failed send shows “Not sent” on the message instead.",
 		"explanation": "Error toast for a chat message that couldn’t be sent; today a message that fails to send shows “Not sent” on it instead, so this toast never appears."
 	},
+	"chat.composer.voiceMessage.a11y.stopped": {
+		"reason": "Only announced in the visually hidden status region of the message composer when a voice recording ends, so no screenshot shows it.",
+		"explanation": "Screen reader announcement when recording a voice message ends, whether it was sent, canceled or lost; it is only read aloud, so no screenshot shows it."
+	},
 	"chat.notification.*": {
 		"reason": "Only in the system notifications that the desktop and Android builds show for chat messages, which the system draws outside the page, so no page screenshot shows them.",
 		"explanation": "Body of the system notification that the desktop and Android apps show for a new chat message, under the sender’s name; the system draws it outside the app, so no screenshot shows it; the sender’s gender is unknown, so prefer wording without grammatical gender."
@@ -46,6 +50,10 @@
 	"common.media.slots.a11y.reorderHint": {
 		"reason": "Only in the hidden element that aria-describedby points each reorderable tile to, so no screenshot shows it.",
 		"explanation": "Screen reader hint read with each photo or video tile in Edit Profile and the album editor, telling how to move the tile with the keyboard; it is only read aloud, so no screenshot shows it."
+	},
+	"common.microphone.permissionReason": {
+		"reason": "Only in the microphone permission prompt that iOS and macOS draw over the app, so no page screenshot shows it.",
+		"explanation": "Reason that iOS and macOS show in their prompt when Open Grind first asks for your microphone; the system draws the prompt over the app, so no screenshot shows it."
 	},
 	"feedback.appError.contentTooLarge": {
 		"reason": "Only sign-in and Try Again failure toasts show this message, and neither command fails with this error. Only file uploads do, and upload screens show feedback.appError.overLimit for it instead.",

@@ -21,7 +21,10 @@
 	import MessagesListSkeleton from "./MessagesListSkeleton.svelte";
 	import ScrollToBottomButton from "./ScrollToBottomButton.svelte";
 
-	let { composerHeight }: { composerHeight: number } = $props();
+	let {
+		composerHeight,
+		lockHintShowing,
+	}: { composerHeight: number; lockHintShowing: boolean } = $props();
 
 	const conversationState = $derived(getConversationState()());
 
@@ -332,7 +335,7 @@
 			oninsetchange={retargetRestScroll}
 		/>
 		<div class="contents" style:--composer-height="{composerHeight}px">
-			{#if !atFloor}
+			{#if !atFloor && !lockHintShowing}
 				<ScrollToBottomButton
 					{seenMessageIds}
 					onclick={() => void scrollToRest(preferredScrollBehavior())}
