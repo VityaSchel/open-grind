@@ -8,6 +8,7 @@ import org.junit.Test
 import org.opengrind.push.MemoryPreferences
 import org.opengrind.push.RelayBreak
 import org.opengrind.push.RelayOutcome
+import org.opengrind.push.RelayStop
 import org.opengrind.push.relay.FakeServer.Companion.failed
 import org.opengrind.push.relay.FakeServer.Companion.ready
 import org.opengrind.push.relay.FakeServer.Companion.retry
@@ -149,6 +150,29 @@ class RelayMaintenanceTest {
 		assertEquals(listOf("check", "lookup"), server.calls)
 		assertEquals("id:t1", ledger.fcmToken())
 		assertEquals(null, ledger.broken())
+	}
+
+	@Test
+	fun `a token is not adopted by a pairing that broke, was torn down, stopped or was replaced during the lookup`() {
+		val undoing = listOf<() -> Unit>(
+			{ ledger.markBroken(RelayBreak.DistributorGone, "relay-a") },
+			{ ledger.endpointChanged("relay-a", newEndpoint) },
+			{ ledger.retire() },
+			{ ledger.beginStop(RelayStop.Unverified) },
+			{ bench.pair("relay-b", token = "id:t0") },
+		)
+		for (undo in undoing) {
+			bench.pair("relay-a", token = "id:t0")
+			server.lookup = {
+				undo()
+				ready("id:t1")
+			}
+			assertEquals(Upkeep.Done, maintenance.check(force = true))
+			assertEquals("id:t0", ledger.fcmToken())
+			ledger.forget()
+			ledger.endStop()
+			ledger.takeStop()
+		}
 	}
 
 	@Test

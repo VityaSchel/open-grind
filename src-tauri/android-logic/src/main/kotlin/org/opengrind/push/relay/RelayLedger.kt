@@ -19,6 +19,20 @@ class RelayLedger(
 
 	fun vapidKey(): String? = synchronized(lock) { store.string(VAPID_KEY) }
 
+	fun candidate(): RelayKey? = synchronized(lock) { store.string(CANDIDATE)?.let(RelayKey::ofHex) }
+
+	fun proofKeys(): Set<RelayKey> = synchronized(lock) { setOfNotNull(relayKey(), candidate()) }
+
+	fun liveUnder(keys: ServerKeys): LiveUnder = synchronized(lock) {
+		val vapidKey = vapidKey()
+		when {
+			vapidKey != null && keys.vapidKey != vapidKey -> LiveUnder.OtherVapidKey
+			keys.relayKey == relayKey() -> LiveUnder.Pinned
+			vapidKey != null && keys.relayKey == candidate() -> LiveUnder.Candidate
+			else -> LiveUnder.OtherRelayKey
+		}
+	}
+
 	fun paired(): Boolean = synchronized(lock) { instance() != null && relayKey() != null }
 
 	fun broken(): RelayBreak? =
@@ -71,6 +85,7 @@ class RelayLedger(
 				putString(INSTANCE, commitment.instance)
 				putString(RELAY_KEY, commitment.relayKeyHex)
 				putString(VAPID_KEY, commitment.vapidKey)
+				remove(CANDIDATE)
 				putString(PROFILE_ID, commitment.profileId)
 				if (commitment.fcmToken == null) remove(FCM_TOKEN) else putString(FCM_TOKEN, commitment.fcmToken)
 				remove(DELETED_TOKEN)
@@ -147,24 +162,30 @@ class RelayLedger(
 		}
 	}
 
-	fun endpointMoved(instance: String, moved: RelayEnrollment, fcmToken: String?): Boolean {
+	fun endpointMoved(
+		instance: String,
+		moved: RelayEnrollment,
+		fcmToken: String?,
+		repinned: RelayKey? = null,
+	): Boolean {
 		synchronized(lock) {
 			if (store.string(INSTANCE) != instance || broken() != RelayBreak.EndpointChanged) return false
 			if (nextEnrollment() != moved) return false
+			if (repinned != null && repinned != candidate()) return false
 			store.edit {
 				enrolledAt(moved)
-				if (fcmToken != null) replaceToken(fcmToken)
+				if (fcmToken != null) {
+					replaceToken(fcmToken)
+					if (repinned != null) pin(repinned)
+				}
 			}
 			return true
 		}
 	}
 
-	fun adoptToken(instance: String, fcmToken: String): Boolean {
-		synchronized(lock) {
-			if (store.string(INSTANCE) != instance || store.string(FCM_TOKEN) == fcmToken) return false
-			store.edit { replaceToken(fcmToken) }
-			return true
-		}
+	fun adoptToken(target: RelayTarget, fcmToken: String, repinned: RelayKey? = null): Boolean = synchronized(lock) {
+		val adopted = repinned == null && store.string(FCM_TOKEN) == fcmToken
+		!adopted && reenrolled(target, fcmToken, proofTs = null, repinned = repinned)
 	}
 
 	fun seen(signatureHex: String): Boolean = synchronized(lock) { signatureHex in seenRing() }
@@ -270,11 +291,28 @@ class RelayLedger(
 		owns(target) && BROKEN !in store && RETIRING !in store && UNFINISHED_STOP !in store
 	}
 
-	fun reenrolled(target: RelayTarget, fcmToken: String, proofTs: Long?): Boolean {
+	fun nominate(target: RelayTarget, candidate: RelayKey): Boolean {
 		synchronized(lock) {
 			if (!serves(target)) return false
+			if (candidate() != candidate) store.edit { putString(CANDIDATE, candidate.hex) }
+			return true
+		}
+	}
+
+	fun dropCandidate(target: RelayTarget, unless: RelayKey) {
+		synchronized(lock) {
+			if (!serves(target) || CANDIDATE !in store || candidate() == unless) return
+			store.edit { remove(CANDIDATE) }
+		}
+	}
+
+	fun reenrolled(target: RelayTarget, fcmToken: String, proofTs: Long?, repinned: RelayKey? = null): Boolean {
+		synchronized(lock) {
+			if (!serves(target)) return false
+			if (repinned != null && repinned != candidate()) return false
 			store.edit {
 				replaceToken(fcmToken)
+				if (repinned != null) pin(repinned)
 				if (proofTs != null) {
 					val last = store.long(LAST_RESYNC_TS, fallback = 0L)
 					putLong(LAST_RESYNC_TS, maxOf(last, clampedResyncTs(proofTs, nowSeconds())))
@@ -470,6 +508,11 @@ class RelayLedger(
 		putStrings(PENDING_DELETE, store.strings(PENDING_DELETE) + setOfNotNull(undeleted) - fcmToken)
 	}
 
+	private fun PreferenceEdit.pin(candidate: RelayKey) {
+		putString(RELAY_KEY, candidate.hex)
+		remove(CANDIDATE)
+	}
+
 	private fun owns(target: RelayTarget): Boolean =
 		store.string(INSTANCE) == target.instance &&
 			store.string(PROFILE_ID) == target.profileId &&
@@ -503,6 +546,7 @@ class RelayLedger(
 		const val INSTANCE = "instance"
 		const val RELAY_KEY = "relay_key"
 		const val VAPID_KEY = "vapid_key"
+		const val CANDIDATE = "candidate_relay_key"
 		const val PROFILE_ID = "profile_id"
 		const val FCM_TOKEN = "fcm_token"
 		const val DELETED_TOKEN = "deleted_token"

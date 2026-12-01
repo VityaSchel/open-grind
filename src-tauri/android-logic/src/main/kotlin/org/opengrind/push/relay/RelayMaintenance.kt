@@ -73,7 +73,7 @@ class RelayMaintenance(
 		val reply = server.lookup(enrollment.record)
 		when (reply.outcome) {
 			ServerOutcome.Done -> when (reply.state) {
-				RecordState.Ready -> reply.fcmToken?.let { ledger.adoptToken(instance, it) }
+				RecordState.Ready -> reply.fcmToken?.let { token -> served(enrollment)?.let { ledger.adoptToken(it, token) } }
 				RecordState.Rejected -> ledger.markBroken(RelayBreak.RecordGone, instance)
 				RecordState.Registering, null -> Unit
 			}
@@ -86,6 +86,8 @@ class RelayMaintenance(
 		}
 		return Upkeep.Done
 	}
+
+	private fun served(enrollment: RelayEnrollment): RelayTarget? = ledger.target()?.takeIf { it.enrollment == enrollment }
 
 	private fun putOff(outcome: ServerOutcome): Upkeep {
 		val askedSeconds = (outcome as? ServerOutcome.Retry)?.afterMs?.let { it / MS_PER_SECOND } ?: 0L
