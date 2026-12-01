@@ -29,7 +29,7 @@ class RelayMaintenance(
 			return Upkeep.Done
 		}
 		waits.proofKeys = ledger.proofKeys()
-		return when (val moved = RelayEnroller(server, waits).move(current, next, refusal())) {
+		return when (val moved = RelayEnroller(server, waits).move(current, next, refusal(instance))) {
 			is Enrolled.Ready -> {
 				val candidate = ledger.candidate()?.takeIf { it == moved.keys?.relayKey }
 				ledger.endpointMoved(instance, next, moved.fcmToken, repinned = candidate)
@@ -70,9 +70,15 @@ class RelayMaintenance(
 		return if (retry) RelayOutcome.Failed else RelayOutcome.Done
 	}
 
-	private fun refusal(): ((ServerKeys) -> ServerOutcome?)? {
+	private fun refusal(instance: String): ((ServerKeys) -> ServerOutcome?)? {
 		if (!server.attested) return null
-		return { keys -> ServerOutcome.KeysChanged.takeIf { ledger.liveUnder(keys).broken != null } }
+		return { keys ->
+			when {
+				ledger.vapidKeyDiffers(instance, keys, gone = false) -> ServerOutcome.Retry(afterMs = null)
+				ledger.liveUnder(keys).broken != null -> ServerOutcome.KeysChanged
+				else -> null
+			}
+		}
 	}
 
 	private fun recorded(checked: Upkeep): Upkeep {
@@ -106,6 +112,8 @@ class RelayMaintenance(
 	private fun lookedUpUnder(instance: String): Upkeep {
 		val enrollment = ledger.enrollment() ?: return Upkeep.Done
 		val reply = server.lookup(enrollment.record)
+		val gone = reply.outcome == ServerOutcome.Gone
+		if (reply.answeredUnder?.let { ledger.vapidKeyDiffers(instance, it, gone) } == true) return Upkeep.Done
 		val under = reply.keys?.let(ledger::liveUnder)
 		if (reply.outcome == ServerOutcome.Done && under == LiveUnder.Pinned) {
 			ledger.clearBreak(instance, RelayBreak.RelayKeyChanged)

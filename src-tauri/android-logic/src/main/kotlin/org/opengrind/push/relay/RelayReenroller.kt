@@ -25,6 +25,9 @@ class RelayReenroller(
 		val target = ledger.target() ?: return unserved()
 		val calls = WantedCalls(server) { wanted(target) }
 		val reply = calls.lookup(target.enrollment.record)
+		val keys = reply.answeredUnder.takeIf { server.attested }
+		val gone = reply.outcome == ServerOutcome.Gone
+		if (keys != null && ledger.vapidKeyDiffers(target.instance, keys, gone)) return unserved()
 		return when (reply.outcome) {
 			ServerOutcome.Done -> found(target, reply)
 			ServerOutcome.Gone -> lost(target, reply, calls)

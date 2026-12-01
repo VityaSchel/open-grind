@@ -40,6 +40,9 @@ class ServerReply(
 	val state: RecordState? = null,
 	val fcmToken: String? = null,
 ) {
+	val answeredUnder: ServerKeys?
+		get() = keys.takeUnless { outcome is ServerOutcome.Retry }
+
 	companion object {
 		const val DONE = 0
 		const val RETRY = 1

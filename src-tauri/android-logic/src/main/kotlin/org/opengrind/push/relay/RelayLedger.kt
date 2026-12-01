@@ -33,6 +33,25 @@ class RelayLedger(
 		}
 	}
 
+	fun vapidKeyDiffers(instance: String, keys: ServerKeys, gone: Boolean): Boolean {
+		synchronized(lock) {
+			if (store.string(INSTANCE) != instance) return false
+			val stored = vapidKey()
+			val differs = if (stored == null) gone else stored != keys.vapidKey
+			val now = nowSeconds()
+			val lasted = now - store.long(VAPID_DIFFERS_SINCE, fallback = Long.MAX_VALUE)
+			when {
+				!differs -> if (VAPID_DIFFERS_SINCE in store) store.edit { remove(VAPID_DIFFERS_SINCE) }
+				lasted < 0 -> store.edit { putLong(VAPID_DIFFERS_SINCE, now) }
+				lasted >= VAPID_DIFFERS_SECONDS -> {
+					replaceBreak(instance, from = RelayBreak.EndpointChanged, to = RelayBreak.Unregistered)
+					markBroken(RelayBreak.Unregistered, instance)
+				}
+			}
+			return differs
+		}
+	}
+
 	fun paired(): Boolean = synchronized(lock) { instance() != null && relayKey() != null }
 
 	fun broken(): RelayBreak? =
@@ -86,6 +105,7 @@ class RelayLedger(
 				putString(RELAY_KEY, commitment.relayKeyHex)
 				putString(VAPID_KEY, commitment.vapidKey)
 				remove(CANDIDATE)
+				remove(VAPID_DIFFERS_SINCE)
 				putString(PROFILE_ID, commitment.profileId)
 				if (commitment.fcmToken == null) remove(FCM_TOKEN) else putString(FCM_TOKEN, commitment.fcmToken)
 				remove(DELETED_TOKEN)
@@ -546,6 +566,8 @@ class RelayLedger(
 		const val INSTANCE = "instance"
 		const val RELAY_KEY = "relay_key"
 		const val VAPID_KEY = "vapid_key"
+		const val VAPID_DIFFERS_SINCE = "vapid_differs_since"
+		const val VAPID_DIFFERS_SECONDS = 24 * 60 * 60L
 		const val CANDIDATE = "candidate_relay_key"
 		const val PROFILE_ID = "profile_id"
 		const val FCM_TOKEN = "fcm_token"
