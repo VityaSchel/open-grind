@@ -21,11 +21,6 @@ class ReenrollRaceTest(private val attested: Boolean) {
 		server.restart(RelayFixtures.boots[if (attested) 1 else 0].keys())
 	}
 
-	private fun alarm(device: ReenrollDevice, process: ReenrollProcess): SignedEnvelope {
-		val signer = RelayFixtures.boots.first { it.relayKey == process.ledger.relayKey() }
-		return signer.signs("""{"type":"alarm","ts":${device.now},"reason":"policy:key"}""")
-	}
-
 	private fun steps(): Int = ReenrollProcess(restarted()).apply { reenrolls() }.steps
 
 	private fun interrupted(
@@ -131,59 +126,6 @@ class ReenrollRaceTest(private val attested: Boolean) {
 			process.maintenance.unenrollOrphans()
 			assertEquals(label, mapOf(theirs.record to "id:theirs"), device.server.records)
 		}
-	}
-
-	@Test
-	fun `an alarm wins and the server that raised it hears nothing more`() {
-		eachStep({ device, process ->
-			device.tearingDown = true
-			process.killSwitch.fireOn(alarm(device, process))
-		}) { label, device, process ->
-			process.registrar.deleteOrphans()
-			assertEquals(label, emptyMap<String, String>(), device.grindr.live)
-			assertNull(label, process.ledger.instance())
-			assertNull(label, process.ledger.reenrollRun())
-			assertEquals(label, RelayStop.Alarm, process.ledger.takeStop())
-			process.maintenance.unenrollOrphans()
-			assertEquals(label, device.server.inFlight, device.server.sentAfterCutoff.size)
-			assertEquals(label, emptySet<RelayRecord>(), process.ledger.orphanedRecords())
-		}
-	}
-
-	@Test
-	fun `an alarm that is only recorded so far already stops the attempt`() {
-		val steps = ReenrollProcess(restarted()).apply {
-			beforeItsJob()
-			tries()
-		}.steps
-		var raised = 0
-		for (at in 1..steps) {
-			val device = restarted()
-			val process = ReenrollProcess(device)
-			process.beforeItsJob()
-			var tokenAtAlarm: String? = null
-			process.onStep = { step, sending ->
-				if (step == at && tokenAtAlarm == null) {
-					device.server.inFlight = if (sending) 1 else 0
-					device.server.cutOff = true
-					tokenAtAlarm = process.ledger.fcmToken()
-					process.alarms.record(RelayAlarm(ts = device.now, reason = "policy:key"), received = device.now)
-				}
-			}
-			process.tries()
-			if (tokenAtAlarm == null) continue
-			raised += 1
-			val label = "at step $at"
-			assertEquals(label, device.server.inFlight, device.server.sentAfterCutoff.size)
-			assertEquals(label, tokenAtAlarm, process.ledger.fcmToken())
-			device.tearingDown = true
-			process.killSwitch.settled()
-			device.drain()
-			process.registrar.deleteOrphans()
-			assertNull(label, process.ledger.instance())
-			assertEquals(label, emptyMap<String, String>(), device.grindr.live)
-		}
-		assertTrue("the alarm was raised at only $raised steps", raised >= 5)
 	}
 
 	@Test

@@ -119,7 +119,6 @@ class RelayLedger(
 				remove(SEEN)
 				remove(BROKEN)
 				remove(SETUP_INSTANCE)
-				remove(UNENROLLS_BARRED)
 				remove(UNFINISHED_STOP)
 				remove(RETIRING)
 				remove(REENROLL_SINCE)
@@ -267,7 +266,7 @@ class RelayLedger(
 			val profileId = store.string(PROFILE_ID)
 			val undeleted = everyToken()
 			val stopped = stop ?: unfinishedStop()
-			val enrolled = enrollment()?.record?.takeIf { stopped == null && UNENROLLS_BARRED !in store }
+			val enrolled = enrollment()?.record?.takeIf { stopped == null }
 			if (profileId != null && undeleted.isNotEmpty() && profileId != store.string(ORPHANED_PROFILE)) dropOrphans()
 			store.edit {
 				pairingKeys.forEach { key -> remove(key) }
@@ -438,18 +437,8 @@ class RelayLedger(
 
 	fun orphansPending(): Boolean = synchronized(lock) { ORPHANED_TOKENS in store || ORPHANED_RECORDS in store }
 
-	fun barUnenrolls() {
-		synchronized(lock) {
-			store.edit {
-				remove(ORPHANED_RECORDS)
-				putBoolean(UNENROLLS_BARRED, true)
-			}
-		}
-	}
-
 	fun queueUnenroll(record: RelayRecord) {
 		synchronized(lock) {
-			if (UNENROLLS_BARRED in store) return
 			val queued = store.strings(ORPHANED_RECORDS)
 			if (entryOf(record) in queued) return
 			store.edit { putStrings(ORPHANED_RECORDS, queued + entryOf(record)) }
@@ -596,9 +585,8 @@ class RelayLedger(
 		const val ORPHANED_TOKENS = "orphaned_tokens"
 		const val ORPHANED_PROFILE = "orphaned_profile"
 		const val ORPHANED_RECORDS = "orphaned_records"
-		const val UNENROLLS_BARRED = "unenrolls_barred"
 		val ORPHAN_KEYS = setOf(ORPHANED_TOKENS, ORPHANED_PROFILE)
-		val KEPT_KEYS = ORPHAN_KEYS + ORPHANED_RECORDS + UNENROLLS_BARRED + STOP + UNFINISHED_STOP
+		val KEPT_KEYS = ORPHAN_KEYS + ORPHANED_RECORDS + STOP + UNFINISHED_STOP
 		const val SEEN_SEPARATOR = ","
 		const val RECORD_SEPARATOR = ":"
 		const val FIRST_INSTANCE = "relay-a"

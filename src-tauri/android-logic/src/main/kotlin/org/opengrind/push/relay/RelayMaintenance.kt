@@ -15,8 +15,7 @@ enum class Upkeep(val stop: RelayStop? = null) {
 class RelayMaintenance(
 	private val ledger: RelayLedger,
 	private val server: AttestablePushServer,
-	private val alarms: RelayAlarmLog,
-	private val settled: () -> Boolean = { !alarms.unsettled() },
+	private val settled: () -> Boolean,
 ) {
 	fun moveEndpoint(waits: EnrollmentWaits): Upkeep {
 		if (!settled()) return Upkeep.Retry
@@ -60,7 +59,7 @@ class RelayMaintenance(
 	fun unenrollOrphans(): RelayOutcome {
 		var retry = false
 		for (record in ledger.orphanedRecords()) {
-			if (alarms.unsettled() || record !in ledger.orphanedRecords()) continue
+			if (record !in ledger.orphanedRecords()) continue
 			when (server.unenroll(record).outcome) {
 				is ServerOutcome.Retry -> retry = true
 				ServerOutcome.Unverified, ServerOutcome.Outdated -> Unit

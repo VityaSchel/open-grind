@@ -66,8 +66,6 @@ object RelayUpkeep {
 	fun killSwitch(context: Context) = RelayKillSwitch(
 		ledger = RelayPairing.ledger(context),
 		shutdown = AndroidShutdown(context),
-		alarms = RelayAlarms.log(context),
-		nowSeconds = RelayPairing::nowSeconds,
 		onUnfinished = { failure ->
 			Log.e(TAG, "could not stop using the push server yet", failure)
 			runCatching { RelayJobService.scheduleStopRetry(context) }
@@ -93,8 +91,6 @@ object RelayUpkeep {
 	}
 
 	private class AndroidShutdown(private val context: Context) : RelayShutdown {
-		override fun abortSetup() = RelaySetup.abortForAlarm(context)
-
 		override fun cancelJobs() {
 			RelayJobService.cancel(context)
 			RelayJobService.cancelUpkeep(context)

@@ -90,54 +90,10 @@ class ReenrollWakeTest(private val attested: Boolean) {
 		}
 	}
 
-	private val alarm = RelayFixtures.signedBy(
-		"""{"type":"alarm","ts":${device.now},"reason":"policy:key"}""",
-		RelayFixtures.REFERENCE_SCALAR,
-	)
-
 	@Test
 	fun `a wake is ignored without a pairing`() {
 		ledger.forget()
 		assertIgnored(signed(), "nothing paired")
-	}
-
-	@Test
-	fun `a wake is refused while an alarm is unfinished, and not remembered`() {
-		process.alarms.record(RelayAlarm(ts = device.now, reason = "policy:key"), received = device.now)
-		val wake = signed()
-		assertIgnored(wake, "unfinished alarm")
-		assertFalse(ledger.seen(wake.signatureHex()))
-	}
-
-	@Test
-	fun `a wake is refused at every step of an alarm a killed process left unfinished`() {
-		val steps = ReenrollProcess(ReenrollDevice(attested)).apply { killSwitch.fireOn(alarm) }.steps
-		for (step in 2..steps) {
-			val killed = ReenrollDevice(attested)
-			try {
-				ReenrollProcess(killed, killBefore = step).killSwitch.fireOn(alarm)
-			} catch (e: Killed) {
-				killed.worker.clear()
-			}
-			val restarted = ReenrollProcess(killed)
-			assertTrue("step $step", restarted.alarms.unsettled())
-			restarted.wake.takes(signed())
-			assertNull("step $step", restarted.ledger.reenrollRun())
-		}
-	}
-
-	@Test
-	fun `a wake is honored again once the alarm is settled and the user has paired again`() {
-		process.killSwitch.fireOn(alarm)
-		assertFalse(process.alarms.unsettled())
-		assertNotNull(process.alarms.latest())
-		assertIgnored(signed(), "nothing paired")
-		ledger.commit(device.commitment("id:again", RelayFixtures.enrollment()))
-		assertTrue(process.wake.takes(signed()))
-		assertNotNull(device.scheduledMs)
-		ReenrollProcess(device).jobRuns()
-		assertEquals("id:new1", ReenrollProcess(device).ledger.fcmToken())
-		assertNotNull(ReenrollProcess(device).alarms.latest())
 	}
 
 	@Test
@@ -178,9 +134,11 @@ class ReenrollWakeTest(private val attested: Boolean) {
 
 	@Test
 	fun `every other message is left to the push service`() {
-		val push = RelayFixtures.signedBy(RelayFixtures.PUSH_JSON, RelayFixtures.REFERENCE_SCALAR)
-		assertFalse(process.wake.takes(push))
-		assertNull(device.scheduledMs)
+		val alarm = """{"type":"alarm","ts":${device.now},"reason":"policy:key"}"""
+		for (json in listOf(RelayFixtures.PUSH_JSON, alarm)) {
+			assertFalse(process.wake.takes(RelayFixtures.signedBy(json, RelayFixtures.REFERENCE_SCALAR)))
+			assertNull(device.scheduledMs)
+		}
 	}
 
 	@Test

@@ -133,7 +133,6 @@ internal class LiveGrindr(private val inUse: () -> Set<String>) : RelayTokenRegi
 
 internal class ReenrollDevice(attested: Boolean) {
 	val pairing = MemoryPreferences()
-	val alarms = MemoryPreferences()
 	val server = MemoryServer(attested)
 	var now = NOW
 	var setupInProgress = false
@@ -196,24 +195,22 @@ internal class ReenrollProcess(
 	val waits = FakeWaits().apply { signer = { device.server.proofSigner } }
 	val setupWaits = FakeWaits()
 	val ledger = RelayLedger(Killable(device.pairing), nowSeconds = { device.now })
-	val alarms = RelayAlarmLog(Killable(device.alarms))
 	val registrar = RelayRegistrar(ledger, SteppedGrindr(), settled = { killSwitch.settled() })
 	val plan = ReenrollPlan(ledger, nowSeconds = { device.now }, random = { 0.5 })
 	val shutdown: RelayShutdown = Shutdown()
 	val killSwitch: RelayKillSwitch =
-		RelayKillSwitch(ledger, shutdown, alarms, nowSeconds = { device.now }, onUnfinished = { unfinished += it })
+		RelayKillSwitch(ledger, shutdown, onUnfinished = { unfinished += it })
 	val server: AttestablePushServer = StopGate(SteppedServer(), killSwitch)
 	val reenroller = RelayReenroller(
 		ledger = ledger,
-		alarms = alarms,
 		server = server,
 		waits = waits,
 		setupInProgress = { device.setupInProgress },
 		settled = killSwitch::settled,
 	)
 	val flow = ReenrollFlow(ledger, plan, Steps(), killSwitch, attested = { server.attested }, reenroller::attempt)
-	val wake = ReenrollWake(ledger, alarms, flow, nowSeconds = { device.now })
-	val maintenance = RelayMaintenance(ledger, server, alarms, settled = killSwitch::settled)
+	val wake = ReenrollWake(ledger, flow, nowSeconds = { device.now })
+	val maintenance = RelayMaintenance(ledger, server, settled = killSwitch::settled)
 	val round = UpkeepRound(Round())
 
 	fun hourlyCheck(): Upkeep {
@@ -340,11 +337,6 @@ internal class ReenrollProcess(
 		private fun effect(name: String) {
 			step()
 			if (fails(name)) throw IllegalStateException(name)
-		}
-
-		override fun abortSetup() {
-			effect("abort setup")
-			setupWaits.cancelled = true
 		}
 
 		override fun cancelJobs() {

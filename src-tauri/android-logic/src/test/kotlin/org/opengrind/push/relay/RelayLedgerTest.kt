@@ -189,7 +189,7 @@ class RelayLedgerTest {
 		for (end in listOf<() -> Unit>(
 			{ ledger.markBroken(RelayBreak.EndpointChanged, "relay-a") },
 			{ ledger.retire() },
-			{ ledger.beginStop(RelayStop.Alarm) },
+			{ ledger.beginStop(RelayStop.Unverified) },
 			{ ledger.forget() },
 		)) {
 			bench.pair("relay-a", token = "id:t0")
@@ -585,6 +585,28 @@ class RelayLedgerTest {
 	}
 
 	@Test
+	fun `a stop for a reason an earlier version kept reads as unverified`() {
+		for (kept in listOf("alarm", "bored", "")) {
+			bench.store.values["unfinished_stop"] = kept
+			bench.store.values["stop"] = kept
+			assertEquals(RelayStop.Unverified, ledger.unfinishedStop())
+			assertEquals(RelayStop.Unverified, ledger.takeStop())
+		}
+	}
+
+	@Test
+	fun `a bar on unenrolls an earlier version kept holds nothing back and leaves with the pairing`() {
+		val queued = RelayRecord(RelayFixtures.SMALL_P256DH, RelayFixtures.AUTH)
+		bench.store.values["unenrolls_barred"] = true
+		ledger.queueUnenroll(queued)
+		assertEquals(setOf(queued), ledger.orphanedRecords())
+		bench.pair("relay-a")
+		ledger.forget()
+		assertEquals(setOf(queued, RelayFixtures.enrollment().record), ledger.orphanedRecords())
+		assertFalse("unenrolls_barred" in bench.store)
+	}
+
+	@Test
 	fun `the stop notice outlives turning Fast Mode off before it is shown`() {
 		for (stop in RelayStop.entries) {
 			bench.pair("relay-a")
@@ -594,26 +616,6 @@ class RelayLedgerTest {
 			ledger.forget()
 			assertEquals(stop, ledger.takeStop())
 		}
-	}
-
-	@Test
-	fun `barring unenrolls drops the queued ones and takes no more until the next pairing`() {
-		val queued = RelayFixtures.enrollment().record
-		ledger.queueUnenroll(queued)
-		ledger.barUnenrolls()
-		assertEquals(emptySet<RelayRecord>(), ledger.orphanedRecords())
-		assertFalse(ledger.orphansPending())
-
-		ledger.queueUnenroll(queued)
-		ledger.forget()
-		ledger.dropOrphans()
-		ledger.queueUnenroll(queued)
-		assertEquals(emptySet<RelayRecord>(), ledger.orphanedRecords())
-
-		bench.pair("relay-a")
-		assertEquals(emptySet<RelayRecord>(), ledger.orphanedRecords())
-		ledger.forget()
-		assertEquals(setOf(RelayFixtures.enrollment().record), ledger.orphanedRecords())
 	}
 
 	@Test
@@ -647,17 +649,7 @@ class RelayLedgerTest {
 	}
 
 	@Test
-	fun `turning Fast Mode off while unenrolls are barred queues nothing`() {
-		bench.pair("relay-a")
-		ledger.barUnenrolls()
-		ledger.forget()
-		assertEquals(emptySet<RelayRecord>(), ledger.orphanedRecords())
-		assertEquals(setOf("id:t1"), ledger.orphans()?.tokens)
-		assertNull(ledger.takeStop())
-	}
-
-	@Test
-	fun `turning Fast Mode off with nothing stopped or barred still queues the unenroll`() {
+	fun `turning Fast Mode off with nothing stopped still queues the unenroll`() {
 		bench.pair("relay-a")
 		ledger.forget()
 		assertEquals(setOf(RelayFixtures.enrollment().record), ledger.orphanedRecords())

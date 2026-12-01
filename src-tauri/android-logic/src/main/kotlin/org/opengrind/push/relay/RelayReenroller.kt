@@ -14,11 +14,10 @@ sealed interface Reenrollment {
 
 class RelayReenroller(
 	private val ledger: RelayLedger,
-	private val alarms: RelayAlarmLog,
 	private val server: AttestablePushServer,
 	private val waits: EnrollmentWaits,
 	private val setupInProgress: () -> Boolean,
-	private val settled: () -> Boolean = { !alarms.unsettled() },
+	private val settled: () -> Boolean,
 ) {
 	fun attempt(): Reenrollment {
 		if (!settled()) return Reenrollment.Later(askedMs = null)
@@ -121,7 +120,7 @@ class RelayReenroller(
 	}
 
 	private fun wanted(target: RelayTarget): Boolean =
-		!waits.cancelled && !setupInProgress() && !alarms.unsettled() && ledger.serves(target)
+		!waits.cancelled && !setupInProgress() && ledger.serves(target)
 }
 
 private class WantedCalls(private val server: PushServerCalls, private val wanted: () -> Boolean) : PushServerCalls {

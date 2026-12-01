@@ -346,7 +346,6 @@ class PushPlugin(private val activity: Activity) : Plugin(activity) {
 	private fun relayAnswer() = JSObject().apply {
 		put("paired", RelayPairing.paired(activity))
 		put("broken", RelayPairing.broken(activity)?.wire ?: JSONObject.NULL)
-		put("alarmRaisedAt", RelayAlarms.log(activity).latest()?.ts ?: JSONObject.NULL)
 	}
 
 	private fun noticeMissingDistributor() {

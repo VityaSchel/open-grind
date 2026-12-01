@@ -7,7 +7,6 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.junit.runners.Parameterized
-import org.opengrind.push.MemoryPreferences
 import org.opengrind.push.RelayBreak
 import org.opengrind.push.RelayOutcome
 import org.opengrind.push.RelayStop
@@ -23,8 +22,7 @@ class RelayMaintenanceTest(private val attested: Boolean) {
 	private val bench = PairingBench()
 	private val ledger = bench.ledger
 	private val server = FakeServer(attested)
-	private val alarms = RelayAlarmLog(MemoryPreferences())
-	private val maintenance = RelayMaintenance(ledger, server, alarms)
+	private val maintenance = RelayMaintenance(ledger, server, settled = { true })
 	private val firstCall = if (attested) "lookup" else "check"
 	private val checkCalls = if (attested) listOf("lookup") else listOf("check", "lookup")
 	private val record = RelayRecord(P256DH, AUTH)
@@ -252,7 +250,7 @@ class RelayMaintenanceTest(private val attested: Boolean) {
 		bench.pair("relay-a")
 		val gate = StopGate(server, ReenrollProcess(ReenrollDevice(attested)).killSwitch)
 		assertEquals(attested, gate.attested)
-		assertEquals(Upkeep.Done, RelayMaintenance(ledger, gate, alarms).check(force = true))
+		assertEquals(Upkeep.Done, RelayMaintenance(ledger, gate, settled = { true }).check(force = true))
 		assertEquals(checkCalls, server.calls)
 	}
 
@@ -460,43 +458,16 @@ class RelayMaintenanceTest(private val attested: Boolean) {
 	}
 
 	@Test
-	fun `an alarm not yet acted on holds every queued unenroll back`() {
+	fun `an unenroll another job finished meanwhile is not sent again`() {
 		ledger.queueUnenroll(record)
-		alarms.record(RelayAlarm(ts = PairingBench.NOW, reason = "policy:key"), received = PairingBench.NOW)
-		assertEquals(RelayOutcome.Done, maintenance.unenrollOrphans())
-		assertEquals(emptyList<String>(), server.calls)
-	}
-
-	@Test
-	fun `an unenroll queued before an alarm is never sent, not even once the user pairs again`() {
-		ledger.queueUnenroll(record)
-		ledger.barUnenrolls()
-		bench.pair("relay-b")
-		assertEquals(RelayOutcome.Done, maintenance.unenrollOrphans())
-		assertEquals(emptyList<String>(), server.calls)
-	}
-
-	@Test
-	fun `an alarm while unenrolls are being sent stops the ones left`() {
-		val second = RelayRecord(RelayFixtures.SMALL_P256DH, RelayFixtures.AUTH)
-		for (raise in listOf<() -> Unit>(
-			{ ledger.barUnenrolls() },
-			{ alarms.record(RelayAlarm(ts = PairingBench.NOW, reason = "policy:key"), received = PairingBench.NOW) },
-		)) {
-			server.calls.clear()
-			ledger.queueUnenroll(record)
-			ledger.queueUnenroll(second)
-			server.unenroll = {
-				raise()
-				ServerReply(ServerOutcome.Done)
-			}
-			assertEquals(RelayOutcome.Done, maintenance.unenrollOrphans())
-			assertEquals(listOf("unenroll"), server.calls)
-			bench.pair("relay-a")
-			ledger.barUnenrolls()
-			bench.pair("relay-a")
-			alarms.settle()
+		ledger.queueUnenroll(other)
+		server.unenroll = { sent ->
+			ledger.recordUnenrolled(if (sent == record) other else record)
+			ServerReply(ServerOutcome.Done)
 		}
+		assertEquals(RelayOutcome.Done, maintenance.unenrollOrphans())
+		assertEquals(listOf("unenroll"), server.calls)
+		assertEquals(emptySet<RelayRecord>(), ledger.orphanedRecords())
 	}
 
 	@Test
@@ -511,8 +482,8 @@ class RelayMaintenanceTest(private val attested: Boolean) {
 				ServerReply(ServerOutcome.Done)
 			}
 			val process = ReenrollProcess(ReenrollDevice(attested))
-			val killSwitch = RelayKillSwitch(ledger, process.shutdown, alarms, nowSeconds = { bench.now })
-			val gated = RelayMaintenance(ledger, StopGate(server, killSwitch), alarms)
+			val killSwitch = RelayKillSwitch(ledger, process.shutdown)
+			val gated = RelayMaintenance(ledger, StopGate(server, killSwitch), settled = killSwitch::settled)
 			assertEquals(RelayOutcome.Failed, gated.unenrollOrphans())
 			assertEquals(listOf("unenroll"), server.calls)
 			assertEquals(1, ledger.orphanedRecords().size)

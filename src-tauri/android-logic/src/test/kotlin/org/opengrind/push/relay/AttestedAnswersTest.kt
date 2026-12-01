@@ -5,7 +5,6 @@ import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
-import org.opengrind.push.MemoryPreferences
 import org.opengrind.push.RelayBreak
 import org.opengrind.push.RelayCommitment
 import org.opengrind.push.relay.FakeServer.Companion.failed
@@ -20,8 +19,7 @@ class AttestedAnswersTest {
 	private val ledger = bench.ledger
 	private val store = bench.store
 	private val server = FakeServer(attested = true)
-	private val alarms = RelayAlarmLog(MemoryPreferences())
-	private val maintenance = RelayMaintenance(ledger, server, alarms)
+	private val maintenance = RelayMaintenance(ledger, server, settled = { true })
 	private val bookkeeping = setOf("last_check", "check_put_off_until")
 
 	init {
@@ -175,10 +173,10 @@ class AttestedAnswersTest {
 
 	private fun attempt() = RelayReenroller(
 		ledger = ledger,
-		alarms = alarms,
 		server = server,
 		waits = FakeWaits(),
 		setupInProgress = { false },
+		settled = { true },
 	).attempt()
 
 	@Test

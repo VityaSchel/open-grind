@@ -8,13 +8,10 @@ import app.tauri.plugin.Invoke
 import java.util.concurrent.Executors
 import java.util.concurrent.atomic.AtomicBoolean
 import org.opengrind.push.relay.Enrolled
-import org.opengrind.push.relay.RelayAlarm
 import org.opengrind.push.relay.RelayEnroller
 import org.opengrind.push.relay.RelayEnrollment
 import org.opengrind.push.relay.ServerKeys
 import org.opengrind.push.relay.ServerOutcome
-import org.opengrind.push.relay.SignedEnvelope
-import org.opengrind.push.relay.freshAlarm
 import org.opengrind.push.relay.leavesRecord
 import org.unifiedpush.android.connector.FailedReason
 import org.unifiedpush.android.connector.UnifiedPush
@@ -69,16 +66,10 @@ object RelaySetup {
 	}
 
 	@Synchronized
-	fun messageArrived(context: Context, instance: String, content: ByteArray): Boolean {
+	fun messageArrived(instance: String, content: ByteArray): Boolean {
 		val owner = owner(instance) ?: return false
-		val alarm = owner.alarmIn(content)
-		if (alarm == null) owner.proofArrived(content) else RelayUpkeep.killSwitch(context).raise(alarm)
+		owner.proofArrived(content)
 		return true
-	}
-
-	@Synchronized
-	fun abortForAlarm(context: Context) {
-		attempt?.let { lose(context, it, RelayContract.ERROR_SERVER_UNVERIFIED) }
 	}
 
 	@Synchronized
@@ -183,9 +174,9 @@ object RelaySetup {
 
 	private fun owner(instance: String): Attempt? = attempt?.takeIf { it.instance == instance }
 
-	private fun lose(context: Context, owner: Attempt, marker: String = RelayContract.ERROR_SETUP_LOST) {
+	private fun lose(context: Context, owner: Attempt) {
 		attempt = null
-		owner.end(marker)
+		owner.end(RelayContract.ERROR_SETUP_LOST)
 		abandon(context, owner.instance)
 	}
 
@@ -265,11 +256,6 @@ object RelaySetup {
 		}
 
 		fun chooserAbandoned() = offer { if (choice == null) choice = Choice.Abandoned }
-
-		fun alarmIn(content: ByteArray): RelayAlarm? {
-			val envelope = SignedEnvelope.split(content) ?: return null
-			return proofKeys.firstNotNullOfOrNull { key -> envelope.freshAlarm(key, RelayPairing.nowSeconds()) }
-		}
 
 		fun endpointArrived(arrived: RelayEnrollment?): Boolean = synchronized(lock) {
 			when (val current = endpoint) {

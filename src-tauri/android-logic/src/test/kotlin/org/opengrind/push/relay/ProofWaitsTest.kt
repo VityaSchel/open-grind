@@ -105,6 +105,15 @@ class ProofWaitsTest {
 		assertNull(waits.proof(0L))
 	}
 
+	@Test(timeout = 20_000)
+	fun `an alarm of an earlier server is never taken for a proof`() {
+		val signer = RelayFixtures.boots.first()
+		val json = """{"type":"alarm","ts":1793000000,"reason":"policy:key","code":"${RelayFixtures.PROOF_CODE}"}"""
+		waits.proofKeys = setOf(signer.relayKey)
+		assertFalse(waits.proofArrived(json.toByteArray() + RelayFixtures.bytes(signer.signs(json).signatureHex())))
+		assertNull(waits.proof(0L))
+	}
+
 	private class Waits(clock: () -> Long) : ProofWaits(clock) {
 		var value: String? = null
 

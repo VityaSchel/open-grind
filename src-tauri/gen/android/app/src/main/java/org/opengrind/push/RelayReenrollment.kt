@@ -14,7 +14,6 @@ import org.opengrind.push.relay.Upkeep
 object RelayReenrollment {
 	fun takes(context: Context, envelope: SignedEnvelope): Boolean = ReenrollWake(
 		ledger = RelayPairing.ledger(context),
-		alarms = RelayAlarms.log(context),
 		flow = flow(context),
 		nowSeconds = RelayPairing::nowSeconds,
 	).takes(envelope)
@@ -42,7 +41,6 @@ object RelayReenrollment {
 		val waits = RelayWaits()
 		val reenroller = RelayReenroller(
 			ledger = RelayPairing.ledger(context),
-			alarms = RelayAlarms.log(context),
 			server = PushServer.calls(context),
 			waits = waits,
 			setupInProgress = RelaySetup::inProgress,

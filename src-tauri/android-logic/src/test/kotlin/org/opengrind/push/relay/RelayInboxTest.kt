@@ -73,6 +73,22 @@ class RelayInboxTest {
 	}
 
 	@Test
+	fun `an alarm of an earlier server is ignored and never taken for a resync`() {
+		for (boot in boots) {
+			val alarm = boot.signs(
+				"""{"type":"alarm","ts":$NOW,"reason":"policy:key","fcmToken":"id:t2","relayKey":"${boot.relayKey.hex}"}""",
+			)
+			for (attested in listOf(true, false)) {
+				bench.pair("relay-a")
+				val before = bench.store.values.toMap()
+				assertNull(inbox(attested).take(alarm, "relay-a"))
+				assertEquals(before, bench.store.values)
+			}
+		}
+		assertEquals(emptyList<Unit>(), asked)
+	}
+
+	@Test
 	fun `a broken pairing takes nothing`() {
 		bench.pair("relay-a")
 		ledger.markBroken(RelayBreak.EndpointChanged, "relay-a")

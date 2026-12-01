@@ -3,8 +3,6 @@ package org.opengrind.push.relay
 import org.opengrind.push.RelayStop
 
 interface RelayShutdown {
-	fun abortSetup()
-
 	fun cancelJobs()
 
 	fun unregisterDistributor(instance: String)
@@ -19,8 +17,6 @@ interface RelayShutdown {
 class RelayKillSwitch(
 	private val ledger: RelayLedger,
 	private val shutdown: RelayShutdown,
-	private val alarms: RelayAlarmLog,
-	private val nowSeconds: () -> Long,
 	private val onUnfinished: (Exception) -> Unit = {},
 ) {
 	fun fireOn(upkeep: Upkeep): Boolean {
@@ -31,37 +27,15 @@ class RelayKillSwitch(
 		return true
 	}
 
-	fun fireOn(envelope: SignedEnvelope): Boolean {
-		if (envelope.message() !is RelayAlarm) return false
-		val pinned = ledger.relayKey() ?: return true
-		val alarm = envelope.freshAlarm(pinned, nowSeconds()) ?: return true
-		raise(alarm)
-		return true
-	}
-
-	fun raise(alarm: RelayAlarm) {
-		alarms.record(alarm, received = nowSeconds())
-		settled()
-	}
-
-	fun unfinished(): Boolean = alarms.unsettled() || ledger.unfinishedStop() != null
+	fun unfinished(): Boolean = ledger.unfinishedStop() != null
 
 	fun settled(): Boolean {
 		try {
-			finishAlarm()
 			finishStop()
 		} catch (e: Exception) {
 			onUnfinished(e)
 		}
 		return !unfinished()
-	}
-
-	private fun finishAlarm() {
-		if (!alarms.unsettled()) return
-		ledger.barUnenrolls()
-		shutdown.abortSetup()
-		stop(RelayStop.Alarm)
-		alarms.settle()
 	}
 
 	private fun finishStop() {
@@ -79,9 +53,4 @@ class RelayKillSwitch(
 		shutdown.leaveRelay()
 		if (ledger.orphans() != null) shutdown.deleteOrphansPromptly()
 	}
-}
-
-fun SignedEnvelope.freshAlarm(key: RelayKey, nowSeconds: Long): RelayAlarm? {
-	val alarm = message() as? RelayAlarm ?: return null
-	return alarm.takeIf { isFresh(it.ts, nowSeconds) && verifiedBy(key) }
 }

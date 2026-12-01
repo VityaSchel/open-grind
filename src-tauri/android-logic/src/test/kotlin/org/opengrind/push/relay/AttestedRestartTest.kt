@@ -434,9 +434,14 @@ class AttestedRestartTest {
 			val keyless = object : AttestablePushServer by server {
 				override fun lookup(record: RelayRecord) = reply
 			}
-			val alarms = process().alarms
-			RelayMaintenance(ledger, keyless, alarms).check(force = true)
-			val reenroller = RelayReenroller(ledger, alarms, keyless, FakeWaits(), setupInProgress = { false })
+			RelayMaintenance(ledger, keyless, settled = { true }).check(force = true)
+			val reenroller = RelayReenroller(
+				ledger = ledger,
+				server = keyless,
+				waits = FakeWaits(),
+				setupInProgress = { false },
+				settled = { true },
+			)
 			assertEquals(Reenrollment.Later(null), reenroller.attempt())
 			assertPaired(boot = 0, token = OLD)
 			device.now += DAY

@@ -77,7 +77,6 @@ object RelayPairing {
 	fun maintenance(context: Context) = RelayMaintenance(
 		ledger = ledger(context),
 		server = PushServer.calls(context),
-		alarms = RelayAlarms.log(context),
 		settled = { RelayUpkeep.settled(context) },
 	)
 
