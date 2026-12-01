@@ -52,6 +52,8 @@ internal class FakeWaits : EnrollmentWaits {
 
 	override var cancelled = false
 
+	override var proofKeys: Set<RelayKey> = emptySet()
+
 	override fun nowMs(): Long = now
 
 	override fun pause(ms: Long): Boolean {

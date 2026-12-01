@@ -78,11 +78,31 @@ class ProofWaitsTest {
 		val proof = RelayFixtures.signedBy(RelayFixtures.PROOF_JSON, RelayFixtures.REFERENCE_SCALAR)
 		val content = RelayFixtures.PROOF_JSON.toByteArray() + RelayFixtures.bytes(proof.signatureHex())
 		assertFalse(waits.proofArrived(content))
-		waits.relayKey = RelayFixtures.smallKey
+		waits.proofKeys = setOf(RelayFixtures.smallKey)
 		assertFalse(waits.proofArrived(content))
-		waits.relayKey = RelayFixtures.referenceKey
+		waits.proofKeys = setOf(RelayFixtures.referenceKey)
 		assertTrue(waits.proofArrived(content))
 		assertEquals(RelayFixtures.PROOF_CODE, waits.proof(Long.MAX_VALUE)?.code)
+	}
+
+	private fun proof(boot: RelayFixtures.Boot, code: String): ByteArray {
+		val json = """{"type":"proof","ts":1793000000,"code":"$code"}"""
+		return json.toByteArray() + RelayFixtures.bytes(boot.signs(json).signatureHex())
+	}
+
+	@Test(timeout = 20_000)
+	fun `a proof counts for the key that signed it and no other`() {
+		val (pinned, candidate, stranger) = RelayFixtures.boots
+		val late = "AAECAwQFBgcICQoLDA0ODw"
+		waits.proofKeys = setOf(pinned.relayKey, candidate.relayKey)
+		assertFalse(waits.proofArrived(proof(stranger, RelayFixtures.PROOF_CODE)))
+		assertTrue(waits.proofArrived(proof(candidate, RelayFixtures.PROOF_CODE)))
+		assertTrue(waits.proofArrived(proof(pinned, late)))
+		waits.proofKeys = setOf(candidate.relayKey)
+		assertFalse(waits.proofArrived(proof(pinned, late)))
+		assertEquals(RelayFixtures.PROOF_CODE, waits.proof(0L)?.code)
+		waits.proofKeys = setOf(stranger.relayKey)
+		assertNull(waits.proof(0L))
 	}
 
 	private class Waits(clock: () -> Long) : ProofWaits(clock) {

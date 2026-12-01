@@ -36,6 +36,25 @@ internal object RelayFixtures {
 	val referenceKey: RelayKey = RelayKey.ofHex(REFERENCE_PUBLIC)!!
 	val smallKey: RelayKey = RelayKey.ofHex(SMALL_PUBLIC)!!
 
+	val boots = listOf(
+		Boot(
+			REFERENCE_SCALAR,
+			REFERENCE_PUBLIC,
+		),
+		Boot(
+			"0000000000000000000000000000000000000000000000000000000000000002",
+			"04" +
+				"7cf27b188d034f7e8a52380304b51ac3c08969e277f21b35a60b48fc47669978" +
+				"07775510db8ed040293d9ac69f7430dbba7dade63ce982299e04b79d227873d1",
+		),
+		Boot(
+			"0000000000000000000000000000000000000000000000000000000000000003",
+			"04" +
+				"5ecbe4d1a6330a44c8f7ef951d4bf165e6c6b721efada985fb41661bc6e7fd6c" +
+				"8734640c4998ff7e374b06ce1a64a2ecd82ab036384fb83d9a79b127a27d5032",
+		),
+	)
+
 	fun bytes(hex: String): ByteArray = Hex.decode(hex)!!
 
 	fun enrollment(to: String = ENDPOINT): RelayEnrollment = RelayEnrollment.of(to, P256DH, AUTH)!!
@@ -60,6 +79,17 @@ internal object RelayFixtures {
 	fun signedBy(json: String, scalarHex: String): SignedEnvelope {
 		val bytes = json.toByteArray(Charsets.UTF_8)
 		return SignedEnvelope(bytes, rawSignature(bytes, privateKey(scalarHex)))
+	}
+
+	class Boot(val scalar: String, publicKeyHex: String) {
+		val relayKey: RelayKey = RelayKey.ofHex(publicKeyHex)!!
+
+		fun keys(vapidKey: String = VAPID) = ServerKeys(relayKey, vapidKey)
+
+		fun signs(json: String): SignedEnvelope = signedBy(json, scalar)
+
+		fun resync(ts: Long, fcmToken: String): SignedEnvelope =
+			signs("""{"type":"resync","ts":$ts,"fcmToken":"$fcmToken","relayKey":"${relayKey.hex}"}""")
 	}
 
 	private fun privateKey(scalar: BigInteger): PrivateKey {

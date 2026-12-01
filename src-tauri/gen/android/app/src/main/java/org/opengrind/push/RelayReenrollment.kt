@@ -31,7 +31,7 @@ object RelayReenrollment {
 
 	private fun attempt(context: Context): Reenrollment {
 		val instance = RelayPairing.instance(context) ?: return Reenrollment.Over
-		val waits = RelayWaits().apply { relayKey = RelayPairing.relayKey(context) }
+		val waits = RelayWaits().apply { proofKeys = setOfNotNull(RelayPairing.relayKey(context)) }
 		val reenroller = RelayReenroller(
 			ledger = RelayPairing.ledger(context),
 			alarms = RelayAlarms.log(context),

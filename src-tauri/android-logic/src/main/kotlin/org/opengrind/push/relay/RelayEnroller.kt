@@ -3,6 +3,8 @@ package org.opengrind.push.relay
 interface EnrollmentWaits {
 	val cancelled: Boolean
 
+	var proofKeys: Set<RelayKey>
+
 	fun nowMs(): Long
 
 	fun pause(ms: Long): Boolean

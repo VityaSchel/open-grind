@@ -99,7 +99,7 @@ object RelaySetup {
 		val server = PushServer.calls(context)
 		val reply = server.keys()
 		val keys = reply.keys?.takeIf { reply.outcome == ServerOutcome.Done } ?: return markerOf(reply.outcome)
-		attempt.relayKey = keys.relayKey
+		attempt.proofKeys = setOf(keys.relayKey)
 		when (attempt.chooseDistributor(activity)) {
 			Choice.Picked -> Unit
 			Choice.Declined -> return RelayContract.ERROR_DISTRIBUTOR_UNAVAILABLE
@@ -267,8 +267,8 @@ object RelaySetup {
 		fun chooserAbandoned() = offer { if (choice == null) choice = Choice.Abandoned }
 
 		fun alarmIn(content: ByteArray): RelayAlarm? {
-			val key = relayKey ?: return null
-			return SignedEnvelope.split(content)?.freshAlarm(key, RelayPairing.nowSeconds())
+			val envelope = SignedEnvelope.split(content) ?: return null
+			return proofKeys.firstNotNullOfOrNull { key -> envelope.freshAlarm(key, RelayPairing.nowSeconds()) }
 		}
 
 		fun endpointArrived(arrived: RelayEnrollment?): Boolean = synchronized(lock) {
