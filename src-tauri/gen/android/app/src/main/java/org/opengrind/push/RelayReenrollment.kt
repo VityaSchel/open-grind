@@ -19,14 +19,21 @@ object RelayReenrollment {
 		nowSeconds = RelayPairing::nowSeconds,
 	).takes(envelope)
 
-	fun recordGone(context: Context) = flow(context).recordGone()
+	fun opened(context: Context, upkeep: Upkeep) = flow(context).opened(upkeep)
+
+	fun recordGone(context: Context, spread: Boolean) = flow(context).recordGone(spread)
 
 	fun tryNow(context: Context) = flow(context).tryNow()
 
 	private fun flow(context: Context): ReenrollFlow {
 		val ledger = RelayPairing.ledger(context)
 		val plan = ReenrollPlan(ledger, RelayPairing::nowSeconds, Random.Default::nextDouble)
-		return ReenrollFlow(ledger, plan, AndroidSteps(context)) { attempt(context) }
+		return ReenrollFlow(
+			ledger,
+			plan,
+			AndroidSteps(context),
+			attested = { PushServer.calls(context).attested },
+		) { attempt(context) }
 	}
 
 	private fun attempt(context: Context): Reenrollment {

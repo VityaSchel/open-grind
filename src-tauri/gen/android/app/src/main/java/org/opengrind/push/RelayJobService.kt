@@ -54,7 +54,7 @@ class RelayJobService : JobService() {
 		val context = applicationContext
 		RelayUpkeep.later {
 			val upkeep = RelayUpkeep.maintain(context, forceCheck)
-			if (upkeep == Upkeep.Gone) RelayReenrollment.recordGone(context)
+			if (upkeep == Upkeep.Gone) RelayReenrollment.recordGone(context, spread = params.jobId == CHECK_JOB_ID)
 			jobFinished(params, upkeep == Upkeep.Retry)
 		}
 		return true

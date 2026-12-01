@@ -7,7 +7,7 @@ class ReenrollPlan(
 	private val nowSeconds: () -> Long,
 	private val random: () -> Double,
 ) {
-	fun wakeDelayMs(): Long = FIRST_TRY_MS + (random() * FIRST_TRY_SPREAD_MS).toLong()
+	fun firstTryDelayMs(): Long = FIRST_TRY_MS + (random() * FIRST_TRY_SPREAD_MS).toLong()
 
 	fun retryDelayMs(run: ReenrollRun, askedMs: Long?): Long? {
 		val delay = maxOf(backoffMs(run.tries), askedMs?.let(::noSoonerThan) ?: 0L)
@@ -16,6 +16,9 @@ class ReenrollPlan(
 	}
 
 	fun active(): ReenrollRun? = ledger.reenrollRun()?.takeIf { nowSeconds() <= it.since + WINDOW_SECONDS }
+
+	fun firstTryPending(run: ReenrollRun): Boolean =
+		run.tries == 0L && nowSeconds() - run.since in 0 until (FIRST_TRY_MS + FIRST_TRY_SPREAD_MS) / MS_PER_SECOND
 
 	private fun backoffMs(tries: Long): Long {
 		val full = FIRST_BACKOFF_MS shl minOf(tries, BACKOFF_DOUBLINGS).toInt()

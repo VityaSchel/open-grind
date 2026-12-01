@@ -43,7 +43,7 @@ class UnfinishedAlarmTest {
 			ledger.beginReenroll()
 			flow.tryNow()
 		},
-		"record gone" to { flow.recordGone() },
+		"record gone" to { flow.recordGone(spread = true) },
 		"setup keys" to { server.keys() },
 		"setup enroll" to { RelayEnroller(server, setupWaits).enroll(next) },
 		"unenroll job" to {

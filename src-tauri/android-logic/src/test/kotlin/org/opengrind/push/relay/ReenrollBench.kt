@@ -210,24 +210,26 @@ internal class ReenrollProcess(
 		setupInProgress = { device.setupInProgress },
 		settled = killSwitch::settled,
 	)
-	val flow = ReenrollFlow(ledger, plan, Steps(), reenroller::attempt)
+	val flow = ReenrollFlow(ledger, plan, Steps(), attested = { server.attested }, reenroller::attempt)
 	val wake = ReenrollWake(ledger, alarms, flow, nowSeconds = { device.now })
 	val maintenance = RelayMaintenance(ledger, server, alarms, settled = killSwitch::settled)
 
 	fun hourlyCheck() {
 		device.now += HOUR
-		check(force = true)
+		val upkeep = maintenance.check(force = true)
+		if (killSwitch.fireOn(upkeep)) return
+		if (upkeep == Upkeep.Gone) flow.recordGone(spread = true)
+		checked()
 	}
 
 	fun appOpens() {
-		if (ledger.checkPutOff()) return
-		check(force = false)
+		val upkeep = if (ledger.checkPutOff()) Upkeep.Done else maintenance.check(force = false)
+		if (killSwitch.fireOn(upkeep)) return
+		flow.opened(upkeep)
+		checked()
 	}
 
-	private fun check(force: Boolean) {
-		val upkeep = maintenance.check(force)
-		if (killSwitch.fireOn(upkeep)) return
-		if (upkeep == Upkeep.Gone) flow.recordGone()
+	private fun checked() {
 		device.drain()
 		if (ledger.registrationDue()) device.worker += { registrar.register() }
 		device.drain()

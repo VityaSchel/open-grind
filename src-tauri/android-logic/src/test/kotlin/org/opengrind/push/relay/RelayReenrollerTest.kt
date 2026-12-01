@@ -173,7 +173,7 @@ class RelayReenrollerTest {
 			}
 		}
 		answering("enroll" to failed(ServerOutcome.Unverified))
-		process.flow.recordGone()
+		process.flow.recordGone(spread = true)
 		assertNull(ledger.instance())
 		assertEquals(RelayStop.Unverified, ledger.takeStop())
 	}

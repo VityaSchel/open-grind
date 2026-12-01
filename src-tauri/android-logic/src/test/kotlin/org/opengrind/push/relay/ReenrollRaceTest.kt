@@ -144,7 +144,7 @@ class ReenrollRaceTest {
 
 	@Test
 	fun `an alarm that is only recorded so far already stops the attempt`() {
-		val steps = ReenrollProcess(ReenrollDevice(attested = false)).apply { flow.recordGone() }.steps
+		val steps = ReenrollProcess(ReenrollDevice(attested = false)).apply { flow.recordGone(spread = true) }.steps
 		var raised = 0
 		for (at in 1..steps) {
 			val device = ReenrollDevice(attested = false)
@@ -158,7 +158,7 @@ class ReenrollRaceTest {
 					process.alarms.record(RelayAlarm(ts = device.now, reason = "policy:key"), received = device.now)
 				}
 			}
-			process.flow.recordGone()
+			process.flow.recordGone(spread = true)
 			if (tokenAtAlarm == null) continue
 			raised += 1
 			val label = "at step $at"
@@ -199,7 +199,7 @@ class ReenrollRaceTest {
 			assertEquals(label, RelayBreak.EndpointChanged, process.ledger.broken())
 			assertEquals(label, old, process.ledger.enrollment())
 			val mover = ReenrollProcess(device)
-			if (mover.maintenance.moveEndpoint(FakeWaits()) == Upkeep.Gone) mover.flow.recordGone()
+			if (mover.maintenance.moveEndpoint(FakeWaits()) == Upkeep.Gone) mover.flow.recordGone(spread = true)
 			repeat(2) { ReenrollProcess(device).hourlyCheck() }
 			val ledger = ReenrollProcess(device).ledger
 			assertEquals(label, next, ledger.enrollment())
