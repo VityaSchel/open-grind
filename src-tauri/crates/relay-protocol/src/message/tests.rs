@@ -343,69 +343,21 @@ fn a_token_with_spaces_control_characters_or_non_ascii_characters_is_not_registr
 	}
 }
 
-fn alarm_json(reason: &str) -> String {
-	format!(r#"{{"type":"alarm","ts":1793000000,"reason":{reason}}}"#)
-}
-
-fn alarm(reason: &str) -> Option<RelayMessage> {
-	Some(RelayMessage::Alarm {
-		ts: 1793000000,
-		reason: reason.to_owned(),
-	})
-}
-
 #[test]
-fn an_alarm_carries_its_timestamp_and_reason() {
-	for reason in ["provider:unknown-digest", "decrypt:revoked", "policy:key"] {
-		let parsed = message(&alarm_json(&format!(r#""{reason}""#)));
-		assert_eq!(parsed, alarm(reason));
-		assert_eq!(parsed.map(|message| message.ts()), Some(1793000000));
-	}
-	assert_eq!(
-		message(&alarm_json(r#""a.b_c:d-e.0-9""#)),
-		alarm("a.b_c:d-e.0-9")
-	);
-}
-
-#[test]
-fn an_alarm_reason_is_one_to_64_lowercase_ascii_bytes() {
-	let longest = "a".repeat(64);
-	assert_eq!(
-		message(&alarm_json(&format!(r#""{longest}""#))),
-		alarm(&longest)
-	);
-	assert_eq!(message(&alarm_json(r#""x""#)), alarm("x"));
-}
-
-#[test]
-fn an_alarm_with_any_other_reason_is_not_a_message() {
-	let too_long = format!(r#""{}""#, "a".repeat(65));
-	for reason in [
-		too_long.as_str(),
-		r#""""#,
-		r#""Provider:unknown""#,
-		r#""policy key""#,
-		r#""policy/key""#,
-		r#""policé""#,
-		r#""Alert""#,
-		r#""policy:key\n""#,
-		"null",
-		"42",
-		"true",
-		r#"["policy:key"]"#,
+fn an_alarm_of_an_earlier_server_is_not_a_message_whatever_else_it_carries() {
+	let alarm = |json: &str| {
+		let start = json.find(r#""ts""#).unwrap();
+		format!(r#"{{"type":"alarm",{}"#, &json[start..])
+	};
+	for known in [
+		PUSH_JSON,
+		&resync_json(),
+		&proof_json(PROOF_CODE),
+		r#"{"type":"reenroll","ts":1793000000}"#,
+		r#"{"type":"reenroll","ts":1793000000,"reason":"policy:key"}"#,
 	] {
-		assert_eq!(message(&alarm_json(reason)), None, "{reason}");
-	}
-	assert_eq!(message(r#"{"type":"alarm","ts":1793000000}"#), None);
-}
-
-#[test]
-fn an_alarm_without_an_integer_timestamp_is_not_a_message() {
-	for ts in [None, Some("1793000000.5"), Some(r#""1793000000""#)] {
-		let field = ts.map_or(String::new(), |ts| format!(r#""ts":{ts},"#));
-		let json =
-			format!(r#"{{"type":"alarm",{field}"reason":"policy:key"}}"#);
-		assert_eq!(message(&json), None, "{ts:?}");
+		assert!(message(known).is_some(), "{known}");
+		assert_eq!(message(&alarm(known)), None, "{known}");
 	}
 }
 

@@ -211,7 +211,8 @@ fn split_keeps_the_last_64_bytes_as_the_signature_and_the_rest_as_json() {
 }
 
 #[test]
-fn a_signed_alarm_splits_verifies_and_decodes() {
+fn a_signed_message_of_a_type_nobody_knows_splits_and_verifies_and_is_no_message(
+) {
 	let json = r#"{"type":"alarm","ts":1793000000,"reason":"provider:unknown-digest"}"#;
 	let key = private_key(&bytes(REFERENCE_SCALAR));
 	let plaintext =
@@ -219,13 +220,7 @@ fn a_signed_alarm_splits_verifies_and_decodes() {
 	let envelope = SignedEnvelope::split(&plaintext).unwrap();
 	assert!(envelope.verify(&reference_key()));
 	assert!(!envelope.verify(&small_key()));
-	assert_eq!(
-		envelope.message(),
-		Some(RelayMessage::Alarm {
-			ts: 1793000000,
-			reason: "provider:unknown-digest".to_owned(),
-		})
-	);
+	assert_eq!(envelope.message(), None);
 }
 
 #[test]
