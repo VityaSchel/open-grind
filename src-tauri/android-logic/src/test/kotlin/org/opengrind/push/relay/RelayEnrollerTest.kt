@@ -14,7 +14,7 @@ import org.opengrind.push.relay.FakeServer.Companion.sequence
 import org.opengrind.push.relay.RelayFixtures.PROOF_CODE
 
 class RelayEnrollerTest {
-	private val server = FakeServer()
+	private val server = FakeServer(attested = false)
 	private val waits = FakeWaits()
 	private val enroller = RelayEnroller(server, waits)
 	private val enrollment = RelayFixtures.enrollment(to = "https://up.example.net/a")

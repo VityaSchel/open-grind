@@ -6,6 +6,8 @@ import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
+import org.junit.runner.RunWith
+import org.junit.runners.Parameterized
 import org.opengrind.push.MemoryPreferences
 import org.opengrind.push.PreferenceEdit
 import org.opengrind.push.PreferenceStore
@@ -15,7 +17,8 @@ import org.opengrind.push.RelayStop
 import org.opengrind.push.relay.PairingBench.Companion.NOW
 import org.opengrind.push.relay.PairingBench.Companion.PROFILE
 
-class RelayStopCrashTest {
+@RunWith(Parameterized::class)
+class RelayStopCrashTest(private val attested: Boolean) {
 	private class Killed : Error()
 
 	private class Device {
@@ -207,7 +210,7 @@ class RelayStopCrashTest {
 	fun `no unenroll reaches the server that raised the alarm, even before the next start has run`() {
 		for (step in 2..steps(Trigger.Alarm)) {
 			val job = Process(killed(Trigger.Alarm, step))
-			val server = FakeServer()
+			val server = FakeServer(attested)
 			RelayMaintenance(job.ledger, server, job.alarms).unenrollOrphans()
 			assertEquals("killed before step $step", emptyList<String>(), server.calls)
 		}
@@ -218,7 +221,7 @@ class RelayStopCrashTest {
 		for (step in 2..steps(Trigger.Alarm)) {
 			val start = Process(killed(Trigger.Alarm, step))
 			start.killSwitch.settled()
-			val server = FakeServer()
+			val server = FakeServer(attested)
 			val maintenance = RelayMaintenance(start.ledger, server, start.alarms)
 			assertEquals(Upkeep.Done, maintenance.check(force = true))
 			assertEquals(RelayOutcome.Done, maintenance.unenrollOrphans())
@@ -253,12 +256,16 @@ class RelayStopCrashTest {
 		}
 	}
 
-	private companion object {
-		const val TOKEN = "id:t1"
-		val QUEUED = RelayRecord(RelayFixtures.SMALL_P256DH, RelayFixtures.AUTH)
-		val ALARM = RelayFixtures.signedBy(
+	companion object {
+		private const val TOKEN = "id:t1"
+		private val QUEUED = RelayRecord(RelayFixtures.SMALL_P256DH, RelayFixtures.AUTH)
+		private val ALARM = RelayFixtures.signedBy(
 			"""{"type":"alarm","ts":$NOW,"reason":"policy:key"}""",
 			RelayFixtures.REFERENCE_SCALAR,
 		)
+
+		@JvmStatic
+		@Parameterized.Parameters(name = "attested {0}")
+		fun servers() = listOf(false, true)
 	}
 }

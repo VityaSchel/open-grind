@@ -4,8 +4,8 @@ mod android;
 use std::time::Duration;
 
 use push_client::{
-	Answered, Confirmation, Conflict, PushError, Registration, ServerKeys,
-	Transient, VerificationFailure,
+	Anchors, Answered, Confirmation, Conflict, PushError, Registration,
+	ServerConfig, ServerKeys, Transient, VerificationFailure,
 };
 use serde::Serialize;
 
@@ -112,6 +112,13 @@ impl ServerReply {
 		serde_json::to_string(self).unwrap_or_else(|_| {
 			format!("{{\"outcome\":{}}}", ServerOutcome::Refused.code())
 		})
+	}
+}
+
+const fn attested(server: &ServerConfig<'_>) -> bool {
+	match server.anchors {
+		Anchors::Official(_) => true,
+		Anchors::Custom(_) => false,
 	}
 }
 

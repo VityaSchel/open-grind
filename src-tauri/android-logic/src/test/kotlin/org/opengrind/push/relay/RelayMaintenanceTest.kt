@@ -18,7 +18,7 @@ import org.opengrind.push.relay.RelayFixtures.SMALL_P256DH
 class RelayMaintenanceTest {
 	private val bench = PairingBench()
 	private val ledger = bench.ledger
-	private val server = FakeServer()
+	private val server = FakeServer(attested = false)
 	private val alarms = RelayAlarmLog(MemoryPreferences())
 	private val maintenance = RelayMaintenance(ledger, server, alarms)
 	private val record = RelayRecord(P256DH, AUTH)

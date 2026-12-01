@@ -1,7 +1,7 @@
 use push_client::{
-	Answered, Claim, Confirmation, Conflict, GateFailure, PushError,
-	Registration, RequestFault, ServerKeys, Transient, VapidKey,
-	VerificationFailure,
+	Anchors, Answered, Claim, Confirmation, Conflict, CustomAnchors,
+	GateFailure, OfficialAnchors, PushError, Registration, RequestFault,
+	ServerConfig, ServerKeys, Transient, VapidKey, VerificationFailure,
 };
 use relay_protocol::RelayKey;
 use serde_json::{json, Value};
@@ -100,6 +100,30 @@ fn update(outcome: Result<(), PushError>, keys: Option<ServerKeys>) -> Value {
 
 fn wire(reply: &ServerReply) -> Value {
 	serde_json::from_str(&reply.json()).unwrap()
+}
+
+#[test]
+fn only_the_official_server_is_attested() {
+	let official = ServerConfig {
+		url: "https://push.opengrind.org",
+		anchors: Anchors::Official(OfficialAnchors {
+			attestation_root_sha256: "",
+			approved_digests: &[],
+			tokens_from: 0,
+			project_id: "",
+		}),
+	};
+	let custom = ServerConfig {
+		url: "https://push.opengrind.org",
+		anchors: Anchors::Custom(CustomAnchors {
+			relay_key: RELAY_KEY,
+			vapid_key: VAPID_KEY,
+			#[cfg(feature = "push-e2e")]
+			extra_root: None,
+		}),
+	};
+	assert!(attested(&official));
+	assert!(!attested(&custom));
 }
 
 #[test]

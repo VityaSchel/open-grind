@@ -54,7 +54,7 @@ class UnfinishedAlarmTest {
 	)
 
 	private fun raised(fails: (String) -> Boolean): Pair<ReenrollDevice, ReenrollProcess> {
-		val device = ReenrollDevice()
+		val device = ReenrollDevice(attested = false)
 		device.tearingDown = true
 		val process = ReenrollProcess(device, fails = fails)
 		assertTrue(process.killSwitch.fireOn(alarm))
@@ -143,7 +143,7 @@ class UnfinishedAlarmTest {
 	@Test
 	fun `a failed check whose stop throws reaches no server either, and is finished later`() {
 		for (failing in effects - "abort setup") {
-			val device = ReenrollDevice()
+			val device = ReenrollDevice(attested = false)
 			device.tearingDown = true
 			val process = ReenrollProcess(device, fails = { it == failing })
 			process.killSwitch.fireOn(Upkeep.Unverified)
@@ -172,7 +172,7 @@ class UnfinishedAlarmTest {
 			"unenroll" to { unenroll(next.record) },
 		)
 		for ((name, call) in calls) {
-			val open = ReenrollDevice()
+			val open = ReenrollDevice(attested = false)
 			ReenrollProcess(open).server.call()
 			assertEquals(listOf(name), open.server.calls)
 			val (device, process) = raised { it == "abort setup" }
@@ -195,7 +195,7 @@ class UnfinishedAlarmTest {
 	@Test
 	fun `a move or a setup under way when the gate finishes the alarm sends nothing more`() {
 		for (name in listOf("endpoint move", "setup enroll")) {
-			val device = ReenrollDevice()
+			val device = ReenrollDevice(attested = false)
 			val process = ReenrollProcess(device, fails = { false })
 			var sent = 0
 			device.server.onCall = {
@@ -255,7 +255,7 @@ class UnfinishedAlarmTest {
 				{ killSwitch.fireOn(Upkeep.Unverified) },
 				{ killSwitch.fireOn(Upkeep.Outdated) },
 			)) {
-				val device = ReenrollDevice()
+				val device = ReenrollDevice(attested = false)
 				device.tearingDown = true
 				val process = ReenrollProcess(device, fails = { it == failing })
 				process.raise()

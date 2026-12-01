@@ -18,13 +18,13 @@ class ReenrollRaceTest {
 		RelayFixtures.REFERENCE_SCALAR,
 	)
 
-	private fun steps(): Int = ReenrollProcess(ReenrollDevice()).apply { hourlyCheck() }.steps
+	private fun steps(): Int = ReenrollProcess(ReenrollDevice(attested = false)).apply { hourlyCheck() }.steps
 
 	private fun interrupted(
 		at: Int,
 		event: (ReenrollDevice, ReenrollProcess) -> Unit,
 	): Pair<ReenrollDevice, ReenrollProcess> {
-		val device = ReenrollDevice()
+		val device = ReenrollDevice(attested = false)
 		val process = ReenrollProcess(device)
 		var fired = false
 		process.onStep = { step, sending ->
@@ -144,10 +144,10 @@ class ReenrollRaceTest {
 
 	@Test
 	fun `an alarm that is only recorded so far already stops the attempt`() {
-		val steps = ReenrollProcess(ReenrollDevice()).apply { flow.recordGone() }.steps
+		val steps = ReenrollProcess(ReenrollDevice(attested = false)).apply { flow.recordGone() }.steps
 		var raised = 0
 		for (at in 1..steps) {
-			val device = ReenrollDevice()
+			val device = ReenrollDevice(attested = false)
 			val process = ReenrollProcess(device)
 			var tokenAtAlarm: String? = null
 			process.onStep = { step, sending ->

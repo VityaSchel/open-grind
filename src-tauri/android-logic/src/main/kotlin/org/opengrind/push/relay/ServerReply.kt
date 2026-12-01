@@ -32,7 +32,7 @@ enum class RecordState(val wire: String) {
 	Rejected("rejected"),
 }
 
-class ServerKeys(val relayKey: RelayKey, val vapidKey: String)
+data class ServerKeys(val relayKey: RelayKey, val vapidKey: String)
 
 class ServerReply(
 	val outcome: ServerOutcome,

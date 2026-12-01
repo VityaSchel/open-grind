@@ -6,9 +6,12 @@ import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
+import org.junit.runner.RunWith
+import org.junit.runners.Parameterized
 
-class ReenrollWakeTest {
-	private val device = ReenrollDevice()
+@RunWith(Parameterized::class)
+class ReenrollWakeTest(private val attested: Boolean) {
+	private val device = ReenrollDevice(attested)
 	private val process = ReenrollProcess(device)
 	private val ledger = process.ledger
 
@@ -49,7 +52,7 @@ class ReenrollWakeTest {
 		val unsigned = RelayFixtures.unsigned(json(device.now))
 		assertIgnored(unsigned, "unsigned")
 		assertFalse(ledger.seen(unsigned.signatureHex()))
-		val other = ReenrollDevice()
+		val other = ReenrollDevice(attested)
 		val paired = ReenrollProcess(other)
 		paired.ledger.commit(
 			other.commitment("id:x", RelayFixtures.enrollment(), relayKeyHex = RelayFixtures.SMALL_PUBLIC),
@@ -74,7 +77,7 @@ class ReenrollWakeTest {
 	fun `a wake a killed process did not finish taking is taken when delivered again`() {
 		val wake = signed()
 		for (step in 1..3) {
-			val fresh = ReenrollDevice()
+			val fresh = ReenrollDevice(attested)
 			try {
 				ReenrollProcess(fresh, killBefore = step).wake.takes(wake)
 			} catch (e: Killed) {
@@ -107,9 +110,9 @@ class ReenrollWakeTest {
 
 	@Test
 	fun `a wake is refused at every step of an alarm a killed process left unfinished`() {
-		val steps = ReenrollProcess(ReenrollDevice()).apply { killSwitch.fireOn(alarm) }.steps
+		val steps = ReenrollProcess(ReenrollDevice(attested)).apply { killSwitch.fireOn(alarm) }.steps
 		for (step in 2..steps) {
-			val killed = ReenrollDevice()
+			val killed = ReenrollDevice(attested)
 			try {
 				ReenrollProcess(killed, killBefore = step).killSwitch.fireOn(alarm)
 			} catch (e: Killed) {
@@ -150,5 +153,11 @@ class ReenrollWakeTest {
 		process.wake.takes(signed(ts = device.now + 1))
 		assertEquals(180_000L, device.scheduledMs)
 		assertEquals(0L, ledger.reenrollRun()?.tries)
+	}
+
+	companion object {
+		@JvmStatic
+		@Parameterized.Parameters(name = "attested {0}")
+		fun servers() = listOf(false, true)
 	}
 }

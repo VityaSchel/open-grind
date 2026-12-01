@@ -15,7 +15,7 @@ sealed interface Reenrollment {
 class RelayReenroller(
 	private val ledger: RelayLedger,
 	private val alarms: RelayAlarmLog,
-	private val server: PushServerCalls,
+	private val server: AttestablePushServer,
 	private val waits: EnrollmentWaits,
 	private val setupInProgress: () -> Boolean,
 	private val settled: () -> Boolean = { !alarms.unsettled() },

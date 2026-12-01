@@ -1,7 +1,8 @@
 package org.opengrind.push.relay
 
-internal class FakeServer : PushServerCalls {
+internal class FakeServer(override val attested: Boolean) : AttestablePushServer {
 	val calls = mutableListOf<String>()
+	var serverKeys = RelayFixtures.boots[0].keys()
 	var keys: () -> ServerReply = { ServerReply(ServerOutcome.Done, ServerKeys(RelayFixtures.referenceKey, RelayFixtures.P256DH)) }
 	var check: () -> ServerReply = { ServerReply(ServerOutcome.Done) }
 	var enroll: () -> ServerReply = { ServerReply(ServerOutcome.Done) }
@@ -19,10 +20,10 @@ internal class FakeServer : PushServerCalls {
 	override fun confirm(enrollment: RelayEnrollment, code: String): ServerReply =
 		confirm.invoke().also { calls += "confirm ${enrollment.to} $code" }
 
-	override fun lookup(record: RelayRecord): ServerReply = lookup.invoke().also { calls += "lookup" }
+	override fun lookup(record: RelayRecord): ServerReply = lookup.invoke().answeredBy(this, serverKeys).also { calls += "lookup" }
 
 	override fun update(current: RelayEnrollment, next: RelayEnrollment): ServerReply =
-		update.invoke().also { calls += "update ${current.to} ${next.to}" }
+		update.invoke().answeredBy(this, serverKeys).also { calls += "update ${current.to} ${next.to}" }
 
 	override fun unenroll(record: RelayRecord): ServerReply = unenroll.invoke(record).also { calls += "unenroll" }
 
@@ -50,6 +51,8 @@ internal class FakeWaits : EnrollmentWaits {
 	var proof: RelayProof? = RelayProof(ts = 1_793_000_000L, code = RelayFixtures.PROOF_CODE)
 	var cancelAfterPauses = Int.MAX_VALUE
 
+	var signer: () -> RelayKey? = { null }
+
 	override var cancelled = false
 
 	override var proofKeys: Set<RelayKey> = emptySet()
@@ -66,7 +69,15 @@ internal class FakeWaits : EnrollmentWaits {
 
 	override fun proof(timeoutMs: Long): RelayProof? {
 		if (cancelled) return null
-		if (proof == null) now += timeoutMs
-		return proof
+		val arrived = proof.takeIf { signer()?.let { key -> key in proofKeys } ?: true }
+		if (arrived == null) now += timeoutMs
+		return arrived
 	}
+}
+
+internal fun ServerReply.under(keys: ServerKeys?) = ServerReply(outcome, keys, state, fcmToken)
+
+internal fun ServerReply.answeredBy(server: AttestablePushServer, serverKeys: ServerKeys): ServerReply = when (outcome) {
+	ServerOutcome.Unverified, ServerOutcome.Outdated -> this
+	else -> if (server.attested) under(keys ?: serverKeys) else this
 }

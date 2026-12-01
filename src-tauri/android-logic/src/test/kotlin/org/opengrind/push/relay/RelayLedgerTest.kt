@@ -501,6 +501,21 @@ class RelayLedgerTest {
 	}
 
 	@Test
+	fun `a move is stored only for the pairing still moving to that endpoint`() {
+		bench.pair("relay-a", token = "id:t0")
+		val next = RelayFixtures.enrollment(to = "https://up.example.net/next")
+		ledger.endpointChanged("relay-a", next)
+		ledger.clearBreak("relay-a", RelayBreak.EndpointChanged)
+		assertFalse(ledger.endpointMoved("relay-a", next, fcmToken = "id:t1"))
+		bench.pair("relay-b", token = "id:t0")
+		ledger.endpointChanged("relay-b", next)
+		assertFalse(ledger.endpointMoved("relay-a", next, fcmToken = "id:t1"))
+		assertEquals(RelayBreak.EndpointChanged, ledger.broken())
+		assertEquals(next, ledger.nextEnrollment())
+		assertEquals("id:t0", ledger.fcmToken())
+	}
+
+	@Test
 	fun `an endpoint change never hides a break the app must act on`() {
 		bench.pair("relay-a")
 		ledger.markBroken(RelayBreak.AccountChanged, "relay-a")

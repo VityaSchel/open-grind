@@ -9,6 +9,8 @@ import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
+import org.junit.runner.RunWith
+import org.junit.runners.Parameterized
 import org.opengrind.push.MemoryPreferences
 import org.opengrind.push.RelayBreak
 import org.opengrind.push.RelayOutcome
@@ -16,10 +18,11 @@ import org.opengrind.push.RelayStop
 import org.opengrind.push.relay.FakeServer.Companion.failed
 import org.opengrind.push.relay.PairingBench.Companion.PROFILE
 
-class RelayKillSwitchTest {
+@RunWith(Parameterized::class)
+class RelayKillSwitchTest(private val attested: Boolean) {
 	private val bench = PairingBench()
 	private val ledger = bench.ledger
-	private val server = FakeServer()
+	private val server = FakeServer(attested)
 	private val alarms = RelayAlarmLog(MemoryPreferences())
 	private val maintenance = RelayMaintenance(ledger, server, alarms)
 	private val log = mutableListOf<String>()
@@ -42,7 +45,7 @@ class RelayKillSwitchTest {
 	private fun failedCheck(outcome: ServerOutcome): Upkeep {
 		bench.pair("relay-a", token = TOKEN)
 		ledger.recordRegistered(TOKEN)
-		server.check = { failed(outcome) }
+		if (attested) server.lookup = { failed(outcome) } else server.check = { failed(outcome) }
 		return maintenance.check(force = true).also {
 			log.clear()
 			server.calls.clear()
@@ -375,8 +378,12 @@ class RelayKillSwitchTest {
 		}
 	}
 
-	private companion object {
-		const val TOKEN = "id:t1"
-		const val REASON = "provider:unknown-digest"
+	companion object {
+		private const val TOKEN = "id:t1"
+		private const val REASON = "provider:unknown-digest"
+
+		@JvmStatic
+		@Parameterized.Parameters(name = "attested {0}")
+		fun servers() = listOf(false, true)
 	}
 }

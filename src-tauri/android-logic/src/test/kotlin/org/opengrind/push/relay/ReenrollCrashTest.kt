@@ -18,13 +18,13 @@ class ReenrollCrashTest {
 	}
 
 	private fun killedBefore(step: Int): ReenrollDevice {
-		val device = ReenrollDevice()
+		val device = ReenrollDevice(attested = false)
 		assertTrue("step $step", !run(ReenrollProcess(device, killBefore = step)))
 		device.worker.clear()
 		return device
 	}
 
-	private fun steps(): Int = ReenrollProcess(ReenrollDevice()).apply { hourlyCheck() }.steps
+	private fun steps(): Int = ReenrollProcess(ReenrollDevice(attested = false)).apply { hourlyCheck() }.steps
 
 	private fun assertTracked(device: ReenrollDevice, label: String) {
 		val ledger = ReenrollProcess(device).ledger
@@ -47,7 +47,7 @@ class ReenrollCrashTest {
 
 	@Test
 	fun `an enrollment that is never interrupted converges`() {
-		val device = ReenrollDevice()
+		val device = ReenrollDevice(attested = false)
 		ReenrollProcess(device).hourlyCheck()
 		assertConverged(device, "uninterrupted")
 		assertTrue(steps() >= 15)
@@ -95,7 +95,7 @@ class ReenrollCrashTest {
 	@Test
 	fun `a wake killed at any step leaves the pairing to the hourly check`() {
 		for (step in 1..3) {
-			val device = ReenrollDevice()
+			val device = ReenrollDevice(attested = false)
 			val process = ReenrollProcess(device, killBefore = step)
 			try {
 				process.flow.woken()

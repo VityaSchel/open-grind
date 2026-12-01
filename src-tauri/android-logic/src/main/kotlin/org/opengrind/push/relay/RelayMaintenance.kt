@@ -14,7 +14,7 @@ enum class Upkeep(val stop: RelayStop? = null) {
 
 class RelayMaintenance(
 	private val ledger: RelayLedger,
-	private val server: PushServerCalls,
+	private val server: AttestablePushServer,
 	private val alarms: RelayAlarmLog,
 	private val settled: () -> Boolean = { !alarms.unsettled() },
 ) {

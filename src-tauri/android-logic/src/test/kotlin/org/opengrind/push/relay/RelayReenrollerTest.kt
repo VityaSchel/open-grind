@@ -16,7 +16,7 @@ import org.opengrind.push.relay.PairingBench.Companion.PROFILE
 import org.opengrind.push.relay.ReenrollDevice.Companion.OLD
 
 class RelayReenrollerTest {
-	private val device = ReenrollDevice()
+	private val device = ReenrollDevice(attested = false)
 	private val server = device.server
 	private val process = ReenrollProcess(device)
 	private val ledger = process.ledger
