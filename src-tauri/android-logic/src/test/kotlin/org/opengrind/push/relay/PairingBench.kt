@@ -21,6 +21,7 @@ internal class PairingBench {
 		RelayCommitment(
 			instance = instance,
 			relayKeyHex = key,
+			vapidKey = RelayFixtures.VAPID,
 			profileId = profileId,
 			fcmToken = token,
 			enrollment = RelayFixtures.enrollment(to = "https://push.example.net/up/$instance"),

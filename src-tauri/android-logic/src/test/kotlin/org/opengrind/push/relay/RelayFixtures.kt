@@ -30,6 +30,9 @@ internal object RelayFixtures {
 	const val SMALL_P256DH = "BNx87P8EXZSot0s045eJm675wiVU1pEyYhAFrri6RzowY5bgfxufXre8GqCUN7mr9hZGcilyqAsYfVbmAOlvEkg"
 	const val AUTH = "AAECAwQFBgcICQoLDA0ODw"
 
+	const val VAPID = P256DH
+	const val OTHER_VAPID = SMALL_P256DH
+
 	val referenceKey: RelayKey = RelayKey.ofHex(REFERENCE_PUBLIC)!!
 	val smallKey: RelayKey = RelayKey.ofHex(SMALL_PUBLIC)!!
 

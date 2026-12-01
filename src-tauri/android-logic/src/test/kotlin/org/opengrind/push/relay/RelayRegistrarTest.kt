@@ -239,6 +239,7 @@ class RelayRegistrarTest {
 			RelayCommitment(
 				instance = "relay-a",
 				relayKeyHex = RelayFixtures.REFERENCE_PUBLIC,
+				vapidKey = RelayFixtures.VAPID,
 				profileId = PROFILE,
 				fcmToken = null,
 				enrollment = RelayFixtures.enrollment(),

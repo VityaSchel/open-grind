@@ -17,6 +17,8 @@ class RelayLedger(
 
 	fun relayKey(): RelayKey? = synchronized(lock) { store.string(RELAY_KEY)?.let(RelayKey::ofHex) }
 
+	fun vapidKey(): String? = synchronized(lock) { store.string(VAPID_KEY) }
+
 	fun paired(): Boolean = synchronized(lock) { instance() != null && relayKey() != null }
 
 	fun broken(): RelayBreak? =
@@ -68,6 +70,7 @@ class RelayLedger(
 			store.edit {
 				putString(INSTANCE, commitment.instance)
 				putString(RELAY_KEY, commitment.relayKeyHex)
+				putString(VAPID_KEY, commitment.vapidKey)
 				putString(PROFILE_ID, commitment.profileId)
 				if (commitment.fcmToken == null) remove(FCM_TOKEN) else putString(FCM_TOKEN, commitment.fcmToken)
 				remove(DELETED_TOKEN)
@@ -499,6 +502,7 @@ class RelayLedger(
 	private companion object {
 		const val INSTANCE = "instance"
 		const val RELAY_KEY = "relay_key"
+		const val VAPID_KEY = "vapid_key"
 		const val PROFILE_ID = "profile_id"
 		const val FCM_TOKEN = "fcm_token"
 		const val DELETED_TOKEN = "deleted_token"

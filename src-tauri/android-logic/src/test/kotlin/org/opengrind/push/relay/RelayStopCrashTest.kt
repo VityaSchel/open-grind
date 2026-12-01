@@ -30,6 +30,7 @@ class RelayStopCrashTest {
 				RelayCommitment(
 					instance = "relay-a",
 					relayKeyHex = RelayFixtures.REFERENCE_PUBLIC,
+					vapidKey = RelayFixtures.VAPID,
 					profileId = PROFILE,
 					fcmToken = TOKEN,
 					enrollment = RelayFixtures.enrollment(),

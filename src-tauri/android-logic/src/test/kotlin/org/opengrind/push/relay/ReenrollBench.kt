@@ -127,9 +127,11 @@ internal class ReenrollDevice {
 		instance: String = "relay-a",
 		profileId: String = PROFILE,
 		relayKeyHex: String = RelayFixtures.REFERENCE_PUBLIC,
+		vapidKey: String = RelayFixtures.VAPID,
 	) = RelayCommitment(
 		instance = instance,
 		relayKeyHex = relayKeyHex,
+		vapidKey = vapidKey,
 		profileId = profileId,
 		fcmToken = token,
 		enrollment = enrollment,

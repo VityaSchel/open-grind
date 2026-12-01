@@ -150,6 +150,7 @@ object RelaySetup {
 			RelayCommitment(
 				instance = instance,
 				relayKeyHex = keys.relayKey.hex,
+				vapidKey = keys.vapidKey,
 				profileId = attempt.profileId,
 				fcmToken = ready.fcmToken,
 				enrollment = enrollment,

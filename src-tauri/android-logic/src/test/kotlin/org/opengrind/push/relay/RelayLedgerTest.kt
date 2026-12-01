@@ -262,6 +262,7 @@ class RelayLedgerTest {
 			mapOf(
 				"instance" to "relay-a",
 				"relay_key" to REFERENCE_PUBLIC,
+				"vapid_key" to RelayFixtures.VAPID,
 				"profile_id" to PROFILE,
 				"fcm_token" to "id:t0",
 				"pending_delete" to emptySet<String>(),
@@ -663,6 +664,7 @@ class RelayLedgerTest {
 			RelayCommitment(
 				instance = "relay-a",
 				relayKeyHex = REFERENCE_PUBLIC,
+				vapidKey = RelayFixtures.VAPID,
 				profileId = PROFILE,
 				fcmToken = null,
 				enrollment = RelayFixtures.enrollment(),
@@ -673,5 +675,13 @@ class RelayLedgerTest {
 		assertNull(ledger.fcmToken())
 		assertTrue(ledger.acceptResync("relay-a", ts = NOW + 1, fcmToken = "id:t1"))
 		assertEquals("id:t1", ledger.fcmToken())
+	}
+
+	@Test
+	fun `the VAPID key lasts as long as the pairing it was registered with`() {
+		bench.pair("relay-a")
+		assertEquals(RelayFixtures.VAPID, ledger.vapidKey())
+		ledger.forget()
+		assertNull(ledger.vapidKey())
 	}
 }
