@@ -7,8 +7,8 @@ use std::time::{SystemTime, UNIX_EPOCH};
 use base64::engine::general_purpose::{STANDARD, URL_SAFE_NO_PAD};
 use base64::Engine;
 use boring2::asn1::Asn1Time;
-use boring2::bn::BigNum;
-use boring2::ec::{EcGroup, EcKey};
+use boring2::bn::{BigNum, BigNumContext};
+use boring2::ec::{EcGroup, EcKey, PointConversionForm};
 use boring2::hash::MessageDigest;
 use boring2::nid::Nid;
 use boring2::pkey::{PKey, Private};
@@ -30,10 +30,12 @@ use hyper::server::conn::http1;
 use hyper::service::service_fn;
 use hyper::{Request, Response};
 use hyper_util::rt::TokioIo;
+use relay_protocol::RelayKey;
 use serde_json::{json, Value};
 use tokio::net::TcpListener;
 
 use crate::config::{Anchors, CustomAnchors, OfficialAnchors, ServerConfig};
+use crate::keys::{ServerKeys, VapidKey};
 use crate::PushClient;
 
 pub(crate) const AUDIENCE: &str = "https://push.opengrind.org";
@@ -90,6 +92,25 @@ pub(crate) fn now() -> i64 {
 pub(crate) fn ec_key() -> PKey<Private> {
 	let group = EcGroup::from_curve_name(Nid::X9_62_PRIME256V1).unwrap();
 	PKey::from_ec_key(EcKey::generate(&group).unwrap()).unwrap()
+}
+
+fn public_point() -> Vec<u8> {
+	let key = ec_key().ec_key().unwrap();
+	key.public_key()
+		.to_bytes(
+			key.group(),
+			PointConversionForm::UNCOMPRESSED,
+			&mut BigNumContext::new().unwrap(),
+		)
+		.unwrap()
+}
+
+pub(crate) fn fresh_keys() -> ServerKeys {
+	let vapid = URL_SAFE_NO_PAD.encode(public_point());
+	ServerKeys {
+		relay_key: RelayKey::from_bytes(&public_point()).unwrap(),
+		vapid_key: VapidKey::from_base64url(&vapid).unwrap(),
+	}
 }
 
 pub(crate) fn rsa_key() -> PKey<Private> {
@@ -833,6 +854,7 @@ impl MockServer {
 pub(crate) struct Attesting {
 	pub digest: &'static str,
 	pub keys: Value,
+	pub keys_nonce: String,
 	pub alarm: Value,
 	pub pinned_spki: Option<[u8; 32]>,
 	pub shape: fn(Claims<'_>) -> Value,
@@ -845,6 +867,7 @@ impl Default for Attesting {
 		Attesting {
 			digest: DIGEST,
 			keys: json!({"relayKey": RELAY_KEY, "vapidKey": VAPID_KEY}),
+			keys_nonce: KEYS_NONCE.to_owned(),
 			alarm: Value::Null,
 			pinned_spki: None,
 			shape: claims,
@@ -855,6 +878,17 @@ impl Default for Attesting {
 }
 
 impl Attesting {
+	pub(crate) fn with_keys(keys: &ServerKeys) -> Attesting {
+		Attesting {
+			keys: json!({
+				"relayKey": keys.relay_key.hex(),
+				"vapidKey": keys.vapid_key.base64url(),
+			}),
+			keys_nonce: crate::attestation::keys_nonce(keys),
+			..Attesting::default()
+		}
+	}
+
 	pub(crate) fn answer(
 		&self,
 		seen: &Seen,
@@ -867,6 +901,7 @@ impl Attesting {
 				let mut claims = (self.shape)(Claims {
 					audience: &audience,
 					tls_nonce: crate::attestation::tls_nonce(spki),
+					keys_nonce: &self.keys_nonce,
 					digest: self.digest,
 					..Claims::default()
 				});

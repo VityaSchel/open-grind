@@ -1,9 +1,9 @@
 use relay_protocol::Credential;
 
 use super::{
-	confirm_body, enroll_body, fcm_token, record_body, registration,
-	update_body, Confirm, Confirmation, Destination, Record, Registration,
-	Subscription, Update,
+	confirm_body, enroll_body, fcm_token, lookup_body, record_body,
+	registration, update_body, Confirm, Confirmation, Destination, Lookup,
+	LookupApp, Record, Registration, Subscription, Update,
 };
 use crate::error::Transient;
 
@@ -83,6 +83,32 @@ fn lookup_and_unenroll_bodies_carry_one_credential_and_no_destination() {
 	assert_eq!(
 		text(record_body(&app_key)),
 		format!(r#"{{"p256dh":"{P256DH}","appKey":"{APP_KEY}"}}"#)
+	);
+}
+
+#[test]
+fn only_the_helpers_lookup_names_its_app() {
+	let lookup = |record, app| text(lookup_body(&Lookup { record, app }));
+	let auth = Record {
+		p256dh: P256DH.to_owned(),
+		credential: Credential::Auth(AUTH.to_owned()),
+	};
+	let app_key = Record {
+		p256dh: P256DH.to_owned(),
+		credential: Credential::AppKey(APP_KEY.to_owned()),
+	};
+	for record in [&auth, &app_key] {
+		assert_eq!(lookup(record, None), text(record_body(record)));
+	}
+	assert_eq!(
+		lookup(&auth, Some(LookupApp::Helper)),
+		format!(r#"{{"p256dh":"{P256DH}","auth":"{AUTH}","app":"helper"}}"#)
+	);
+	assert_eq!(
+		lookup(&app_key, Some(LookupApp::Helper)),
+		format!(
+			r#"{{"p256dh":"{P256DH}","appKey":"{APP_KEY}","app":"helper"}}"#
+		)
 	);
 }
 

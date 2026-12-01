@@ -19,7 +19,7 @@ use serde_json::Value;
 use tokio::net::TcpStream;
 use tokio::time::{sleep, timeout, Instant};
 
-use super::PushClient;
+use super::{looking_up, PushClient};
 use crate::config::{is_image_digest, Anchors, OfficialAnchors, ServerConfig};
 use crate::error::{GateFailure, PushError, Transient, VerificationFailure};
 use crate::test_support::{hex, now};
@@ -326,7 +326,8 @@ impl Compat {
 			"a push was captured before enrolling",
 		)?;
 		ensure(
-			client.lookup(record).await == Err(PushError::Gone),
+			client.lookup(looking_up(record)).await.outcome
+				== Err(PushError::Gone),
 			"a lookup before enrolling is not Gone",
 		)?;
 		client
@@ -353,7 +354,7 @@ impl Compat {
 			ensure(token == ready, "confirm and lookup name different tokens")?;
 		}
 		client.unenroll(record).await.map_err(during("unenroll"))?;
-		match client.lookup(record).await {
+		match client.lookup(looking_up(record)).await.outcome {
 			Err(PushError::Gone) => Ok(()),
 			other => Err(format!(
 				"a lookup after unenrolling is not Gone: {other:?}"
@@ -368,7 +369,7 @@ impl Compat {
 	) -> Checked<String> {
 		let deadline = Instant::now() + self.registration;
 		loop {
-			match client.lookup(record).await {
+			match client.lookup(looking_up(record)).await.outcome {
 				Ok(Registration::Ready(token)) => return Ok(token),
 				Ok(Registration::Registering) if Instant::now() < deadline => {
 					sleep(self.registration / 60).await;

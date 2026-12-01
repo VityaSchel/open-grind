@@ -24,10 +24,22 @@ pub struct Record {
 	pub credential: Credential,
 }
 
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize)]
+#[serde(rename_all = "lowercase")]
+pub enum LookupApp {
+	Helper,
+}
+
 #[derive(Clone, Copy)]
 pub struct Confirm<'a> {
 	pub subscription: &'a Subscription,
 	pub code: &'a str,
+}
+
+#[derive(Clone, Copy)]
+pub struct Lookup<'a> {
+	pub record: &'a Record,
+	pub app: Option<LookupApp>,
 }
 
 #[derive(Clone, Copy)]
@@ -87,6 +99,14 @@ struct RecordBody<'a> {
 }
 
 #[derive(Serialize)]
+struct LookupRequestBody<'a> {
+	#[serde(flatten)]
+	record: RecordBody<'a>,
+	#[serde(skip_serializing_if = "Option::is_none")]
+	app: Option<LookupApp>,
+}
+
+#[derive(Serialize)]
 struct UpdateBody<'a> {
 	p256dh: &'a str,
 	auth: &'a str,
@@ -119,6 +139,18 @@ impl Subscription {
 	}
 }
 
+impl Record {
+	fn body(&self) -> RecordBody<'_> {
+		RecordBody {
+			p256dh: &self.p256dh,
+			credential: match &self.credential {
+				Credential::Auth(auth) => CredentialBody::Auth(auth),
+				Credential::AppKey(app_key) => CredentialBody::AppKey(app_key),
+			},
+		}
+	}
+}
+
 fn json(body: &impl Serialize) -> Vec<u8> {
 	serde_json::to_vec(body).expect("request bodies serialize")
 }
@@ -135,12 +167,13 @@ pub(crate) fn confirm_body(confirm: &Confirm<'_>) -> Vec<u8> {
 }
 
 pub(crate) fn record_body(record: &Record) -> Vec<u8> {
-	json(&RecordBody {
-		p256dh: &record.p256dh,
-		credential: match &record.credential {
-			Credential::Auth(auth) => CredentialBody::Auth(auth),
-			Credential::AppKey(app_key) => CredentialBody::AppKey(app_key),
-		},
+	json(&record.body())
+}
+
+pub(crate) fn lookup_body(lookup: &Lookup<'_>) -> Vec<u8> {
+	json(&LookupRequestBody {
+		record: lookup.record.body(),
+		app: lookup.app,
 	})
 }
 

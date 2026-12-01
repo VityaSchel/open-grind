@@ -17,7 +17,8 @@ use crate::error::{
 use crate::keys::ServerKeys;
 use crate::transport::{self, Connection, Limits, Reply};
 use crate::wire::{
-	self, Confirm, Confirmation, Record, Registration, Subscription, Update,
+	self, Confirm, Confirmation, Lookup, Record, Registration, Subscription,
+	Update,
 };
 
 const ATTESTATION_PATH: &str = "/v1/attestation";
@@ -35,6 +36,12 @@ pub struct PushClient {
 	clock: fn() -> i64,
 	limits: Limits,
 	connection: Mutex<Option<Connection>>,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Answered<T> {
+	pub outcome: Result<T, PushError>,
+	pub keys: Option<ServerKeys>,
 }
 
 impl PushClient {
@@ -90,20 +97,14 @@ impl PushClient {
 		}
 	}
 
-	pub async fn lookup(
-		&self,
-		record: &Record,
-	) -> Result<Registration, PushError> {
-		let reply = self.post(LOOKUP_PATH, wire::record_body(record)).await?;
-		if reply.status.is_success() {
-			Ok(wire::registration(&reply.body)?)
-		} else {
-			Err(failure(reply))
-		}
+	pub async fn lookup(&self, lookup: Lookup<'_>) -> Answered<Registration> {
+		self.answered(LOOKUP_PATH, wire::lookup_body(&lookup), registered)
+			.await
 	}
 
-	pub async fn update(&self, update: Update<'_>) -> Result<(), PushError> {
-		succeeded(self.post(UPDATE_PATH, wire::update_body(&update)).await?)
+	pub async fn update(&self, update: Update<'_>) -> Answered<()> {
+		self.answered(UPDATE_PATH, wire::update_body(&update), succeeded)
+			.await
 	}
 
 	pub async fn unenroll(&self, record: &Record) -> Result<(), PushError> {
@@ -119,6 +120,28 @@ impl PushClient {
 			Ok(connection.post(path, body).await?)
 		})
 		.await
+	}
+
+	async fn answered<T>(
+		&self,
+		path: &str,
+		body: Vec<u8>,
+		read: fn(Reply) -> Result<T, PushError>,
+	) -> Answered<T> {
+		let mut answering = None;
+		let reply = self
+			.verified(async |connection, keys| {
+				answering = match self.trust {
+					Trust::Official(_) => Some(keys),
+					Trust::Custom(_) => None,
+				};
+				Ok(connection.post(path, body).await?)
+			})
+			.await;
+		Answered {
+			outcome: reply.and_then(read),
+			keys: answering,
+		}
 	}
 
 	async fn verified<T>(
@@ -298,6 +321,14 @@ fn alarmed(status: &[u8]) -> Result<bool, Transient> {
 
 fn failure(reply: Reply) -> PushError {
 	classify(reply.status, &reply.body, reply.retry_after)
+}
+
+fn registered(reply: Reply) -> Result<Registration, PushError> {
+	if reply.status.is_success() {
+		Ok(wire::registration(&reply.body)?)
+	} else {
+		Err(failure(reply))
+	}
 }
 
 fn succeeded(reply: Reply) -> Result<(), PushError> {

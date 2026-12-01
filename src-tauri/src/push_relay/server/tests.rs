@@ -1,6 +1,7 @@
 use push_client::{
-	Claim, Confirmation, Conflict, GateFailure, PushError, Registration,
-	RequestFault, ServerKeys, Transient, VapidKey, VerificationFailure,
+	Answered, Claim, Confirmation, Conflict, GateFailure, PushError,
+	Registration, RequestFault, ServerKeys, Transient, VapidKey,
+	VerificationFailure,
 };
 use relay_protocol::RelayKey;
 use serde_json::{json, Value};
@@ -84,6 +85,17 @@ fn keys() -> ServerKeys {
 		relay_key: RelayKey::from_hex(RELAY_KEY).unwrap(),
 		vapid_key: VapidKey::from_base64url(VAPID_KEY).unwrap(),
 	}
+}
+
+fn registration(
+	outcome: Result<Registration, PushError>,
+	keys: Option<ServerKeys>,
+) -> Value {
+	wire(&registration_reply(Answered { outcome, keys }))
+}
+
+fn update(outcome: Result<(), PushError>, keys: Option<ServerKeys>) -> Value {
+	wire(&update_reply(Answered { outcome, keys }))
 }
 
 fn wire(reply: &ServerReply) -> Value {
@@ -291,19 +303,41 @@ fn a_confirmation_hands_over_the_token_or_says_it_is_still_registering() {
 #[test]
 fn a_lookup_names_the_record_state() {
 	assert_eq!(
-		wire(&registration_reply(Ok(Registration::Ready(
-			TOKEN.to_owned()
-		)))),
+		registration(Ok(Registration::Ready(TOKEN.to_owned())), None),
 		json!({ "outcome": 0, "state": "ready", "fcmToken": TOKEN })
 	);
 	assert_eq!(
-		wire(&registration_reply(Ok(Registration::Registering))),
+		registration(Ok(Registration::Registering), None),
 		json!({ "outcome": 0, "state": "registering" })
 	);
 	assert_eq!(
-		wire(&registration_reply(Ok(Registration::Rejected))),
+		registration(Ok(Registration::Rejected), None),
 		json!({ "outcome": 0, "state": "rejected" })
 	);
+}
+
+#[test]
+fn an_attested_answer_reaches_kotlin_with_the_keys_it_came_under() {
+	let under_its_keys = |mut reply: Value| {
+		reply["relayKey"] = json!(RELAY_KEY);
+		reply["vapidKey"] = json!(VAPID_KEY);
+		reply
+	};
+	assert_eq!(
+		registration(Err(PushError::Gone), Some(keys())),
+		under_its_keys(json!({ "outcome": 3 }))
+	);
+	assert_eq!(
+		registration(Ok(Registration::Ready(TOKEN.to_owned())), Some(keys())),
+		under_its_keys(
+			json!({ "outcome": 0, "state": "ready", "fcmToken": TOKEN })
+		)
+	);
+	assert_eq!(
+		update(Ok(()), Some(keys())),
+		under_its_keys(json!({ "outcome": 0 }))
+	);
+	assert_eq!(update(Ok(()), None), json!({ "outcome": 0 }));
 }
 
 #[test]

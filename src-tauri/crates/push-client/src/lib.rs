@@ -13,7 +13,7 @@ mod transport;
 mod trust_scan;
 mod wire;
 
-pub use client::PushClient;
+pub use client::{Answered, PushClient};
 pub use config::{
 	Anchors, ConfigError, CustomAnchors, OfficialAnchors, ServerConfig,
 };
@@ -24,6 +24,6 @@ pub use error::{
 pub use keys::{ServerKeys, VapidKey};
 pub use relay_protocol::Credential;
 pub use wire::{
-	Confirm, Confirmation, Destination, Record, Registration, Subscription,
-	Update,
+	Confirm, Confirmation, Destination, Lookup, LookupApp, Record,
+	Registration, Subscription, Update,
 };
