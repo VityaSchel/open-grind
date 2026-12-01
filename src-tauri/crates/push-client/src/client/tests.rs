@@ -31,6 +31,7 @@ use crate::wire::{
 mod answering_keys;
 mod compat_server;
 mod kill_switch;
+mod not_ready;
 mod reuse;
 mod rotation;
 
