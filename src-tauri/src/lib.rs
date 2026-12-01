@@ -2,7 +2,7 @@ pub mod api;
 mod app_data;
 mod app_language;
 mod app_origin;
-#[cfg(mobile)]
+#[cfg(any(mobile, target_os = "macos"))]
 mod app_settings;
 mod appearance;
 #[cfg(target_os = "linux")]
@@ -57,6 +57,7 @@ mod transfer;
 mod uikit;
 mod upload;
 mod video;
+mod voice;
 #[cfg(any(target_os = "ios", test))]
 mod voice_over;
 
@@ -239,7 +240,8 @@ pub fn run() {
 		.plugin(api::recaptcha::plugin())
 		.plugin(app_origin::android::plugin())
 		.plugin(app_settings::android::plugin())
-		.plugin(media_picker::android::plugin());
+		.plugin(media_picker::android::plugin())
+		.plugin(voice::android::plugin());
 
 	let builder = builder.plugin(api::push::plugin());
 
@@ -260,6 +262,10 @@ pub fn run() {
 	#[cfg(any(target_os = "android", desktop))]
 	let builder = builder.plugin(api::update::plugin());
 
+	let builder = builder.on_page_load(voice::page::loaded);
+	#[cfg(any(target_os = "macos", target_os = "ios"))]
+	let builder = builder.on_web_content_process_terminate(voice::page::crashed);
+
 	builder
         .plugin(disguise::plugin())
         .plugin(regional::plugin())
@@ -271,7 +277,7 @@ pub fn run() {
         .manage(media::MediaProxy::default())
         .manage(api::session_recovery::SessionRecovery::default())
         .register_asynchronous_uri_scheme_protocol(media::SCHEME, media::handle)
-        .invoke_handler(tauri::generate_handler![
+        .invoke_handler(voice::commands::expecting_starts(tauri::generate_handler![
             api::auth::sign_in_with_email,
             api::auth::sign_in_with_google,
             api::auth::sign_in_with_google_token,
@@ -318,6 +324,14 @@ pub fn run() {
             upload::staged::discard_staged_media,
             upload::staged::stage_proxied_photo,
             upload::linked::stage_linked_media,
+            voice::commands::voice_start,
+            voice::commands::voice_begin,
+            voice::commands::voice_finish,
+            voice::commands::voice_upload,
+            voice::commands::voice_cancel,
+            voice::commands::voice_pong,
+            #[cfg(target_os = "android")]
+            voice::android::voice_exclude_gesture,
             api::ws::ws_connect,
             api::ws::ws_reconnect,
             api::ws::ws_send,
@@ -370,6 +384,8 @@ pub fn run() {
             app_settings::android::open_app_settings,
             #[cfg(target_os = "ios")]
             app_settings::ios::open_app_settings,
+            #[cfg(target_os = "macos")]
+            app_settings::macos::open_microphone_settings,
             #[cfg(target_os = "android")]
             media_picker::android::pick_android_media,
             #[cfg(target_os = "ios")]
@@ -393,7 +409,7 @@ pub fn run() {
             app_data::read_app_data,
             app_data::write_app_data,
             app_data::remove_app_data,
-        ])
+        ]))
         .setup(|app| {
             #[cfg(target_os = "ios")]
             backup_exclusion::exclude_from_backups(app.handle());
@@ -404,6 +420,9 @@ pub fn run() {
             #[cfg(target_os = "android")]
             app_origin::android::prepare_served_origin(app.handle());
             upload::staged::discard_all(app.handle());
+            app.manage(voice::setup::recorder(app.handle()));
+            #[cfg(any(target_os = "android", target_os = "ios", target_os = "macos"))]
+            voice::hidden::watch(app.handle());
             let user_agent = format!(
                 "open-grind/{} (+https://opengrind.org/; contact: admin@opengrind.org)",
                 app.package_info().version
@@ -437,8 +456,10 @@ pub fn run() {
                 let builder = builder.extensions_path(
                     app.path().resource_dir()?.join(media::WEBKIT_EXTENSIONS),
                 );
-                #[cfg_attr(target_os = "android", allow(unused_variables))]
                 let window = builder.build()?;
+                voice::page_microphone::deny(&window);
+                #[cfg(any(target_os = "windows", target_os = "linux"))]
+                voice::page::watch_for_crashes(&window);
                 #[cfg(target_os = "ios")]
                 soft_keyboard::ios::install(&window);
                 #[cfg(target_os = "ios")]
@@ -579,8 +600,9 @@ pub fn run() {
 
             Ok(())
         })
-        .run(context)
-        .expect("error while running tauri application");
+        .build(context)
+        .expect("error while running tauri application")
+        .run(|app, event| voice::page::event(app, &event));
 }
 
 #[cfg(test)]
@@ -663,6 +685,10 @@ mod frontend_method_pins {
 		include_str!("../../src/lib/platform/app-settings.ts");
 	const MEDIA_PICKER: &str =
 		include_str!("../../src/lib/platform/media-picker.ts");
+	const VOICE_RECORDER: &str =
+		include_str!("../../src/lib/platform/voice-recorder.ts");
+	const GESTURE_EXCLUSION: &str =
+		include_str!("../../src/lib/platform/gesture-exclusion.ts");
 
 	fn between<'a>(haystack: &'a str, open: &str, close: &str) -> &'a str {
 		let start = haystack.find(open).expect(open) + open.len();
@@ -689,6 +715,14 @@ mod frontend_method_pins {
 				Some(arguments.strip_prefix('"')?.split_once('"')?.0)
 			})
 			.collect()
+	}
+
+	#[test]
+	fn a_recording_is_expected_as_soon_as_the_page_asks_for_it() {
+		assert_eq!(
+			between(THIS, ".invoke_handler(", "tauri::generate_handler!["),
+			"voice::commands::expecting_starts("
+		);
 	}
 
 	#[test]
@@ -719,8 +753,23 @@ mod frontend_method_pins {
 			(VOICE_OVER, &["voice_over_running"]),
 			(SCROLL_MOMENTUM, &["stop_scroll_momentum"]),
 			(APP_LIFECYCLE, &["allow_suspension"]),
-			(APP_SETTINGS, &["open_app_settings"]),
+			(
+				APP_SETTINGS,
+				&["open_app_settings", "open_microphone_settings"],
+			),
 			(MEDIA_PICKER, &["pick_ios_media", "pick_android_media"]),
+			(
+				VOICE_RECORDER,
+				&[
+					"voice_start",
+					"voice_begin",
+					"voice_finish",
+					"voice_upload",
+					"voice_cancel",
+					"voice_pong",
+				],
+			),
+			(GESTURE_EXCLUSION, &["voice_exclude_gesture"]),
 		];
 		for (source, expected) in bridges {
 			assert_eq!(&invoked_commands(source), expected);

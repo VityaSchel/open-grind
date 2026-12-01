@@ -26,6 +26,7 @@ import {
 	conversationSeeds,
 	sceneInbox,
 } from "./scene-conversations";
+import { demoVoiceMessage } from "./voice";
 
 const MESSAGE_GAP = 7 * MINUTE;
 const MESSAGES_PER_PAGE = 8;
@@ -544,10 +545,7 @@ export function demoSentMessage(body: unknown): ApiResponseMessage {
 			},
 		});
 	}
-	const mediaId =
-		sent.body && typeof sent.body === "object"
-			? (sent.body as { mediaId?: number }).mediaId
-			: undefined;
+	const { mediaId } = (sent.body ?? {}) as { mediaId?: number };
 	if (sent.type === "ProfilePhotoReply") {
 		const reply = apiResponseMessageSchema.parse({
 			...outboundMessageSchema.parse(sent),
@@ -594,6 +592,8 @@ export function demoSentMessage(body: unknown): ApiResponseMessage {
 			...overlay,
 		};
 	}
+	if (mediaId !== undefined && sent.type === "Audio")
+		return { ...demoVoiceMessage(mediaId), ...overlay };
 	const attachment = outboundMessageSchema.safeParse({
 		type: sent.type,
 		body: sent.body,

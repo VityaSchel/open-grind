@@ -18,6 +18,7 @@ const textFiles = [
 	"pictogrammers-free-license.txt",
 	"shadcn-svelte-license.txt",
 	"tabler-icons-license.txt",
+	"zvidlib-license.txt",
 ] as const;
 
 type TextId = (typeof textFiles)[number];
@@ -274,6 +275,14 @@ const bundledOutsideNodeModules: ManualEntry[] = [
 		spdx: "MIT",
 		url: "https://shadcn-svelte.com",
 		texts: ["shadcn-svelte-license.txt"],
+	},
+	{
+		id: "zvidlib-aac-encoder",
+		name: "zvidlib-aac-encoder 0.5.61 (voice message encoder, modified)",
+		ecosystem: "rust",
+		spdx: "MIT",
+		url: "https://github.com/lsegal/zvidlib",
+		texts: ["zvidlib-license.txt"],
 	},
 ];
 

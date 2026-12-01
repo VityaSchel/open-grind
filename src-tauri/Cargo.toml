@@ -35,6 +35,7 @@ serde_json = "1"
 
 [dev-dependencies]
 boring2 = "4.15.11"
+symphonia = { version = "0.6", default-features = false, features = ["aac"] }
 tauri = { version = "2", features = ["test"] }
 tokio = { version = "1", features = ["net", "io-util", "rt-multi-thread", "test-util"] }
 
@@ -61,13 +62,16 @@ tauri-plugin-devtools = { version = "2.2.2", optional = true }
 tracing = { version = "0.1", features = ["release_max_level_off"] }
 uuid = { version = "1", features = ["v4"] }
 sha2 = "0.10"
+zeroize = { version = "1", features = ["derive"] }
 
 [target.'cfg(target_os = "macos")'.dependencies]
 apple-native-keyring-store = { version = "1.0.1", features = ["keychain", "protected"], optional = true }
 security-framework = { version = "3.7", optional = true }
 objc2-app-kit = { version = "0.3", default-features = false, features = ["std", "NSApplication", "NSEvent", "NSHapticFeedback", "NSImage", "NSResponder", "NSRunningApplication", "NSWorkspace", "block2", "objc2-core-foundation"] }
-objc2-foundation = { version = "0.3", default-features = false, features = ["std", "block2", "NSArray", "NSBundle", "NSCalendar", "NSData", "NSDateFormatter", "NSDictionary", "NSError", "NSFileManager", "NSFormatter", "NSLocale", "NSNotification", "NSObject", "NSOperation", "NSString", "NSUserDefaults"] }
+objc2-foundation = { version = "0.3", default-features = false, features = ["std", "block2", "NSArray", "NSBundle", "NSCalendar", "NSData", "NSDateFormatter", "NSDictionary", "NSError", "NSFileManager", "NSFormatter", "NSLocale", "NSNotification", "NSObject", "NSOperation", "NSProcessInfo", "NSString", "NSUserDefaults"] }
 objc2-user-notifications = { version = "0.3", default-features = false, features = ["std", "bitflags", "block2", "UNNotification", "UNNotificationContent", "UNNotificationRequest", "UNNotificationResponse", "UNNotificationSettings", "UNNotificationSound", "UNNotificationTrigger", "UNUserNotificationCenter"] }
+objc2-core-audio = { version = "0.3", default-features = false, features = ["std", "AudioHardware", "objc2"] }
+objc2-av-foundation = { version = "0.3", default-features = false, features = ["std", "block2", "AVCaptureDevice", "AVMediaFormat"] }
 rfd = "0.16"
 
 [target.'cfg(any(target_os = "ios", target_os = "macos"))'.dependencies]
@@ -76,18 +80,21 @@ objc2 = "0.6"
 block2 = "0.6"
 objc2-core-foundation = { version = "0.3", default-features = false, features = ["std", "CFCGTypes", "CFData", "CFDictionary", "CFNumber", "CFString"] }
 objc2-image-io = { version = "0.3", default-features = false, features = ["std", "CGImageDestination", "CGImageSource", "objc2-core-graphics"] }
+objc2-audio-toolbox = { version = "0.3", default-features = false, features = ["std", "AudioQueue", "objc2-core-audio-types", "objc2-core-foundation"] }
+objc2-core-audio-types = { version = "0.3", default-features = false, features = ["std", "CoreAudioBaseTypes"] }
 
 [target.'cfg(target_os = "ios")'.dependencies]
 apple-native-keyring-store = { version = "1.0.1", features = ["keychain", "protected"] }
 boring2 = "4.15.11"
 objc2-foundation = { version = "0.3", default-features = false, features = ["std", "block2", "NSArray", "NSBundle", "NSCalendar", "NSDate", "NSDateFormatter", "NSDictionary", "NSError", "NSFormatter", "NSItemProvider", "NSLocale", "NSNotification", "NSObjCRuntime", "NSOperation", "NSProcessInfo", "NSProgress", "NSRunLoop", "NSString", "NSURL", "NSUserDefaults", "NSValue"] }
+objc2-avf-audio = { version = "0.3", default-features = false, features = ["std", "block2", "AVAudioSession", "AVAudioSessionRoute", "AVAudioSessionTypes"] }
 objc2-photos-ui = { version = "0.3", default-features = false, features = ["std", "PHPicker"] }
 objc2-ui-kit = { version = "0.3", default-features = false, features = ["std", "block2", "objc2-core-foundation", "UIAction", "UIAccessibility", "UIApplication", "UIBarButtonItem", "UIBarItem", "UIColor", "UIEvent", "UIFeedbackGenerator", "UIGeometry", "UIGestureRecognizer", "UIImpactFeedbackGenerator", "UIInterface", "UIMenuElement", "UINavigationController", "UINavigationItem", "UIPanGestureRecognizer", "UIPresentationController", "UIResponder", "UIScreen", "UIScreenEdgePanGestureRecognizer", "UIScrollView", "UISwipeGestureRecognizer", "UITouch", "UIView", "UIViewController", "UIViewControllerTransitionCoordinator", "UIWindow"] }
 
 [target.'cfg(target_os = "windows")'.dependencies]
 windows-native-keyring-store = "1.1.0"
 webview2-com = "0.38"
-windows = { version = "0.61", features = ["Data_Xml_Dom", "Foundation", "System_UserProfile", "UI_Notifications", "Win32_Foundation", "Win32_Globalization", "Win32_Storage_EnhancedStorage", "Win32_System_Com", "Win32_System_Com_StructuredStorage", "Win32_System_LibraryLoader", "Win32_System_Registry", "Win32_System_Variant", "Win32_UI_Notifications", "Win32_UI_Shell", "Win32_UI_Shell_PropertiesSystem", "Win32_UI_WindowsAndMessaging"] }
+windows = { version = "0.61", features = ["Data_Xml_Dom", "Foundation", "Security_Authorization_AppCapabilityAccess", "System_UserProfile", "UI_Notifications", "Win32_Foundation", "Win32_Globalization", "Win32_Media_Audio", "Win32_Media_Audio_Endpoints", "Win32_Security", "Win32_Storage_EnhancedStorage", "Win32_System_Com", "Win32_System_Com_StructuredStorage", "Win32_System_LibraryLoader", "Win32_System_Memory", "Win32_System_Registry", "Win32_System_Threading", "Win32_System_Variant", "Win32_UI_Notifications", "Win32_UI_Shell", "Win32_UI_Shell_PropertiesSystem", "Win32_UI_WindowsAndMessaging"] }
 windows-core = "0.61"
 
 [target.'cfg(target_os = "linux")'.dependencies]
@@ -99,6 +106,7 @@ libc = "0.2"
 webkit2gtk = { version = "2", features = ["v2_28"] }
 
 [target.'cfg(not(any(target_os = "android", target_os = "ios", target_os = "macos", target_os = "windows")))'.dependencies]
+pulseaudio = { version = "0.3", default-features = false }
 zbus = "5"
 
 [target.'cfg(target_os = "android")'.dependencies]

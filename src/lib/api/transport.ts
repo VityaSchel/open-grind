@@ -104,7 +104,7 @@ function buildRestResponse({
 	};
 }
 
-function decodeRestResponse({
+export function decodeRestResponse({
 	encoded,
 	requestInfo,
 	ErrorClass,
@@ -153,7 +153,7 @@ async function respondFromDemoOrSend({
 	return demoRestResponse({ status, body, requestInfo, ErrorClass });
 }
 
-function restInvokeError({
+export function restInvokeError({
 	error,
 	requestInfo,
 }: {

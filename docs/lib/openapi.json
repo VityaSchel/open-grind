@@ -12530,11 +12530,11 @@
 						"description": "OK"
 					},
 					"400": {
-						"description": "`{\"type\":\"urn:gr:err:bad_request\",\"title\":\"Invalid request\",\"status\":400,\"traceId\":\"…\",\"detail\":\"Image parsing failed for WEBP. …\"}` when an image cannot be decoded, e.g. an animated WebP."
+						"description": "`{\"type\":\"urn:gr:err:bad_request\",\"title\":\"Invalid request\",\"status\":400,\"traceId\":\"…\",\"detail\":\"Image parsing failed for WEBP. …\"}` when an image cannot be decoded, e.g. an animated WebP, and `\"detail\":\"Length 65001ms is out of range for AUDIO\"` when the `length` of audio is over 65000. Only the declared `length` is checked, not the audio itself."
 					}
 				},
 				"summary": "Upload media",
-				"description": "Requires a correct `Content-Type`. Set `length` for audio and video, and `looping` for video. Videos are uploaded as `video/mp4`.\n\nImages are stored as a single frame: an animated GIF becomes a JPEG of its first frame, and its `mediaHash` is the SHA-256 of that JPEG. A video is stored as uploaded, and its `mediaHash` is the SHA-256 of the uploaded bytes."
+				"description": "Requires a correct `Content-Type`. Set `length` for audio and video, and `looping` for video. Videos are uploaded as `video/mp4`. Voice messages are uploaded as `audio/aac` (raw ADTS AAC-LC, 16 kHz mono, 32 kbps) without `looping`.\n\nImages are stored as a single frame: an animated GIF becomes a JPEG of its first frame, and its `mediaHash` is the SHA-256 of that JPEG. A video is stored as uploaded, and its `mediaHash` is the SHA-256 of the uploaded bytes."
 			}
 		},
 		"/v4/media/upload": {

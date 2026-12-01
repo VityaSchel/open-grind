@@ -5,4 +5,12 @@ export { demoUploadChatMedia } from "./mock/drawer";
 export { demoGaymojiImageUrl } from "./mock/gaymoji";
 export { demoGiphyMediaUrl, demoLinkedGifSize } from "./mock/giphy";
 export { demoUploadRightNowPhoto } from "./mock/right-now-post";
+export {
+	demoAnswerVoicePing,
+	demoBeginVoice,
+	demoCancelVoice,
+	demoFinishVoice,
+	demoStartVoice,
+	demoUploadVoice,
+} from "./mock/voice";
 export { demoCallMethod, demoRoute, demoSendCommand } from "./route";

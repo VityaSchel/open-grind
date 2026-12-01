@@ -1,3 +1,5 @@
+ignore-dev-dependencies = true
+
 accepted = [
 	"MIT",
 	"MIT-0",

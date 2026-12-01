@@ -1,5 +1,6 @@
 use base64::{engine::general_purpose::URL_SAFE_NO_PAD, Engine as _};
 use serde::{Deserialize, Serialize};
+use tauri::Manager;
 
 use crate::error::AppError;
 use crate::media::MediaProxy;
@@ -7,6 +8,7 @@ use crate::state::AppState;
 use crate::storage::{
 	remember_sign_out, AuthStorage, DeviceStorage, SigningKeyStorage,
 };
+use crate::voice::{EndReason, VoiceRecorder};
 
 static SIGN_OUT: tokio::sync::Mutex<()> = tokio::sync::Mutex::const_new(());
 
@@ -197,7 +199,8 @@ pub(crate) async fn end_session(
 	media: &MediaProxy,
 ) -> Result<(), AppError> {
 	let _one_at_a_time = SIGN_OUT.lock().await;
-	forget_account(state.client()?, media).await?;
+	forget_account(state.client()?, media, &app.state::<VoiceRecorder>())
+		.await?;
 	super::facebook_oauth::forget_sign_in_profile(app).await;
 	crate::upload::staged::discard_all(app);
 	Ok(())
@@ -217,7 +220,9 @@ async fn end_existing_session(
 pub(crate) async fn forget_account(
 	client: &grindr::GrindrClient,
 	media: &MediaProxy,
+	voice: &VoiceRecorder,
 ) -> Result<(), AppError> {
+	voice.end_all(EndReason::SignedOut);
 	remember_sign_out();
 	client.sign_out().await;
 	AuthStorage::delete_credentials();
@@ -300,6 +305,11 @@ pub async fn session_feature_flags(
 #[cfg(test)]
 mod tests {
 	use super::*;
+	#[cfg(any(
+		target_os = "linux",
+		all(target_os = "macos", not(feature = "keychain"))
+	))]
+	use crate::voice::test_support::Rig;
 
 	#[cfg(any(
 		target_os = "linux",
@@ -337,7 +347,18 @@ mod tests {
 
 			let runtime = tokio::runtime::Runtime::new().unwrap();
 			runtime
-				.block_on(forget_account(&client, &MediaProxy::default()))
+				.block_on(async {
+					let voice = Rig::new();
+					voice.record("attempt").await;
+
+					forget_account(
+						&client,
+						&MediaProxy::default(),
+						&voice.recorder,
+					)
+					.await
+					.map(|()| assert!(!voice.say() && voice.wiped() == 1))
+				})
 				.unwrap();
 
 			assert!(client.session_receiver().borrow().is_none());
