@@ -145,6 +145,87 @@ class RelayEnrollerTest(attested: Boolean) {
 	}
 
 	@Test
+	fun `a record lost while it registers ends the enrollment as gone`() {
+		server.confirm = { registering() }
+		server.lookup = sequence(registering(), failed(ServerOutcome.Gone))
+		val enrolled = enroller.enroll(enrollment) as Enrolled.Failed
+		assertEquals(ServerOutcome.Gone, enrolled.outcome)
+		assertTrue(enrolled.confirmed)
+		assertEquals(listOf(2_000L, 4_000L), waits.pauses)
+	}
+
+	@Test
+	fun `a confirm whose answer was lost leaves a record to unenroll`() {
+		server.confirm = sequence(retry(), failed(ServerOutcome.Gone))
+		val enrolled = enroller.enroll(enrollment) as Enrolled.Failed
+		assertEquals(ServerOutcome.Gone, enrolled.outcome)
+		assertEquals(2, server.calls.count { it.startsWith("confirm") })
+		assertTrue(enrolled.leavesRecord)
+	}
+
+	@Test
+	fun `a confirm the server put off to the end leaves a record to unenroll`() {
+		server.confirm = { retry(afterMs = 10_000) }
+		val enrolled = enroller.enroll(enrollment) as Enrolled.Failed
+		assertEquals(ServerOutcome.Retry(afterMs = 10_000), enrolled.outcome)
+		assertTrue(waits.now <= RelayEnroller.CONFIRM_WINDOW_MS)
+		assertTrue(enrolled.leavesRecord)
+	}
+
+	@Test
+	fun `cancelling during the confirm leaves a record to unenroll`() {
+		server.confirm = { retry() }
+		waits.cancelAfterPauses = 1
+		val enrolled = enroller.enroll(enrollment) as Enrolled.Cancelled
+		assertTrue(enrolled.leavesRecord)
+	}
+
+	@Test
+	fun `every refusal of the confirm leaves a record to unenroll`() {
+		for (outcome in listOf(
+			ServerOutcome.Gone,
+			ServerOutcome.CredentialRejected,
+			ServerOutcome.DestinationFull,
+			ServerOutcome.Exists,
+			ServerOutcome.Refused,
+		)) {
+			server.confirm = { failed(outcome) }
+			assertTrue("$outcome", enroller.enroll(enrollment).leavesRecord)
+		}
+	}
+
+	@Test
+	fun `a confirm that fails verification leaves no record to send credentials to`() {
+		for (outcome in listOf(ServerOutcome.Unverified, ServerOutcome.Outdated)) {
+			server.confirm = { failed(outcome) }
+			val enrolled = enroller.enroll(enrollment) as Enrolled.Failed
+			assertEquals(outcome, enrolled.outcome)
+			assertFalse("$outcome", enrolled.leavesRecord)
+		}
+	}
+
+	@Test
+	fun `nothing is left to unenroll before the confirm was sent`() {
+		waits.proof = null
+		assertFalse(enroller.enroll(enrollment).leavesRecord)
+		for (outcome in listOf(ServerOutcome.Gone, ServerOutcome.Refused, ServerOutcome.Retry(null))) {
+			server.enroll = { failed(outcome) }
+			assertFalse("$outcome", enroller.enroll(enrollment).leavesRecord)
+		}
+		assertFalse("confirm" in server.calls.map { it.substringBefore(' ') })
+	}
+
+	@Test
+	fun `a move whose confirm fails leaves nothing to unenroll`() {
+		for (reply in listOf(failed(ServerOutcome.Gone), failed(ServerOutcome.Refused), retry())) {
+			server.confirm = { reply }
+			assertFalse("${reply.outcome}", enroller.move(enrollment, moved, refusal).leavesRecord)
+		}
+		waits.cancelAfterPauses = waits.pauses.size
+		assertFalse(enroller.move(enrollment, moved, refusal).leavesRecord)
+	}
+
+	@Test
 	fun `a rejected registration leaves a record to unenroll`() {
 		server.confirm = { registering() }
 		server.lookup = { ServerReply(ServerOutcome.Done, state = RecordState.Rejected) }

@@ -29,12 +29,7 @@ val Enrolled.leavesRecord: Boolean
 		is Enrolled.Ready, Enrolled.ProofMissing -> false
 	}
 
-private val UNREACHABLE_RECORD = setOf(
-	ServerOutcome.Unverified,
-	ServerOutcome.Outdated,
-	ServerOutcome.Gone,
-	ServerOutcome.CredentialRejected,
-)
+private val UNREACHABLE_RECORD = setOf(ServerOutcome.Unverified, ServerOutcome.Outdated)
 
 class RelayEnroller(
 	private val server: PushServerCalls,
@@ -45,8 +40,8 @@ class RelayEnroller(
 	fun enroll(enrollment: RelayEnrollment): Enrolled = proven({ server.enroll(enrollment) }, refusal = null) { proof, _ ->
 		if (!beforeConfirm()) return@proven Enrolled.Cancelled(confirmed = false)
 		val reply = retrying(window = CONFIRM_WINDOW_MS) { server.confirm(enrollment, proof.code) }
-			?: return@proven Enrolled.Cancelled(confirmed = false)
-		if (reply.outcome != ServerOutcome.Done) return@proven Enrolled.Failed(reply.outcome, confirmed = false)
+			?: return@proven Enrolled.Cancelled(confirmed = true)
+		if (reply.outcome != ServerOutcome.Done) return@proven Enrolled.Failed(reply.outcome, confirmed = true)
 		when (reply.state) {
 			RecordState.Ready -> reply.fcmToken?.let { Enrolled.Ready(it, proof.ts) } ?: polled(enrollment, proof)
 			RecordState.Registering, null -> polled(enrollment, proof)
