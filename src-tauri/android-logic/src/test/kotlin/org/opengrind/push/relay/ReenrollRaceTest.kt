@@ -187,6 +187,28 @@ class ReenrollRaceTest(private val attested: Boolean) {
 	}
 
 	@Test
+	fun `a try that fails verification stops Fast Mode and tells it once`() {
+		for ((outcome, upkeep) in listOf(
+			ServerOutcome.Unverified to Upkeep.Unverified,
+			ServerOutcome.Outdated to Upkeep.Outdated,
+		)) {
+			for (call in setOf("lookup", if (attested) "lookup" else "check", "enroll", "confirm")) {
+				val device = restarted().apply { tearingDown = true }
+				val process = ReenrollProcess(device)
+				process.beforeItsJob()
+				device.server.answer = { if (it == call) FakeServer.failed(outcome) else null }
+				process.tries()
+				device.drain()
+				assertEquals("$call $outcome", call, device.server.calls.last())
+				assertNull("$call $outcome", process.ledger.instance())
+				assertEquals("$call $outcome", emptyMap<String, String>(), device.grindr.live)
+				assertEquals("$call $outcome", upkeep.stop, process.ledger.takeStop())
+				assertNull("$call $outcome", process.ledger.takeStop())
+			}
+		}
+	}
+
+	@Test
 	fun `a kill switch wins and the server that failed it hears nothing more`() {
 		eachStep({ device, process ->
 			device.tearingDown = true

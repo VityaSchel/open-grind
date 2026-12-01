@@ -210,29 +210,24 @@ internal class ReenrollProcess(
 		setupInProgress = { device.setupInProgress },
 		settled = killSwitch::settled,
 	)
-	val flow = ReenrollFlow(ledger, plan, Steps(), attested = { server.attested }, reenroller::attempt)
+	val flow = ReenrollFlow(ledger, plan, Steps(), killSwitch, attested = { server.attested }, reenroller::attempt)
 	val wake = ReenrollWake(ledger, alarms, flow, nowSeconds = { device.now })
 	val maintenance = RelayMaintenance(ledger, server, alarms, settled = killSwitch::settled)
+	val round = UpkeepRound(Round())
 
-	fun hourlyCheck() {
+	fun hourlyCheck(): Upkeep {
 		device.now += HOUR
-		val upkeep = maintenance.check(force = true)
-		if (killSwitch.fireOn(upkeep)) return
+		val upkeep = round.run(forceCheck = true)
 		if (upkeep == Upkeep.Gone) flow.recordGone(spread = true)
-		checked()
+		device.drain()
+		return upkeep
 	}
 
-	fun appOpens() {
-		val upkeep = if (ledger.checkPutOff()) Upkeep.Done else maintenance.check(force = false)
-		if (killSwitch.fireOn(upkeep)) return
+	fun appOpens(): Upkeep {
+		val upkeep = round.opened()
 		flow.opened(upkeep)
-		checked()
-	}
-
-	private fun checked() {
 		device.drain()
-		if (ledger.registrationDue()) device.worker += { registrar.register() }
-		device.drain()
+		return upkeep
 	}
 
 	fun reenrolls() {
@@ -303,6 +298,24 @@ internal class ReenrollProcess(
 		override fun unenroll(record: RelayRecord) = stepped { device.server.unenroll(record) }
 	}
 
+	private inner class Round : UpkeepSteps {
+		override val ledger: RelayLedger
+			get() = this@ReenrollProcess.ledger
+
+		override val killSwitch: RelayKillSwitch
+			get() = this@ReenrollProcess.killSwitch
+
+		override fun settled() = killSwitch.settled()
+
+		override fun moveEndpoint() = maintenance.moveEndpoint(waits)
+
+		override fun check(force: Boolean) = maintenance.check(force)
+
+		override fun registerIfDue() {
+			if (ledger.registrationDue()) device.worker += { registrar.register() }
+		}
+	}
+
 	private inner class Steps : ReenrollSteps {
 		override fun schedule(delayMs: Long) {
 			step()
@@ -320,10 +333,6 @@ internal class ReenrollProcess(
 		}
 
 		override fun cleanUpOrphans() = step()
-
-		override fun stop(upkeep: Upkeep) {
-			killSwitch.fireOn(upkeep)
-		}
 	}
 
 	private inner class Shutdown : RelayShutdown {

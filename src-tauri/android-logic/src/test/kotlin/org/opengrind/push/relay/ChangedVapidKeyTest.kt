@@ -259,10 +259,10 @@ class ChangedVapidKeyTest {
 		ledger.endpointChanged("relay-a", next = null)
 		server.serverKeys = boots[1].keys(OTHER_VAPID)
 		server.records[record] = OLD
-		hourly()
+		process().maintenance.check(force = true)
 		assertEquals(RelayBreak.EndpointChanged, ledger.broken())
 		device.now += DAY
-		hourly()
+		process().maintenance.check(force = true)
 		assertBroken()
 	}
 

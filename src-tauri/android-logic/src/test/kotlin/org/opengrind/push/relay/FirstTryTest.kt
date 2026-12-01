@@ -28,7 +28,9 @@ class FirstTryTest {
 		for ((random, delayMs) in listOf(0.0 to 60_000L, 0.5 to 180_000L, 0.999_999 to 299_999L)) {
 			val steps = mutableListOf<Long>()
 			val plan = ReenrollPlan(ledger, nowSeconds = { device.now }, random = { random })
-			val flow = ReenrollFlow(ledger, plan, Recorded(steps), attested = { true }) { throw AssertionError("tried") }
+			val flow = ReenrollFlow(ledger, plan, Recorded(steps), process.killSwitch, attested = { true }) {
+				throw AssertionError("tried")
+			}
 			flow.recordGone(spread = true)
 			assertEquals(listOf(delayMs), steps)
 			ledger.endReenroll(ledger.reenrollRun()!!)
@@ -158,7 +160,5 @@ class FirstTryTest {
 		override fun register() = Unit
 
 		override fun cleanUpOrphans() = Unit
-
-		override fun stop(upkeep: Upkeep) = Unit
 	}
 }

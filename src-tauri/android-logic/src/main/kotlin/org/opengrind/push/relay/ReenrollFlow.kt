@@ -8,14 +8,13 @@ interface ReenrollSteps {
 	fun register()
 
 	fun cleanUpOrphans()
-
-	fun stop(upkeep: Upkeep)
 }
 
 class ReenrollFlow(
 	private val ledger: RelayLedger,
 	private val plan: ReenrollPlan,
 	private val steps: ReenrollSteps,
+	private val killSwitch: RelayKillSwitch,
 	private val attested: () -> Boolean,
 	private val attempt: () -> Reenrollment,
 ) {
@@ -52,7 +51,7 @@ class ReenrollFlow(
 				tryAgain(run, result.askedMs)
 			}
 			Reenrollment.Over -> end(run)
-			is Reenrollment.Stopped -> steps.stop(result.upkeep)
+			is Reenrollment.Stopped -> killSwitch.fireOn(result.upkeep)
 		}
 		if (ledger.orphansPending()) steps.cleanUpOrphans()
 	}

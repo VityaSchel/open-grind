@@ -32,6 +32,7 @@ object RelayReenrollment {
 			ledger,
 			plan,
 			AndroidSteps(context),
+			killSwitch = RelayUpkeep.killSwitch(context),
 			attested = { PushServer.calls(context).attested },
 		) { attempt(context) }
 	}
@@ -60,9 +61,5 @@ object RelayReenrollment {
 		}
 
 		override fun cleanUpOrphans() = RelayJobService.scheduleOrphanCleanup(context)
-
-		override fun stop(upkeep: Upkeep) {
-			RelayUpkeep.killSwitch(context).fireOn(upkeep)
-		}
 	}
 }
