@@ -158,7 +158,8 @@ fn assert_stopped(
 }
 
 #[test]
-fn stops_keep_their_wire_names_and_an_unknown_one_reads_as_unverified() {
+fn stops_keep_their_wire_names_and_an_unknown_or_alarm_one_reads_as_unverified()
+{
 	for (stop, wire) in [
 		(Stop::Unverified, "unverified"),
 		(Stop::Outdated, "outdated"),
@@ -167,6 +168,8 @@ fn stops_keep_their_wire_names_and_an_unknown_one_reads_as_unverified() {
 		assert_eq!(stop.wire(), wire);
 		assert_eq!(Stop::of_wire(wire), Some(stop));
 	}
+	assert_eq!(Stop::of_wire("alarm"), None);
+	assert_eq!(Stop::stored("alarm"), Stop::Unverified);
 	assert_eq!(Stop::stored("gone-fishing"), Stop::Unverified);
 }
 

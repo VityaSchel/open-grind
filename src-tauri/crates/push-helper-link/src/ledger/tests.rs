@@ -1,4 +1,5 @@
 use relay_protocol::{Credential, Enrollment, Stop};
+use serde_json::{json, Value};
 
 use super::{
 	Effect, HelperLedger, HelperView, LookupAnswer, NotOpened, TokenChange,
@@ -7,14 +8,15 @@ use super::{
 use crate::answer::{
 	Answer, AnswerMessage, Broken, BrokenCause, EnrollmentState, Paired,
 };
-use crate::error::{CounterError, LinkError, PairingError};
+use crate::error::{CounterError, Field, LinkError, PairingError};
+use crate::json::canonical;
 use crate::key::{AccountTag, PairingKey, SetupId};
 use crate::link::{read_link, Route, SealedLink};
 use crate::seal::Nonce;
 use crate::server::HelperServer;
 use crate::test_support::{
-	answer_link, opened_request, relay_key, Step, TestRelay, APP_KEY,
-	FCM_TOKEN, P256DH,
+	answer_link, answer_members, opened_request, raw_answer_link, relay_key,
+	Step, TestRelay, APP_KEY, FCM_TOKEN, P256DH,
 };
 
 const PROFILE: &str = "1234";
@@ -732,6 +734,65 @@ fn a_damaged_stored_ledger_is_refused() {
 			"{damaged}"
 		);
 	}
+}
+
+#[test]
+fn a_pairing_stored_as_stopped_by_an_earlier_alarm_reads_as_stopped_by_a_failed_check(
+) {
+	let relay = TestRelay::new();
+	let (mut ledger, helper) = paired_ledger(&relay);
+	ledger
+		.receive(
+			&answer(&helper, 2, broken()),
+			&relay.kill_switch(),
+			PROFILE,
+			NOW,
+		)
+		.unwrap();
+	let stored = String::from_utf8(ledger.to_stored().to_vec()).unwrap();
+	let alarm =
+		stored.replace("\"cause\":\"verification\"", "\"cause\":\"alarm\"");
+	assert_ne!(alarm, stored);
+	let read = HelperLedger::from_stored(alarm.as_bytes()).unwrap();
+	assert_eq!(read, ledger);
+	assert_eq!(read.view(), HelperView::Stopped);
+	assert_eq!(read.stopped(), Some(Stop::Unverified));
+}
+
+#[test]
+fn a_broken_note_with_the_alarm_cause_of_an_earlier_helper_is_refused_and_changes_nothing(
+) {
+	let relay = TestRelay::new();
+	let (mut ledger, helper) = paired_ledger(&relay);
+	let mut members = answer_members(&Answer {
+		counter: 2,
+		account: helper.1.clone(),
+		message: broken(),
+	});
+	members.insert("cause".to_owned(), json!("alarm"));
+	let alarm = raw_answer_link(
+		&helper.0,
+		&String::from_utf8(canonical(&Value::Object(members))).unwrap(),
+	);
+	let before = ledger.clone();
+	assert_eq!(
+		ledger.receive(&alarm, &relay.kill_switch(), PROFILE, NOW),
+		Err(PairingError::Link(LinkError::Field(Field::Cause)))
+	);
+	assert_eq!(ledger, before);
+	assert!(relay.paired());
+	assert_eq!(relay.unfinished_stop(), None);
+	assert!(!relay.kill_switch().unfinished());
+	assert_eq!(relay.take_stop().unwrap(), None);
+	assert_eq!(
+		ledger.receive(
+			&answer(&helper, 2, broken()),
+			&relay.kill_switch(),
+			PROFILE,
+			NOW
+		),
+		Ok(vec![Effect::StoppedNotice])
+	);
 }
 
 #[derive(Debug, Clone, Copy)]

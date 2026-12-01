@@ -219,7 +219,7 @@ fn status_of(
 
 fn broken_of(value: &Value) -> Result<Broken, PairingError> {
 	let cause = match value.get("cause").and_then(Value::as_str) {
-		Some("verification") => BrokenCause::Verification,
+		Some("alarm" | "verification") => BrokenCause::Verification,
 		Some("damaged") => BrokenCause::Damaged,
 		_ => return Err(PairingError::Stored),
 	};

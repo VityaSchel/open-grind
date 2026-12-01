@@ -330,6 +330,7 @@ fn a_broken_answer_needs_a_known_cause_a_well_formed_code_and_a_timestamp() {
 	let cases: Vec<(&str, Option<Value>, Field)> = vec![
 		("cause", None, Field::Cause),
 		("cause", Some(json!("other")), Field::Cause),
+		("cause", Some(json!("alarm")), Field::Cause),
 		("cause", Some(json!("Alarm")), Field::Cause),
 		("cause", Some(json!("damaged")), Field::Cause),
 		("code", None, Field::Code),
