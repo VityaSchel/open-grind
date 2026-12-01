@@ -51,20 +51,10 @@ class RelayPushService : PushService() {
 		if (RelayUpkeep.killSwitch(context).fireOn(envelope)) return
 		if (!RelayUpkeep.settled(context)) return
 		if (RelayReenrollment.takes(context, envelope)) return
-		if (RelayPairing.broken(context) != null) return
-		val pinned = RelayPairing.relayKey(context) ?: return
-		val message = envelope.message() ?: return
-		if (!envelope.verifiedBy(pinned)) {
-			if (message is RelayResync && message.relayKey != pinned && envelope.verifiedBy(message.relayKey)) {
-				RelayPairing.markBroken(context, RelayBreak.RelayKeyChanged, instance, relayKeyHex = pinned.hex)
-			}
-			return
-		}
-		if (RelayPairing.seenBefore(context, envelope.signatureHex())) return
-		when (message) {
+		when (val message = RelayPairing.inbox(context).take(envelope, instance)) {
 			is RelayPush -> notify(context, message)
 			is RelayResync -> resync(context, instance, message)
-			is RelayProof, is RelayAlarm, is RelayReenroll -> Unit
+			is RelayProof, is RelayAlarm, is RelayReenroll, null -> Unit
 		}
 	}
 

@@ -28,9 +28,11 @@ class RelayMaintenance(
 			ledger.replaceBreak(instance, from = RelayBreak.EndpointChanged, to = RelayBreak.Unregistered)
 			return Upkeep.Done
 		}
-		return when (val moved = RelayEnroller(server, waits).move(current, next)) {
+		waits.proofKeys = ledger.proofKeys()
+		return when (val moved = RelayEnroller(server, waits).move(current, next, refusal())) {
 			is Enrolled.Ready -> {
-				ledger.endpointMoved(instance, next, moved.fcmToken)
+				val candidate = ledger.candidate()?.takeIf { it == moved.keys?.relayKey }
+				ledger.endpointMoved(instance, next, moved.fcmToken, repinned = candidate)
 				Upkeep.Done
 			}
 			is Enrolled.Failed -> settled(instance, next, moved.outcome)
@@ -44,6 +46,7 @@ class RelayMaintenance(
 		val pinned = ledger.relayKey() ?: return Upkeep.Done
 		if (!ledger.checkDue(if (force) CHECK_SPACING_SECONDS else CHECK_INTERVAL_SECONDS)) return Upkeep.Done
 		if (ledger.checkPutOff()) return Upkeep.Retry
+		if (server.attested) return recorded(lookedUpUnder(instance))
 		when (val outcome = server.check(pinned).outcome) {
 			ServerOutcome.Done -> ledger.clearBreak(instance, RelayBreak.RelayKeyChanged)
 			ServerOutcome.KeysChanged -> ledger.markBroken(RelayBreak.RelayKeyChanged, instance)
@@ -51,7 +54,7 @@ class RelayMaintenance(
 			ServerOutcome.Outdated -> return Upkeep.Outdated
 			else -> return putOff(outcome)
 		}
-		return lookedUp(instance).also { if (it != Upkeep.Retry) ledger.recordChecked() }
+		return recorded(lookedUp(instance))
 	}
 
 	fun unenrollOrphans(): RelayOutcome {
@@ -65,6 +68,19 @@ class RelayMaintenance(
 			}
 		}
 		return if (retry) RelayOutcome.Failed else RelayOutcome.Done
+	}
+
+	private fun refusal(): ((ServerKeys) -> ServerOutcome?)? {
+		if (!server.attested) return null
+		return { keys -> ServerOutcome.KeysChanged.takeIf { ledger.liveUnder(keys).broken != null } }
+	}
+
+	private fun recorded(checked: Upkeep): Upkeep {
+		when (checked) {
+			Upkeep.Done, Upkeep.Gone -> ledger.recordChecked()
+			Upkeep.Retry, Upkeep.Unverified, Upkeep.Outdated -> Unit
+		}
+		return checked
 	}
 
 	private fun lookedUp(instance: String): Upkeep {
@@ -87,6 +103,41 @@ class RelayMaintenance(
 		return Upkeep.Done
 	}
 
+	private fun lookedUpUnder(instance: String): Upkeep {
+		val enrollment = ledger.enrollment() ?: return Upkeep.Done
+		val reply = server.lookup(enrollment.record)
+		val under = reply.keys?.let(ledger::liveUnder)
+		if (reply.outcome == ServerOutcome.Done && under == LiveUnder.Pinned) {
+			ledger.clearBreak(instance, RelayBreak.RelayKeyChanged)
+		}
+		when (reply.outcome) {
+			ServerOutcome.Done -> if (under != null) served(enrollment)?.let { found(it, reply, under) }
+			ServerOutcome.Gone -> if (ledger.broken() == null && ledger.enrollment() == enrollment) return Upkeep.Gone
+			ServerOutcome.CredentialRejected -> ledger.markBroken(RelayBreak.CredentialRejected, instance)
+			ServerOutcome.Unverified -> return Upkeep.Unverified
+			ServerOutcome.Outdated -> return Upkeep.Outdated
+			is ServerOutcome.Retry -> return putOff(reply.outcome)
+			else -> Unit
+		}
+		return Upkeep.Done
+	}
+
+	private fun found(target: RelayTarget, reply: ServerReply, under: LiveUnder) {
+		when (reply.state) {
+			RecordState.Ready, RecordState.Registering -> {
+				under.broken?.let { return ledger.markBroken(it, target.instance, relayKeyHex = target.relayKey.hex) }
+				val fcmToken = reply.fcmToken?.takeIf { reply.state == RecordState.Ready } ?: return
+				when (under) {
+					LiveUnder.Pinned -> ledger.adoptToken(target, fcmToken)
+					LiveUnder.Candidate -> ledger.adoptToken(target, fcmToken, repinned = reply.keys?.relayKey)
+					LiveUnder.OtherRelayKey, LiveUnder.OtherVapidKey -> Unit
+				}
+			}
+			RecordState.Rejected -> ledger.markBroken(RelayBreak.RecordGone, target.instance)
+			null -> Unit
+		}
+	}
+
 	private fun served(enrollment: RelayEnrollment): RelayTarget? = ledger.target()?.takeIf { it.enrollment == enrollment }
 
 	private fun putOff(outcome: ServerOutcome): Upkeep {
@@ -107,8 +158,8 @@ class RelayMaintenance(
 			ServerOutcome.DestinationFull,
 			ServerOutcome.Exists,
 			ServerOutcome.Refused,
-			ServerOutcome.KeysChanged,
 			-> RelayBreak.Unregistered
+			ServerOutcome.KeysChanged -> RelayBreak.RelayKeyChanged
 		}
 		ledger.replaceBreak(instance, from = RelayBreak.EndpointChanged, to = replacement)
 		return Upkeep.Done

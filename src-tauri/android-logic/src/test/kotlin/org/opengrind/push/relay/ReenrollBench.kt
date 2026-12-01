@@ -193,7 +193,7 @@ internal class ReenrollProcess(
 		private set
 	var onStep: (step: Int, sending: Boolean) -> Unit = { _, _ -> }
 
-	val waits = FakeWaits()
+	val waits = FakeWaits().apply { signer = { device.server.proofSigner } }
 	val setupWaits = FakeWaits()
 	val ledger = RelayLedger(Killable(device.pairing), nowSeconds = { device.now })
 	val alarms = RelayAlarmLog(Killable(device.alarms))

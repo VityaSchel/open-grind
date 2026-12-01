@@ -5,26 +5,34 @@ import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
+import org.junit.runner.RunWith
+import org.junit.runners.Parameterized
 import org.opengrind.push.RelayBreak
 import org.opengrind.push.RelayStop
 import org.opengrind.push.relay.PairingBench.Companion.OTHER_PROFILE
 import org.opengrind.push.relay.PairingBench.Companion.PROFILE
 
-class ReenrollRaceTest {
+@RunWith(Parameterized::class)
+class ReenrollRaceTest(private val attested: Boolean) {
 	private val old = RelayFixtures.enrollment()
 	private val theirs = RelayEnrollment.of("https://up.example.net/theirs", RelayFixtures.SMALL_P256DH, RelayFixtures.AUTH)!!
-	private val alarm = RelayFixtures.signedBy(
-		"""{"type":"alarm","ts":${PairingBench.NOW},"reason":"policy:key"}""",
-		RelayFixtures.REFERENCE_SCALAR,
-	)
 
-	private fun steps(): Int = ReenrollProcess(ReenrollDevice(attested = false)).apply { hourlyCheck() }.steps
+	private fun restarted() = ReenrollDevice(attested).apply {
+		server.restart(RelayFixtures.boots[if (attested) 1 else 0].keys())
+	}
+
+	private fun alarm(device: ReenrollDevice, process: ReenrollProcess): SignedEnvelope {
+		val signer = RelayFixtures.boots.first { it.relayKey == process.ledger.relayKey() }
+		return signer.signs("""{"type":"alarm","ts":${device.now},"reason":"policy:key"}""")
+	}
+
+	private fun steps(): Int = ReenrollProcess(restarted()).apply { reenrolls() }.steps
 
 	private fun interrupted(
 		at: Int,
 		event: (ReenrollDevice, ReenrollProcess) -> Unit,
 	): Pair<ReenrollDevice, ReenrollProcess> {
-		val device = ReenrollDevice(attested = false)
+		val device = restarted()
 		val process = ReenrollProcess(device)
 		var fired = false
 		process.onStep = { step, sending ->
@@ -35,7 +43,7 @@ class ReenrollRaceTest {
 				event(device, process)
 			}
 		}
-		process.hourlyCheck()
+		process.reenrolls()
 		if (!fired) event(device, process)
 		device.drain()
 		assertEquals(emptyList<String>(), device.grindr.deletedInUse)
@@ -129,7 +137,7 @@ class ReenrollRaceTest {
 	fun `an alarm wins and the server that raised it hears nothing more`() {
 		eachStep({ device, process ->
 			device.tearingDown = true
-			process.killSwitch.fireOn(alarm)
+			process.killSwitch.fireOn(alarm(device, process))
 		}) { label, device, process ->
 			process.registrar.deleteOrphans()
 			assertEquals(label, emptyMap<String, String>(), device.grindr.live)
@@ -144,11 +152,15 @@ class ReenrollRaceTest {
 
 	@Test
 	fun `an alarm that is only recorded so far already stops the attempt`() {
-		val steps = ReenrollProcess(ReenrollDevice(attested = false)).apply { flow.recordGone(spread = true) }.steps
+		val steps = ReenrollProcess(restarted()).apply {
+			beforeItsJob()
+			tries()
+		}.steps
 		var raised = 0
 		for (at in 1..steps) {
-			val device = ReenrollDevice(attested = false)
+			val device = restarted()
 			val process = ReenrollProcess(device)
+			process.beforeItsJob()
 			var tokenAtAlarm: String? = null
 			process.onStep = { step, sending ->
 				if (step == at && tokenAtAlarm == null) {
@@ -158,7 +170,7 @@ class ReenrollRaceTest {
 					process.alarms.record(RelayAlarm(ts = device.now, reason = "policy:key"), received = device.now)
 				}
 			}
-			process.flow.recordGone(spread = true)
+			process.tries()
 			if (tokenAtAlarm == null) continue
 			raised += 1
 			val label = "at step $at"
@@ -200,7 +212,7 @@ class ReenrollRaceTest {
 			assertEquals(label, old, process.ledger.enrollment())
 			val mover = ReenrollProcess(device)
 			if (mover.maintenance.moveEndpoint(FakeWaits()) == Upkeep.Gone) mover.flow.recordGone(spread = true)
-			repeat(2) { ReenrollProcess(device).hourlyCheck() }
+			repeat(2) { ReenrollProcess(device).reenrolls() }
 			val ledger = ReenrollProcess(device).ledger
 			assertEquals(label, next, ledger.enrollment())
 			assertNull(label, ledger.broken())
@@ -218,7 +230,7 @@ class ReenrollRaceTest {
 		}) { label, device, process ->
 			assertTrue(label, process.ledger.paired())
 			device.setupInProgress = false
-			repeat(2) { ReenrollProcess(device).hourlyCheck() }
+			repeat(2) { ReenrollProcess(device).reenrolls() }
 			val ledger = ReenrollProcess(device).ledger
 			assertEquals(label, device.server.records[old.record], ledger.fcmToken())
 			assertEquals(label, mapOf(ledger.fcmToken() to PROFILE), device.grindr.live)
@@ -240,5 +252,17 @@ class ReenrollRaceTest {
 			assertNull(label, process.ledger.reenrollRun())
 			assertFalse(label, process.ledger.broken() != null)
 		}
+	}
+
+	private fun ReenrollProcess.beforeItsJob() {
+		if (attested) flow.recordGone(spread = true)
+	}
+
+	private fun ReenrollProcess.tries() = if (attested) flow.tryNow() else flow.recordGone(spread = true)
+
+	companion object {
+		@JvmStatic
+		@Parameterized.Parameters(name = "attested {0}")
+		fun servers() = listOf(false, true)
 	}
 }

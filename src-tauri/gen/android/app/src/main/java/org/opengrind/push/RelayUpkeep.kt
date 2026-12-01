@@ -65,7 +65,7 @@ object RelayUpkeep {
 
 	private fun moveEndpoint(context: Context): Upkeep {
 		val instance = RelayPairing.instance(context) ?: return Upkeep.Done
-		val waits = RelayWaits().apply { proofKeys = setOfNotNull(RelayPairing.relayKey(context)) }
+		val waits = RelayWaits()
 		return fly(instance, waits, yields = false) { RelayPairing.maintenance(context).moveEndpoint(waits) }
 	}
 

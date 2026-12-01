@@ -5,6 +5,8 @@ import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
+import org.junit.runner.RunWith
+import org.junit.runners.Parameterized
 import org.opengrind.push.relay.FakeServer.Companion.TOKEN
 import org.opengrind.push.relay.FakeServer.Companion.failed
 import org.opengrind.push.relay.FakeServer.Companion.ready
@@ -13,8 +15,10 @@ import org.opengrind.push.relay.FakeServer.Companion.retry
 import org.opengrind.push.relay.FakeServer.Companion.sequence
 import org.opengrind.push.relay.RelayFixtures.PROOF_CODE
 
-class RelayEnrollerTest {
-	private val server = FakeServer(attested = false)
+@RunWith(Parameterized::class)
+class RelayEnrollerTest(attested: Boolean) {
+	private val refusal: ((ServerKeys) -> ServerOutcome?)? = if (attested) { _ -> null } else null
+	private val server = FakeServer(attested)
 	private val waits = FakeWaits()
 	private val enroller = RelayEnroller(server, waits)
 	private val enrollment = RelayFixtures.enrollment(to = "https://up.example.net/a")
@@ -181,7 +185,7 @@ class RelayEnrollerTest {
 
 	@Test
 	fun `a move proves the new endpoint and confirms it with the new keys`() {
-		val enrolled = enroller.move(enrollment, moved) as Enrolled.Ready
+		val enrolled = enroller.move(enrollment, moved, refusal) as Enrolled.Ready
 		assertEquals(TOKEN, enrolled.fcmToken)
 		assertEquals(
 			listOf(
@@ -195,8 +199,71 @@ class RelayEnrollerTest {
 	@Test
 	fun `a move the server no longer has a record for is reported as gone`() {
 		server.update = { failed(ServerOutcome.Gone) }
-		val enrolled = enroller.move(enrollment, moved) as Enrolled.Failed
+		val enrolled = enroller.move(enrollment, moved, refusal) as Enrolled.Failed
 		assertEquals(ServerOutcome.Gone, enrolled.outcome)
 		assertFalse(enrolled.leavesRecord)
+	}
+
+	private val keys = RelayFixtures.boots[0].keys()
+	private val otherKeys = RelayFixtures.boots[1].keys()
+	private val attesting = FakeServer(attested = true)
+
+	@Test
+	fun `the proof keys of an enrollment stay as they were set`() {
+		waits.proofKeys = setOf(otherKeys.relayKey)
+		enroller.enroll(enrollment)
+		assertEquals(setOf(otherKeys.relayKey), waits.proofKeys)
+	}
+
+	@Test
+	fun `a move whose keys nobody judges is made without a look at them`() {
+		waits.proofKeys = setOf(otherKeys.relayKey)
+		server.update = { ServerReply(ServerOutcome.Done).under(keys) }
+		val enrolled = enroller.move(enrollment, moved, refusal = null) as Enrolled.Ready
+		assertNull(enrolled.keys)
+		assertEquals(setOf(otherKeys.relayKey), waits.proofKeys)
+	}
+
+	@Test
+	fun `an enrollment that may not be confirmed any more confirms nothing`() {
+		val enrolled = RelayEnroller(server, waits) { false }.enroll(enrollment) as Enrolled.Cancelled
+		assertFalse(enrolled.confirmed)
+		assertFalse(enrolled.leavesRecord)
+		assertEquals(listOf("enroll https://up.example.net/a"), server.calls)
+	}
+
+	@Test
+	fun `a move waits for a proof of the server that took the update and confirms there`() {
+		waits.proofKeys = setOf(otherKeys.relayKey, keys.relayKey)
+		waits.signer = { keys.relayKey }
+		val enrolled = RelayEnroller(attesting, waits).move(enrollment, moved, refusal = { null }) as Enrolled.Ready
+		assertEquals(keys, enrolled.keys)
+		assertEquals(setOf(keys.relayKey), waits.proofKeys)
+	}
+
+	@Test
+	fun `a move is not confirmed with a proof of another server`() {
+		waits.proofKeys = setOf(otherKeys.relayKey, keys.relayKey)
+		waits.signer = { otherKeys.relayKey }
+		assertEquals(Enrolled.ProofMissing, RelayEnroller(attesting, waits).move(enrollment, moved, refusal = { null }))
+	}
+
+	@Test
+	fun `a move refused for its keys waits for no proof and fails with that refusal`() {
+		for (refusal in listOf(ServerOutcome.KeysChanged, ServerOutcome.Retry(null))) {
+			attesting.calls.clear()
+			waits.proofKeys = setOf(otherKeys.relayKey)
+			val failed = RelayEnroller(attesting, waits).move(enrollment, moved, refusal = { refusal.takeIf { _ -> it == keys } })
+			assertEquals(refusal, (failed as Enrolled.Failed).outcome)
+			assertFalse(failed.leavesRecord)
+			assertEquals(1, attesting.calls.size)
+			assertEquals(setOf(otherKeys.relayKey), waits.proofKeys)
+		}
+	}
+
+	companion object {
+		@JvmStatic
+		@Parameterized.Parameters(name = "attested {0}")
+		fun servers() = listOf(false, true)
 	}
 }

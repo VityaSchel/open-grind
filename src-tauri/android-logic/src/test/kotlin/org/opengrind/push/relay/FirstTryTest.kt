@@ -78,7 +78,7 @@ class FirstTryTest {
 	@Test
 	fun `opening the app after a restart enrolls at once`() {
 		process.appOpens()
-		assertEquals(listOf("check", "lookup", "lookup", "check", "enroll", "confirm"), server.calls)
+		assertEquals(listOf("lookup", "lookup", "enroll", "confirm"), server.calls)
 		assertNull(device.scheduledMs)
 		assertEnrolled()
 	}
