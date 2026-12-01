@@ -3,6 +3,7 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 import {
 	account,
 	addon,
+	appUpdate,
 	failureLabels,
 	freshModule,
 	granted,
@@ -13,6 +14,7 @@ import {
 	push,
 	recordOrder,
 	resetPushMocks,
+	sonner,
 	switchedOn,
 	toastDetails,
 	toastLabel,
@@ -23,9 +25,11 @@ import type { NotificationPermission } from "./types";
 
 vi.mock("./index", () => push);
 vi.mock("#lib/updates/addon.svelte.ts", () => addon);
+vi.mock("#lib/updates/app-update.ts", () => appUpdate);
 vi.mock("#lib/api/settings/account.ts", () => account);
 vi.mock("#lib/api/error-toast.ts", () => toasts);
 vi.mock("#lib/app-data/preferences.svelte.ts", () => preferences);
+vi.mock("svelte-sonner", () => sonner);
 
 beforeEach(resetPushMocks);
 

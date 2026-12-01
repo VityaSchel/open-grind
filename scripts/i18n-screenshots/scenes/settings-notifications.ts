@@ -1,10 +1,15 @@
 import type { Page } from "@playwright/test";
 
-import type { NativeOverrides } from "../stubs";
+import { animationsFinished } from "../../../e2e/support/app";
+
+import {
+	type NativeOverride,
+	type NativeOverrides,
+	overrideNative,
+} from "../stubs";
 import type { Scene } from ".";
-import { ALERT } from "./drive";
 import { press } from "./press";
-import { addingToast } from "./toast";
+import { addingToast, holdToast, waitForNewToast } from "./toast";
 import { visit } from "./visit";
 
 const GRANTED = { granted: true, state: "granted" };
@@ -13,6 +18,32 @@ const CATEGORIES = [
 	{ category: "messages", enabled: true, systemBlocked: false },
 	{ category: "taps", enabled: true, systemBlocked: false },
 ];
+const ONBOARDED = { onboardingComplete: true };
+const UNPAIRED = {
+	paired: false,
+	broken: null,
+	stopped: null,
+	alarmRaisedAt: null,
+};
+const PAIRED = { ...UNPAIRED, paired: true };
+const ALARM_RAISED_AT = 1_795_176_000;
+const RELAY_SETUP_FAILURES = [
+	["relayNoDistributor", "relay-no-distributor"],
+	["relayActionRequired", "relay-action-required"],
+	["relayServerUnavailable", "relay-server-unavailable"],
+	["relayServerUnverified", "relay-server-unverified"],
+	["relayDestinationRejected", "relay-destination-rejected"],
+	["relayDestinationFull", "relay-destination-full"],
+	["relayEnrollmentExists", "relay-enrollment-exists"],
+] as const;
+const PUSH_SERVER = {
+	host: "push.opengrind.org",
+	privacyPolicy: "https://opengrind.org/privacy#push-opengrind-org",
+};
+
+function pushRejection(reason: string): NativeOverride {
+	return { reject: { kind: "Push", message: { reason } } };
+}
 
 const DESKTOP_PUSH: NativeOverrides = {
 	push_notification_permission: { answer: GRANTED },
@@ -23,10 +54,31 @@ const DESKTOP_PUSH: NativeOverrides = {
 const ANDROID_PUSH: NativeOverrides = {
 	...DESKTOP_PUSH,
 	push_mode: { answer: "slow" },
+	push_fast_source: { answer: null },
+	push_play_services: { answer: true },
+	push_server: { answer: PUSH_SERVER },
+	push_relay_status: { answer: UNPAIRED },
+	push_relay_maintain: { answer: UNPAIRED },
+};
+
+const RELAY_PAIRED: NativeOverrides = {
+	...ANDROID_PUSH,
+	push_mode: { answer: "fast" },
+	push_fast_source: { answer: "relay" },
+	push_relay_status: { answer: PAIRED },
+	push_relay_maintain: { answer: PAIRED },
 };
 
 function notificationsSwitch(page: Page) {
 	return page.getByRole("switch", { name: "Enable notifications" });
+}
+
+function openNotifications(page: Page): Promise<void> {
+	return visit({
+		page,
+		path: NOTIFICATIONS_PATH,
+		ready: notificationsSwitch(page),
+	});
 }
 
 async function enableNotifications({
@@ -47,6 +99,31 @@ async function enableNotifications({
 		.waitFor();
 }
 
+function relayConsent(page: Page) {
+	return page.getByRole("dialog", { name: "Turn on notifications?" });
+}
+
+async function askRelayConsent(page: Page): Promise<void> {
+	await press(
+		page.getByRole("option", { name: "push.opengrind.org + UnifiedPush" }),
+	);
+	await relayConsent(page).waitFor();
+	await animationsFinished(relayConsent(page));
+}
+
+async function failRelaySetup(page: Page): Promise<void> {
+	await waitForNewToast({
+		page,
+		action: () =>
+			press(
+				relayConsent(page).getByRole("button", {
+					name: "Agree and continue",
+				}),
+			),
+	});
+	await holdToast(page);
+}
+
 const enableAndroidNotifications = (page: Page) =>
 	enableNotifications({ page, unlocks: "New messages" });
 
@@ -56,6 +133,7 @@ const enableDesktopNotifications = (page: Page) =>
 export const androidNotifications: Scene = {
 	platform: "phone",
 	native: ANDROID_PUSH,
+	preferences: ONBOARDED,
 	views: [
 		{
 			id: "settings/notifications",
@@ -68,8 +146,171 @@ export const androidNotifications: Scene = {
 			id: "settings/notifications/addon",
 			screen: "settings/notifications",
 			drive: async (page) => {
-				await press(page.getByRole("radio", { name: "Fast Mode" }));
-				await page.locator(ALERT).waitFor();
+				await press(
+					page.getByRole("option", { name: "FCM service add-on" }),
+				);
+				await page
+					.getByRole("alertdialog", {
+						name: "Install push notifications add-on",
+					})
+					.waitFor();
+			},
+		},
+	],
+};
+
+export const relayConsentSheet: Scene = {
+	platform: "phone",
+	native: ANDROID_PUSH,
+	preferences: ONBOARDED,
+	views: [
+		{
+			id: "settings/notifications/relay-consent",
+			screen: "settings/notifications",
+			drive: async (page) => {
+				await enableAndroidNotifications(page);
+				await askRelayConsent(page);
+			},
+		},
+	],
+};
+
+export const relayConsentAfterAlarm: Scene = {
+	platform: "phone",
+	native: {
+		...ANDROID_PUSH,
+		push_relay_status: {
+			answer: { ...UNPAIRED, alarmRaisedAt: ALARM_RAISED_AT },
+		},
+	},
+	preferences: ONBOARDED,
+	views: [
+		{
+			id: "settings/notifications/relay-consent-alarm",
+			screen: "settings/notifications",
+			drive: async (page) => {
+				await enableAndroidNotifications(page);
+				await askRelayConsent(page);
+				await relayConsent(page)
+					.getByText(/security alarm/)
+					.waitFor();
+			},
+		},
+	],
+};
+
+export const relaySetupFailures: Scene = {
+	platform: "phone",
+	native: {
+		...ANDROID_PUSH,
+		push_relay_enable: {
+			sequence: RELAY_SETUP_FAILURES.map(([reason]) =>
+				pushRejection(reason),
+			),
+		},
+	},
+	preferences: ONBOARDED,
+	views: [
+		{
+			id: "settings/notifications/relay-no-distributor",
+			screen: "settings/notifications",
+			survivesLocaleSwitch: false,
+			drive: async (page) => {
+				await enableAndroidNotifications(page);
+				await askRelayConsent(page);
+				await failRelaySetup(page);
+			},
+		},
+		...RELAY_SETUP_FAILURES.slice(1).map(([, view]) => ({
+			id: `settings/notifications/${view}`,
+			screen: "settings/notifications",
+			survivesLocaleSwitch: false,
+			drive: failRelaySetup,
+		})),
+	],
+};
+
+export const notificationsWithoutPlayServices: Scene = {
+	platform: "phone",
+	native: { ...ANDROID_PUSH, push_play_services: { answer: false } },
+	preferences: ONBOARDED,
+	views: [
+		{
+			id: "settings/notifications/without-play-services",
+			drive: async (page) => {
+				await enableAndroidNotifications(page);
+				await page
+					.getByRole("option", {
+						name: "push.opengrind.org + UnifiedPush",
+					})
+					.waitFor();
+			},
+		},
+	],
+};
+
+export const relayStopped: Scene = {
+	platform: "phone",
+	native: {
+		...RELAY_PAIRED,
+		push_relay_register: pushRejection("relayUnpaired"),
+	},
+	preferences: ONBOARDED,
+	views: [
+		{
+			id: "settings/notifications/relay-stopped",
+			screen: "settings/notifications",
+			survivesLocaleSwitch: false,
+			drive: async (page) => {
+				await openNotifications(page);
+				await addingToast({
+					page,
+					action: () => press(notificationsSwitch(page)),
+				});
+			},
+		},
+	],
+};
+
+export const relayUnverified: Scene = {
+	platform: "phone",
+	native: {
+		...ANDROID_PUSH,
+		push_relay_maintain: { answer: { ...UNPAIRED, stopped: "unverified" } },
+	},
+	preferences: { ...ONBOARDED, notificationsEnabled: true },
+	views: [
+		{
+			id: "settings/notifications/relay-unverified",
+			screen: "settings/notifications",
+			survivesLocaleSwitch: false,
+			drive: async (page) => {
+				await addingToast({
+					page,
+					action: () => openNotifications(page),
+				});
+			},
+		},
+	],
+};
+
+export const relayOutdated: Scene = {
+	platform: "phone",
+	native: {
+		...ANDROID_PUSH,
+		push_relay_maintain: { answer: { ...UNPAIRED, stopped: "outdated" } },
+	},
+	preferences: { ...ONBOARDED, notificationsEnabled: true },
+	views: [
+		{
+			id: "settings/notifications/relay-outdated",
+			screen: "settings/notifications",
+			survivesLocaleSwitch: false,
+			drive: async (page) => {
+				await addingToast({
+					page,
+					action: () => openNotifications(page),
+				});
 			},
 		},
 	],
@@ -77,12 +318,7 @@ export const androidNotifications: Scene = {
 
 export const notificationCategoryFailure: Scene = {
 	platform: "desktop",
-	native: {
-		...DESKTOP_PUSH,
-		push_set_category: {
-			reject: { kind: "Push", message: { reason: "failed" } },
-		},
-	},
+	native: { ...DESKTOP_PUSH, push_set_category: pushRejection("failed") },
 	views: [
 		{
 			id: "settings/notifications/category-failed",

@@ -254,6 +254,13 @@ import {
 	iosNotifications,
 	macosNotifications,
 	notificationCategoryFailure,
+	notificationsWithoutPlayServices,
+	relayConsentAfterAlarm,
+	relayConsentSheet,
+	relayOutdated,
+	relaySetupFailures,
+	relayStopped,
+	relayUnverified,
 } from "./settings-notifications";
 import {
 	previousProfilePhotos,
@@ -316,6 +323,7 @@ export type Scene = {
 	platform: Platform;
 	shim?: "linux" | "windows" | "ios";
 	native?: NativeOverrides;
+	preferences?: Record<string, unknown>;
 	demo?: Partial<ScreenshotScene>;
 	views: [SceneView, ...SceneView[]];
 };
@@ -486,6 +494,13 @@ export const scenes: Scene[] = [
 	settingSaveFailed,
 	preferencesLoadFailed,
 	androidNotifications,
+	notificationsWithoutPlayServices,
+	relayConsentSheet,
+	relayConsentAfterAlarm,
+	relaySetupFailures,
+	relayStopped,
+	relayUnverified,
+	relayOutdated,
 	notificationCategoryFailure,
 	macosNotifications,
 	iosNotifications,

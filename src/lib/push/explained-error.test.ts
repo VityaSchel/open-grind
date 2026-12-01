@@ -36,6 +36,12 @@ const explanations: [reason: string, message: string][] = [
 		"addonUntrusted",
 		"The installed Open Grind FCM service isn’t signed by Open Grind. Uninstall it to install the official one.",
 	],
+	["relayNoDistributor", "No UnifiedPush distributor app is installed."],
+	["relayTimedOut", "The UnifiedPush distributor app didn't answer in time."],
+	[
+		"relayAccountChanged",
+		"The push server was set up for another Grindr account.",
+	],
 ];
 
 describe("explainedPushError", () => {

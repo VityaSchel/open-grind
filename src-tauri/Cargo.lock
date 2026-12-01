@@ -3827,12 +3827,10 @@ dependencies = [
  "android-native-keyring-store",
  "apple-native-keyring-store",
  "base64 0.22.1",
- "blake2",
  "block2",
  "boring2",
  "cc",
  "dbus-secret-service-keyring-store",
- "ed25519-dalek",
  "gdk",
  "gdkwayland-sys",
  "getrandom 0.3.4",
@@ -3851,6 +3849,9 @@ dependencies = [
  "objc2-photos-ui",
  "objc2-ui-kit",
  "objc2-user-notifications",
+ "push-client",
+ "relay-protocol",
+ "release-signature",
  "resvg",
  "rfd",
  "rmp-serde",
@@ -4545,6 +4546,26 @@ dependencies = [
 ]
 
 [[package]]
+name = "push-client"
+version = "0.1.0"
+dependencies = [
+ "base64 0.22.1",
+ "boring2",
+ "bytes",
+ "der 0.7.10",
+ "http",
+ "http-body-util",
+ "hyper",
+ "hyper-util",
+ "relay-protocol",
+ "serde",
+ "serde_json",
+ "tokio",
+ "tokio-boring2",
+ "webpki-root-certs 1.0.10",
+]
+
+[[package]]
 name = "pxfm"
 version = "0.1.29"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -4787,6 +4808,25 @@ name = "regex-syntax"
 version = "0.8.10"
 source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "dc897dd8d9e8bd1ed8cdad82b5966c3e0ecae09fb1907d58efaa013543185d0a"
+
+[[package]]
+name = "relay-protocol"
+version = "0.1.0"
+dependencies = [
+ "base64 0.22.1",
+ "boring2",
+ "serde_json",
+ "zeroize",
+]
+
+[[package]]
+name = "release-signature"
+version = "0.1.0"
+dependencies = [
+ "base64 0.22.1",
+ "blake2",
+ "ed25519-dalek",
+]
 
 [[package]]
 name = "reqwest"

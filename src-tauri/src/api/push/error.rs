@@ -23,6 +23,26 @@ pub enum PushError {
 	TokenFailed(Option<String>),
 	DeleteFailed(Option<String>),
 	MalformedToken,
+	FastUnconfigured,
+	RelayNoDistributor,
+	RelayDistributorUnavailable,
+	RelayActionRequired,
+	RelayVapidRequired,
+	RelayNetwork,
+	RelayRegistrationFailed,
+	RelayTimedOut,
+	RelayCancelled,
+	RelaySetupLost,
+	RelayUnpaired,
+	RelayRegisterFailed(Option<String>),
+	RelayAccountChanged,
+	RelayServerUnavailable,
+	RelayServerUnverified,
+	RelayServerOutdated,
+	RelayServerRefused,
+	RelayDestinationRejected,
+	RelayDestinationFull,
+	RelayEnrollmentExists,
 	Failed,
 }
 
@@ -42,6 +62,32 @@ impl PushError {
 			Some("firebase-unavailable") => Self::FirebaseUnavailable,
 			Some("token-failed") => Self::TokenFailed(error_name(detail)),
 			Some("delete-failed") => Self::DeleteFailed(error_name(detail)),
+			Some("fast-unconfigured") => Self::FastUnconfigured,
+			Some("relay-no-distributor") => Self::RelayNoDistributor,
+			Some("relay-distributor-unavailable") => {
+				Self::RelayDistributorUnavailable
+			}
+			Some("relay-action-required") => Self::RelayActionRequired,
+			Some("relay-vapid-required") => Self::RelayVapidRequired,
+			Some("relay-network") => Self::RelayNetwork,
+			Some("relay-registration-failed") => Self::RelayRegistrationFailed,
+			Some("relay-timed-out") => Self::RelayTimedOut,
+			Some("relay-cancelled") => Self::RelayCancelled,
+			Some("relay-setup-lost") => Self::RelaySetupLost,
+			Some("relay-unpaired") => Self::RelayUnpaired,
+			Some("relay-register-failed") => {
+				Self::RelayRegisterFailed(error_name(detail))
+			}
+			Some("relay-account-changed") => Self::RelayAccountChanged,
+			Some("relay-server-unavailable") => Self::RelayServerUnavailable,
+			Some("relay-server-unverified") => Self::RelayServerUnverified,
+			Some("relay-server-outdated") => Self::RelayServerOutdated,
+			Some("relay-server-refused") => Self::RelayServerRefused,
+			Some("relay-destination-rejected") => {
+				Self::RelayDestinationRejected
+			}
+			Some("relay-destination-full") => Self::RelayDestinationFull,
+			Some("relay-enrollment-exists") => Self::RelayEnrollmentExists,
 			_ => Self::Failed,
 		}
 	}
@@ -60,6 +106,9 @@ impl fmt::Display for PushError {
 			Self::TokenFailed(Some(code)) => write!(f, "token failed ({code})"),
 			Self::DeleteFailed(Some(code)) => {
 				write!(f, "delete failed ({code})")
+			}
+			Self::RelayRegisterFailed(Some(code)) => {
+				write!(f, "relay register failed ({code})")
 			}
 			other => fmt::Debug::fmt(other, f),
 		}
@@ -97,6 +146,74 @@ mod tests {
 		] {
 			assert_eq!(PushError::from_rejection(Some(marker), None), expected);
 		}
+	}
+
+	#[test]
+	fn every_marker_the_fast_mode_setup_sends_has_its_own_reason() {
+		for (marker, expected) in [
+			("fast-unconfigured", PushError::FastUnconfigured),
+			("relay-no-distributor", PushError::RelayNoDistributor),
+			(
+				"relay-distributor-unavailable",
+				PushError::RelayDistributorUnavailable,
+			),
+			("relay-action-required", PushError::RelayActionRequired),
+			("relay-vapid-required", PushError::RelayVapidRequired),
+			("relay-network", PushError::RelayNetwork),
+			(
+				"relay-registration-failed",
+				PushError::RelayRegistrationFailed,
+			),
+			("relay-timed-out", PushError::RelayTimedOut),
+			("relay-cancelled", PushError::RelayCancelled),
+			("relay-setup-lost", PushError::RelaySetupLost),
+			("relay-unpaired", PushError::RelayUnpaired),
+			(
+				"relay-register-failed",
+				PushError::RelayRegisterFailed(None),
+			),
+			("relay-account-changed", PushError::RelayAccountChanged),
+			(
+				"relay-server-unavailable",
+				PushError::RelayServerUnavailable,
+			),
+			("relay-server-unverified", PushError::RelayServerUnverified),
+			("relay-server-outdated", PushError::RelayServerOutdated),
+			("relay-server-refused", PushError::RelayServerRefused),
+			(
+				"relay-destination-rejected",
+				PushError::RelayDestinationRejected,
+			),
+			("relay-destination-full", PushError::RelayDestinationFull),
+			("relay-enrollment-exists", PushError::RelayEnrollmentExists),
+		] {
+			assert_eq!(PushError::from_rejection(Some(marker), None), expected);
+		}
+	}
+
+	#[test]
+	fn a_relay_register_failure_keeps_the_exception_name() {
+		assert_eq!(
+			PushError::from_rejection(
+				Some("relay-register-failed"),
+				Some("IOException")
+			),
+			PushError::RelayRegisterFailed(Some("IOException".to_owned()))
+		);
+		assert_eq!(
+			PushError::from_rejection(
+				Some("relay-register-failed"),
+				Some("content://x")
+			),
+			PushError::RelayRegisterFailed(None)
+		);
+		assert_eq!(
+			PushError::from_rejection(
+				Some("relay-cancelled"),
+				Some("IOException")
+			),
+			PushError::RelayCancelled
+		);
 	}
 
 	#[test]
@@ -155,6 +272,26 @@ mod tests {
 			PushError::AddonBlocked,
 			PushError::UntrustedCaller,
 			PushError::MalformedToken,
+			PushError::FastUnconfigured,
+			PushError::RelayNoDistributor,
+			PushError::RelayDistributorUnavailable,
+			PushError::RelayActionRequired,
+			PushError::RelayVapidRequired,
+			PushError::RelayNetwork,
+			PushError::RelayRegistrationFailed,
+			PushError::RelayTimedOut,
+			PushError::RelayCancelled,
+			PushError::RelaySetupLost,
+			PushError::RelayUnpaired,
+			PushError::RelayRegisterFailed(None),
+			PushError::RelayAccountChanged,
+			PushError::RelayServerUnavailable,
+			PushError::RelayServerUnverified,
+			PushError::RelayServerOutdated,
+			PushError::RelayServerRefused,
+			PushError::RelayDestinationRejected,
+			PushError::RelayDestinationFull,
+			PushError::RelayEnrollmentExists,
 			PushError::Failed,
 		] {
 			assert!(!permanent.is_transient(), "{permanent:?}");
@@ -170,5 +307,23 @@ mod tests {
 		assert_eq!(json["kind"], "Push");
 		assert_eq!(json["message"]["reason"], "tokenFailed");
 		assert_eq!(json["message"]["detail"], "IOException");
+	}
+
+	#[test]
+	fn a_relay_failure_reaches_the_frontend_with_its_camel_case_reason() {
+		for (error, reason) in [
+			(PushError::FastUnconfigured, "fastUnconfigured"),
+			(
+				PushError::RelayDistributorUnavailable,
+				"relayDistributorUnavailable",
+			),
+			(PushError::RelaySetupLost, "relaySetupLost"),
+			(PushError::RelayAccountChanged, "relayAccountChanged"),
+			(PushError::RelayRegisterFailed(None), "relayRegisterFailed"),
+		] {
+			let json = serde_json::to_value(AppError::from(error)).unwrap();
+			assert_eq!(json["kind"], "Push");
+			assert_eq!(json["message"]["reason"], reason);
+		}
 	}
 }

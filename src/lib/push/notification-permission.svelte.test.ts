@@ -3,12 +3,14 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 import {
 	account,
 	addon,
+	appUpdate,
 	freshModule,
 	granted,
 	nativeMode,
 	preferences,
 	push,
 	resetPushMocks,
+	sonner,
 	toasts,
 	token,
 } from "./push-test-helpers";
@@ -16,9 +18,11 @@ import type { NotificationPermission } from "./types";
 
 vi.mock("./index", () => push);
 vi.mock("#lib/updates/addon.svelte.ts", () => addon);
+vi.mock("#lib/updates/app-update.ts", () => appUpdate);
 vi.mock("#lib/api/settings/account.ts", () => account);
 vi.mock("#lib/api/error-toast.ts", () => toasts);
 vi.mock("#lib/app-data/preferences.svelte.ts", () => preferences);
+vi.mock("svelte-sonner", () => sonner);
 
 const unasked: NotificationPermission = { granted: false, state: "prompt" };
 const refusedOnce: NotificationPermission = {

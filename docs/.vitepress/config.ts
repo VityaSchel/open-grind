@@ -59,6 +59,7 @@ const guidesSidebar: DefaultTheme.SidebarItem[] = [
 			{ text: "reCAPTCHA helper", link: "/guides/recaptcha-helper" },
 			{ text: "Video codecs on Linux", link: "/guides/codecs" },
 			{ text: "Notifications", link: "/guides/notifications" },
+			{ text: "push.opengrind.org", link: "/guides/push-service" },
 			{
 				text: "Blocking and hiding",
 				link: "/guides/blocking-and-hiding-profiles",

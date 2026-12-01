@@ -5,6 +5,7 @@ import {
 	account,
 	addon,
 	addonInstalled,
+	appUpdate,
 	failureLabels,
 	freshModule,
 	inFast,
@@ -14,6 +15,7 @@ import {
 	push,
 	recordOrder,
 	resetPushMocks,
+	sonner,
 	toastDetails,
 	toastLabel,
 	toasts,
@@ -22,9 +24,11 @@ import {
 
 vi.mock("./index", () => push);
 vi.mock("#lib/updates/addon.svelte.ts", () => addon);
+vi.mock("#lib/updates/app-update.ts", () => appUpdate);
 vi.mock("#lib/api/settings/account.ts", () => account);
 vi.mock("#lib/api/error-toast.ts", () => toasts);
 vi.mock("#lib/app-data/preferences.svelte.ts", () => preferences);
+vi.mock("svelte-sonner", () => sonner);
 
 beforeEach(resetPushMocks);
 
@@ -33,18 +37,29 @@ describe("turning Fast mode on", () => {
 		recordOrder();
 		const module = await freshModule();
 
-		await module.selectNotificationMode("fast");
+		await module.selectDelivery("addon");
 
 		expect(account.registerPushToken).toHaveBeenCalledWith(token);
 		expect(order).toEqual(["delete", "register", "enable"]);
 		expect(module.notificationSettings.mode).toBe("fast");
 	});
 
+	it("does nothing while notifications are off", async () => {
+		preferences.stored.notificationsEnabled = false;
+		const module = await freshModule();
+
+		await module.selectDelivery("addon");
+
+		expect(push.setMode).not.toHaveBeenCalled();
+		expect(account.registerPushToken).not.toHaveBeenCalled();
+		expect(module.notificationSettings.mode).toBe("slow");
+	});
+
 	it("still switches Fast mode on when the old token cannot be deleted", async () => {
 		push.deletePushToken.mockRejectedValue(new Error("gone"));
 		const module = await freshModule();
 
-		await module.selectNotificationMode("fast");
+		await module.selectDelivery("addon");
 
 		expect(account.registerPushToken).toHaveBeenCalledWith(token);
 		expect(module.notificationSettings.mode).toBe("fast");
@@ -61,28 +76,28 @@ describe("turning Fast mode on", () => {
 		);
 		const module = await freshModule();
 
-		const selecting = module.selectNotificationMode("fast");
+		const selecting = module.selectDelivery("addon");
 		await vi.waitFor(() => {
 			expect(push.setMode).toHaveBeenCalledWith("fast");
 		});
 
 		expect(module.notificationSettings.mode).toBe("slow");
-		expect(module.notificationSettings.phase).toBe("enablingFast");
+		expect(module.notificationSettings.enabling).toBe("addon");
 		finish();
 		await selecting;
 		expect(module.notificationSettings.mode).toBe("fast");
-		expect(module.notificationSettings.phase).toBe("idle");
+		expect(module.notificationSettings.busy).toBe(false);
 	});
 
 	it("stays on Slow mode and toasts when Grindr refuses the token", async () => {
 		account.registerPushToken.mockRejectedValue(new Error("500"));
 		const module = await freshModule();
 
-		await module.selectNotificationMode("fast");
+		await module.selectDelivery("addon");
 
 		expect(push.setMode).not.toHaveBeenCalled();
 		expect(module.notificationSettings.mode).toBe("slow");
-		expect(module.notificationSettings.phase).toBe("idle");
+		expect(module.notificationSettings.busy).toBe(false);
 		expect(toastLabel()).toBe(failureLabels.enableFastMode);
 	});
 
@@ -92,7 +107,7 @@ describe("turning Fast mode on", () => {
 		push.pushErrorReason.mockReturnValue("firebaseUnavailable");
 		const module = await freshModule();
 
-		await module.selectNotificationMode("fast");
+		await module.selectDelivery("addon");
 
 		expect(account.registerPushToken).not.toHaveBeenCalled();
 		expect(module.notificationSettings.mode).toBe("slow");
@@ -106,7 +121,7 @@ describe("turning Fast mode on", () => {
 	it("does nothing when the chosen mode is already the current one", async () => {
 		const module = await freshModule();
 
-		await module.selectNotificationMode("slow");
+		await module.selectDelivery("slow");
 
 		expect(push.setMode).not.toHaveBeenCalled();
 	});
@@ -120,10 +135,10 @@ describe("a missing FCM service", () => {
 	it("asks before downloading it, with no pending state and Slow mode still selected", async () => {
 		const module = await freshModule();
 
-		await module.selectNotificationMode("fast");
+		await module.selectDelivery("addon");
 
 		expect(module.notificationSettings.addonDialog).toBe("install");
-		expect(module.notificationSettings.phase).toBe("idle");
+		expect(module.notificationSettings.busy).toBe(false);
 		expect(module.notificationSettings.mode).toBe("slow");
 		expect(addon.addonFlow).not.toHaveBeenCalled();
 		expect(push.addonReady).not.toHaveBeenCalled();
@@ -133,7 +148,7 @@ describe("a missing FCM service", () => {
 		addon.addonInstallerAvailable.mockReturnValue(false);
 		const module = await freshModule();
 
-		await module.selectNotificationMode("fast");
+		await module.selectDelivery("addon");
 
 		expect(module.notificationSettings.addonDialog).toBe("manual");
 		expect(module.notificationSettings.mode).toBe("slow");
@@ -142,32 +157,32 @@ describe("a missing FCM service", () => {
 
 	it("closes the dialog and keeps Slow mode while the add-on installs", async () => {
 		const module = await freshModule();
-		await module.selectNotificationMode("fast");
+		await module.selectDelivery("addon");
 
 		await module.continueToAddon();
 
 		expect(installNow).toHaveBeenCalled();
 		expect(module.notificationSettings.addonDialog).toBeNull();
-		expect(module.notificationSettings.phase).toBe("idle");
+		expect(module.notificationSettings.busy).toBe(false);
 		expect(module.notificationSettings.mode).toBe("slow");
 		expect(push.setMode).not.toHaveBeenCalled();
 	});
 
 	it("turns Fast mode on once the add-on it installed arrives, with no settings page open", async () => {
 		const module = await freshModule();
-		await module.selectNotificationMode("fast");
+		await module.selectDelivery("addon");
 		await module.continueToAddon();
 		push.fcmServiceInstalled.mockResolvedValue(true);
 
 		await addonInstalled();
 
 		expect(module.notificationSettings.mode).toBe("fast");
-		expect(module.notificationSettings.phase).toBe("idle");
+		expect(module.notificationSettings.busy).toBe(false);
 	});
 
 	it("keeps waiting while the add-on is still missing", async () => {
 		const module = await freshModule();
-		await module.selectNotificationMode("fast");
+		await module.selectDelivery("addon");
 		await module.continueToAddon();
 
 		await addonInstalled();
@@ -180,11 +195,11 @@ describe("a missing FCM service", () => {
 
 	it("ignores a later add-on install nobody asked for", async () => {
 		const module = await freshModule();
-		await module.selectNotificationMode("fast");
+		await module.selectDelivery("addon");
 		await module.continueToAddon();
 		push.fcmServiceInstalled.mockResolvedValue(true);
 		await addonInstalled();
-		await module.selectNotificationMode("slow");
+		await module.selectDelivery("slow");
 		push.setMode.mockClear();
 
 		await addonInstalled();
@@ -195,9 +210,9 @@ describe("a missing FCM service", () => {
 
 	it("forgets the pending install once the user picks a mode again", async () => {
 		const module = await freshModule();
-		await module.selectNotificationMode("fast");
+		await module.selectDelivery("addon");
 		await module.continueToAddon();
-		await module.selectNotificationMode("fast");
+		await module.selectDelivery("addon");
 		module.dismissAddonDialog();
 		push.fcmServiceInstalled.mockResolvedValue(true);
 
@@ -208,7 +223,7 @@ describe("a missing FCM service", () => {
 
 	it("does not register a device whose notifications went off during the install", async () => {
 		const module = await freshModule();
-		await module.selectNotificationMode("fast");
+		await module.selectDelivery("addon");
 		await module.continueToAddon();
 		preferences.stored.notificationsEnabled = false;
 		push.fcmServiceInstalled.mockResolvedValue(true);
@@ -225,7 +240,7 @@ describe("going back to Slow mode", () => {
 		const module = await inFast();
 		recordOrder();
 
-		await module.selectNotificationMode("slow");
+		await module.selectDelivery("slow");
 
 		expect(account.unregisterPushToken).toHaveBeenCalledWith(token.token);
 		expect(order).toEqual(["unregister", "disable", "delete"]);
@@ -236,7 +251,7 @@ describe("going back to Slow mode", () => {
 		const module = await inFast();
 		push.deletePushToken.mockRejectedValue(new Error("gone"));
 
-		await module.selectNotificationMode("slow");
+		await module.selectDelivery("slow");
 
 		expect(module.notificationSettings.mode).toBe("slow");
 		expect(toasts.showErrorToast).not.toHaveBeenCalled();
@@ -246,19 +261,19 @@ describe("going back to Slow mode", () => {
 		const module = await inFast();
 		push.setMode.mockRejectedValueOnce(new Error("no JobScheduler"));
 
-		await module.selectNotificationMode("slow");
+		await module.selectDelivery("slow");
 
 		expect(module.notificationSettings.mode).toBe("fast");
-		expect(module.notificationSettings.phase).toBe("idle");
+		expect(module.notificationSettings.busy).toBe(false);
 		expect(toastLabel()).toBe(failureLabels.switchToSlowMode);
 	});
 
 	it("leaves Grindr alone when Android is already in Slow mode", async () => {
 		const module = await freshModule();
-		await module.selectNotificationMode("fast");
+		await module.selectDelivery("addon");
 		account.unregisterPushToken.mockClear();
 
-		await module.selectNotificationMode("slow");
+		await module.selectDelivery("slow");
 
 		expect(account.unregisterPushToken).not.toHaveBeenCalled();
 	});
@@ -307,7 +322,7 @@ describe("a failure toast in another language", () => {
 		const { setLocale, t } = await import("#lib/i18n/index.ts");
 		await setLocale({ locale: "en-XA" });
 
-		await module.selectNotificationMode("fast");
+		await module.selectDelivery("addon");
 
 		expect(toastLabel()).toBe(
 			t("updates.push.errors.enableFastModeFailed"),

@@ -1,0 +1,15 @@
+[package]
+name = "release-signature"
+version = "0.1.0"
+description = "Minisign signature verification for Open Grind releases"
+authors = ["Open Grind Governance (https://opengrind.org/governance)"]
+homepage = "https://opengrind.org"
+repository = "https://git.opengrind.org/open-grind/open-grind"
+license = "MIT"
+publish = false
+edition = "2021"
+
+[dependencies]
+base64 = "0.22"
+blake2 = { version = "0.10", default-features = false }
+ed25519-dalek = { version = "2", default-features = false, features = ["alloc"] }

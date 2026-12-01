@@ -42,6 +42,9 @@ mod predecessor;
 mod presenting;
 #[cfg(any(target_os = "android", test))]
 mod push_poll;
+#[cfg(any(target_os = "android", test))]
+mod push_relay;
+mod push_server;
 mod regional;
 #[cfg(test)]
 mod scratch_dir;
@@ -270,6 +273,7 @@ pub fn run() {
         .manage(upload::UploadLock::default())
         .manage(media::MediaProxy::default())
         .manage(api::session_recovery::SessionRecovery::default())
+        .manage(api::auth::hidden_account::HiddenAccountRequests::default())
         .register_asynchronous_uri_scheme_protocol(media::SCHEME, media::handle)
         .invoke_handler(tauri::generate_handler![
             api::auth::sign_in_with_email,
@@ -282,6 +286,7 @@ pub fn run() {
             api::auth::sign_in_with_facebook,
             api::auth::refresh_session,
             api::auth::sign_out,
+            api::auth::hidden_account::hidden_account_released,
             api::auth::account_restriction,
             api::auth::session_feature_flags,
             api::auth::recaptcha_first_party_enabled,
@@ -296,6 +301,18 @@ pub fn run() {
             api::push::push_open_notification_settings,
             api::push::push_mode,
             api::push::push_set_mode,
+            api::push::push_fast_source,
+            api::push::push_set_fast_source,
+            api::push::push_play_services,
+            api::push::push_server,
+            api::push::push_relay_enable,
+            api::push::push_relay_register,
+            api::push::push_relay_unregister,
+            api::push::push_relay_cancel,
+            api::push::push_relay_forget,
+            api::push::push_relay_drop_orphans,
+            api::push::push_relay_status,
+            api::push::push_relay_maintain,
             api::push::push_categories,
             api::push::push_set_category,
             api::push::push_open_category_settings,

@@ -1,21 +1,36 @@
 import { preferencesSnapshot } from "#lib/app-data/preferences.svelte.ts";
 import { currentPlatform } from "#lib/platform/os.ts";
-import type { NotificationMode } from "./types";
+import type {
+	DeliveryOption,
+	FastSource,
+	NotificationMode,
+	PushServer,
+} from "./types";
 
-type Phase = "idle" | "enablingFast" | "working";
+type Phase = "idle" | "working";
 
 type AddonDialog = "install" | "manual";
 
 export const notificationState = $state<{
 	mode: NotificationMode;
 	phase: Phase;
+	enabling: FastSource | null;
 	permissionPending: boolean;
 	addonDialog: AddonDialog | null;
+	fastSource: FastSource | null;
+	playServices: boolean | null;
+	pushServer: PushServer | null;
+	relayConsentOpen: boolean;
 }>({
 	mode: "slow",
 	phase: "idle",
+	enabling: null,
 	permissionPending: false,
 	addonDialog: null,
+	fastSource: null,
+	playServices: null,
+	pushServer: null,
+	relayConsentOpen: false,
 });
 
 export function offersDeliveryModes(): boolean {
@@ -33,8 +48,15 @@ export function offersDeliveryModes(): boolean {
 export function busy(): boolean {
 	return (
 		notificationState.phase !== "idle" ||
+		notificationState.enabling !== null ||
 		notificationState.permissionPending
 	);
+}
+
+export function currentDelivery(): DeliveryOption | null {
+	return notificationState.mode === "slow"
+		? "slow"
+		: notificationState.fastSource;
 }
 
 export const notificationSettings = {
@@ -44,8 +66,14 @@ export const notificationSettings = {
 	get mode(): NotificationMode {
 		return notificationState.mode;
 	},
+	get delivery(): DeliveryOption | null {
+		return currentDelivery();
+	},
 	get phase(): Phase {
 		return notificationState.phase;
+	},
+	get enabling(): FastSource | null {
+		return notificationState.enabling;
 	},
 	get permissionPending(): boolean {
 		return notificationState.permissionPending;
@@ -55,5 +83,17 @@ export const notificationSettings = {
 	},
 	get addonDialog(): AddonDialog | null {
 		return notificationState.addonDialog;
+	},
+	get fastSource(): FastSource | null {
+		return notificationState.fastSource;
+	},
+	get playServices(): boolean | null {
+		return notificationState.playServices;
+	},
+	get pushServer(): PushServer | null {
+		return notificationState.pushServer;
+	},
+	get relayConsentOpen(): boolean {
+		return notificationState.relayConsentOpen;
 	},
 };

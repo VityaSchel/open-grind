@@ -5,7 +5,7 @@ mod web;
 
 use std::sync::Arc;
 
-use tauri::{AppHandle, Manager};
+use tauri::{AppHandle, Manager, Runtime};
 
 use crate::api::oauth::{OauthBridge, OauthProvider};
 use crate::error::AppError;
@@ -35,7 +35,7 @@ pub fn plugin() -> tauri::plugin::TauriPlugin<tauri::Wry> {
 		.build()
 }
 
-pub async fn forget_sign_in_profile(app: &AppHandle) {
+pub async fn forget_sign_in_profile<R: Runtime>(app: &AppHandle<R>) {
 	#[cfg(target_os = "android")]
 	android::clear_profile(app).await;
 	#[cfg(any(target_os = "ios", desktop))]

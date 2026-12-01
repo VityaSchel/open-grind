@@ -7,15 +7,17 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { notificationState } from "#lib/push/notification-state.svelte.ts";
 import { resetPlatform, runningOn } from "#lib/test/platform.ts";
 import type * as Preferences from "#lib/app-data/preferences.svelte.ts";
-import type { NotificationMode } from "#lib/push/types.ts";
+import type { DeliveryOption } from "#lib/push/types.ts";
 import NotificationModeSetting from "./NotificationModeSetting.svelte";
 
-const { selectNotificationMode } = vi.hoisted(() => ({
-	selectNotificationMode: vi.fn<(mode: NotificationMode) => Promise<void>>(),
+const { selectDelivery } = vi.hoisted(() => ({
+	selectDelivery: vi.fn<(option: DeliveryOption) => Promise<void>>(),
 }));
 
 vi.mock("#lib/push/delivery.svelte.ts", () => ({
-	selectNotificationMode,
+	selectDelivery,
+	agreeToRelay: vi.fn(),
+	dismissRelayConsent: vi.fn(),
 	continueToAddon: vi.fn(),
 	dismissAddonDialog: vi.fn(),
 }));
@@ -24,22 +26,33 @@ vi.mock("#lib/app-data/preferences.svelte.ts", async (importOriginal) => ({
 	preferencesSnapshot: () => ({ notificationsEnabled: true }),
 }));
 
-function mode(name: RegExp): HTMLElement {
+const PUSH_SERVER = {
+	host: "push.opengrind.org",
+	privacyPolicy: "https://opengrind.org/privacy#push-opengrind-org",
+};
+
+function option(name: RegExp): HTMLElement {
 	return screen.getByRole("option", { name });
 }
 
-const fast = () => mode(/^Fast Mode/);
-const slow = () => mode(/^Slow Mode/);
+const addon = () => option(/^FCM service add-on/);
+const relay = () => option(/^push\.opengrind\.org \+ UnifiedPush/);
+const slow = () => option(/^Slow Mode/);
 
 beforeEach(() => {
-	runningOn("linux");
+	runningOn("android");
 	Object.assign(notificationState, {
 		mode: "slow",
 		phase: "idle",
+		enabling: null,
 		permissionPending: false,
 		addonDialog: null,
+		fastSource: null,
+		playServices: true,
+		pushServer: PUSH_SERVER,
+		relayConsentOpen: false,
 	});
-	selectNotificationMode.mockReset();
+	selectDelivery.mockReset();
 });
 
 afterEach(() => {
@@ -47,56 +60,127 @@ afterEach(() => {
 	resetPlatform();
 });
 
-describe("the delivery mode list from the keyboard", () => {
-	it("is one Tab stop that rests on the selected mode", () => {
+describe("the delivery options", () => {
+	it("lists the add-on, the push server and Slow Mode where Google Play services or microG exist", () => {
+		render(NotificationModeSetting);
+
+		expect(screen.getAllByRole("option")).toEqual([
+			addon(),
+			relay(),
+			slow(),
+		]);
+		expect(addon().textContent).toContain("Recommended");
+		expect(relay().textContent).not.toContain("Recommended");
+	});
+
+	it("leaves the add-on out without Google Play services or microG", () => {
+		notificationState.playServices = false;
+		render(NotificationModeSetting);
+
+		expect(screen.getAllByRole("option")).toEqual([relay(), slow()]);
+	});
+
+	it("keeps the add-on while Google Play services are still unknown", () => {
+		notificationState.playServices = null;
+		render(NotificationModeSetting);
+
+		expect(screen.getAllByRole("option")).toHaveLength(3);
+	});
+
+	it("names the push server by the host the app is built for", () => {
+		notificationState.pushServer = {
+			host: "push.example.net",
+			privacyPolicy: "https://push.example.net/privacy",
+		};
+		render(NotificationModeSetting);
+
+		expect(
+			screen.getByRole("option", {
+				name: /^push\.example\.net \+ UnifiedPush/,
+			}),
+		).toBeTruthy();
+	});
+
+	it("offers no push server row until the app knows which server it is built for", () => {
+		notificationState.pushServer = null;
+		render(NotificationModeSetting);
+
+		expect(screen.getAllByRole("option")).toEqual([addon(), slow()]);
+	});
+
+	it("selects the source Fast Mode uses, or Slow Mode", () => {
+		Object.assign(notificationState, { mode: "fast", fastSource: "relay" });
+		render(NotificationModeSetting);
+
+		expect(relay().getAttribute("aria-selected")).toBe("true");
+		expect(addon().getAttribute("aria-selected")).toBe("false");
+		expect(slow().getAttribute("aria-selected")).toBe("false");
+	});
+
+	it("nests nothing interactive in an option", () => {
+		render(NotificationModeSetting);
+
+		for (const element of screen.getAllByRole("option"))
+			expect(
+				element.querySelector(
+					"a, button, input, select, textarea, [tabindex]",
+				),
+			).toBeNull();
+	});
+});
+
+describe("the delivery option list from the keyboard", () => {
+	it("is one Tab stop that rests on the selected option", () => {
 		render(NotificationModeSetting);
 
 		expect(slow().getAttribute("tabindex")).toBe("0");
-		expect(fast().getAttribute("tabindex")).toBe("-1");
+		expect(addon().getAttribute("tabindex")).toBe("-1");
+		expect(relay().getAttribute("tabindex")).toBe("-1");
 	});
 
-	it("moves focus with the arrow keys without changing the mode", async () => {
+	it("moves focus with the arrow keys without changing the option", async () => {
 		render(NotificationModeSetting);
 		slow().focus();
 
 		await fireEvent.keyDown(slow(), { key: "ArrowDown" });
 		await tick();
 
-		expect(document.activeElement).toBe(fast());
+		expect(document.activeElement).toBe(addon());
 		expect(slow().getAttribute("aria-selected")).toBe("true");
-		expect(fast().getAttribute("aria-selected")).toBe("false");
-		expect(selectNotificationMode).not.toHaveBeenCalled();
+		expect(addon().getAttribute("aria-selected")).toBe("false");
+		expect(selectDelivery).not.toHaveBeenCalled();
 	});
 
-	it("keeps focus on the chosen mode while it applies", async () => {
+	it("keeps focus on the chosen option and spins only there while it applies", async () => {
 		const applying = Promise.withResolvers<void>();
-		selectNotificationMode.mockImplementation(() => {
-			notificationState.phase = "enablingFast";
+		selectDelivery.mockImplementation(() => {
+			notificationState.enabling = "addon";
 			return applying.promise;
 		});
 		render(NotificationModeSetting);
-		fast().focus();
+		addon().focus();
 
-		await fireEvent.click(fast(), { detail: 0 });
+		await fireEvent.click(addon(), { detail: 0 });
 		await tick();
 
-		expect(selectNotificationMode).toHaveBeenCalledWith("fast");
-		expect(document.activeElement).toBe(fast());
-		expect(fast().getAttribute("aria-disabled")).toBe("true");
-		expect(fast().getAttribute("aria-busy")).toBe("true");
-		expect(fast().hasAttribute("disabled")).toBe(false);
+		expect(selectDelivery).toHaveBeenCalledWith("addon");
+		expect(document.activeElement).toBe(addon());
+		expect(addon().getAttribute("aria-disabled")).toBe("true");
+		expect(addon().getAttribute("aria-busy")).toBe("true");
+		expect(relay().getAttribute("aria-busy")).toBe("false");
+		expect(addon().hasAttribute("disabled")).toBe(false);
 		expect(slow().hasAttribute("disabled")).toBe(false);
 		applying.resolve();
 	});
 
-	it("ignores a choice while another mode is still applying", async () => {
+	it("ignores a choice while another option is still applying", async () => {
 		notificationState.phase = "working";
 		render(NotificationModeSetting);
-		fast().focus();
+		relay().focus();
 
-		await fireEvent.click(fast(), { detail: 0 });
+		await fireEvent.click(relay(), { detail: 0 });
 
-		expect(selectNotificationMode).not.toHaveBeenCalled();
-		expect(document.activeElement).toBe(fast());
+		expect(selectDelivery).not.toHaveBeenCalled();
+		expect(document.activeElement).toBe(relay());
 	});
 });

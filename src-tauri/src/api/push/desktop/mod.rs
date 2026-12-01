@@ -18,8 +18,8 @@ use tauri::{AppHandle, Manager, Wry};
 use tauri_plugin_opener::OpenerExt;
 
 use super::{
-	Announcement, Category, NotificationPermission, PushCategory, PushError,
-	PushMode, PushSignal,
+	Announcement, Category, FastSource, NotificationPermission, PushCategory,
+	PushError, PushMode, PushSignal, RelayStatus,
 };
 use state::DesktopPush;
 
@@ -119,6 +119,70 @@ pub async fn set_mode(
 	_mode: PushMode,
 ) -> Result<(), PushError> {
 	Err(PushError::UnsupportedPlatform)
+}
+
+pub async fn fast_source(
+	_app: &AppHandle,
+) -> Result<Option<FastSource>, PushError> {
+	Ok(None)
+}
+
+pub async fn set_fast_source(
+	_app: &AppHandle,
+	_source: FastSource,
+) -> Result<(), PushError> {
+	Err(PushError::UnsupportedPlatform)
+}
+
+pub async fn play_services(_app: &AppHandle) -> Result<bool, PushError> {
+	Ok(false)
+}
+
+pub async fn relay_enable(
+	_app: &AppHandle,
+	_profile_id: String,
+) -> Result<(), PushError> {
+	Err(PushError::UnsupportedPlatform)
+}
+
+pub async fn relay_register(_app: &AppHandle) -> Result<(), PushError> {
+	Err(PushError::UnsupportedPlatform)
+}
+
+pub async fn relay_unregister(_app: &AppHandle) -> Result<(), PushError> {
+	Err(PushError::UnsupportedPlatform)
+}
+
+pub async fn relay_cancel(_app: &AppHandle) -> Result<(), PushError> {
+	Err(PushError::UnsupportedPlatform)
+}
+
+pub async fn relay_forget(_app: &AppHandle) -> Result<(), PushError> {
+	Err(PushError::UnsupportedPlatform)
+}
+
+pub async fn relay_drop_orphans(_app: &AppHandle) -> Result<(), PushError> {
+	Err(PushError::UnsupportedPlatform)
+}
+
+pub async fn relay_status(_app: &AppHandle) -> Result<RelayStatus, PushError> {
+	Ok(RelayStatus {
+		paired: false,
+		broken: None,
+		stopped: None,
+		alarm_raised_at: None,
+	})
+}
+
+pub async fn relay_maintain(
+	_app: &AppHandle,
+) -> Result<RelayStatus, PushError> {
+	Ok(RelayStatus {
+		paired: false,
+		broken: None,
+		stopped: None,
+		alarm_raised_at: None,
+	})
 }
 
 pub async fn categories(

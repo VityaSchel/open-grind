@@ -1,0 +1,605 @@
+use std::collections::BTreeMap;
+
+use super::{Edit, Enrollment, RelayBreak, RelayCommitment};
+use crate::credential::Credential;
+use crate::relay_key::RelayKey;
+use crate::resync_ts::RESYNC_SKEW_SECONDS;
+use crate::test_support::{
+	set, text, Pairing, PairingBench, Stored, AUTH_SECRET, DAY, DEVICE_TOKEN,
+	NOW, OTHER_PROFILE, P256DH, PROFILE, REFERENCE_PUBLIC, SMALL_PUBLIC,
+};
+
+const APP_KEY_SECRET: &str = "q1Zk3sV0dW8yQm5hR2xpYQ";
+
+fn enrolled() -> Enrollment {
+	Enrollment {
+		to: Some(DEVICE_TOKEN.to_owned()),
+		p256dh: P256DH.to_owned(),
+		credential: Credential::Auth(AUTH_SECRET.to_owned()),
+	}
+}
+
+fn delegated_commitment() -> RelayCommitment {
+	RelayCommitment {
+		instance: "relay-a".to_owned(),
+		relay_key_hex: REFERENCE_PUBLIC.to_owned(),
+		profile_id: PROFILE.to_owned(),
+		fcm_token: "id:t1".to_owned(),
+		to: None,
+		p256dh: P256DH.to_owned(),
+		credential: Credential::AppKey(APP_KEY_SECRET.to_owned()),
+		resync_ts: NOW,
+	}
+}
+
+#[test]
+fn a_break_meant_for_a_superseded_instance_leaves_the_new_pairing_working() {
+	let bench = PairingBench::new();
+	let ledger = &bench.ledger;
+	bench.pair(Pairing {
+		instance: "relay-a",
+		key: REFERENCE_PUBLIC,
+		..Pairing::default()
+	});
+	bench.pair(Pairing {
+		instance: "relay-b",
+		key: SMALL_PUBLIC,
+		..Pairing::default()
+	});
+	ledger.mark_broken(
+		RelayBreak::RelayKeyChanged,
+		"relay-a",
+		Some(REFERENCE_PUBLIC),
+	);
+	ledger.mark_broken(RelayBreak::EndpointChanged, "relay-a", None);
+	ledger.mark_broken(RelayBreak::Unregistered, "relay-a", None);
+	assert_eq!(ledger.broken(), None);
+}
+
+#[test]
+fn a_relay_key_change_breaks_the_pairing_only_while_the_checked_key_is_still_pinned(
+) {
+	let bench = PairingBench::new();
+	let ledger = &bench.ledger;
+	bench.pair(Pairing {
+		key: SMALL_PUBLIC,
+		..Pairing::default()
+	});
+	ledger.mark_broken(
+		RelayBreak::RelayKeyChanged,
+		"relay-a",
+		Some(REFERENCE_PUBLIC),
+	);
+	assert_eq!(ledger.broken(), None);
+	let pinned = RelayKey::from_hex(SMALL_PUBLIC).unwrap().hex();
+	ledger.mark_broken(RelayBreak::RelayKeyChanged, "relay-a", Some(&pinned));
+	assert_eq!(ledger.broken(), Some(RelayBreak::RelayKeyChanged));
+}
+
+#[test]
+fn the_first_recorded_break_wins() {
+	let bench = PairingBench::new();
+	let ledger = &bench.ledger;
+	bench.pair_instance("relay-a");
+	ledger.mark_broken(RelayBreak::EndpointChanged, "relay-a", None);
+	ledger.mark_broken(RelayBreak::Unregistered, "relay-a", None);
+	assert_eq!(ledger.broken(), Some(RelayBreak::EndpointChanged));
+}
+
+#[test]
+fn a_break_needs_a_committed_pairing() {
+	let bench = PairingBench::new();
+	bench
+		.ledger
+		.mark_broken(RelayBreak::EndpointChanged, "relay-a", None);
+	assert_eq!(bench.ledger.broken(), None);
+	assert_eq!(bench.writes(), 0);
+}
+
+#[test]
+fn an_unknown_stored_break_reads_as_unregistered() {
+	let bench = PairingBench::new();
+	bench
+		.store()
+		.values
+		.borrow_mut()
+		.insert("broken".to_owned(), text("gone-fishing"));
+	assert_eq!(bench.ledger.broken(), Some(RelayBreak::Unregistered));
+}
+
+#[test]
+fn break_reasons_keep_their_wire_names() {
+	let wires = [
+		(RelayBreak::EndpointChanged, "endpoint-changed"),
+		(RelayBreak::Unregistered, "unregistered"),
+		(RelayBreak::DistributorGone, "distributor-gone"),
+		(RelayBreak::RelayKeyChanged, "relay-key-changed"),
+		(RelayBreak::AccountChanged, "account-changed"),
+	];
+	for (reason, wire) in wires {
+		assert_eq!(reason.wire(), wire);
+		assert_eq!(RelayBreak::of_wire(wire), Some(reason));
+	}
+}
+
+#[test]
+fn a_future_dated_first_resync_blocks_later_token_rotations_only_for_the_skew_window(
+) {
+	let bench = PairingBench::new();
+	let ledger = &bench.ledger;
+	bench.pair(Pairing {
+		token: "id:old",
+		ts: NOW + 30 * DAY,
+		..Pairing::default()
+	});
+	assert!(!ledger.accept_resync("relay-a", NOW + 10, "id:soon"));
+	assert!(ledger.accept_resync(
+		"relay-a",
+		NOW + RESYNC_SKEW_SECONDS + 5,
+		"id:new"
+	));
+	assert_eq!(ledger.fcm_token().as_deref(), Some("id:new"));
+}
+
+#[test]
+fn a_future_dated_accepted_resync_blocks_later_ones_only_for_the_skew_window() {
+	let bench = PairingBench::new();
+	let ledger = &bench.ledger;
+	bench.pair_token("relay-a", "id:a");
+	assert!(ledger.accept_resync("relay-a", NOW + 30 * DAY, "id:b"));
+	assert!(ledger.accept_resync(
+		"relay-a",
+		NOW + RESYNC_SKEW_SECONDS + 5,
+		"id:c"
+	));
+	assert_eq!(ledger.fcm_token().as_deref(), Some("id:c"));
+}
+
+#[test]
+fn an_older_or_repeated_resync_is_still_refused() {
+	let bench = PairingBench::new();
+	let ledger = &bench.ledger;
+	bench.pair(Pairing {
+		token: "id:a",
+		ts: NOW,
+		..Pairing::default()
+	});
+	assert!(!ledger.accept_resync("relay-a", NOW - 5, "id:b"));
+	assert!(!ledger.accept_resync("relay-a", NOW, "id:b"));
+	assert_eq!(ledger.fcm_token().as_deref(), Some("id:a"));
+}
+
+#[test]
+fn a_resync_for_an_instance_that_is_no_longer_committed_changes_nothing() {
+	let bench = PairingBench::new();
+	let ledger = &bench.ledger;
+	bench.pair_token("relay-a", "id:a");
+	bench.pair_token("relay-b", "id:b");
+	assert!(!ledger.accept_resync("relay-a", NOW + 10, "id:a2"));
+	assert_eq!(ledger.fcm_token().as_deref(), Some("id:b"));
+}
+
+#[test]
+fn a_resync_that_rotates_a_registered_token_retires_it_for_deletion() {
+	let bench = PairingBench::new();
+	let ledger = &bench.ledger;
+	bench.pair_token("relay-a", "id:a");
+	ledger.record_registered("id:a");
+	assert!(ledger.accept_resync("relay-a", NOW + 10, "id:b"));
+	assert_eq!(ledger.registered(), set(&[]));
+	assert_eq!(ledger.pending_delete(), set(&["id:a"]));
+	assert_eq!(ledger.every_token(), set(&["id:a", "id:b"]));
+}
+
+#[test]
+fn a_resync_with_the_same_token_only_advances_the_timestamp() {
+	let bench = PairingBench::new();
+	let ledger = &bench.ledger;
+	bench.pair_token("relay-a", "id:a");
+	ledger.record_registered("id:a");
+	assert!(ledger.accept_resync("relay-a", NOW + 10, "id:a"));
+	assert_eq!(ledger.registered(), set(&["id:a"]));
+	assert_eq!(ledger.pending_delete(), set(&[]));
+	assert!(!ledger.accept_resync("relay-a", NOW + 10, "id:a"));
+}
+
+#[test]
+fn a_commit_names_the_instance_it_supersedes() {
+	let bench = PairingBench::new();
+	assert_eq!(bench.pair_instance("relay-a"), None);
+	assert_eq!(bench.pair_instance("relay-a"), None);
+	assert_eq!(bench.pair_instance("relay-b").as_deref(), Some("relay-a"));
+}
+
+#[test]
+fn a_commit_retires_every_other_undeleted_token_and_starts_the_new_pairing_clean(
+) {
+	let bench = PairingBench::new();
+	let ledger = &bench.ledger;
+	bench.pair_token("relay-a", "id:t0");
+	ledger.record_registered("id:t0");
+	ledger.accept_resync("relay-a", NOW + 10, "id:t1");
+	ledger.record_registered("id:t1");
+	ledger.seen_before("ab");
+	ledger.mark_broken(RelayBreak::EndpointChanged, "relay-a", None);
+	ledger.set_setup_instance(Some("relay-b"));
+	bench.pair_token("relay-b", "id:t2");
+	assert_eq!(ledger.pending_delete(), set(&["id:t0", "id:t1"]));
+	assert_eq!(ledger.registered(), set(&[]));
+	assert_eq!(ledger.broken(), None);
+	assert_eq!(ledger.setup_instance(), None);
+	assert!(!ledger.seen_before("ab"));
+	assert_eq!(ledger.fcm_token().as_deref(), Some("id:t2"));
+}
+
+#[test]
+fn a_commit_keeps_a_token_it_pairs_again_out_of_the_deletions() {
+	let bench = PairingBench::new();
+	bench.pair_token("relay-a", "id:t0");
+	bench.ledger.record_registered("id:t0");
+	bench.pair_token("relay-b", "id:t0");
+	assert_eq!(bench.ledger.pending_delete(), set(&[]));
+}
+
+#[test]
+fn a_commit_stores_the_pairing_under_the_names_existing_installs_read() {
+	let bench = PairingBench::new();
+	bench.pair(Pairing {
+		key: REFERENCE_PUBLIC,
+		token: "id:t0",
+		ts: NOW + 30 * DAY,
+		..Pairing::default()
+	});
+	assert_eq!(
+		bench.values(),
+		BTreeMap::from([
+			("instance".to_owned(), text("relay-a")),
+			("relay_key".to_owned(), text(REFERENCE_PUBLIC)),
+			("profile_id".to_owned(), text(PROFILE)),
+			("fcm_token".to_owned(), text("id:t0")),
+			("pending_delete".to_owned(), Stored::Strings(set(&[]))),
+			("to".to_owned(), text(DEVICE_TOKEN)),
+			("p256dh".to_owned(), text(P256DH)),
+			("auth".to_owned(), text(AUTH_SECRET)),
+			(
+				"last_resync_ts".to_owned(),
+				Stored::Long(NOW + RESYNC_SKEW_SECONDS)
+			),
+		])
+	);
+}
+
+#[test]
+fn a_pairing_needs_both_an_instance_and_a_valid_relay_key() {
+	let bench = PairingBench::new();
+	let ledger = &bench.ledger;
+	assert!(!ledger.paired());
+	bench.pair(Pairing {
+		key: "04ff",
+		..Pairing::default()
+	});
+	assert!(!ledger.paired());
+	bench.pair(Pairing {
+		key: SMALL_PUBLIC,
+		..Pairing::default()
+	});
+	assert!(ledger.paired());
+	assert_eq!(ledger.relay_key(), RelayKey::from_hex(SMALL_PUBLIC));
+	assert_eq!(ledger.profile_id().as_deref(), Some(PROFILE));
+	assert_eq!(ledger.instance().as_deref(), Some("relay-a"));
+}
+
+#[test]
+fn a_commit_stores_the_enrolled_triple_and_it_reads_back() {
+	let bench = PairingBench::new();
+	assert_eq!(bench.ledger.enrollment(), None);
+	bench.pair_instance("relay-a");
+	assert_eq!(bench.ledger.enrollment(), Some(enrolled()));
+}
+
+#[test]
+fn an_enrollment_needs_the_p256dh_and_its_credential() {
+	for missing in ["p256dh", "auth"] {
+		let bench = PairingBench::new();
+		bench.pair_instance("relay-a");
+		bench.store().values.borrow_mut().remove(missing);
+		assert_eq!(bench.ledger.enrollment(), None, "{missing}");
+	}
+}
+
+#[test]
+fn an_enrollment_without_a_destination_reads_back_without_one() {
+	let bench = PairingBench::new();
+	bench.pair_instance("relay-a");
+	bench.store().values.borrow_mut().remove("to");
+	assert_eq!(
+		bench.ledger.enrollment(),
+		Some(Enrollment {
+			to: None,
+			..enrolled()
+		})
+	);
+}
+
+#[test]
+fn a_store_written_before_app_keys_reads_back_as_an_auth_enrollment() {
+	let bench = PairingBench::new();
+	bench.store().values.borrow_mut().extend([
+		("to".to_owned(), text(DEVICE_TOKEN)),
+		("p256dh".to_owned(), text(P256DH)),
+		("auth".to_owned(), text(AUTH_SECRET)),
+	]);
+	assert_eq!(bench.ledger.enrollment(), Some(enrolled()));
+}
+
+#[test]
+fn a_delegated_commit_stores_only_the_p256dh_and_the_app_key() {
+	let bench = PairingBench::new();
+	bench.ledger.commit(&delegated_commitment());
+	let values = bench.values();
+	assert_eq!(values.get("app_key"), Some(&text(APP_KEY_SECRET)));
+	assert_eq!(values.get("p256dh"), Some(&text(P256DH)));
+	for absent in ["to", "auth"] {
+		assert!(!values.contains_key(absent), "{absent}");
+	}
+	assert_eq!(
+		bench.ledger.enrollment(),
+		Some(Enrollment {
+			to: None,
+			p256dh: P256DH.to_owned(),
+			credential: Credential::AppKey(APP_KEY_SECRET.to_owned()),
+		})
+	);
+}
+
+#[test]
+fn a_commit_replaces_the_other_credential_and_destination() {
+	let bench = PairingBench::new();
+	bench.ledger.commit(&delegated_commitment());
+	bench.pair_instance("relay-a");
+	assert!(!bench.values().contains_key("app_key"));
+	assert_eq!(bench.ledger.enrollment(), Some(enrolled()));
+
+	bench.ledger.commit(&delegated_commitment());
+	assert!(!bench.values().contains_key("auth"));
+	assert!(!bench.values().contains_key("to"));
+}
+
+#[test]
+fn an_enrollment_holding_both_credentials_is_refused() {
+	let bench = PairingBench::new();
+	bench.pair_instance("relay-a");
+	bench
+		.store()
+		.values
+		.borrow_mut()
+		.insert("app_key".to_owned(), text(APP_KEY_SECRET));
+	assert_eq!(bench.ledger.enrollment(), None);
+}
+
+#[test]
+fn forgetting_the_pairing_clears_the_enrollment() {
+	for commit in [
+		|bench: &PairingBench| {
+			bench.pair_instance("relay-a");
+		},
+		|bench: &PairingBench| {
+			bench.ledger.commit(&delegated_commitment());
+		},
+	] {
+		let bench = PairingBench::new();
+		commit(&bench);
+		bench.ledger.forget();
+		assert_eq!(bench.ledger.enrollment(), None);
+		for key in ["to", "p256dh", "auth", "app_key"] {
+			assert!(!bench.values().contains_key(key), "{key}");
+		}
+	}
+}
+
+#[test]
+fn debug_output_never_shows_either_secret() {
+	let commitment = RelayCommitment {
+		to: Some(DEVICE_TOKEN.to_owned()),
+		credential: Credential::Auth(AUTH_SECRET.to_owned()),
+		..delegated_commitment()
+	};
+	let shown = [
+		format!("{commitment:?}"),
+		format!("{:?}", delegated_commitment()),
+		format!("{:?}", enrolled()),
+		format!("{:?}", bench_enrollment_with_app_key()),
+		format!("{:?}", Edit::put_string("auth", AUTH_SECRET)),
+		format!("{:?}", Edit::put_string("app_key", APP_KEY_SECRET)),
+	];
+	for shown in shown {
+		assert!(!shown.contains(AUTH_SECRET), "{shown}");
+		assert!(!shown.contains(APP_KEY_SECRET), "{shown}");
+	}
+	assert!(format!("{commitment:?}").contains(DEVICE_TOKEN));
+	assert!(format!("{:?}", enrolled()).contains(P256DH));
+	assert!(format!("{:?}", Edit::put_string("to", DEVICE_TOKEN))
+		.contains(DEVICE_TOKEN));
+}
+
+fn bench_enrollment_with_app_key() -> Option<Enrollment> {
+	let bench = PairingBench::new();
+	bench.ledger.commit(&delegated_commitment());
+	bench.ledger.enrollment()
+}
+
+#[test]
+fn setup_alternates_between_the_two_instances() {
+	let bench = PairingBench::new();
+	assert_eq!(bench.ledger.next_setup_instance(), "relay-a");
+	bench.pair_instance("relay-a");
+	assert_eq!(bench.ledger.next_setup_instance(), "relay-b");
+	bench.pair_instance("relay-b");
+	assert_eq!(bench.ledger.next_setup_instance(), "relay-a");
+}
+
+#[test]
+fn clearing_a_setup_instance_that_was_never_set_writes_nothing() {
+	let bench = PairingBench::new();
+	let ledger = &bench.ledger;
+	ledger.set_setup_instance(None);
+	assert_eq!(bench.writes(), 0);
+	ledger.set_setup_instance(Some("relay-b"));
+	assert_eq!(ledger.setup_instance().as_deref(), Some("relay-b"));
+	ledger.set_setup_instance(None);
+	assert_eq!(ledger.setup_instance(), None);
+}
+
+#[test]
+fn a_signature_is_new_once_and_repeated_after_that() {
+	let bench = PairingBench::new();
+	let ledger = &bench.ledger;
+	bench.pair_instance("relay-a");
+	assert!(!ledger.seen_before("aa"));
+	assert!(!ledger.seen_before("bb"));
+	let writes = bench.writes();
+	assert!(ledger.seen_before("aa"));
+	assert_eq!(bench.writes(), writes);
+	assert_eq!(bench.values().get("seen"), Some(&text("aa,bb")));
+}
+
+#[test]
+fn a_registered_token_lands_in_registered_when_current_and_in_pending_delete_otherwise(
+) {
+	let bench = PairingBench::new();
+	let ledger = &bench.ledger;
+	bench.pair_token("relay-a", "id:t1");
+	ledger.record_registered("id:t1");
+	ledger.record_registered("id:t0");
+	assert_eq!(ledger.registered(), set(&["id:t1"]));
+	assert_eq!(ledger.pending_delete(), set(&["id:t0"]));
+}
+
+#[test]
+fn a_registration_without_a_pairing_is_not_recorded() {
+	let bench = PairingBench::new();
+	bench.ledger.record_registered("id:t1");
+	bench.ledger.record_deleted("id:t1");
+	assert_eq!(bench.writes(), 0);
+}
+
+#[test]
+fn deleting_the_current_token_marks_it_deleted_until_a_registration_starts() {
+	let bench = PairingBench::new();
+	let ledger = &bench.ledger;
+	bench.pair_token("relay-a", "id:t1");
+	ledger.record_registered("id:t1");
+	ledger.record_deleted("id:t1");
+	assert_eq!(ledger.every_token(), set(&[]));
+	ledger.registration_starting("id:other");
+	assert_eq!(ledger.every_token(), set(&[]));
+	ledger.registration_starting("id:t1");
+	assert_eq!(ledger.every_token(), set(&["id:t1"]));
+}
+
+#[test]
+fn deleting_a_retired_token_drops_it_from_the_deletions() {
+	let bench = PairingBench::new();
+	let ledger = &bench.ledger;
+	bench.pair_token("relay-a", "id:t0");
+	ledger.record_registered("id:t0");
+	bench.pair_token("relay-b", "id:t1");
+	ledger.record_deleted("id:t0");
+	assert_eq!(ledger.pending_delete(), set(&[]));
+	assert_eq!(ledger.every_token(), set(&["id:t1"]));
+}
+
+#[test]
+fn orphans_from_the_same_profile_accumulate_across_forgets() {
+	let bench = PairingBench::new();
+	let ledger = &bench.ledger;
+	bench.pair_token("relay-a", "id:t0");
+	ledger.forget();
+	bench.pair_token("relay-b", "id:t1");
+	assert!(ledger.forget());
+	assert_eq!(
+		ledger.orphans().map(|orphans| orphans.tokens),
+		Some(set(&["id:t0", "id:t1"]))
+	);
+	assert!(ledger.forget());
+	assert_eq!(
+		ledger.orphans().map(|orphans| orphans.tokens),
+		Some(set(&["id:t0", "id:t1"]))
+	);
+}
+
+#[test]
+fn orphans_from_another_profile_are_replaced() {
+	let bench = PairingBench::new();
+	let ledger = &bench.ledger;
+	bench.pair(Pairing {
+		token: "id:t0",
+		profile_id: OTHER_PROFILE,
+		..Pairing::default()
+	});
+	ledger.forget();
+	bench.pair(Pairing {
+		instance: "relay-b",
+		token: "id:t1",
+		profile_id: PROFILE,
+		..Pairing::default()
+	});
+	ledger.forget();
+	let orphans = ledger.orphans().unwrap();
+	assert_eq!(orphans.profile_id, PROFILE);
+	assert_eq!(orphans.tokens, set(&["id:t1"]));
+}
+
+#[test]
+fn a_token_registered_again_is_no_longer_an_orphan() {
+	let bench = PairingBench::new();
+	let ledger = &bench.ledger;
+	bench.pair_token("relay-a", "id:t0");
+	ledger.forget();
+	bench.pair_token("relay-b", "id:t0");
+	ledger.record_registered("id:t0");
+	assert_eq!(ledger.orphans(), None);
+	assert_eq!(ledger.registered(), set(&["id:t0"]));
+	assert!(!bench.values().contains_key("orphaned_profile"));
+}
+
+#[test]
+fn a_deleted_orphan_leaves_the_others_and_the_last_one_takes_the_profile_with_it(
+) {
+	let bench = PairingBench::new();
+	let ledger = &bench.ledger;
+	bench.pair_token("relay-a", "id:t0");
+	bench.pair_token("relay-b", "id:t1");
+	ledger.forget();
+	ledger.orphan_deleted("id:t0");
+	assert_eq!(
+		ledger.orphans().map(|orphans| orphans.tokens),
+		Some(set(&["id:t1"]))
+	);
+	let writes = bench.writes();
+	ledger.orphan_deleted("id:unknown");
+	assert_eq!(bench.writes(), writes);
+	ledger.orphan_deleted("id:t1");
+	assert_eq!(ledger.orphans(), None);
+	assert!(bench.values().is_empty());
+}
+
+#[test]
+fn dropping_orphans_clears_them_and_keeps_the_pairing() {
+	let bench = PairingBench::new();
+	let ledger = &bench.ledger;
+	bench.pair_token("relay-a", "id:t0");
+	ledger.forget();
+	bench.pair_token("relay-b", "id:t1");
+	ledger.drop_orphans(Some(OTHER_PROFILE));
+	assert_eq!(
+		ledger.orphans().map(|orphans| orphans.tokens),
+		Some(set(&["id:t0"]))
+	);
+	ledger.drop_orphans(None);
+	assert_eq!(ledger.orphans(), None);
+	assert!(ledger.paired());
+	let writes = bench.writes();
+	ledger.drop_orphans(None);
+	assert_eq!(bench.writes(), writes);
+}

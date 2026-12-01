@@ -1,6 +1,9 @@
+use std::future::Future;
+
 use base64::{engine::general_purpose::URL_SAFE_NO_PAD, Engine as _};
 use serde::{Deserialize, Serialize};
 
+use crate::api::session_recovery::another_account_signed_in;
 use crate::error::AppError;
 use crate::media::MediaProxy;
 use crate::state::AppState;
@@ -8,7 +11,11 @@ use crate::storage::{
 	remember_sign_out, AuthStorage, DeviceStorage, SigningKeyStorage,
 };
 
-static SIGN_OUT: tokio::sync::Mutex<()> = tokio::sync::Mutex::const_new(());
+pub mod hidden_account;
+
+static ACCOUNT: tokio::sync::Mutex<()> = tokio::sync::Mutex::const_new(());
+
+type AccountChange = tokio::sync::MutexGuard<'static, ()>;
 
 #[derive(Debug, Clone, Serialize)]
 #[serde(rename_all = "camelCase")]
@@ -89,7 +96,7 @@ pub async fn sign_in_with_email(
 	password: String,
 	captcha_token: Option<String>,
 ) -> Result<SignInResult, AppError> {
-	end_existing_session(&app, &state, &media).await?;
+	let _one_at_a_time = end_existing_session(&app, &state, &media).await?;
 	let client = state.client()?;
 	let result = match captcha_token {
 		Some(token) => {
@@ -110,7 +117,7 @@ pub async fn sign_in_with_google(
 ) -> Result<SignInResult, AppError> {
 	let access_token =
 		super::google_oauth::fetch_google_access_token(&app).await?;
-	end_existing_session(&app, &state, &media).await?;
+	let _one_at_a_time = end_existing_session(&app, &state, &media).await?;
 	let result = state.client()?.sign_in_with_google(&access_token).await?;
 	Ok(SignInResult::from(result))
 }
@@ -122,7 +129,7 @@ pub async fn sign_in_with_google_token(
 	media: tauri::State<'_, MediaProxy>,
 	token: String,
 ) -> Result<SignInResult, AppError> {
-	end_existing_session(&app, &state, &media).await?;
+	let _one_at_a_time = end_existing_session(&app, &state, &media).await?;
 	let result = state.client()?.sign_in_with_google(&token).await?;
 	Ok(SignInResult::from(result))
 }
@@ -146,7 +153,7 @@ pub async fn sign_in_with_google_handoff(
 	let Some(token) = super::google_oauth::take_handoff(&app) else {
 		return Ok(None);
 	};
-	end_existing_session(&app, &state, &media).await?;
+	let _one_at_a_time = end_existing_session(&app, &state, &media).await?;
 	let result = state.client()?.sign_in_with_google(&token).await?;
 	Ok(Some(SignInResult::from(result)))
 }
@@ -164,7 +171,7 @@ pub async fn sign_in_with_facebook(
 ) -> Result<SignInResult, AppError> {
 	let access_token =
 		super::facebook_oauth::fetch_facebook_access_token(&app).await?;
-	end_existing_session(&app, &state, &media).await?;
+	let _one_at_a_time = end_existing_session(&app, &state, &media).await?;
 	let result = state.client()?.sign_in_with_facebook(&access_token).await?;
 	Ok(SignInResult::from(result))
 }
@@ -182,36 +189,81 @@ pub async fn refresh_session(
 	Ok(SignInResult::from(result))
 }
 
+#[derive(Debug, Clone, Copy, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct SignedInAccount {
+	pub profile_id: Option<u64>,
+}
+
 #[tauri::command]
 pub async fn sign_out(
 	app: tauri::AppHandle,
 	state: tauri::State<'_, AppState>,
 	media: tauri::State<'_, MediaProxy>,
-) -> Result<(), AppError> {
-	end_session(&app, &state, &media).await
+	if_signed_in_as: Option<SignedInAccount>,
+) -> Result<bool, AppError> {
+	end_session(&app, &state, &media, if_signed_in_as).await
 }
 
-pub(crate) async fn end_session(
-	app: &tauri::AppHandle,
+pub(crate) async fn end_session<R: tauri::Runtime>(
+	app: &tauri::AppHandle<R>,
 	state: &AppState,
 	media: &MediaProxy,
-) -> Result<(), AppError> {
-	let _one_at_a_time = SIGN_OUT.lock().await;
-	forget_account(state.client()?, media).await?;
-	super::facebook_oauth::forget_sign_in_profile(app).await;
-	crate::upload::staged::discard_all(app);
-	Ok(())
+	if_signed_in_as: Option<SignedInAccount>,
+) -> Result<bool, AppError> {
+	let _one_at_a_time = ACCOUNT.lock().await;
+	let client = state.client()?;
+	end_session_of(client, if_signed_in_as, || {
+		forget_session(app, client, media)
+	})
+	.await
+}
+
+async fn end_session_of<End, Ended>(
+	client: &grindr::GrindrClient,
+	if_signed_in_as: Option<SignedInAccount>,
+	end: End,
+) -> Result<bool, AppError>
+where
+	End: FnOnce() -> Ended,
+	Ended: Future<Output = Result<(), AppError>>,
+{
+	let another_account = if_signed_in_as.is_some_and(|account| {
+		another_account_signed_in(
+			client.session_receiver().borrow().as_ref(),
+			account.profile_id,
+		)
+	});
+	if another_account {
+		return Ok(false);
+	}
+	end().await?;
+	Ok(true)
 }
 
 async fn end_existing_session(
 	app: &tauri::AppHandle,
 	state: &AppState,
 	media: &MediaProxy,
+) -> Result<AccountChange, AppError> {
+	let one_at_a_time = ACCOUNT.lock().await;
+	let client = state.client()?;
+	hidden_account::end_hidden_session(app, client, || {
+		forget_session(app, client, media)
+	})
+	.await?;
+	Ok(one_at_a_time)
+}
+
+async fn forget_session<R: tauri::Runtime>(
+	app: &tauri::AppHandle<R>,
+	client: &grindr::GrindrClient,
+	media: &MediaProxy,
 ) -> Result<(), AppError> {
-	if state.client()?.session_receiver().borrow().is_none() {
-		return Ok(());
-	}
-	end_session(app, state, media).await
+	forget_account(client, media).await?;
+	super::facebook_oauth::forget_sign_in_profile(app).await;
+	crate::upload::staged::discard_all(app);
+	Ok(())
 }
 
 pub(crate) async fn forget_account(
@@ -299,6 +351,8 @@ pub async fn session_feature_flags(
 
 #[cfg(test)]
 mod tests {
+	use std::sync::atomic::{AtomicBool, Ordering};
+
 	use super::*;
 
 	#[cfg(any(
@@ -350,6 +404,101 @@ mod tests {
 				stored.device_id
 			);
 		});
+	}
+
+	fn signed_in_as(profile_id: Option<&str>) -> grindr::GrindrClient {
+		let session = profile_id.map(|profile_id| grindr::Session {
+			credentials: grindr::Credentials {
+				email: "user@example.com".to_owned(),
+				profile_id: Some(profile_id.to_owned()),
+				auth_token: "auth-token".to_owned(),
+				kind: grindr::SessionKind::Email,
+				third_party_user_id: None,
+			},
+			token: None,
+		});
+		grindr::GrindrClient::new(grindr::DeviceInfo::generate(), session)
+			.unwrap()
+	}
+
+	async fn sign_out(
+		client: &grindr::GrindrClient,
+		if_signed_in_as: Option<SignedInAccount>,
+	) -> (bool, bool) {
+		let forgot = AtomicBool::new(false);
+		let ended = {
+			let forgot = &forgot;
+			end_session_of(client, if_signed_in_as, move || async move {
+				forgot.store(true, Ordering::SeqCst);
+				client.sign_out().await;
+				Ok(())
+			})
+			.await
+			.unwrap()
+		};
+		(ended, forgot.into_inner())
+	}
+
+	async fn sign_out_as(
+		client: &grindr::GrindrClient,
+		profile_id: Option<u64>,
+	) -> (bool, bool) {
+		sign_out(client, Some(SignedInAccount { profile_id })).await
+	}
+
+	#[tokio::test]
+	async fn a_sign_out_the_user_asked_for_ends_whatever_session_is_current() {
+		for profile_id in [Some("101"), Some("202"), Some("not-a-number"), None]
+		{
+			let client = signed_in_as(profile_id);
+
+			assert_eq!(sign_out(&client, None).await, (true, true));
+			assert!(client.session_receiver().borrow().is_none());
+		}
+	}
+
+	#[tokio::test]
+	async fn a_late_sign_out_for_one_account_leaves_another_accounts_session_alone(
+	) {
+		let client = signed_in_as(Some("202"));
+
+		assert_eq!(sign_out_as(&client, Some(101)).await, (false, false));
+		assert!(client.session_receiver().borrow().is_some());
+	}
+
+	#[tokio::test]
+	async fn a_sign_out_ends_the_session_of_the_account_it_names() {
+		let client = signed_in_as(Some("101"));
+
+		assert_eq!(sign_out_as(&client, Some(101)).await, (true, true));
+		assert!(client.session_receiver().borrow().is_none());
+	}
+
+	#[tokio::test]
+	async fn a_sign_out_after_the_session_already_ended_still_forgets_the_account(
+	) {
+		assert_eq!(
+			sign_out_as(&signed_in_as(None), Some(101)).await,
+			(true, true)
+		);
+		assert_eq!(sign_out_as(&signed_in_as(None), None).await, (true, true));
+	}
+
+	#[tokio::test]
+	async fn a_sign_out_naming_no_account_ends_only_a_session_without_a_numeric_profile(
+	) {
+		assert_eq!(
+			sign_out_as(&signed_in_as(Some("not-a-number")), None).await,
+			(true, true)
+		);
+		assert_eq!(
+			sign_out_as(&signed_in_as(Some("202")), None).await,
+			(false, false)
+		);
+		assert_eq!(
+			sign_out_as(&signed_in_as(Some("not-a-number")), Some(101)).await,
+			(false, false)
+		);
 	}
 
 	#[test]
