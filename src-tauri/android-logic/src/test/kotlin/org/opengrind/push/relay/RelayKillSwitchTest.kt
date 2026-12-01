@@ -78,6 +78,30 @@ class RelayKillSwitchTest(private val attested: Boolean) {
 	}
 
 	@Test
+	fun `a lookup the attested server fails verification on stops Fast Mode and is told once`() {
+		val attested = FakeServer(attested = true)
+		val checks = RelayMaintenance(ledger, StopGate(attested, killSwitch), alarms)
+		for ((outcome, upkeep) in listOf(
+			ServerOutcome.Unverified to Upkeep.Unverified,
+			ServerOutcome.Outdated to Upkeep.Outdated,
+		)) {
+			pairedAndRegistered()
+			attested.lookup = { failed(outcome) }
+			log.clear()
+			attested.calls.clear()
+			val checked = checks.check(force = true)
+			assertEquals(upkeep, checked)
+			assertTrue(killSwitch.fireOn(checked))
+			assertEquals(listOf("lookup"), attested.calls)
+			assertEquals(listOf("leave relay", "attempt", "grindr delete $TOKEN"), log.takeLast(3))
+			assertNull(ledger.instance())
+			assertEquals(emptySet<RelayRecord>(), ledger.orphanedRecords())
+			assertEquals(upkeep.stop, ledger.takeStop())
+			assertNull(ledger.takeStop())
+		}
+	}
+
+	@Test
 	fun `neither verification failure sends the server anything, now or from the orphan job`() {
 		for (outcome in listOf(ServerOutcome.Unverified, ServerOutcome.Outdated)) {
 			killSwitch.fireOn(failedCheck(outcome))
@@ -140,6 +164,117 @@ class RelayKillSwitchTest(private val attested: Boolean) {
 		assertEquals(emptyList<String>(), log)
 		assertEquals("relay-a", ledger.instance())
 		assertNull(ledger.takeStop())
+	}
+
+	private val failedChecks = listOf(
+		Upkeep.Unverified to ServerOutcome.Unverified,
+		Upkeep.Outdated to ServerOutcome.Outdated,
+	)
+
+	@Test
+	fun `a failed check deletes the token at Grindr at once, after everything else stopped`() {
+		for ((upkeep, _) in failedChecks) {
+			log.clear()
+			pairedAndRegistered()
+			killSwitch.fireOn(upkeep)
+			assertEquals(listOf("leave relay", "attempt", "grindr delete $TOKEN"), log.takeLast(3))
+			assertNull(ledger.orphans())
+		}
+	}
+
+	@Test
+	fun `a process killed before the attempt after a failed check leaves the token to the job it already scheduled`() {
+		shutdown.attempt = {}
+		for ((upkeep, _) in failedChecks) {
+			log.clear()
+			bench.grindr.calls.clear()
+			pairedAndRegistered()
+			killSwitch.fireOn(upkeep)
+			assertEquals(emptyList<String>(), bench.grindr.calls)
+			assertTrue("schedule orphan cleanup" in log)
+			assertEquals(setOf(TOKEN), ledger.orphans()?.tokens)
+
+			assertEquals(RelayOutcome.Done, bench.registrar.deleteOrphans())
+			assertEquals(listOf("unregister $TOKEN $PROFILE"), bench.grindr.calls)
+			assertNull(ledger.orphans())
+		}
+	}
+
+	@Test
+	fun `an unenroll queued before a failed check stays queued and unsent while the server fails it`() {
+		val queued = RelayRecord(RelayFixtures.SMALL_P256DH, RelayFixtures.AUTH)
+		for ((upkeep, outcome) in failedChecks) {
+			ledger.queueUnenroll(queued)
+			pairedAndRegistered()
+			killSwitch.fireOn(upkeep)
+			assertEquals(emptyList<String>(), server.calls)
+			server.unenroll = { failed(outcome) }
+			repeat(3) {
+				assertEquals(RelayOutcome.Done, maintenance.unenrollOrphans())
+				assertEquals(setOf(queued), ledger.orphanedRecords())
+			}
+			server.calls.clear()
+		}
+	}
+
+	@Test
+	fun `an unenroll queued before a failed check is not sent while its stop is unfinished`() {
+		val queued = RelayRecord(RelayFixtures.SMALL_P256DH, RelayFixtures.AUTH)
+		for ((upkeep, _) in failedChecks) {
+			ledger.queueUnenroll(queued)
+			pairedAndRegistered()
+			ledger.beginStop(upkeep.stop!!)
+			val gated = RelayMaintenance(ledger, StopGate(server, killSwitch), alarms)
+			assertEquals(RelayOutcome.Failed, gated.unenrollOrphans())
+			assertEquals(emptyList<String>(), server.calls)
+			assertEquals(setOf(queued), ledger.orphanedRecords())
+			assertFalse(killSwitch.unfinished())
+		}
+	}
+
+	@Test
+	fun `a failed check during a new setup stops the pairing it would have replaced`() {
+		for ((upkeep, _) in failedChecks) {
+			log.clear()
+			pairedAndRegistered()
+			ledger.setSetupInstance("relay-b")
+			killSwitch.fireOn(upkeep)
+			assertNull(ledger.instance())
+			assertEquals("unregister distributor relay-a", log.first())
+			assertEquals(upkeep.stop, ledger.takeStop())
+		}
+	}
+
+	@Test
+	fun `a setup that commits while a failed check stops the pairing it replaces is stopped as well and told once`() {
+		shutdown.attempt = {}
+		for ((upkeep, _) in failedChecks) {
+			pairedAndRegistered()
+			shutdown.beforeForgetting = { bench.pair("relay-b", token = NEW_TOKEN) }
+			assertTrue(killSwitch.fireOn(upkeep))
+			assertFalse(killSwitch.unfinished())
+			assertNull(ledger.instance())
+			assertNull(ledger.relayKey())
+			assertNull(ledger.target())
+			assertEquals(PROFILE, ledger.orphans()?.profileId)
+			assertEquals(setOf(TOKEN, NEW_TOKEN), ledger.orphans()?.tokens)
+			assertEquals(emptySet<RelayRecord>(), ledger.orphanedRecords())
+			assertEquals(upkeep.stop, ledger.takeStop())
+			killSwitch.settled()
+			assertNull(ledger.takeStop())
+			ledger.dropOrphans()
+		}
+	}
+
+	@Test
+	fun `a failed check stops a pairing that is still moving to a new endpoint`() {
+		for ((upkeep, _) in failedChecks) {
+			pairedAndRegistered()
+			ledger.markBroken(RelayBreak.EndpointChanged, "relay-a")
+			assertTrue(killSwitch.fireOn(upkeep))
+			assertNull(ledger.instance())
+			assertEquals(upkeep.stop, ledger.takeStop())
+		}
 	}
 
 	private fun alarmJson(ts: Long) = """{"type":"alarm","ts":$ts,"reason":"$REASON"}"""
@@ -351,6 +486,7 @@ class RelayKillSwitchTest(private val attested: Boolean) {
 
 	private class LoggingShutdown(private val log: MutableList<String>) : RelayShutdown {
 		var attempt: () -> Unit = {}
+		var beforeForgetting: () -> Unit = {}
 
 		override fun abortSetup() {
 			log += "abort setup"
@@ -362,6 +498,7 @@ class RelayKillSwitchTest(private val attested: Boolean) {
 
 		override fun unregisterDistributor(instance: String) {
 			log += "unregister distributor $instance"
+			beforeForgetting()
 		}
 
 		override fun scheduleOrphanCleanup() {
@@ -380,6 +517,7 @@ class RelayKillSwitchTest(private val attested: Boolean) {
 
 	companion object {
 		private const val TOKEN = "id:t1"
+		private const val NEW_TOKEN = "id:t2"
 		private const val REASON = "provider:unknown-digest"
 
 		@JvmStatic

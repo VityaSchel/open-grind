@@ -229,6 +229,57 @@ class RelayStopCrashTest(private val attested: Boolean) {
 		}
 	}
 
+	private val failedChecks = mapOf(
+		Trigger.Unverified to ServerOutcome.Unverified,
+		Trigger.Outdated to ServerOutcome.Outdated,
+	)
+
+	@Test
+	fun `no unenroll reaches the server that failed the check, even before the next start has run`() {
+		for (trigger in failedChecks.keys) {
+			for (step in 2..steps(trigger)) {
+				val job = Process(killed(trigger, step))
+				val server = FakeServer(attested)
+				RelayMaintenance(job.ledger, StopGate(server, job.killSwitch), job.alarms).unenrollOrphans()
+				assertEquals("$trigger killed before step $step", emptyList<String>(), server.calls)
+				assertEquals("$trigger killed before step $step", setOf(QUEUED), job.ledger.orphanedRecords())
+			}
+		}
+	}
+
+	@Test
+	fun `once the next start has run, the server that failed the check has no pairing to reach and keeps its queue`() {
+		for ((trigger, outcome) in failedChecks) {
+			for (step in 2..steps(trigger)) {
+				val start = Process(killed(trigger, step))
+				start.killSwitch.settled()
+				val server = FakeServer(attested).apply { unenroll = { ServerReply(outcome) } }
+				val maintenance = RelayMaintenance(start.ledger, StopGate(server, start.killSwitch), start.alarms)
+				assertEquals(Upkeep.Done, maintenance.check(force = true))
+				assertEquals(emptyList<String>(), server.calls)
+				assertEquals(RelayOutcome.Done, maintenance.unenrollOrphans())
+				assertEquals(setOf(QUEUED), start.ledger.orphanedRecords())
+			}
+		}
+	}
+
+	@Test
+	fun `a failed check that lands on a half finished stop of another finishes both`() {
+		for ((first, second) in listOf(Trigger.Unverified to Trigger.Outdated, Trigger.Outdated to Trigger.Unverified)) {
+			for (step in 2..steps(first)) {
+				val device = killed(first, step)
+				val restarted = Process(device)
+				second.fire(restarted.killSwitch)
+				restarted.killSwitch.settled()
+				assertNull(restarted.ledger.instance())
+				assertNull(restarted.ledger.unfinishedStop())
+				assertEquals(emptySet<String>(), device.tokensAtGrindr)
+				assertEquals(setOf(QUEUED), restarted.ledger.orphanedRecords())
+				assertNotNull(restarted.ledger.takeStop())
+			}
+		}
+	}
+
 	@Test
 	fun `a pairing the user makes after a finished stop survives every later start`() {
 		for (trigger in Trigger.entries) {

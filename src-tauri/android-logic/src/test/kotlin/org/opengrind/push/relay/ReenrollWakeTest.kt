@@ -8,6 +8,7 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.junit.runners.Parameterized
+import org.opengrind.push.relay.ReenrollDevice.Companion.OLD
 
 @RunWith(Parameterized::class)
 class ReenrollWakeTest(private val attested: Boolean) {
@@ -137,6 +138,42 @@ class ReenrollWakeTest(private val attested: Boolean) {
 		ReenrollProcess(device).jobRuns()
 		assertEquals("id:new1", ReenrollProcess(device).ledger.fcmToken())
 		assertNotNull(ReenrollProcess(device).alarms.latest())
+	}
+
+	@Test
+	fun `a wake at any step of a stop a killed process left unfinished reaches no server`() {
+		for (upkeep in listOf(Upkeep.Unverified, Upkeep.Outdated)) {
+			val steps = ReenrollProcess(ReenrollDevice(attested)).apply { killSwitch.fireOn(upkeep) }.steps
+			for (step in 2..steps) {
+				val killed = ReenrollDevice(attested)
+				killed.tearingDown = true
+				try {
+					ReenrollProcess(killed, killBefore = step).killSwitch.fireOn(upkeep)
+				} catch (e: Killed) {
+					killed.worker.clear()
+				}
+				val restarted = ReenrollProcess(killed)
+				assertTrue("$upkeep step $step", restarted.killSwitch.unfinished())
+				restarted.wake.takes(signed())
+				restarted.jobRuns()
+				assertEquals("$upkeep step $step", emptyList<String>(), killed.server.calls)
+				assertEquals("$upkeep step $step", OLD, restarted.ledger.fcmToken() ?: OLD)
+			}
+		}
+	}
+
+	@Test
+	fun `a wake is honored again once a failed check's stop is finished and the user has paired again`() {
+		device.tearingDown = true
+		process.killSwitch.fireOn(Upkeep.Unverified)
+		assertFalse(process.killSwitch.unfinished())
+		assertIgnored(signed(), "nothing paired")
+		device.tearingDown = false
+		ledger.commit(device.commitment("id:again", RelayFixtures.enrollment()))
+		assertTrue(process.wake.takes(signed()))
+		assertNotNull(device.scheduledMs)
+		ReenrollProcess(device).jobRuns()
+		assertEquals("id:new1", ReenrollProcess(device).ledger.fcmToken())
 	}
 
 	@Test

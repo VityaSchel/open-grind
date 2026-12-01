@@ -500,6 +500,27 @@ class RelayMaintenanceTest(private val attested: Boolean) {
 	}
 
 	@Test
+	fun `a failed check while unenrolls are being sent stops the ones left`() {
+		val second = RelayRecord(RelayFixtures.SMALL_P256DH, RelayFixtures.AUTH)
+		for (stop in listOf(RelayStop.Unverified, RelayStop.Outdated)) {
+			server.calls.clear()
+			ledger.queueUnenroll(record)
+			ledger.queueUnenroll(second)
+			server.unenroll = {
+				ledger.beginStop(stop)
+				ServerReply(ServerOutcome.Done)
+			}
+			val process = ReenrollProcess(ReenrollDevice(attested))
+			val killSwitch = RelayKillSwitch(ledger, process.shutdown, alarms, nowSeconds = { bench.now })
+			val gated = RelayMaintenance(ledger, StopGate(server, killSwitch), alarms)
+			assertEquals(RelayOutcome.Failed, gated.unenrollOrphans())
+			assertEquals(listOf("unenroll"), server.calls)
+			assertEquals(1, ledger.orphanedRecords().size)
+			ledger.orphanedRecords().forEach(ledger::recordUnenrolled)
+		}
+	}
+
+	@Test
 	fun `a server failing verification keeps the record without hammering it`() {
 		for (outcome in listOf(ServerOutcome.Unverified, ServerOutcome.Outdated)) {
 			ledger.queueUnenroll(record)

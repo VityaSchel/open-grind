@@ -187,6 +187,46 @@ class ReenrollRaceTest(private val attested: Boolean) {
 	}
 
 	@Test
+	fun `a failed check that is only recorded so far already stops the attempt`() {
+		for (stop in listOf(RelayStop.Unverified, RelayStop.Outdated)) {
+			val steps = ReenrollProcess(restarted()).apply {
+				beforeItsJob()
+				tries()
+			}.steps
+			var recorded = 0
+			for (at in 1..steps) {
+				val device = restarted()
+				val process = ReenrollProcess(device)
+				process.beforeItsJob()
+				var tokenThen: String? = null
+				process.onStep = { step, sending ->
+					if (step == at && tokenThen == null) {
+						device.server.inFlight = if (sending) 1 else 0
+						device.server.cutOff = true
+						tokenThen = process.ledger.fcmToken()
+						process.ledger.beginStop(stop)
+					}
+				}
+				process.tries()
+				if (tokenThen == null) continue
+				recorded += 1
+				val label = "$stop at step $at"
+				assertEquals(label, device.server.inFlight, device.server.sentAfterCutoff.size)
+				assertEquals(label, tokenThen, process.ledger.fcmToken())
+				device.tearingDown = true
+				process.killSwitch.settled()
+				device.drain()
+				process.registrar.deleteOrphans()
+				assertNull(label, process.ledger.instance())
+				assertEquals(label, emptyMap<String, String>(), device.grindr.live)
+				assertEquals(label, stop, process.ledger.takeStop())
+				assertEquals(label, emptySet<RelayRecord>(), process.ledger.orphanedRecords())
+			}
+			assertTrue("the stop was recorded at only $recorded steps", recorded >= 5)
+		}
+	}
+
+	@Test
 	fun `a try that fails verification stops Fast Mode and tells it once`() {
 		for ((outcome, upkeep) in listOf(
 			ServerOutcome.Unverified to Upkeep.Unverified,
@@ -210,16 +250,20 @@ class ReenrollRaceTest(private val attested: Boolean) {
 
 	@Test
 	fun `a kill switch wins and the server that failed it hears nothing more`() {
-		eachStep({ device, process ->
-			device.tearingDown = true
-			process.killSwitch.fireOn(Upkeep.Unverified)
-		}) { label, device, process ->
-			process.registrar.deleteOrphans()
-			assertEquals(label, emptyMap<String, String>(), device.grindr.live)
-			assertNull(label, process.ledger.instance())
-			assertEquals(label, RelayStop.Unverified, process.ledger.takeStop())
-			assertEquals(label, device.server.inFlight, device.server.sentAfterCutoff.size)
-			assertEquals(label, emptySet<RelayRecord>(), process.ledger.orphanedRecords())
+		for (upkeep in listOf(Upkeep.Unverified, Upkeep.Outdated)) {
+			eachStep({ device, process ->
+				device.tearingDown = true
+				process.killSwitch.fireOn(upkeep)
+			}) { label, device, process ->
+				process.registrar.deleteOrphans()
+				assertEquals(label, emptyMap<String, String>(), device.grindr.live)
+				assertNull(label, process.ledger.instance())
+				assertNull(label, process.ledger.reenrollRun())
+				assertEquals(label, upkeep.stop, process.ledger.takeStop())
+				process.maintenance.unenrollOrphans()
+				assertEquals(label, device.server.inFlight, device.server.sentAfterCutoff.size)
+				assertEquals(label, emptySet<RelayRecord>(), process.ledger.orphanedRecords())
+			}
 		}
 	}
 

@@ -585,6 +585,18 @@ class RelayLedgerTest {
 	}
 
 	@Test
+	fun `the stop notice outlives turning Fast Mode off before it is shown`() {
+		for (stop in RelayStop.entries) {
+			bench.pair("relay-a")
+			ledger.forget(stop)
+			ledger.forget()
+			bench.pair("relay-a")
+			ledger.forget()
+			assertEquals(stop, ledger.takeStop())
+		}
+	}
+
+	@Test
 	fun `barring unenrolls drops the queued ones and takes no more until the next pairing`() {
 		val queued = RelayFixtures.enrollment().record
 		ledger.queueUnenroll(queued)

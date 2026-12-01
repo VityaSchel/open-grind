@@ -199,8 +199,9 @@ internal class ReenrollProcess(
 	val alarms = RelayAlarmLog(Killable(device.alarms))
 	val registrar = RelayRegistrar(ledger, SteppedGrindr(), settled = { killSwitch.settled() })
 	val plan = ReenrollPlan(ledger, nowSeconds = { device.now }, random = { 0.5 })
+	val shutdown: RelayShutdown = Shutdown()
 	val killSwitch: RelayKillSwitch =
-		RelayKillSwitch(ledger, Shutdown(), alarms, nowSeconds = { device.now }, onUnfinished = { unfinished += it })
+		RelayKillSwitch(ledger, shutdown, alarms, nowSeconds = { device.now }, onUnfinished = { unfinished += it })
 	val server: AttestablePushServer = StopGate(SteppedServer(), killSwitch)
 	val reenroller = RelayReenroller(
 		ledger = ledger,
