@@ -60,7 +60,7 @@ class RelayStopCrashTest(private val attested: Boolean) {
 				return RelayAnswer.Accepted
 			}
 		}
-		val registrar = RelayRegistrar(ledger, grindr)
+		val registrar = RelayRegistrar(ledger, grindr, settled = { killSwitch.settled() })
 		val killSwitch = RelayKillSwitch(ledger, Effects())
 
 		private fun step() {
