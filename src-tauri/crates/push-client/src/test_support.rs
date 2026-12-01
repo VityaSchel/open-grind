@@ -855,7 +855,6 @@ pub(crate) struct Attesting {
 	pub digest: &'static str,
 	pub keys: Value,
 	pub keys_nonce: String,
-	pub alarm: Value,
 	pub pinned_spki: Option<[u8; 32]>,
 	pub shape: fn(Claims<'_>) -> Value,
 	pub edit: fn(&mut Value),
@@ -868,7 +867,6 @@ impl Default for Attesting {
 			digest: DIGEST,
 			keys: json!({"relayKey": RELAY_KEY, "vapidKey": VAPID_KEY}),
 			keys_nonce: KEYS_NONCE.to_owned(),
-			alarm: Value::Null,
 			pinned_spki: None,
 			shape: claims,
 			edit: |_| {},
@@ -909,10 +907,6 @@ impl Attesting {
 				Some(Answer::new(200, (self.mint)(&claims)))
 			}
 			"/v1/keys" => Some(Answer::new(200, self.keys.to_string())),
-			"/v1/status" => Some(Answer::new(
-				200,
-				json!({"enrollments": 10, "alarm": self.alarm}).to_string(),
-			)),
 			_ => None,
 		}
 	}

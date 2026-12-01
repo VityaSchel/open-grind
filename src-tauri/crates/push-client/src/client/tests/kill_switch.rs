@@ -76,7 +76,6 @@ fn not_a_token(_: &Value) -> String {
 fn failing_gates() -> Vec<(GateFailure, Attesting)> {
 	let spoiled = || Attesting {
 		digest: NEXT_DIGEST,
-		alarm: json!({"method": "SetIamPolicy"}),
 		edit: spoil_claims,
 		..Attesting::default()
 	};

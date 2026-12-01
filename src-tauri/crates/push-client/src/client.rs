@@ -6,7 +6,6 @@ use std::time::{SystemTime, UNIX_EPOCH};
 use boring2::x509::X509;
 use bytes::Bytes;
 use http::StatusCode;
-use serde_json::Value;
 use tokio::sync::Mutex;
 
 use crate::attestation::{self, Gate};
@@ -23,7 +22,6 @@ use crate::wire::{
 
 const ATTESTATION_PATH: &str = "/v1/attestation";
 const KEYS_PATH: &str = "/v1/keys";
-const STATUS_PATH: &str = "/v1/status";
 const ENROLL_PATH: &str = "/v1/enroll";
 const CONFIRM_PATH: &str = "/v1/confirm";
 const LOOKUP_PATH: &str = "/v1/lookup";
@@ -245,9 +243,6 @@ impl PushClient {
 		if attested.keys_nonce != attestation::keys_nonce(&keys) {
 			return Err(VerificationFailure::KeysBinding.into());
 		}
-		if alarmed(&fetch(connection, STATUS_PATH).await?)? {
-			return Err(VerificationFailure::Alarm.into());
-		}
 		Ok(keys)
 	}
 }
@@ -307,16 +302,6 @@ async fn fetch_keys(
 ) -> Result<ServerKeys, Transient> {
 	ServerKeys::parse(&fetch(connection, KEYS_PATH).await?)
 		.ok_or(Transient::MalformedResponse)
-}
-
-fn alarmed(status: &[u8]) -> Result<bool, Transient> {
-	match serde_json::from_slice::<Value>(status) {
-		Ok(Value::Object(status)) => Ok(!matches!(
-			status.get("alarm"),
-			None | Some(Value::Null | Value::Bool(false))
-		)),
-		_ => Err(Transient::MalformedResponse),
-	}
 }
 
 fn failure(reply: Reply) -> PushError {

@@ -40,9 +40,8 @@ const P256DH: &str = "BCVxsr7N_eNgVRqvHtD0zTZsEc6-VV-JvLexhqUzORcxaOzi6-AYWXvTBH
 const AUTH: &str = "BTBZMqHH6r4Tts7J_aSIgg";
 const CODE: &str = "Zm9vYmFyYmF6cXV4cXV1dQ";
 const FCM_TOKEN: &str = "fQ3x:APA91bH_token-value";
-const CHECKS: [&str; 3] = ["/v1/attestation", "/v1/keys", "/v1/status"];
-const CALL: [&str; 4] =
-	["/v1/attestation", "/v1/keys", "/v1/status", "/v1/lookup"];
+const CHECKS: [&str; 2] = ["/v1/attestation", "/v1/keys"];
+const CALL: [&str; 3] = ["/v1/attestation", "/v1/keys", "/v1/lookup"];
 const WELL_UNDER_THE_DEFAULTS: Duration = Duration::from_secs(10);
 const IMPATIENT: Limits = Limits {
 	request: Duration::from_secs(2),
@@ -360,37 +359,6 @@ async fn a_redirect_is_never_followed() {
 }
 
 #[tokio::test]
-async fn a_status_alarm_fails_verification_and_no_call_is_sent() {
-	let server = official_server(
-		Attesting {
-			alarm: json!({"method": "SetIamPolicy", "time": "2026-11-20T10:00:00Z"}),
-			..Attesting::default()
-		},
-		api,
-	)
-	.await;
-	let client = official_client(&server.url(), &[DIGEST]);
-	assert_eq!(
-		client.unenroll(&record()).await,
-		Err(VerificationFailure::Alarm.into())
-	);
-	assert_eq!(server.paths(), CHECKS);
-
-	let quiet = official_server(
-		Attesting {
-			alarm: json!(false),
-			..Attesting::default()
-		},
-		api,
-	)
-	.await;
-	assert!(official_client(&quiet.url(), &[DIGEST])
-		.keys()
-		.await
-		.is_ok());
-}
-
-#[tokio::test]
 async fn outages_and_captive_portals_are_transient() {
 	let cases: [(&str, Answer, PushError); 4] = [
 		(
@@ -409,7 +377,7 @@ async fn outages_and_captive_portals_are_transient() {
 			Transient::UnexpectedStatus { status: 404 }.into(),
 		),
 		(
-			"/v1/status",
+			"/v1/keys",
 			Answer::new(200, "maintenance"),
 			Transient::MalformedResponse.into(),
 		),
@@ -480,7 +448,7 @@ async fn an_earlier_proof_does_not_let_a_later_unproven_answer_set_a_retry_time(
 
 #[tokio::test]
 async fn a_proven_server_sets_a_retry_time_of_at_most_an_hour() {
-	for path in ["/v1/keys", "/v1/status", "/v1/lookup"] {
+	for path in ["/v1/keys", "/v1/lookup"] {
 		for (wait, seconds) in
 			[("10", 10), ("3600", 3600), ("3601", 3600), (HUGE, 3600)]
 		{
@@ -559,7 +527,6 @@ async fn a_request_that_never_answers_times_out_and_drops_the_connection() {
 		times_out_and_drops_the_connection(0),
 		times_out_and_drops_the_connection(1),
 		times_out_and_drops_the_connection(2),
-		times_out_and_drops_the_connection(3),
 	);
 }
 
@@ -602,7 +569,7 @@ async fn a_restarted_server_with_a_new_tls_key_is_attested_on_the_new_connection
 	client.lookup(looking_up(&record())).await.outcome.unwrap();
 	let connections: Vec<usize> =
 		server.seen().iter().map(|seen| seen.connection).collect();
-	assert_eq!(connections, [0, 0, 0, 0, 1, 1, 1, 1]);
+	assert_eq!(connections, [0, 0, 0, 1, 1, 1]);
 }
 
 #[tokio::test]

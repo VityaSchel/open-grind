@@ -133,7 +133,6 @@ async fn is_refused_at_the_gate(edit: fn(&mut Value), expected: GateFailure) {
 		let server = official_server(
 			Attesting {
 				digest: NEXT_DIGEST,
-				alarm: json!({"method": "SetIamPolicy"}),
 				edit,
 				..Attesting::default()
 			},

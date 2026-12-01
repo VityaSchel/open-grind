@@ -64,7 +64,6 @@ fn every_verification_failure() -> Vec<VerificationFailure> {
 		VerificationFailure::KeysBinding,
 		VerificationFailure::DigestNotAllowed,
 		VerificationFailure::KeysMismatch,
-		VerificationFailure::Alarm,
 	];
 	failures.extend(every_claim().map(VerificationFailure::Claim));
 	failures
@@ -75,8 +74,7 @@ const fn expected_stop(failure: VerificationFailure) -> ServerOutcome {
 		VerificationFailure::DigestNotAllowed => ServerOutcome::Outdated,
 		VerificationFailure::Claim(_)
 		| VerificationFailure::KeysBinding
-		| VerificationFailure::KeysMismatch
-		| VerificationFailure::Alarm => ServerOutcome::Unverified,
+		| VerificationFailure::KeysMismatch => ServerOutcome::Unverified,
 	}
 }
 

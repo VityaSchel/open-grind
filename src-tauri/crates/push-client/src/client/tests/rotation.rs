@@ -7,7 +7,9 @@ use relay_protocol::RelayKey;
 use serde_json::{json, Value};
 
 use super::{api, looking_up, on, record, trace, CALL};
-use crate::error::{GateFailure, PushError, Transient, VerificationFailure};
+use crate::error::{
+	Claim, GateFailure, PushError, Transient, VerificationFailure,
+};
 use crate::test_support::{
 	official_client, Answer, Attesting, Handler, Identity, MockServer, DIGEST,
 	NEXT_DIGEST, RELAY_KEY,
@@ -118,7 +120,7 @@ async fn a_keys_mismatch_on_a_reused_connection_and_the_fresh_one_fails() {
 		.concat()
 	);
 	assert!(client.lookup(looking_up(&record())).await.outcome.is_ok());
-	assert_eq!(trace(&server)[8..], on(2, &CALL));
+	assert_eq!(trace(&server)[7..], on(2, &CALL));
 }
 
 #[tokio::test]
@@ -236,21 +238,30 @@ async fn a_keys_mismatch_then_a_failing_claim_fails_verification() {
 
 #[tokio::test]
 async fn other_verification_failures_are_not_retried() {
-	let alarmed = Attesting {
-		alarm: json!({"method": "SetIamPolicy"}),
+	let replaced = Attesting {
+		digest: NEXT_DIGEST,
 		..Attesting::default()
 	};
-	let server = server(
-		vec![Identity::official()],
-		vec![alarmed, Attesting::default()],
-	)
-	.await;
-	let client = official_client(&server.url(), &[DIGEST]);
-	assert_eq!(
-		client.lookup(looking_up(&record())).await.outcome,
-		Err(VerificationFailure::Alarm.into())
-	);
-	assert!(server.seen().iter().all(|seen| seen.connection == 0));
+	let debugged = Attesting {
+		edit: |claims| claims["dbgstat"] = json!("enabled"),
+		..Attesting::default()
+	};
+	for (failing, failure) in [
+		(replaced, VerificationFailure::DigestNotAllowed),
+		(debugged, VerificationFailure::Claim(Claim::DebugStatus)),
+	] {
+		let server = server(
+			vec![Identity::official()],
+			vec![failing, Attesting::default()],
+		)
+		.await;
+		let client = official_client(&server.url(), &[DIGEST]);
+		assert_eq!(
+			client.lookup(looking_up(&record())).await.outcome,
+			Err(failure.into())
+		);
+		assert!(server.seen().iter().all(|seen| seen.connection == 0));
+	}
 }
 
 #[tokio::test]
@@ -311,8 +322,8 @@ async fn every_connection_stands_on_its_own_key_and_token() {
 	}
 	let connections: Vec<usize> =
 		server.seen().iter().map(|seen| seen.connection).collect();
-	assert_eq!(connections, [[0; 4], [1; 4], [2; 4], [3; 4]].concat());
-	assert_eq!(calls.load(Ordering::SeqCst), 16);
+	assert_eq!(connections, [[0; 3], [1; 3], [2; 3], [3; 3]].concat());
+	assert_eq!(calls.load(Ordering::SeqCst), 12);
 }
 
 #[tokio::test]
