@@ -244,8 +244,6 @@ fn a_store_written_before_app_keys_reads_back_unchanged() {
 		}
 	);
 
-	assert!(!ledger.store().reenroll_requested());
-
 	assert_eq!(shared.contents(), written);
 }
 
@@ -648,29 +646,67 @@ fn a_secret_whose_slot_is_really_gone_reads_as_missing_after_one_retry() {
 }
 
 #[test]
-fn a_reenroll_request_waits_for_the_app_to_clear_it() {
+fn a_proof_is_kept_only_for_the_keys_the_app_expects_and_taken_once() {
 	let shared = Shared::new();
-	assert!(!shared.store().reenroll_requested());
+	let proof = Proof {
+		p256dh: OLD_P256DH,
+		code: APP_KEY_SECRET,
+	};
+	assert!(!shared.store().store_proof(proof).unwrap());
+	assert!(shared.store().keys().is_empty());
 
-	shared.store().set_reenroll_requested(true).unwrap();
-	shared.store().set_reenroll_requested(true).unwrap();
-	assert!(shared.store().reenroll_requested());
+	shared.store().expect_proof(OLD_P256DH).unwrap();
+	let other = Proof {
+		p256dh: "other",
+		code: AUTH_SECRET,
+	};
+	assert!(!shared.store().store_proof(other).unwrap());
+	assert_eq!(shared.store().take_proof(OLD_P256DH).unwrap(), None);
 
-	shared.store().set_reenroll_requested(false).unwrap();
-	assert!(!shared.store().reenroll_requested());
+	assert!(shared.store().store_proof(proof).unwrap());
+	assert_eq!(shared.store().take_proof("other").unwrap(), None);
+	assert_eq!(
+		shared.store().take_proof(OLD_P256DH).unwrap().as_deref(),
+		Some(APP_KEY_SECRET)
+	);
+	assert_eq!(shared.store().take_proof(OLD_P256DH).unwrap(), None);
+}
+
+#[test]
+fn expecting_new_keys_or_nothing_drops_a_proof_not_yet_taken() {
+	let shared = Shared::new();
+	let proof = Proof {
+		p256dh: OLD_P256DH,
+		code: APP_KEY_SECRET,
+	};
+	shared.store().expect_proof(OLD_P256DH).unwrap();
+	shared.store().store_proof(proof).unwrap();
+	shared.store().expect_proof(OLD_P256DH).unwrap();
+	assert_eq!(shared.store().take_proof(OLD_P256DH).unwrap(), None);
+
+	shared.store().store_proof(proof).unwrap();
+	shared.store().stop_expecting_proof().unwrap();
+	assert_eq!(shared.store().take_proof(OLD_P256DH).unwrap(), None);
 	assert!(shared.store().keys().is_empty());
 }
 
 #[test]
-fn forgetting_the_pairing_drops_its_reenroll_request() {
+fn forgetting_the_pairing_drops_an_expected_proof() {
 	let shared = Shared::new();
 	let ledger = shared.ledger();
 	ledger.commit(&commitment()).unwrap();
-	ledger.store().set_reenroll_requested(true).unwrap();
+	ledger.store().expect_proof(OLD_P256DH).unwrap();
+	ledger
+		.store()
+		.store_proof(Proof {
+			p256dh: OLD_P256DH,
+			code: APP_KEY_SECRET,
+		})
+		.unwrap();
 
 	ledger.forget(None).unwrap();
 
-	assert!(!shared.store().reenroll_requested());
+	assert_eq!(shared.store().take_proof(OLD_P256DH).unwrap(), None);
 }
 
 #[test]
@@ -784,7 +820,7 @@ fn erasing_removes_every_push_value_and_secret_and_nothing_else() {
 		.unwrap();
 	shared.ledger().commit(&commitment()).unwrap();
 	shared.ledger().commit(&commitment()).unwrap();
-	shared.store().set_reenroll_requested(true).unwrap();
+	shared.store().expect_proof(OLD_P256DH).unwrap();
 
 	shared.store().erase().unwrap();
 

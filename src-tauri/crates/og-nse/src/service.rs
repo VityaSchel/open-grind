@@ -18,7 +18,6 @@ use crate::pipeline::{
 use crate::words::Words;
 
 const RECORD_KEY: &str = "c";
-const PROOF_KEY: &str = "proof";
 const SENDER_KEY: &str = "og.sender";
 const NOTIFICATION_KEY: &str = "og.notification";
 const HOUSEKEEPING: &str = "og.housekeeping";
@@ -48,17 +47,10 @@ pub extern "C" fn og_nse_did_receive(
 			shown,
 			record: record.as_deref(),
 		}),
-		Outcome::Proof { code } => quiet_content(QuietContent {
-			original: &original,
-			words,
-			record: record.as_deref(),
-			proof: Some(code),
-		}),
 		Outcome::Quiet(_) => quiet_content(QuietContent {
 			original: &original,
 			words,
 			record: record.as_deref(),
-			proof: None,
 		}),
 	};
 	match outcome {
@@ -123,7 +115,6 @@ struct QuietContent<'a> {
 	original: &'a UNNotificationContent,
 	words: Words,
 	record: Option<&'a str>,
-	proof: Option<&'a str>,
 }
 
 fn quiet_content(
@@ -131,7 +122,6 @@ fn quiet_content(
 		original,
 		words,
 		record,
-		proof,
 	}: QuietContent<'_>,
 ) -> Retained<UNNotificationContent> {
 	let content = original.mutableCopy();
@@ -141,7 +131,7 @@ fn quiet_content(
 	content.setInterruptionLevel(UNNotificationInterruptionLevel::Passive);
 	content.setRelevanceScore(0.0);
 	content.setSound(None);
-	set_user_info(&content, &[(RECORD_KEY, record), (PROOF_KEY, proof)]);
+	set_user_info(&content, &[(RECORD_KEY, record)]);
 	content.into_super()
 }
 

@@ -26,7 +26,8 @@ const UA_KEY: &str = "ua_key";
 const SETUP_UA_KEY: &str = "setup_ua_key";
 const ORPHANED_RECORDS: &str = "orphaned_records";
 const SETUP_RELAY_KEY: &str = "setup_relay_key";
-const REENROLL: &str = "reenroll";
+const EXPECTED_PROOF: &str = "expected_proof";
+const PROOF: &str = "proof";
 pub(crate) const SECRETS: [&str; 5] =
 	[AUTH, APP_KEY, UA_KEY, SETUP_UA_KEY, ORPHANED_RECORDS];
 const SECRET_LISTS: [&str; 1] = [ORPHANED_RECORDS];
@@ -46,6 +47,12 @@ impl KeySlot {
 			KeySlot::Setup => SETUP_UA_KEY,
 		}
 	}
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct Proof<'a> {
+	pub p256dh: &'a str,
+	pub code: &'a str,
 }
 
 pub struct GroupStore<V, P, F = GroupFile> {
@@ -244,25 +251,58 @@ impl<V: Vault, P: Preferences, F: LedgerFile> GroupStore<V, P, F> {
 		}
 	}
 
-	pub fn reenroll_requested(&self) -> bool {
-		self.value(REENROLL).is_some()
+	pub fn expect_proof(&self, p256dh: &str) -> Result<(), Unavailable> {
+		self.transact(vec![
+			Edit::PutString {
+				key: EXPECTED_PROOF.to_owned(),
+				value: p256dh.to_owned(),
+			},
+			Edit::Remove {
+				key: PROOF.to_owned(),
+			},
+		])
 	}
 
-	pub fn set_reenroll_requested(
-		&self,
-		requested: bool,
-	) -> Result<(), Unavailable> {
-		let edit = if requested {
-			Edit::PutLong {
-				key: REENROLL.to_owned(),
-				value: 1,
-			}
-		} else {
+	pub fn stop_expecting_proof(&self) -> Result<(), Unavailable> {
+		self.transact(vec![
 			Edit::Remove {
-				key: REENROLL.to_owned(),
+				key: EXPECTED_PROOF.to_owned(),
+			},
+			Edit::Remove {
+				key: PROOF.to_owned(),
+			},
+		])
+	}
+
+	pub fn store_proof(&self, proof: Proof<'_>) -> Result<bool, Unavailable> {
+		self.transaction(|store| {
+			if store.string(EXPECTED_PROOF).as_deref() != Some(proof.p256dh) {
+				return Ok((Vec::new(), false));
 			}
-		};
-		self.transact(vec![edit])
+			let edit = Edit::PutString {
+				key: PROOF.to_owned(),
+				value: proof.code.to_owned(),
+			};
+			Ok((vec![edit], true))
+		})
+	}
+
+	pub fn take_proof(
+		&self,
+		p256dh: &str,
+	) -> Result<Option<String>, Unavailable> {
+		self.transaction(|store| {
+			let code = store.string(PROOF).filter(|_| {
+				store.string(EXPECTED_PROOF).as_deref() == Some(p256dh)
+			});
+			let edits = match code {
+				Some(_) => vec![Edit::Remove {
+					key: PROOF.to_owned(),
+				}],
+				None => Vec::new(),
+			};
+			Ok((edits, code))
+		})
 	}
 
 	pub fn erase(&self) -> Result<(), Unavailable> {
