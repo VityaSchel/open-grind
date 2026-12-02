@@ -1,13 +1,22 @@
 use std::collections::BTreeSet;
 
-use super::{BRIDGE, CONTRACT, FCM_REQUEST, PLUGIN};
-use crate::api::push::PushError;
+use super::{BRIDGE, CONTRACT, FCM_REQUEST, PLUGIN, RELAY_CONTRACT, TYPES_TS};
+use crate::api::push::{PushError, RelayBreak, RelayStop};
 use crate::pin_support::{
 	addon_gate_verdicts, assert_rejections_classify_as, kotlin_constant,
 	kotlin_package, spaced_match, squashed, MANIFEST,
 };
 
 const CONTRACT_FILE: &str = "PushContract.kt";
+const RELAY_CONTRACT_FILE: &str = "RelayContract.kt";
+
+const RELAY_BREAK: &str = include_str!(
+	"../../../../android-logic/src/main/kotlin/org/opengrind/push/RelayBreak.kt"
+);
+
+const RELAY_STOP: &str = include_str!(
+	"../../../../android-logic/src/main/kotlin/org/opengrind/push/RelayStop.kt"
+);
 
 fn kotlin_integer(source: &str, file: &str, name: &str) -> i64 {
 	let start = spaced_match(source, &format!("const val {name} ="))
@@ -169,4 +178,150 @@ fn every_fcm_rejection_classifies_to_its_reason() {
 	}
 
 	assert_rejections_classify_as("push/android.rs", BRIDGE, "PushError");
+}
+
+fn relay_markers() -> BTreeSet<&'static str> {
+	RELAY_CONTRACT
+		.lines()
+		.filter_map(|line| {
+			let (name, value) =
+				line.trim().strip_prefix("const val ")?.split_once('=')?;
+			let name = name.trim();
+			(name.starts_with("ERROR_") && value.trim().starts_with('"'))
+				.then_some(name)
+		})
+		.collect()
+}
+
+#[test]
+fn every_fast_mode_rejection_classifies_to_its_reason() {
+	let reasons = [
+		("ERROR_FAST_UNCONFIGURED", PushError::FastUnconfigured),
+		("ERROR_NO_DISTRIBUTOR", PushError::RelayNoDistributor),
+		(
+			"ERROR_DISTRIBUTOR_UNAVAILABLE",
+			PushError::RelayDistributorUnavailable,
+		),
+		("ERROR_ACTION_REQUIRED", PushError::RelayActionRequired),
+		("ERROR_VAPID_REQUIRED", PushError::RelayVapidRequired),
+		("ERROR_NETWORK", PushError::RelayNetwork),
+		(
+			"ERROR_REGISTRATION_FAILED",
+			PushError::RelayRegistrationFailed,
+		),
+		("ERROR_TIMED_OUT", PushError::RelayTimedOut),
+		("ERROR_CANCELLED", PushError::RelayCancelled),
+		("ERROR_SETUP_LOST", PushError::RelaySetupLost),
+		("ERROR_UNPAIRED", PushError::RelayUnpaired),
+		(
+			"ERROR_REGISTER_FAILED",
+			PushError::RelayRegisterFailed(None),
+		),
+		("ERROR_ACCOUNT_CHANGED", PushError::RelayAccountChanged),
+		(
+			"ERROR_SERVER_UNAVAILABLE",
+			PushError::RelayServerUnavailable,
+		),
+		("ERROR_SERVER_UNVERIFIED", PushError::RelayServerUnverified),
+		("ERROR_SERVER_OUTDATED", PushError::RelayServerOutdated),
+		("ERROR_SERVER_REFUSED", PushError::RelayServerRefused),
+		(
+			"ERROR_DESTINATION_REJECTED",
+			PushError::RelayDestinationRejected,
+		),
+		("ERROR_DESTINATION_FULL", PushError::RelayDestinationFull),
+		("ERROR_ENROLLMENT_EXISTS", PushError::RelayEnrollmentExists),
+	];
+	assert_eq!(
+		relay_markers(),
+		reasons.iter().map(|(constant, _)| *constant).collect(),
+		"{RELAY_CONTRACT_FILE} declares an ERROR_ marker this pin does not classify"
+	);
+	let types = squashed(TYPES_TS);
+	let parsed_reasons: BTreeSet<String> = types
+		.split_once("exportconstpushErrorSchema=z.object({reason:z.enum([")
+		.and_then(|(_, rest)| rest.split_once("])"))
+		.expect(
+			"types.ts no longer declares pushErrorSchema's reason as a z.enum",
+		)
+		.0
+		.split(',')
+		.filter(|reason| !reason.is_empty())
+		.map(|reason| reason.trim_matches('"').to_owned())
+		.collect();
+	for (constant, expected) in reasons {
+		let marker =
+			kotlin_constant(RELAY_CONTRACT, RELAY_CONTRACT_FILE, constant);
+		let classified = PushError::from_rejection(Some(marker), None);
+		assert_eq!(
+			classified, expected,
+			"{RELAY_CONTRACT_FILE} {constant} = {marker} is not classified as {expected:?}"
+		);
+		let reason = serde_json::to_value(&expected).unwrap()["reason"]
+			.as_str()
+			.map(str::to_owned)
+			.expect("a PushError serializes with its reason");
+		assert!(
+			parsed_reasons.contains(&reason),
+			"pushErrorSchema in types.ts has no {reason}, so the frontend would read {expected:?} as a generic failure"
+		);
+	}
+}
+
+#[test]
+fn every_break_android_reports_decodes_to_a_relay_break() {
+	let kotlin: BTreeSet<&str> = RELAY_BREAK
+		.split("(\"")
+		.skip(1)
+		.filter_map(|rest| rest.split('"').next())
+		.collect();
+	let rust: BTreeSet<String> = RelayBreak::ALL
+		.iter()
+		.map(|reason| {
+			serde_json::to_value(reason)
+				.unwrap()
+				.as_str()
+				.unwrap()
+				.to_owned()
+		})
+		.collect();
+	assert_eq!(
+		kotlin,
+		rust.iter().map(String::as_str).collect(),
+		"RelayBreak.kt reports other breaks than RelayBreak in push/mod.rs decodes, so relay_status would fail on one"
+	);
+}
+
+#[test]
+fn every_stop_android_reports_decodes_and_reaches_the_frontend() {
+	let kotlin: BTreeSet<&str> = RELAY_STOP
+		.split("(\"")
+		.skip(1)
+		.filter_map(|rest| rest.split('"').next())
+		.collect();
+	let rust: Vec<String> = RelayStop::ALL
+		.iter()
+		.map(|stop| {
+			serde_json::to_value(stop)
+				.unwrap()
+				.as_str()
+				.unwrap()
+				.to_owned()
+		})
+		.collect();
+	assert_eq!(
+		kotlin,
+		rust.iter().map(String::as_str).collect(),
+		"RelayStop.kt reports other stops than RelayStop in push/mod.rs decodes, so relay_maintain would fail on one"
+	);
+	let listed = rust
+		.iter()
+		.map(|wire| format!("\"{wire}\""))
+		.collect::<Vec<_>>()
+		.join(",");
+	assert!(
+		squashed(TYPES_TS)
+			.contains(&format!("exportconstrelayStopSchema=z.enum([{listed}])")),
+		"relayStopSchema in types.ts does not list {rust:?}, so the frontend would drop the stop reason"
+	);
 }

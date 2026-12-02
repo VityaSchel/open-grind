@@ -27,17 +27,40 @@ Slow Mode doesn't notify about received taps, because Grindr marks you online ev
 
 ### Fast Mode {#android-fast-mode}
 
-Fast Mode on Android **shows notifications instantly**, but uses closed-source Google's Firebase services, which requires installing Open Grind's [FCM service add-on](https://git.opengrind.org/open-grind/fcm-service) and having Google Play services or microG.
+Fast Mode on Android **shows notifications instantly**. Choose how they arrive in Notifications settings: through the [FCM service add-on](#android-fcm-service-add-on) or through [push.opengrind.org + UnifiedPush](#android-push-server). The add-on is only listed on phones with Google Play services or microG.
 
-To enable Fast Mode:
+#### FCM service add-on {#android-fcm-service-add-on}
 
-1. Choose "Fast Mode" in Notifications settings
-2. Tap "Continue"
+The add-on uses closed-source Google's Firebase services, which requires installing Open Grind's [FCM service add-on](https://git.opengrind.org/open-grind/fcm-service) and having Google Play services or microG.
+
+To enable Fast Mode with the add-on:
+
+1. Choose "FCM service add-on" in Notifications settings and tap "Continue"
    - If your version of Open Grind allows direct add-on downloads, it will be downloaded & installed automatically, in which case you can skip the remaining steps
    - Otherwise (e.g. when Open Grind was installed from Google Play), download and install the add-on manually:
-3. Open [fcm-service add-on releases](https://git.opengrind.org/open-grind/fcm-service/releases) page
-4. Download `open-grind-fcm-service-<version>-android.apk` and open it; Android asks your browser for permission to install apps once
-5. Return to Open Grind and choose "Fast Mode" again
+2. Open [fcm-service add-on releases](https://git.opengrind.org/open-grind/fcm-service/releases) page
+3. Download `open-grind-fcm-service-<version>-android.apk` and open it; Android asks your browser for permission to install apps once
+4. Return to Open Grind and choose "FCM service add-on" again to turn Fast Mode on
+
+#### push.opengrind.org + UnifiedPush {#android-push-server}
+
+Notifications come from Open Grind's server through a UnifiedPush app, without Google Play services or microG on the phone. See [how the server works, what it can see and its limits](/guides/push-service).
+
+Requires a [UnifiedPush distributor](https://unifiedpush.org/users/distributors/) app, such as [ntfy](https://unifiedpush.org/users/distributors/ntfy/), installed and set up first.
+
+To enable Fast Mode with push.opengrind.org:
+
+1. Choose "push.opengrind.org + UnifiedPush" in Notifications settings
+2. Read what the server processes and tap "Agree and continue"
+3. If Android asks, choose your UnifiedPush app
+4. Wait for the setup to finish, up to a few minutes
+
+Notes:
+
+- Turning notifications off, choosing another option or signing out deletes your phone's record from the server. Choosing push.opengrind.org + UnifiedPush again asks for your consent again.
+- Open Grind switches to Slow Mode if you remove the UnifiedPush app, or if the server fails a security check.
+- Notifications [pause after the server restarts](/guides/push-service#when-notifications-pause), until Open Grind signs up again by itself.
+- Notifications about received taps work, as with the add-on.
 
 ## Windows
 

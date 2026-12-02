@@ -4,46 +4,52 @@
 	import * as Item from "#lib/components/ui/item/index.ts";
 	import { Spinner } from "#lib/components/ui/spinner/index.ts";
 	import { type PlainMessageKey, t } from "#lib/i18n/index.ts";
-	import { selectNotificationMode } from "#lib/push/delivery.svelte.ts";
+	import { selectDelivery } from "#lib/push/delivery.svelte.ts";
+	import { fastModeOptions } from "#lib/push/index.ts";
 	import { notificationSettings } from "#lib/push/notification-state.svelte.ts";
 	import { RovingFocusState } from "#lib/util/roving-focus-state.svelte.ts";
 	import { cn } from "#lib/util/utils.ts";
-	import type { NotificationMode } from "#lib/push/types.ts";
+	import type { DeliveryOption } from "#lib/push/types.ts";
 	import PushAddonAlert from "./PushAddonAlert.svelte";
+	import RelayConsentSheet from "./RelayConsentSheet.svelte";
 
-	const modeKeys = {
-		fast: {
-			title: "settings.notifications.mode.fast.title",
-			description: "settings.notifications.mode.fast.description",
-		},
-		slow: {
-			title: "settings.notifications.mode.slow.title",
-			description: "settings.notifications.mode.slow.description",
-		},
-	} as const satisfies Record<
-		NotificationMode,
-		Record<"title" | "description", PlainMessageKey>
-	>;
+	const descriptionKeys = {
+		addon: "settings.notifications.mode.addon.description",
+		relay: "settings.notifications.mode.relay.description",
+		slow: "settings.notifications.mode.slow.description",
+	} as const satisfies Record<DeliveryOption, PlainMessageKey>;
 
-	const modes: { mode: NotificationMode; recommended: boolean }[] = [
-		{ mode: "fast", recommended: true },
-		{ mode: "slow", recommended: false },
-	];
+	const options = $derived<DeliveryOption[]>([
+		...fastModeOptions().filter((source) =>
+			source === "addon"
+				? notificationSettings.playServices !== false
+				: notificationSettings.pushServer !== null,
+		),
+		"slow",
+	]);
+
+	const titles = $derived<Record<DeliveryOption, string>>({
+		addon: t("settings.notifications.mode.addon.title"),
+		relay: t("settings.notifications.mode.relay.title", {
+			host: notificationSettings.pushServer?.host ?? "",
+		}),
+		slow: t("settings.notifications.mode.slow.title"),
+	});
 
 	const roving = new RovingFocusState({
-		keys: () => modes.map(({ mode }) => mode),
+		keys: () => options,
 		orientation: "vertical",
 		wrap: "loop",
-		restingKey: () => notificationSettings.mode,
+		restingKey: () => notificationSettings.delivery,
 	});
 
 	const locked = $derived(
 		notificationSettings.busy || !notificationSettings.enabled,
 	);
 
-	function focusSelectedMode(event: Event): void {
+	function focusSelectedOption(event: Event): void {
 		event.preventDefault();
-		void roving.focus({ key: notificationSettings.mode });
+		void roving.focus();
 	}
 </script>
 
@@ -54,10 +60,9 @@
 	class="flex w-full flex-col overflow-hidden rounded-2xl border border-border transition-opacity data-disabled:opacity-60"
 	{@attach roving.container}
 >
-	{#each modes as { mode, recommended } (mode)}
-		{@const enabling =
-			mode === "fast" && notificationSettings.phase === "enablingFast"}
-		{@const selected = notificationSettings.mode === mode}
+	{#each options as option (option)}
+		{@const enabling = notificationSettings.enabling === option}
+		{@const selected = notificationSettings.delivery === option}
 		<button
 			type="button"
 			role="option"
@@ -69,14 +74,14 @@
 				"items-start rounded-none border-0 text-left -outline-offset-2 not-first:border-t not-first:border-border first:rounded-t-[inherit] last:rounded-b-[inherit]",
 			)}
 			onclick={() => {
-				if (!locked) void selectNotificationMode(mode);
+				if (!locked) void selectDelivery(option);
 			}}
-			{@attach roving.item(mode)}
+			{@attach roving.item(option)}
 		>
 			<Item.Content>
 				<Item.Title>
-					{t(modeKeys[mode].title)}
-					{#if recommended}
+					{titles[option]}
+					{#if option === "addon"}
 						<Badge
 							variant="secondary"
 							class="font-normal text-primary"
@@ -86,7 +91,7 @@
 					{/if}
 				</Item.Title>
 				<Item.Description class="line-clamp-none text-wrap">
-					{t(modeKeys[mode].description)}
+					{t(descriptionKeys[option])}
 				</Item.Description>
 			</Item.Content>
 			<Item.Actions class="self-start pt-0.5">
@@ -99,4 +104,5 @@
 		</button>
 	{/each}
 </div>
-<PushAddonAlert onCloseAutoFocus={focusSelectedMode} />
+<PushAddonAlert onCloseAutoFocus={focusSelectedOption} />
+<RelayConsentSheet onCloseAutoFocus={focusSelectedOption} />

@@ -4,6 +4,44 @@ export const notificationModeSchema = z.enum(["slow", "fast"]);
 
 export type NotificationMode = z.infer<typeof notificationModeSchema>;
 
+export const fastSourceSchema = z.enum(["addon", "relay"]);
+
+export type FastSource = z.infer<typeof fastSourceSchema>;
+
+export type DeliveryOption = FastSource | "slow";
+
+export const pushServerSchema = z.object({
+	host: z.string().min(1),
+	privacyPolicy: z.string().min(1),
+});
+
+export type PushServer = z.infer<typeof pushServerSchema>;
+
+export const relayBreakSchema = z.enum([
+	"endpoint-changed",
+	"unregistered",
+	"distributor-gone",
+	"relay-key-changed",
+	"account-changed",
+	"record-gone",
+	"credential-rejected",
+]);
+
+export type RelayBreak = z.infer<typeof relayBreakSchema>;
+
+export const relayStopSchema = z.enum(["unverified", "outdated", "alarm"]);
+
+export type RelayStop = z.infer<typeof relayStopSchema>;
+
+export const relayStatusSchema = z.object({
+	paired: z.boolean(),
+	broken: relayBreakSchema.nullable(),
+	stopped: relayStopSchema.nullable().default(null),
+	alarmRaisedAt: z.number().int().nullable().default(null),
+});
+
+export type RelayStatus = z.infer<typeof relayStatusSchema>;
+
 export const pushCategorySchema = z.object({
 	category: z.enum(["messages", "taps"]),
 	enabled: z.boolean(),
@@ -69,6 +107,26 @@ export const pushErrorSchema = z.object({
 		"tokenFailed",
 		"deleteFailed",
 		"malformedToken",
+		"fastUnconfigured",
+		"relayNoDistributor",
+		"relayDistributorUnavailable",
+		"relayActionRequired",
+		"relayVapidRequired",
+		"relayNetwork",
+		"relayRegistrationFailed",
+		"relayTimedOut",
+		"relayCancelled",
+		"relaySetupLost",
+		"relayUnpaired",
+		"relayRegisterFailed",
+		"relayAccountChanged",
+		"relayServerUnavailable",
+		"relayServerUnverified",
+		"relayServerOutdated",
+		"relayServerRefused",
+		"relayDestinationRejected",
+		"relayDestinationFull",
+		"relayEnrollmentExists",
 		"failed",
 	]),
 	detail: z.string().nullish(),

@@ -13,6 +13,16 @@ const NOTIFICATIONS_ALLOWED: NativeOverrides = {
 	push_notification_permission: { answer: GRANTED },
 	push_request_notification_permission: { answer: GRANTED },
 };
+const ADDON_SOURCE: NativeOverrides = { push_fast_source: { answer: "addon" } };
+const ANDROID_SOURCES: NativeOverrides = {
+	push_play_services: { answer: true },
+	push_server: {
+		answer: {
+			host: "push.opengrind.org",
+			privacyPolicy: "https://opengrind.org/privacy#push-opengrind-org",
+		},
+	},
+};
 const LIVE_TOAST = `${SHOWN_TOAST}:not([data-removed="true"])`;
 const STAGE_PROGRESS = `${LIVE_TOAST} [data-slot="progress"]`;
 const TAPPABLE_TOAST = `${LIVE_TOAST} [role="button"]`;
@@ -184,7 +194,12 @@ export const addonUpdateSettings: Scene = {
 export const fdroidAddonAlert: Scene = {
 	platform: "phone",
 	demo: { updates: true },
-	native: { ...FDROID_MANAGED, ...NOTIFICATIONS_ALLOWED },
+	native: {
+		...FDROID_MANAGED,
+		...NOTIFICATIONS_ALLOWED,
+		...ANDROID_SOURCES,
+		...ADDON_SOURCE,
+	},
 	views: [
 		{
 			id: "settings/notifications/fdroid-addon",
@@ -192,7 +207,9 @@ export const fdroidAddonAlert: Scene = {
 			drive: async (page) => {
 				await openNotifications(page);
 				await enableNotifications(page);
-				await press(page.getByRole("radio", { name: "Fast Mode" }));
+				await press(
+					page.getByRole("option", { name: "FCM service add-on" }),
+				);
 				await page.locator(ALERT).waitFor();
 			},
 		},
@@ -249,6 +266,7 @@ export const pushFailures: Scene = {
 					page,
 					overrides: {
 						...NOTIFICATIONS_ALLOWED,
+						...ADDON_SOURCE,
 						push_mode: { answer: "fast" },
 						push_token: { reject: PUSH_FAILED },
 						push_set_mode: { reject: PUSH_FAILED },
@@ -269,7 +287,7 @@ export const pushFailures: Scene = {
 export const fastModeFailure: Scene = {
 	platform: "phone",
 	demo: { updates: true },
-	native: NOTIFICATIONS_ALLOWED,
+	native: { ...NOTIFICATIONS_ALLOWED, ...ANDROID_SOURCES },
 	views: [
 		{
 			id: "settings/notifications/fast-mode-failed",
@@ -281,6 +299,7 @@ export const fastModeFailure: Scene = {
 				await overrideNative({
 					page,
 					overrides: {
+						...ADDON_SOURCE,
 						updater_installed_version: { answer: "1.0.0" },
 						push_addon_ready: { reject: PUSH_FAILED },
 					},
@@ -288,7 +307,11 @@ export const fastModeFailure: Scene = {
 				await waitForNewToast({
 					page,
 					action: () =>
-						press(page.getByRole("radio", { name: "Fast Mode" })),
+						press(
+							page.getByRole("option", {
+								name: "FCM service add-on",
+							}),
+						),
 				});
 				await holdToast(page);
 			},

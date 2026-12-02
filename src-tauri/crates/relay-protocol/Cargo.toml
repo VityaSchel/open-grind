@@ -1,0 +1,16 @@
+[package]
+name = "relay-protocol"
+version = "0.1.0"
+description = "Open Grind push relay protocol"
+authors = ["Open Grind Governance (https://opengrind.org/governance)"]
+homepage = "https://opengrind.org"
+repository = "https://git.opengrind.org/open-grind/open-grind"
+license = "MIT"
+publish = false
+edition = "2021"
+
+[dependencies]
+base64 = "0.22"
+boring2 = "4.15.11"
+serde_json = "1"
+zeroize = "1"

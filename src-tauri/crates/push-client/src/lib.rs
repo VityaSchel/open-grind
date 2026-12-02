@@ -1,0 +1,29 @@
+#[cfg(all(feature = "e2e-root", not(debug_assertions)))]
+compile_error!("e2e-root is for debug e2e builds only");
+
+mod attestation;
+mod client;
+mod config;
+mod error;
+mod keys;
+#[cfg(test)]
+mod test_support;
+mod transport;
+#[cfg(test)]
+mod trust_scan;
+mod wire;
+
+pub use client::PushClient;
+pub use config::{
+	Anchors, ConfigError, CustomAnchors, OfficialAnchors, ServerConfig,
+};
+pub use error::{
+	Claim, Conflict, GateFailure, PushError, RequestFault, Transient,
+	VerificationFailure,
+};
+pub use keys::{ServerKeys, VapidKey};
+pub use relay_protocol::Credential;
+pub use wire::{
+	Confirm, Confirmation, Destination, Record, Registration, Subscription,
+	Update,
+};

@@ -474,7 +474,9 @@ describe("callMethod", () => {
 	it("resolves the unit response of a command that returns nothing", async () => {
 		invokeMock.mockResolvedValueOnce(null);
 
-		await expect(callMethod("sign_out")).resolves.toBeNull();
+		await expect(
+			callMethod("set_app_active", { active: true }),
+		).resolves.toBeNull();
 	});
 
 	it("rejects a response that does not match the declared schema", async () => {

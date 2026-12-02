@@ -25,6 +25,8 @@ use serde::{Deserialize, Serialize};
 use tauri::AppHandle;
 
 use crate::error::AppError;
+use crate::push_server::{links, PushServerLinks, PUSH_SERVER};
+use crate::state::AppState;
 
 const MINT_ATTEMPTS: usize = 3;
 const MINT_RETRY: Duration = Duration::from_secs(2);
@@ -91,6 +93,75 @@ impl PushMode {
 			.unwrap()
 			.to_owned()
 	}
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "lowercase")]
+pub enum FastSource {
+	Addon,
+	Relay,
+}
+
+#[cfg(test)]
+impl FastSource {
+	pub const ALL: [Self; 2] = [Self::Addon, Self::Relay];
+
+	pub fn wire(self) -> String {
+		serde_json::to_value(self)
+			.unwrap()
+			.as_str()
+			.unwrap()
+			.to_owned()
+	}
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "kebab-case")]
+pub enum RelayBreak {
+	EndpointChanged,
+	Unregistered,
+	DistributorGone,
+	RelayKeyChanged,
+	AccountChanged,
+	RecordGone,
+	CredentialRejected,
+}
+
+#[cfg(test)]
+impl RelayBreak {
+	pub const ALL: [Self; 7] = [
+		Self::EndpointChanged,
+		Self::Unregistered,
+		Self::DistributorGone,
+		Self::RelayKeyChanged,
+		Self::AccountChanged,
+		Self::RecordGone,
+		Self::CredentialRejected,
+	];
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "kebab-case")]
+pub enum RelayStop {
+	Unverified,
+	Outdated,
+	Alarm,
+}
+
+#[cfg(test)]
+impl RelayStop {
+	pub const ALL: [Self; 3] = [Self::Unverified, Self::Outdated, Self::Alarm];
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct RelayStatus {
+	pub paired: bool,
+	pub broken: Option<RelayBreak>,
+	#[serde(default)]
+	pub stopped: Option<RelayStop>,
+	#[serde(default)]
+	pub alarm_raised_at: Option<i64>,
 }
 
 #[derive(Debug, Clone, Serialize)]
@@ -180,6 +251,79 @@ pub async fn push_set_mode(
 }
 
 #[tauri::command]
+pub async fn push_fast_source(
+	app: AppHandle,
+) -> Result<Option<FastSource>, AppError> {
+	Ok(backend::fast_source(&app).await?)
+}
+
+#[tauri::command]
+pub async fn push_set_fast_source(
+	app: AppHandle,
+	source: FastSource,
+) -> Result<(), AppError> {
+	Ok(backend::set_fast_source(&app, source).await?)
+}
+
+#[tauri::command]
+pub async fn push_play_services(app: AppHandle) -> Result<bool, AppError> {
+	Ok(backend::play_services(&app).await?)
+}
+
+#[tauri::command]
+pub fn push_server() -> PushServerLinks {
+	links(&PUSH_SERVER)
+}
+
+#[tauri::command]
+pub async fn push_relay_enable(
+	app: AppHandle,
+	state: tauri::State<'_, AppState>,
+) -> Result<(), AppError> {
+	let profile_id = signed_in_profile(state.client()?)?;
+	Ok(backend::relay_enable(&app, profile_id).await?)
+}
+
+#[tauri::command]
+pub async fn push_relay_register(app: AppHandle) -> Result<(), AppError> {
+	Ok(backend::relay_register(&app).await?)
+}
+
+#[tauri::command]
+pub async fn push_relay_unregister(app: AppHandle) -> Result<(), AppError> {
+	Ok(backend::relay_unregister(&app).await?)
+}
+
+#[tauri::command]
+pub async fn push_relay_cancel(app: AppHandle) -> Result<(), AppError> {
+	Ok(backend::relay_cancel(&app).await?)
+}
+
+#[tauri::command]
+pub async fn push_relay_forget(app: AppHandle) -> Result<(), AppError> {
+	Ok(backend::relay_forget(&app).await?)
+}
+
+#[tauri::command]
+pub async fn push_relay_drop_orphans(app: AppHandle) -> Result<(), AppError> {
+	Ok(backend::relay_drop_orphans(&app).await?)
+}
+
+#[tauri::command]
+pub async fn push_relay_status(
+	app: AppHandle,
+) -> Result<RelayStatus, AppError> {
+	Ok(backend::relay_status(&app).await?)
+}
+
+#[tauri::command]
+pub async fn push_relay_maintain(
+	app: AppHandle,
+) -> Result<RelayStatus, AppError> {
+	Ok(backend::relay_maintain(&app).await?)
+}
+
+#[tauri::command]
 pub async fn push_categories(
 	app: AppHandle,
 ) -> Result<Vec<PushCategory>, AppError> {
@@ -243,6 +387,18 @@ pub fn push_watch(
 	on_event: tauri::ipc::Channel<PushSignal>,
 ) -> Result<(), AppError> {
 	Ok(backend::watch(&app, on_event)?)
+}
+
+fn signed_in_profile(
+	client: &grindr::GrindrClient,
+) -> Result<String, AppError> {
+	let profile_id = client
+		.session_receiver()
+		.borrow()
+		.as_ref()
+		.and_then(|session| session.credentials.profile_id.clone())
+		.filter(|profile_id| !profile_id.is_empty());
+	profile_id.ok_or(AppError::NotSignedIn)
 }
 
 fn split_token(token: String) -> Result<PushToken, PushError> {
@@ -322,6 +478,83 @@ mod tests {
 				"{wire:?} was accepted as a mode"
 			);
 		}
+	}
+
+	#[test]
+	fn every_fast_source_survives_the_trip_to_the_frontend_and_back() {
+		for (source, wire) in
+			[(FastSource::Addon, "addon"), (FastSource::Relay, "relay")]
+		{
+			assert_eq!(serde_json::to_value(source).unwrap(), wire);
+			assert_eq!(decoded::<FastSource>(wire), source);
+		}
+	}
+
+	#[test]
+	fn a_fast_source_open_grind_does_not_know_is_refused_rather_than_guessed() {
+		for wire in ["", "fcm", "Addon", "RELAY", "unifiedpush"] {
+			assert!(
+				serde_json::from_value::<FastSource>(serde_json::json!(wire))
+					.is_err(),
+				"{wire:?} was accepted as a fast source"
+			);
+		}
+	}
+
+	#[test]
+	fn the_relay_answers_decode_whole() {
+		assert_eq!(
+			serde_json::from_value::<RelayStatus>(
+				serde_json::json!({ "paired": true, "broken": null })
+			)
+			.unwrap(),
+			RelayStatus {
+				paired: true,
+				broken: None,
+				stopped: None,
+				alarm_raised_at: None,
+			}
+		);
+		for (wire, stopped) in [
+			("unverified", RelayStop::Unverified),
+			("outdated", RelayStop::Outdated),
+			("alarm", RelayStop::Alarm),
+		] {
+			assert_eq!(
+				serde_json::from_value::<RelayStatus>(serde_json::json!({
+					"paired": false,
+					"broken": "endpoint-changed",
+					"stopped": wire,
+					"alarmRaisedAt": 1_793_000_000,
+				}))
+				.unwrap(),
+				RelayStatus {
+					paired: false,
+					broken: Some(RelayBreak::EndpointChanged),
+					stopped: Some(stopped),
+					alarm_raised_at: Some(1_793_000_000),
+				}
+			);
+		}
+	}
+
+	#[test]
+	fn the_frontend_reads_the_alarm_time_by_its_camel_case_name() {
+		let status = RelayStatus {
+			paired: false,
+			broken: None,
+			stopped: None,
+			alarm_raised_at: Some(1_793_000_000),
+		};
+		assert_eq!(
+			serde_json::to_value(status).unwrap(),
+			serde_json::json!({
+				"paired": false,
+				"broken": null,
+				"stopped": null,
+				"alarmRaisedAt": 1_793_000_000,
+			})
+		);
 	}
 
 	#[test]

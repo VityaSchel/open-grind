@@ -35,6 +35,9 @@ describe("signOutIfSessionLost", () => {
 
 		expect(callMethodMock).toHaveBeenCalledWith("current_session");
 		expect(signOutMock).toHaveBeenCalledOnce();
+		expect(signOutMock).toHaveBeenCalledWith({
+			endedSessionOf: { profileId: null },
+		});
 	});
 
 	it("leaves an account switch to finish its own sign-out", async () => {

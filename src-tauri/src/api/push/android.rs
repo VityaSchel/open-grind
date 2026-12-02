@@ -3,8 +3,8 @@ use tauri::plugin::{Builder, PluginHandle, TauriPlugin};
 use tauri::{AppHandle, Manager, Wry};
 
 use super::{
-	Announcement, NotificationPermission, PushCategory, PushError, PushMode,
-	PushSignal,
+	Announcement, FastSource, NotificationPermission, PushCategory, PushError,
+	PushMode, PushSignal, RelayStatus,
 };
 use crate::plugin_rejection::classify;
 
@@ -88,6 +88,27 @@ struct DeeplinkPendingResponse {
 	pending: bool,
 }
 
+#[derive(Serialize)]
+struct SourceRequest {
+	source: FastSource,
+}
+
+#[derive(Deserialize)]
+struct SourceResponse {
+	source: Option<FastSource>,
+}
+
+#[derive(Serialize)]
+#[serde(rename_all = "camelCase")]
+struct EnableRelayRequest {
+	profile_id: String,
+}
+
+#[derive(Deserialize)]
+struct AvailableResponse {
+	available: bool,
+}
+
 pub async fn addon_ready(app: &AppHandle) -> Result<(), PushError> {
 	run(app, "addonReady", ()).await
 }
@@ -158,6 +179,62 @@ pub async fn set_mode(
 	mode: PushMode,
 ) -> Result<(), PushError> {
 	run(app, "setMode", ModePayload { mode }).await
+}
+
+pub async fn fast_source(
+	app: &AppHandle,
+) -> Result<Option<FastSource>, PushError> {
+	call::<SourceResponse>(app, "fastSource", ())
+		.await
+		.map(|response| response.source)
+}
+
+pub async fn set_fast_source(
+	app: &AppHandle,
+	source: FastSource,
+) -> Result<(), PushError> {
+	run(app, "setFastSource", SourceRequest { source }).await
+}
+
+pub async fn play_services(app: &AppHandle) -> Result<bool, PushError> {
+	call::<AvailableResponse>(app, "playServicesAvailable", ())
+		.await
+		.map(|response| response.available)
+}
+
+pub async fn relay_enable(
+	app: &AppHandle,
+	profile_id: String,
+) -> Result<(), PushError> {
+	run(app, "enableRelay", EnableRelayRequest { profile_id }).await
+}
+
+pub async fn relay_register(app: &AppHandle) -> Result<(), PushError> {
+	run(app, "registerRelay", ()).await
+}
+
+pub async fn relay_unregister(app: &AppHandle) -> Result<(), PushError> {
+	run(app, "unregisterRelay", ()).await
+}
+
+pub async fn relay_cancel(app: &AppHandle) -> Result<(), PushError> {
+	run(app, "cancelRelay", ()).await
+}
+
+pub async fn relay_forget(app: &AppHandle) -> Result<(), PushError> {
+	run(app, "forgetRelay", ()).await
+}
+
+pub async fn relay_drop_orphans(app: &AppHandle) -> Result<(), PushError> {
+	run(app, "dropOrphans", ()).await
+}
+
+pub async fn relay_status(app: &AppHandle) -> Result<RelayStatus, PushError> {
+	call(app, "relayStatus", ()).await
+}
+
+pub async fn relay_maintain(app: &AppHandle) -> Result<RelayStatus, PushError> {
+	call(app, "maintainRelay", ()).await
 }
 
 pub async fn categories(

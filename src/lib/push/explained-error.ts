@@ -19,6 +19,37 @@ const reasons = (addon: string): Record<PushErrorReason, string | null> => ({
 	tokenFailed: "Firebase couldn't register this device.",
 	deleteFailed: "Firebase couldn't unregister this device.",
 	malformedToken: "Firebase returned an unusable registration.",
+	fastUnconfigured: "Fast Mode has no delivery method set up yet.",
+	relayNoDistributor: "No UnifiedPush distributor app is installed.",
+	relayDistributorUnavailable:
+		"No UnifiedPush distributor app was chosen, or the chosen one is gone.",
+	relayActionRequired:
+		"The UnifiedPush distributor app needs you to finish its own setup first.",
+	relayVapidRequired:
+		"The UnifiedPush distributor app refused the registration because it requires VAPID.",
+	relayNetwork:
+		"The UnifiedPush distributor app couldn't reach its server. Check your connection.",
+	relayRegistrationFailed:
+		"The UnifiedPush distributor app couldn't register Open Grind.",
+	relayTimedOut: "The UnifiedPush distributor app didn't answer in time.",
+	relayCancelled: "The push server setup was canceled.",
+	relaySetupLost:
+		"The UnifiedPush distributor app dropped the push server setup before it finished.",
+	relayUnpaired: "No push server is set up for this account.",
+	relayRegisterFailed:
+		"Grindr didn't accept the push server's token. Try again later.",
+	relayAccountChanged:
+		"The push server was set up for another Grindr account.",
+	relayServerUnavailable: "Open Grind’s server isn’t answering.",
+	relayServerUnverified: "Open Grind’s server failed its security check.",
+	relayServerOutdated:
+		"Open Grind’s server runs software this version of Open Grind doesn’t trust yet.",
+	relayServerRefused: "Open Grind’s server refused the setup.",
+	relayDestinationRejected:
+		"Open Grind’s server can’t deliver to the UnifiedPush app.",
+	relayDestinationFull:
+		"Too many setups already use this UnifiedPush address.",
+	relayEnrollmentExists: "Open Grind’s server already has this setup.",
 	failed: null,
 });
 

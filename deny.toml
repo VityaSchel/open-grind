@@ -48,6 +48,7 @@ allow = [
 # Upstream duplicates (six windows-sys, four rand) are not ours to collapse.
 multiple-versions = "warn"
 wildcards = "deny"
+allow-wildcard-paths = true
 
 [sources]
 unknown-registry = "deny"
