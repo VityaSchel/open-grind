@@ -22,7 +22,7 @@ fn answered_later(
 }
 
 fn changes_only_the_counter(status: PairingStatus) {
-	let mut pairing = paired_pairing();
+	let mut pairing = paired_pairing(HelperServer::Official);
 	pairing.status = status.clone();
 	let mut expected = pairing.clone();
 	expected
@@ -41,7 +41,7 @@ fn changes_only_the_counter(status: PairingStatus) {
 }
 
 fn is_refused_and_changes_nothing(status: PairingStatus) {
-	let mut pairing = paired_pairing();
+	let mut pairing = paired_pairing(HelperServer::Official);
 	pairing.status = status;
 	let before = pairing.clone();
 	assert_eq!(
@@ -84,7 +84,7 @@ fn later_while_outdated_leaves_it_stopped() {
 
 #[test]
 fn later_once_unpaired_opens_under_no_key() {
-	let mut pairing = paired_pairing();
+	let mut pairing = paired_pairing(HelperServer::Official);
 	let channel = current(&pairing);
 	receive(
 		&mut pairing,
@@ -101,7 +101,7 @@ fn later_once_unpaired_opens_under_no_key() {
 
 #[test]
 fn later_during_a_first_pairing_is_unexpected() {
-	let mut pairing = started();
+	let mut pairing = started(HelperServer::Official);
 	let channel = pending(&pairing);
 	let before = pairing.clone();
 	assert_eq!(
@@ -113,7 +113,7 @@ fn later_during_a_first_pairing_is_unexpected() {
 
 #[test]
 fn later_under_the_key_of_a_replacement_still_pending_is_unexpected() {
-	let mut pairing = paired_pairing();
+	let mut pairing = paired_pairing(HelperServer::Official);
 	tried_at(&mut pairing, NOW);
 	pairing.pair_again(HelperServer::Official, None).unwrap();
 	let new = pending(&pairing);
@@ -134,7 +134,7 @@ fn later_under_the_key_of_a_replacement_still_pending_is_unexpected() {
 #[test]
 fn later_while_renewing_keeps_the_tries_and_the_wait_and_clears_the_unanswered()
 {
-	let mut pairing = paired_pairing();
+	let mut pairing = paired_pairing(HelperServer::Official);
 	tried_at(&mut pairing, NOW);
 	assert_eq!(
 		answered_later(&mut pairing, 2, None, NOW + 10),
@@ -217,7 +217,7 @@ fn a_later_after_the_clock_was_set_back_only_waits_for_the_retry_delay() {
 
 #[test]
 fn ten_later_answers_in_a_row_end_at_four_hours_between_tries() {
-	let mut pairing = paired_pairing();
+	let mut pairing = paired_pairing(HelperServer::Official);
 	let mut now = NOW;
 	let mut waits = Vec::new();
 	for counter in 2..12 {
@@ -242,7 +242,7 @@ fn ten_later_answers_in_a_row_end_at_four_hours_between_tries() {
 
 #[test]
 fn a_later_between_unanswered_renewals_counts_none_of_them_toward_the_day() {
-	let mut pairing = paired_pairing();
+	let mut pairing = paired_pairing(HelperServer::Official);
 	tried_at(&mut pairing, NOW);
 	tried_at(&mut pairing, NOW + 15 * MINUTE);
 	answered_later(&mut pairing, 2, None, NOW + 20 * MINUTE).unwrap();
@@ -259,7 +259,7 @@ fn a_later_between_unanswered_renewals_counts_none_of_them_toward_the_day() {
 
 #[test]
 fn one_unanswered_renewal_on_each_side_of_a_later_is_not_two() {
-	let mut pairing = paired_pairing();
+	let mut pairing = paired_pairing(HelperServer::Official);
 	tried_at(&mut pairing, NOW);
 	answered_later(&mut pairing, 2, None, NOW + 10).unwrap();
 	let since = NOW + HOUR;
@@ -272,7 +272,7 @@ fn one_unanswered_renewal_on_each_side_of_a_later_is_not_two() {
 #[test]
 fn a_week_of_later_answers_never_asks_to_pair_again() {
 	for retry_after in [None, Some(1), Some(HOUR)] {
-		let mut pairing = paired_pairing();
+		let mut pairing = paired_pairing(HelperServer::Official);
 		let mut counter = 1;
 		let mut tries = 0;
 		for check in 0..7 * 24 * 4 {
@@ -301,7 +301,7 @@ fn a_week_of_later_answers_never_asks_to_pair_again() {
 
 #[test]
 fn later_under_a_wrong_key_or_for_another_account_is_refused() {
-	let mut pairing = paired_pairing();
+	let mut pairing = paired_pairing(HelperServer::Official);
 	tried_at(&mut pairing, NOW);
 	let (key, account) = current(&pairing);
 	let before = pairing.clone();
@@ -320,7 +320,7 @@ fn later_under_a_wrong_key_or_for_another_account_is_refused() {
 
 #[test]
 fn later_under_a_used_or_older_counter_is_refused() {
-	let mut pairing = paired_pairing();
+	let mut pairing = paired_pairing(HelperServer::Official);
 	tried_at(&mut pairing, NOW);
 	let before = pairing.clone();
 	assert_eq!(
@@ -348,7 +348,7 @@ fn later_under_a_used_or_older_counter_is_refused() {
 
 #[test]
 fn a_refusal_after_later_still_asks_to_pair_again() {
-	let mut pairing = paired_pairing();
+	let mut pairing = paired_pairing(HelperServer::Official);
 	let channel = current(&pairing);
 	tried_at(&mut pairing, NOW);
 	answered_later(&mut pairing, 2, None, NOW).unwrap();
@@ -365,7 +365,7 @@ fn a_refusal_after_later_still_asks_to_pair_again() {
 
 #[test]
 fn a_renewal_put_off_comes_back_from_storage_as_it_was() {
-	let mut pairing = paired_pairing();
+	let mut pairing = paired_pairing(HelperServer::Official);
 	tried_at(&mut pairing, NOW);
 	answered_later(&mut pairing, 2, Some(HOUR), NOW).unwrap();
 	assert_eq!(

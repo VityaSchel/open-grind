@@ -1,4 +1,4 @@
-use relay_protocol::{Credential, Enrollment, Stop};
+use relay_protocol::{Credential, Edit, Enrollment, Stop, Store};
 use serde_json::{json, Value};
 
 use super::{
@@ -15,14 +15,28 @@ use crate::link::{read_link, Route, SealedLink};
 use crate::seal::Nonce;
 use crate::server::HelperServer;
 use crate::test_support::{
-	answer_link, answer_members, opened_request, raw_answer_link, relay_key,
-	Step, TestRelay, APP_KEY, FCM_TOKEN, P256DH,
+	answer_link, answer_members, custom_server, opened_request,
+	raw_answer_link, relay_key, Step, TestRelay, APP_KEY, FCM_TOKEN, P256DH,
 };
 
 const PROFILE: &str = "1234";
 const NOW: i64 = 1_795_000_000;
 
 type Helper = (PairingKey, AccountTag);
+
+fn both_kinds() -> [HelperServer; 2] {
+	[
+		HelperServer::Official,
+		HelperServer::Custom(custom_server()),
+	]
+}
+
+fn kinds_stopped_by(stop: Stop) -> Vec<HelperServer> {
+	match stop {
+		Stop::Outdated => vec![HelperServer::Official],
+		Stop::Unverified | Stop::Damaged => both_kinds().to_vec(),
+	}
+}
 
 fn helper_side(link: &SealedLink) -> Helper {
 	let key = read_link(link.as_str()).unwrap().carried_key.unwrap();
@@ -40,11 +54,12 @@ fn only_link(effects: &[Effect]) -> &SealedLink {
 	}
 }
 
-fn turned_on(relay: &TestRelay) -> (HelperLedger, Helper) {
+fn turned_on(
+	relay: &TestRelay,
+	server: HelperServer,
+) -> (HelperLedger, Helper) {
 	let mut ledger = HelperLedger::new();
-	let effects = ledger
-		.turn_on(HelperServer::Official, None, &relay.kill_switch())
-		.unwrap();
+	let effects = ledger.turn_on(server, None, &relay.kill_switch()).unwrap();
 	let helper = helper_side(only_link(&effects));
 	(ledger, helper)
 }
@@ -90,8 +105,11 @@ fn broken() -> AnswerMessage {
 	})
 }
 
-fn paired_ledger(relay: &TestRelay) -> (HelperLedger, Helper) {
-	let (mut ledger, helper) = turned_on(relay);
+fn paired_ledger(
+	relay: &TestRelay,
+	server: HelperServer,
+) -> (HelperLedger, Helper) {
+	let (mut ledger, helper) = turned_on(relay, server);
 	ledger
 		.receive(
 			&answer(&helper, 1, paired(Some(FCM_TOKEN))),
@@ -130,29 +148,37 @@ fn turning_on_sends_a_pair_link_and_shows_pairing() {
 
 #[test]
 fn a_paired_answer_with_a_token_commits_the_relay_ledger_and_registers_it() {
-	let relay = TestRelay::new();
-	let (mut ledger, helper) = turned_on(&relay);
-	let effects = ledger
-		.receive(
-			&answer(&helper, 1, paired(Some(FCM_TOKEN))),
-			&relay.kill_switch(),
-			PROFILE,
-			NOW,
-		)
-		.unwrap();
-	assert_eq!(effects, [Effect::GrindrToken(TokenChange::Register)]);
-	assert_eq!(ledger.view(), HelperView::Paired);
-	assert_eq!(relay.enrollment(), Some(enrollment()));
-	assert_eq!(relay.fcm_token().as_deref(), Some(FCM_TOKEN));
-	assert_eq!(relay.profile_id().as_deref(), Some(PROFILE));
-	assert_eq!(relay.instance().as_deref(), Some("official"));
-	assert_eq!(relay.relay_key(), Some(relay_key()));
+	for (server, instance) in [
+		(HelperServer::Official, "official"),
+		(
+			HelperServer::Custom(custom_server()),
+			"https://relay.example.org",
+		),
+	] {
+		let relay = TestRelay::new();
+		let (mut ledger, helper) = turned_on(&relay, server);
+		let effects = ledger
+			.receive(
+				&answer(&helper, 1, paired(Some(FCM_TOKEN))),
+				&relay.kill_switch(),
+				PROFILE,
+				NOW,
+			)
+			.unwrap();
+		assert_eq!(effects, [Effect::GrindrToken(TokenChange::Register)]);
+		assert_eq!(ledger.view(), HelperView::Paired, "{instance}");
+		assert_eq!(relay.enrollment(), Some(enrollment()), "{instance}");
+		assert_eq!(relay.fcm_token().as_deref(), Some(FCM_TOKEN));
+		assert_eq!(relay.profile_id().as_deref(), Some(PROFILE));
+		assert_eq!(relay.instance().as_deref(), Some(instance));
+		assert_eq!(relay.relay_key(), Some(relay_key()), "{instance}");
+	}
 }
 
 #[test]
 fn a_paired_answer_without_a_token_waits_for_the_lookup_to_commit() {
 	let relay = TestRelay::new();
-	let (mut ledger, helper) = turned_on(&relay);
+	let (mut ledger, helper) = turned_on(&relay, HelperServer::Official);
 	let effects = ledger
 		.receive(
 			&answer(&helper, 1, paired(None)),
@@ -182,7 +208,7 @@ fn a_paired_answer_without_a_token_waits_for_the_lookup_to_commit() {
 #[test]
 fn an_answer_that_fails_its_checks_changes_nothing() {
 	let relay = TestRelay::new();
-	let (mut ledger, helper) = turned_on(&relay);
+	let (mut ledger, helper) = turned_on(&relay, HelperServer::Official);
 	let stranger = (helper.0.clone(), AccountTag::generate().unwrap());
 	assert_eq!(
 		ledger.receive(
@@ -238,7 +264,7 @@ fn an_answer_that_fails_its_checks_changes_nothing() {
 #[test]
 fn lookups_run_at_most_every_15_minutes_and_a_failed_one_soon_again() {
 	let relay = TestRelay::new();
-	let (mut ledger, _) = paired_ledger(&relay);
+	let (mut ledger, _) = paired_ledger(&relay, HelperServer::Official);
 	assert_eq!(ledger.lookup_due(&relay.ledger, NOW), None);
 	assert_eq!(
 		ledger.lookup_due(&relay.ledger, NOW + LOOKUP_INTERVAL_SECONDS - 1),
@@ -298,7 +324,7 @@ fn lookup_due_at(ledger: &HelperLedger, relay: &TestRelay, now: i64) -> bool {
 #[test]
 fn a_lookup_more_than_an_hour_ahead_is_due() {
 	let relay = TestRelay::new();
-	let (ledger, _) = paired_ledger(&relay);
+	let (ledger, _) = paired_ledger(&relay, HelperServer::Official);
 	for (ahead, due) in [
 		(i64::MIN, true),
 		(-1, true),
@@ -329,7 +355,7 @@ fn a_clock_that_was_ahead_and_is_set_back_delays_no_lookup() {
 		},
 	] {
 		let relay = TestRelay::new();
-		let (mut ledger, _) = paired_ledger(&relay);
+		let (mut ledger, _) = paired_ledger(&relay, HelperServer::Official);
 		let ahead = NOW + 400 * 24 * 60 * 60;
 		ledger
 			.after_lookup(answer.clone(), &relay.kill_switch(), PROFILE, ahead)
@@ -354,7 +380,7 @@ fn a_lookup_waits_a_minute_to_an_hour_for_a_server_that_asks_for_it() {
 		(Some(i64::MAX), 60 * 60),
 	] {
 		let relay = TestRelay::new();
-		let (mut ledger, _) = paired_ledger(&relay);
+		let (mut ledger, _) = paired_ledger(&relay, HelperServer::Official);
 		ledger
 			.after_lookup(
 				LookupAnswer::Transient {
@@ -379,7 +405,7 @@ fn a_lookup_waits_a_minute_to_an_hour_for_a_server_that_asks_for_it() {
 fn a_gone_lookup_sends_renew_and_pair_again_waits_for_a_day_without_an_answer()
 {
 	let relay = TestRelay::new();
-	let (mut ledger, helper) = paired_ledger(&relay);
+	let (mut ledger, helper) = paired_ledger(&relay, HelperServer::Official);
 	let effects = later(&mut ledger, &relay, LookupAnswer::Gone);
 	let renew = only_link(&effects);
 	assert_eq!(renew.route(), Route::Renew);
@@ -411,11 +437,78 @@ fn a_gone_lookup_sends_renew_and_pair_again_waits_for_a_day_without_an_answer()
 }
 
 #[test]
+fn turning_on_over_pair_again_keeps_a_stop_not_yet_told_and_the_new_pairing_ends_stopped(
+) {
+	for stop in [Stop::Unverified, Stop::Outdated] {
+		for server in kinds_stopped_by(stop) {
+			let relay = TestRelay::new();
+			let (mut ledger, _) = paired_ledger(&relay, server.clone());
+			later(&mut ledger, &relay, LookupAnswer::Gone);
+			let first = NOW + LOOKUP_INTERVAL_SECONDS;
+			let a_day_later = first + 25 * 60 * 60;
+			for now in [
+				first + LOOKUP_INTERVAL_SECONDS,
+				first + 2 * LOOKUP_INTERVAL_SECONDS,
+				first + 24 * 60 * 60 - 1,
+				a_day_later,
+			] {
+				assert!(ledger.lookup_due(&relay.ledger, now).is_some());
+				ledger
+					.after_lookup(
+						LookupAnswer::Gone,
+						&relay.kill_switch(),
+						PROFILE,
+						now,
+					)
+					.unwrap();
+			}
+			assert_eq!(
+				ledger.view(),
+				HelperView::PairAgain,
+				"{server:?} {stop:?}"
+			);
+			assert!(relay.paired(), "{server:?} {stop:?}");
+			relay
+				.store()
+				.edit(vec![Edit::PutString {
+					key: "stop".to_owned(),
+					value: stop.wire().to_owned(),
+				}])
+				.unwrap();
+			ledger
+				.turn_on(server.clone(), None, &relay.kill_switch())
+				.unwrap();
+			assert!(!relay.paired(), "{server:?} {stop:?}");
+			assert_eq!(relay.take_stop().unwrap(), Some(stop), "{server:?}");
+			assert_eq!(relay.take_stop().unwrap(), None, "{server:?} {stop:?}");
+			let (notice, view) = match stop {
+				Stop::Outdated => {
+					(Effect::OutdatedNotice, HelperView::Outdated)
+				}
+				Stop::Unverified | Stop::Damaged => {
+					(Effect::StoppedNotice, HelperView::Stopped)
+				}
+			};
+			assert_eq!(
+				ledger.stopped_by(stop, a_day_later),
+				[notice],
+				"{server:?} {stop:?}"
+			);
+			assert!(
+				ledger.stopped_by(stop, a_day_later).is_empty(),
+				"{server:?} {stop:?}"
+			);
+			assert_eq!(ledger.view(), view, "{server:?} {stop:?}");
+		}
+	}
+}
+
+#[test]
 fn a_rejected_lookup_asks_to_pair_again_without_renewing_and_drops_the_token() {
 	for rejection in [LookupAnswer::Rejected, LookupAnswer::CredentialRejected]
 	{
 		let relay = TestRelay::new();
-		let (mut ledger, _) = paired_ledger(&relay);
+		let (mut ledger, _) = paired_ledger(&relay, HelperServer::Official);
 		assert_eq!(
 			later(&mut ledger, &relay, rejection),
 			[Effect::GrindrToken(TokenChange::DeleteOrphans)]
@@ -427,27 +520,39 @@ fn a_rejected_lookup_asks_to_pair_again_without_renewing_and_drops_the_token() {
 
 #[test]
 fn a_failed_security_check_stops_fast_mode_with_the_notice() {
-	let relay = TestRelay::new();
-	let (mut ledger, _) = paired_ledger(&relay);
-	assert_eq!(
-		later(&mut ledger, &relay, LookupAnswer::Verification),
-		[Effect::StoppedNotice]
-	);
-	assert!(relay.phone.steps().contains(&Step::DeleteOrphansPromptly));
-	assert!(!relay.paired());
-	assert_eq!(ledger.view(), HelperView::Stopped);
-	assert_eq!(
-		ledger.lookup_due(&relay.ledger, NOW + 10 * LOOKUP_INTERVAL_SECONDS),
-		None
-	);
-	assert_eq!(relay.orphaned_records(), Default::default());
-	assert_eq!(relay.take_stop().unwrap(), Some(Stop::Unverified));
+	for server in both_kinds() {
+		let relay = TestRelay::new();
+		let (mut ledger, _) = paired_ledger(&relay, server.clone());
+		assert_eq!(
+			later(&mut ledger, &relay, LookupAnswer::Verification),
+			[Effect::StoppedNotice],
+			"{server:?}"
+		);
+		assert!(
+			relay.phone.steps().contains(&Step::DeleteOrphansPromptly),
+			"{server:?}"
+		);
+		assert!(!relay.paired(), "{server:?}");
+		assert_eq!(ledger.view(), HelperView::Stopped, "{server:?}");
+		assert_eq!(
+			ledger
+				.lookup_due(&relay.ledger, NOW + 10 * LOOKUP_INTERVAL_SECONDS),
+			None,
+			"{server:?}"
+		);
+		assert_eq!(relay.orphaned_records(), Default::default(), "{server:?}");
+		assert_eq!(
+			relay.take_stop().unwrap(),
+			Some(Stop::Unverified),
+			"{server:?}"
+		);
+	}
 }
 
 #[test]
 fn an_unapproved_image_stops_fast_mode_with_the_update_notice() {
 	let relay = TestRelay::new();
-	let (mut ledger, helper) = paired_ledger(&relay);
+	let (mut ledger, helper) = paired_ledger(&relay, HelperServer::Official);
 	assert_eq!(
 		later(&mut ledger, &relay, LookupAnswer::Outdated),
 		[Effect::OutdatedNotice]
@@ -481,7 +586,7 @@ fn an_unapproved_image_stops_fast_mode_with_the_update_notice() {
 #[test]
 fn turning_on_after_an_unapproved_image_pairs_anew() {
 	let relay = TestRelay::new();
-	let (mut ledger, helper) = paired_ledger(&relay);
+	let (mut ledger, helper) = paired_ledger(&relay, HelperServer::Official);
 	later(&mut ledger, &relay, LookupAnswer::Outdated);
 	let effects = ledger
 		.turn_on(HelperServer::Official, None, &relay.kill_switch())
@@ -495,28 +600,38 @@ fn turning_on_after_an_unapproved_image_pairs_anew() {
 
 #[test]
 fn a_broken_answer_stops_fast_mode_with_the_notice() {
-	let relay = TestRelay::new();
-	let (mut ledger, helper) = paired_ledger(&relay);
-	assert_eq!(
-		ledger.receive(
-			&answer(&helper, 2, broken()),
-			&relay.kill_switch(),
-			PROFILE,
-			NOW
-		),
-		Ok(vec![Effect::StoppedNotice])
-	);
-	assert!(relay.phone.steps().contains(&Step::DeleteOrphansPromptly));
-	assert_eq!(ledger.view(), HelperView::Stopped);
-	assert!(!relay.paired());
-	assert_eq!(relay.orphaned_records(), Default::default());
-	assert_eq!(relay.take_stop().unwrap(), Some(Stop::Unverified));
+	for server in both_kinds() {
+		let relay = TestRelay::new();
+		let (mut ledger, helper) = paired_ledger(&relay, server.clone());
+		assert_eq!(
+			ledger.receive(
+				&answer(&helper, 2, broken()),
+				&relay.kill_switch(),
+				PROFILE,
+				NOW
+			),
+			Ok(vec![Effect::StoppedNotice]),
+			"{server:?}"
+		);
+		assert!(
+			relay.phone.steps().contains(&Step::DeleteOrphansPromptly),
+			"{server:?}"
+		);
+		assert_eq!(ledger.view(), HelperView::Stopped, "{server:?}");
+		assert!(!relay.paired(), "{server:?}");
+		assert_eq!(relay.orphaned_records(), Default::default(), "{server:?}");
+		assert_eq!(
+			relay.take_stop().unwrap(),
+			Some(Stop::Unverified),
+			"{server:?}"
+		);
+	}
 }
 
 #[test]
 fn a_refused_answer_asks_to_pair_again() {
 	let relay = TestRelay::new();
-	let (mut ledger, helper) = paired_ledger(&relay);
+	let (mut ledger, helper) = paired_ledger(&relay, HelperServer::Official);
 	assert_eq!(
 		ledger.receive(
 			&answer(&helper, 2, AnswerMessage::Refused),
@@ -532,7 +647,7 @@ fn a_refused_answer_asks_to_pair_again() {
 #[test]
 fn an_unpaired_answer_turns_fast_mode_off_and_forgets_the_pairing() {
 	let relay = TestRelay::new();
-	let (mut ledger, helper) = paired_ledger(&relay);
+	let (mut ledger, helper) = paired_ledger(&relay, HelperServer::Official);
 	assert_eq!(
 		ledger.receive(
 			&answer(&helper, 2, AnswerMessage::Unpaired),
@@ -560,7 +675,7 @@ fn an_unpaired_answer_turns_fast_mode_off_and_forgets_the_pairing() {
 #[test]
 fn turning_off_deletes_the_token_unenrolls_and_then_tells_the_helper() {
 	let relay = TestRelay::new();
-	let (mut ledger, helper) = paired_ledger(&relay);
+	let (mut ledger, helper) = paired_ledger(&relay, HelperServer::Official);
 	let effects = ledger.turn_off(&relay.kill_switch()).unwrap();
 	let [Effect::GrindrToken(TokenChange::DeleteOrphans), Effect::Unenroll(unenrolled), Effect::Open(forget)] =
 		effects.as_slice()
@@ -576,30 +691,35 @@ fn turning_off_deletes_the_token_unenrolls_and_then_tells_the_helper() {
 
 #[test]
 fn turning_off_a_stopped_pairing_sends_its_server_nothing() {
-	let relay = TestRelay::new();
-	let (mut ledger, helper) = paired_ledger(&relay);
-	ledger
-		.receive(
-			&answer(&helper, 2, broken()),
-			&relay.kill_switch(),
-			PROFILE,
-			NOW,
-		)
-		.unwrap();
-	let effects = ledger.turn_off(&relay.kill_switch()).unwrap();
-	assert!(!effects
-		.iter()
-		.any(|effect| matches!(effect, Effect::Unenroll(_))));
-	let Some(Effect::Open(forget)) = effects.last() else {
-		panic!("no forget link in {effects:?}");
-	};
-	assert_eq!(forget.route(), Route::Forget);
+	for server in both_kinds() {
+		let relay = TestRelay::new();
+		let (mut ledger, helper) = paired_ledger(&relay, server.clone());
+		ledger
+			.receive(
+				&answer(&helper, 2, broken()),
+				&relay.kill_switch(),
+				PROFILE,
+				NOW,
+			)
+			.unwrap();
+		let effects = ledger.turn_off(&relay.kill_switch()).unwrap();
+		assert!(
+			!effects
+				.iter()
+				.any(|effect| matches!(effect, Effect::Unenroll(_))),
+			"{server:?}"
+		);
+		let Some(Effect::Open(forget)) = effects.last() else {
+			panic!("no forget link in {effects:?}");
+		};
+		assert_eq!(forget.route(), Route::Forget, "{server:?}");
+	}
 }
 
 #[test]
 fn pairing_again_deletes_the_old_token_before_the_new_pair_link() {
 	let relay = TestRelay::new();
-	let (mut ledger, helper) = paired_ledger(&relay);
+	let (mut ledger, helper) = paired_ledger(&relay, HelperServer::Official);
 	ledger
 		.receive(
 			&answer(&helper, 2, AnswerMessage::Refused),
@@ -626,10 +746,10 @@ fn pairing_again_deletes_the_old_token_before_the_new_pair_link() {
 fn canceling_a_first_pairing_turns_fast_mode_off_and_a_replacement_keeps_the_pairing(
 ) {
 	let relay = TestRelay::new();
-	let (mut first, _) = turned_on(&relay);
+	let (mut first, _) = turned_on(&relay, HelperServer::Official);
 	first.cancel();
 	assert_eq!(first, HelperLedger::new());
-	let (mut ledger, _) = paired_ledger(&relay);
+	let (mut ledger, _) = paired_ledger(&relay, HelperServer::Official);
 	ledger
 		.turn_on(HelperServer::Official, None, &relay.kill_switch())
 		.unwrap();
@@ -642,7 +762,7 @@ fn canceling_a_first_pairing_turns_fast_mode_off_and_a_replacement_keeps_the_pai
 #[test]
 fn a_lookup_token_that_changed_goes_to_the_registrar() {
 	let relay = TestRelay::new();
-	let (mut ledger, _) = paired_ledger(&relay);
+	let (mut ledger, _) = paired_ledger(&relay, HelperServer::Official);
 	assert_eq!(
 		later(
 			&mut ledger,
@@ -668,7 +788,7 @@ fn a_lookup_token_that_changed_goes_to_the_registrar() {
 #[test]
 fn the_ledger_comes_back_from_storage_as_it_was() {
 	let relay = TestRelay::new();
-	let (pairing, helper) = turned_on(&relay);
+	let (pairing, helper) = turned_on(&relay, HelperServer::Official);
 	let mut waiting = pairing.clone();
 	waiting
 		.receive(
@@ -707,7 +827,7 @@ fn the_ledger_comes_back_from_storage_as_it_was() {
 #[test]
 fn a_damaged_stored_ledger_is_refused() {
 	let relay = TestRelay::new();
-	let (ledger, _) = paired_ledger(&relay);
+	let (ledger, _) = paired_ledger(&relay, HelperServer::Official);
 	let stored = String::from_utf8(ledger.to_stored().to_vec()).unwrap();
 	for damaged in [
 		String::new(),
@@ -739,60 +859,66 @@ fn a_damaged_stored_ledger_is_refused() {
 #[test]
 fn a_pairing_stored_as_stopped_by_an_earlier_alarm_reads_as_stopped_by_a_failed_check(
 ) {
-	let relay = TestRelay::new();
-	let (mut ledger, helper) = paired_ledger(&relay);
-	ledger
-		.receive(
-			&answer(&helper, 2, broken()),
-			&relay.kill_switch(),
-			PROFILE,
-			NOW,
-		)
-		.unwrap();
-	let stored = String::from_utf8(ledger.to_stored().to_vec()).unwrap();
-	let alarm =
-		stored.replace("\"cause\":\"verification\"", "\"cause\":\"alarm\"");
-	assert_ne!(alarm, stored);
-	let read = HelperLedger::from_stored(alarm.as_bytes()).unwrap();
-	assert_eq!(read, ledger);
-	assert_eq!(read.view(), HelperView::Stopped);
-	assert_eq!(read.stopped(), Some(Stop::Unverified));
+	for server in both_kinds() {
+		let relay = TestRelay::new();
+		let (mut ledger, helper) = paired_ledger(&relay, server.clone());
+		ledger
+			.receive(
+				&answer(&helper, 2, broken()),
+				&relay.kill_switch(),
+				PROFILE,
+				NOW,
+			)
+			.unwrap();
+		let stored = String::from_utf8(ledger.to_stored().to_vec()).unwrap();
+		let alarm =
+			stored.replace("\"cause\":\"verification\"", "\"cause\":\"alarm\"");
+		assert_ne!(alarm, stored, "{server:?}");
+		let read = HelperLedger::from_stored(alarm.as_bytes()).unwrap();
+		assert_eq!(read, ledger, "{server:?}");
+		assert_eq!(read.view(), HelperView::Stopped, "{server:?}");
+		assert_eq!(read.stopped(), Some(Stop::Unverified), "{server:?}");
+	}
 }
 
 #[test]
 fn a_broken_note_with_the_alarm_cause_of_an_earlier_helper_is_refused_and_changes_nothing(
 ) {
-	let relay = TestRelay::new();
-	let (mut ledger, helper) = paired_ledger(&relay);
-	let mut members = answer_members(&Answer {
-		counter: 2,
-		account: helper.1.clone(),
-		message: broken(),
-	});
-	members.insert("cause".to_owned(), json!("alarm"));
-	let alarm = raw_answer_link(
-		&helper.0,
-		&String::from_utf8(canonical(&Value::Object(members))).unwrap(),
-	);
-	let before = ledger.clone();
-	assert_eq!(
-		ledger.receive(&alarm, &relay.kill_switch(), PROFILE, NOW),
-		Err(PairingError::Link(LinkError::Field(Field::Cause)))
-	);
-	assert_eq!(ledger, before);
-	assert!(relay.paired());
-	assert_eq!(relay.unfinished_stop(), None);
-	assert!(!relay.kill_switch().unfinished());
-	assert_eq!(relay.take_stop().unwrap(), None);
-	assert_eq!(
-		ledger.receive(
-			&answer(&helper, 2, broken()),
-			&relay.kill_switch(),
-			PROFILE,
-			NOW
-		),
-		Ok(vec![Effect::StoppedNotice])
-	);
+	for server in both_kinds() {
+		let relay = TestRelay::new();
+		let (mut ledger, helper) = paired_ledger(&relay, server.clone());
+		let mut members = answer_members(&Answer {
+			counter: 2,
+			account: helper.1.clone(),
+			message: broken(),
+		});
+		members.insert("cause".to_owned(), json!("alarm"));
+		let alarm = raw_answer_link(
+			&helper.0,
+			&String::from_utf8(canonical(&Value::Object(members))).unwrap(),
+		);
+		let before = ledger.clone();
+		assert_eq!(
+			ledger.receive(&alarm, &relay.kill_switch(), PROFILE, NOW),
+			Err(PairingError::Link(LinkError::Field(Field::Cause))),
+			"{server:?}"
+		);
+		assert_eq!(ledger, before, "{server:?}");
+		assert!(relay.paired(), "{server:?}");
+		assert_eq!(relay.unfinished_stop(), None, "{server:?}");
+		assert!(!relay.kill_switch().unfinished(), "{server:?}");
+		assert_eq!(relay.take_stop().unwrap(), None, "{server:?}");
+		assert_eq!(
+			ledger.receive(
+				&answer(&helper, 2, broken()),
+				&relay.kill_switch(),
+				PROFILE,
+				NOW
+			),
+			Ok(vec![Effect::StoppedNotice]),
+			"{server:?}"
+		);
+	}
 }
 
 #[derive(Debug, Clone, Copy)]
@@ -810,6 +936,17 @@ impl Failed {
 			Failed::Image => Stop::Outdated,
 			Failed::Check | Failed::HelperNote => Stop::Unverified,
 		}
+	}
+
+	fn on_each_kind() -> Vec<(HelperServer, Failed)> {
+		Failed::ALL
+			.into_iter()
+			.flat_map(|failed| {
+				kinds_stopped_by(failed.recorded())
+					.into_iter()
+					.map(move |server| (server, failed))
+			})
+			.collect()
 	}
 }
 
@@ -835,22 +972,34 @@ fn stopping(
 
 #[test]
 fn a_stop_the_phone_cannot_finish_stays_on_record_until_it_settles() {
-	for stop in Failed::ALL {
+	for (server, stop) in Failed::on_each_kind() {
 		let relay = TestRelay::new();
-		let (mut ledger, helper) = paired_ledger(&relay);
+		let (mut ledger, helper) = paired_ledger(&relay, server.clone());
 		relay.phone.get_stuck(true);
 		stopping(&relay, &mut ledger, &helper, stop);
 		let recorded = stop.recorded();
-		assert_eq!(relay.unfinished_stop(), Some(recorded), "{stop:?}");
-		assert!(relay.kill_switch().unfinished(), "{stop:?}");
-		assert_eq!(relay.phone.retries(), [None], "{stop:?}");
-		assert_eq!(relay.take_stop().unwrap(), None, "{stop:?}");
+		assert_eq!(
+			relay.unfinished_stop(),
+			Some(recorded),
+			"{server:?} {stop:?}"
+		);
+		assert!(relay.kill_switch().unfinished(), "{server:?} {stop:?}");
+		assert_eq!(relay.phone.retries(), [None], "{server:?} {stop:?}");
+		assert_eq!(relay.take_stop().unwrap(), None, "{server:?} {stop:?}");
 		relay.phone.get_stuck(false);
-		assert!(relay.kill_switch().settled(), "{stop:?}");
-		assert_eq!(relay.unfinished_stop(), None, "{stop:?}");
-		assert!(!relay.paired(), "{stop:?}");
-		assert_eq!(relay.orphaned_records(), Default::default(), "{stop:?}");
-		assert_eq!(relay.take_stop().unwrap(), Some(recorded), "{stop:?}");
+		assert!(relay.kill_switch().settled(), "{server:?} {stop:?}");
+		assert_eq!(relay.unfinished_stop(), None, "{server:?} {stop:?}");
+		assert!(!relay.paired(), "{server:?} {stop:?}");
+		assert_eq!(
+			relay.orphaned_records(),
+			Default::default(),
+			"{server:?} {stop:?}"
+		);
+		assert_eq!(
+			relay.take_stop().unwrap(),
+			Some(recorded),
+			"{server:?} {stop:?}"
+		);
 	}
 }
 
@@ -861,60 +1010,77 @@ fn a_stop_found_in_the_relay_ledger_shows_a_paired_helper_as_stopped_once() {
 		(Stop::Unverified, HelperView::Stopped, Effect::StoppedNotice),
 		(Stop::Outdated, HelperView::Outdated, Effect::OutdatedNotice),
 	] {
-		let relay = TestRelay::new();
-		let (mut ledger, _) = paired_ledger(&relay);
-		assert_eq!(ledger.stopped_by(stop, NOW), [notice], "{stop:?}");
-		assert_eq!(ledger.view(), view, "{stop:?}");
-		assert_eq!(ledger.stopped_by(stop, NOW), [], "{stop:?}");
-		assert_eq!(
-			ledger
-				.lookup_due(&relay.ledger, NOW + 10 * LOOKUP_INTERVAL_SECONDS),
-			None,
-			"{stop:?}"
-		);
-		let stored = ledger.to_stored();
-		assert_eq!(HelperLedger::from_stored(&stored), Ok(ledger), "{stop:?}");
+		for server in kinds_stopped_by(stop) {
+			let relay = TestRelay::new();
+			let (mut ledger, _) = paired_ledger(&relay, server.clone());
+			assert_eq!(
+				ledger.stopped_by(stop, NOW),
+				[notice.clone()],
+				"{server:?} {stop:?}"
+			);
+			assert_eq!(ledger.view(), view, "{server:?} {stop:?}");
+			assert_eq!(ledger.stopped_by(stop, NOW), [], "{server:?} {stop:?}");
+			assert_eq!(
+				ledger.lookup_due(
+					&relay.ledger,
+					NOW + 10 * LOOKUP_INTERVAL_SECONDS
+				),
+				None,
+				"{server:?} {stop:?}"
+			);
+			let stored = ledger.to_stored();
+			assert_eq!(
+				HelperLedger::from_stored(&stored),
+				Ok(ledger.clone()),
+				"{server:?} {stop:?}"
+			);
+		}
 	}
 }
 
 #[test]
 fn a_stop_found_in_the_relay_ledger_leaves_a_helper_that_was_never_paired_alone(
 ) {
-	let relay = TestRelay::new();
-	let mut off = HelperLedger::new();
-	assert_eq!(off.stopped_by(Stop::Damaged, NOW), []);
-	assert_eq!(off, HelperLedger::new());
-	let (mut pairing, _) = turned_on(&relay);
-	let before = pairing.clone();
-	assert_eq!(pairing.stopped_by(Stop::Damaged, NOW), []);
-	assert_eq!(pairing, before);
-	assert_eq!(pairing.view(), HelperView::Pairing);
+	for server in both_kinds() {
+		let relay = TestRelay::new();
+		let mut off = HelperLedger::new();
+		assert_eq!(off.stopped_by(Stop::Damaged, NOW), [], "{server:?}");
+		assert_eq!(off, HelperLedger::new(), "{server:?}");
+		let (mut pairing, _) = turned_on(&relay, server.clone());
+		let before = pairing.clone();
+		assert_eq!(pairing.stopped_by(Stop::Damaged, NOW), [], "{server:?}");
+		assert_eq!(pairing, before, "{server:?}");
+		assert_eq!(pairing.view(), HelperView::Pairing, "{server:?}");
+	}
 }
 
 #[test]
 fn a_stop_found_in_the_relay_ledger_forgets_a_token_still_awaited() {
-	let relay = TestRelay::new();
-	let (mut ledger, helper) = turned_on(&relay);
-	ledger
-		.receive(
-			&answer(&helper, 1, paired(None)),
-			&relay.kill_switch(),
-			PROFILE,
-			NOW,
-		)
-		.unwrap();
-	ledger.stopped_by(Stop::Damaged, NOW);
-	assert_eq!(
-		ledger.lookup_due(&relay.ledger, NOW + LOOKUP_INTERVAL_SECONDS),
-		None
-	);
-	assert_eq!(ledger.awaiting_token, None);
+	for server in both_kinds() {
+		let relay = TestRelay::new();
+		let (mut ledger, helper) = turned_on(&relay, server.clone());
+		ledger
+			.receive(
+				&answer(&helper, 1, paired(None)),
+				&relay.kill_switch(),
+				PROFILE,
+				NOW,
+			)
+			.unwrap();
+		ledger.stopped_by(Stop::Damaged, NOW);
+		assert_eq!(
+			ledger.lookup_due(&relay.ledger, NOW + LOOKUP_INTERVAL_SECONDS),
+			None,
+			"{server:?}"
+		);
+		assert_eq!(ledger.awaiting_token, None, "{server:?}");
+	}
 }
 
 #[test]
 fn an_abort_cancels_the_pairing_it_started_and_refuses_its_paired_answer() {
 	let relay = TestRelay::new();
-	let (mut ledger, helper) = turned_on(&relay);
+	let (mut ledger, helper) = turned_on(&relay, HelperServer::Official);
 	let setup = ledger.setup().unwrap();
 	assert!(ledger.abort_setup(setup));
 	assert_eq!(ledger.view(), HelperView::Off);
@@ -933,7 +1099,7 @@ fn an_abort_cancels_the_pairing_it_started_and_refuses_its_paired_answer() {
 #[test]
 fn an_abort_drops_a_token_the_pairing_still_waited_for() {
 	let relay = TestRelay::new();
-	let (mut ledger, helper) = turned_on(&relay);
+	let (mut ledger, helper) = turned_on(&relay, HelperServer::Official);
 	ledger
 		.receive(
 			&answer(&helper, 1, paired(None)),
@@ -963,8 +1129,8 @@ fn an_abort_drops_a_token_the_pairing_still_waited_for() {
 #[test]
 fn an_abort_of_another_setup_leaves_this_one_alone() {
 	let relay = TestRelay::new();
-	let (mut aborted, _) = turned_on(&relay);
-	let (mut ledger, helper) = turned_on(&relay);
+	let (mut aborted, _) = turned_on(&relay, HelperServer::Official);
+	let (mut ledger, helper) = turned_on(&relay, HelperServer::Official);
 	let earlier = aborted.setup().unwrap();
 	assert_ne!(Some(earlier), ledger.setup());
 	assert!(aborted.abort_setup(earlier));
@@ -984,7 +1150,7 @@ fn an_abort_of_another_setup_leaves_this_one_alone() {
 #[test]
 fn an_abort_keeps_the_pairing_a_replacement_was_meant_to_take_over() {
 	let relay = TestRelay::new();
-	let (mut ledger, _) = paired_ledger(&relay);
+	let (mut ledger, _) = paired_ledger(&relay, HelperServer::Official);
 	let effects = ledger
 		.turn_on(HelperServer::Official, None, &relay.kill_switch())
 		.unwrap();
@@ -1006,7 +1172,7 @@ fn an_abort_keeps_the_pairing_a_replacement_was_meant_to_take_over() {
 #[test]
 fn a_finished_pairing_has_no_setup_left_to_abort() {
 	let relay = TestRelay::new();
-	let (mut ledger, _) = paired_ledger(&relay);
+	let (mut ledger, _) = paired_ledger(&relay, HelperServer::Official);
 	let finished = ledger.setup.unwrap();
 	assert_eq!(ledger.setup(), None);
 	let before = ledger.clone();
@@ -1017,20 +1183,25 @@ fn a_finished_pairing_has_no_setup_left_to_abort() {
 
 #[test]
 fn turning_off_a_damaged_pairing_sends_its_server_nothing() {
-	let relay = TestRelay::new();
-	let (mut ledger, _) = paired_ledger(&relay);
-	ledger.stopped_by(Stop::Damaged, NOW);
-	let effects = ledger.turn_off(&relay.kill_switch()).unwrap();
-	assert!(!effects
-		.iter()
-		.any(|effect| matches!(effect, Effect::Unenroll(_))));
-	assert_eq!(ledger.view(), HelperView::Off);
+	for server in both_kinds() {
+		let relay = TestRelay::new();
+		let (mut ledger, _) = paired_ledger(&relay, server.clone());
+		ledger.stopped_by(Stop::Damaged, NOW);
+		let effects = ledger.turn_off(&relay.kill_switch()).unwrap();
+		assert!(
+			!effects
+				.iter()
+				.any(|effect| matches!(effect, Effect::Unenroll(_))),
+			"{server:?}"
+		);
+		assert_eq!(ledger.view(), HelperView::Off, "{server:?}");
+	}
 }
 
 #[test]
 fn every_turn_on_starts_a_setup_of_its_own() {
 	let relay = TestRelay::new();
-	let (mut ledger, _) = turned_on(&relay);
+	let (mut ledger, _) = turned_on(&relay, HelperServer::Official);
 	let first = ledger.setup().unwrap();
 	ledger.cancel();
 	ledger
@@ -1064,15 +1235,17 @@ fn a_stopped_pairing_names_the_stop_its_relay_needs() {
 		(Stop::Outdated, Stop::Outdated),
 		(Stop::Damaged, Stop::Damaged),
 	] {
-		let relay = TestRelay::new();
-		let (mut ledger, _) = paired_ledger(&relay);
-		assert_eq!(ledger.stopped(), None);
-		assert!(ledger.has_account());
-		ledger.stopped_by(stop, NOW);
-		assert_eq!(ledger.stopped(), Some(named), "{stop:?}");
+		for server in kinds_stopped_by(stop) {
+			let relay = TestRelay::new();
+			let (mut ledger, _) = paired_ledger(&relay, server.clone());
+			assert_eq!(ledger.stopped(), None);
+			assert!(ledger.has_account());
+			ledger.stopped_by(stop, NOW);
+			assert_eq!(ledger.stopped(), Some(named), "{server:?} {stop:?}");
+		}
 	}
 	let relay = TestRelay::new();
-	let (pairing, _) = turned_on(&relay);
+	let (pairing, _) = turned_on(&relay, HelperServer::Official);
 	assert!(!pairing.has_account());
 	assert_eq!(pairing.stopped(), None);
 	assert!(!HelperLedger::new().has_account());
@@ -1088,7 +1261,7 @@ fn put_off(retry_after_seconds: Option<i64>) -> AnswerMessage {
 fn a_later_answer_puts_off_the_next_renewal_and_touches_nothing_else() {
 	for token in [Some(FCM_TOKEN), None] {
 		let relay = TestRelay::new();
-		let (mut ledger, helper) = turned_on(&relay);
+		let (mut ledger, helper) = turned_on(&relay, HelperServer::Official);
 		ledger
 			.receive(
 				&answer(&helper, 1, paired(token)),
@@ -1132,9 +1305,9 @@ fn a_later_answer_puts_off_the_next_renewal_and_touches_nothing_else() {
 
 #[test]
 fn a_later_answer_never_revives_a_stopped_pairing() {
-	for stop in Failed::ALL {
+	for (server, stop) in Failed::on_each_kind() {
 		let relay = TestRelay::new();
-		let (mut ledger, helper) = paired_ledger(&relay);
+		let (mut ledger, helper) = paired_ledger(&relay, server.clone());
 		stopping(&relay, &mut ledger, &helper, stop);
 		let before = ledger.clone();
 		assert_eq!(
@@ -1145,10 +1318,83 @@ fn a_later_answer_never_revives_a_stopped_pairing() {
 				NOW
 			),
 			Err(PairingError::UnexpectedAnswer),
-			"{stop:?}"
+			"{server:?} {stop:?}"
 		);
-		assert_eq!(ledger, before, "{stop:?}");
-		assert!(!relay.paired(), "{stop:?}");
+		assert_eq!(ledger, before, "{server:?} {stop:?}");
+		assert!(!relay.paired(), "{server:?} {stop:?}");
+	}
+}
+
+#[test]
+fn a_failed_check_or_an_unapproved_image_forgets_a_token_still_awaited() {
+	for (server, looked_up) in [
+		(HelperServer::Official, LookupAnswer::Verification),
+		(
+			HelperServer::Custom(custom_server()),
+			LookupAnswer::Verification,
+		),
+		(HelperServer::Official, LookupAnswer::Outdated),
+	] {
+		let relay = TestRelay::new();
+		let (mut ledger, helper) = turned_on(&relay, server.clone());
+		ledger
+			.receive(
+				&answer(&helper, 1, paired(None)),
+				&relay.kill_switch(),
+				PROFILE,
+				NOW,
+			)
+			.unwrap();
+		assert!(ledger.awaiting_token.is_some(), "{server:?} {looked_up:?}");
+		later(&mut ledger, &relay, looked_up.clone());
+		assert_eq!(ledger.awaiting_token, None, "{server:?} {looked_up:?}");
+		let stored = ledger.to_stored();
+		assert_eq!(
+			HelperLedger::from_stored(&stored),
+			Ok(ledger),
+			"{server:?} {looked_up:?}"
+		);
+	}
+}
+
+#[test]
+fn turning_on_again_while_a_stop_is_unfinished_forgets_the_stopped_pairing_first(
+) {
+	for (server, stop) in Failed::on_each_kind() {
+		let relay = TestRelay::new();
+		let (mut ledger, helper) = paired_ledger(&relay, server.clone());
+		relay.phone.get_stuck(true);
+		stopping(&relay, &mut ledger, &helper, stop);
+		assert!(relay.paired(), "{server:?} {stop:?}");
+		ledger
+			.turn_on(server.clone(), None, &relay.kill_switch())
+			.unwrap();
+		assert!(!relay.paired(), "{server:?} {stop:?}");
+		assert_eq!(ledger.view(), HelperView::Pairing, "{server:?} {stop:?}");
+		assert_eq!(
+			relay.orphaned_records(),
+			Default::default(),
+			"{server:?} {stop:?}"
+		);
+	}
+}
+
+#[test]
+fn turning_off_while_a_stop_is_unfinished_sends_its_server_nothing() {
+	for (server, stop) in Failed::on_each_kind() {
+		let relay = TestRelay::new();
+		let (mut ledger, helper) = paired_ledger(&relay, server.clone());
+		relay.phone.get_stuck(true);
+		stopping(&relay, &mut ledger, &helper, stop);
+		assert!(relay.paired(), "{server:?} {stop:?}");
+		let effects = ledger.turn_off(&relay.kill_switch()).unwrap();
+		assert!(
+			!effects
+				.iter()
+				.any(|effect| matches!(effect, Effect::Unenroll(_))),
+			"{server:?} {stop:?}"
+		);
+		assert!(!relay.paired(), "{server:?} {stop:?}");
 	}
 }
 
@@ -1180,7 +1426,7 @@ fn a_renewal_not_opened_behind_or_without_the_helper_leaves_the_pairing_as_it_wa
 	for why in [NotOpened::NotInFront, NotOpened::HelperMissing] {
 		for renewing in [false, true] {
 			let relay = TestRelay::new();
-			let (mut ledger, _) = paired_ledger(&relay);
+			let (mut ledger, _) = paired_ledger(&relay, HelperServer::Official);
 			let mut now = NOW + LOOKUP_INTERVAL_SECONDS;
 			if renewing {
 				later(&mut ledger, &relay, LookupAnswer::Gone);
@@ -1211,7 +1457,7 @@ fn a_renewal_not_opened_while_not_in_front_is_looked_up_again_after_a_minute() {
 		(NotOpened::Declined, LOOKUP_INTERVAL_SECONDS),
 	] {
 		let relay = TestRelay::new();
-		let (mut ledger, _) = paired_ledger(&relay);
+		let (mut ledger, _) = paired_ledger(&relay, HelperServer::Official);
 		let now = NOW + LOOKUP_INTERVAL_SECONDS;
 		gone_then_not_opened(&mut ledger, &relay, why, now);
 		assert!(!lookup_due_at(&ledger, &relay, now), "{why:?}");
@@ -1223,7 +1469,7 @@ fn a_renewal_not_opened_while_not_in_front_is_looked_up_again_after_a_minute() {
 #[test]
 fn a_declined_renewal_spaces_out_and_never_counts_as_unanswered() {
 	let relay = TestRelay::new();
-	let (mut ledger, _) = paired_ledger(&relay);
+	let (mut ledger, _) = paired_ledger(&relay, HelperServer::Official);
 	let mut now = NOW + LOOKUP_INTERVAL_SECONDS;
 	for (tries, minutes) in
 		[15, 30, 60, 120, 240, 240, 240].into_iter().enumerate()
@@ -1249,7 +1495,7 @@ fn a_declined_renewal_spaces_out_and_never_counts_as_unanswered() {
 #[test]
 fn a_declined_renewal_keeps_the_unanswered_ones_before_it() {
 	let relay = TestRelay::new();
-	let (mut ledger, _) = paired_ledger(&relay);
+	let (mut ledger, _) = paired_ledger(&relay, HelperServer::Official);
 	later(&mut ledger, &relay, LookupAnswer::Gone);
 	let since = NOW + LOOKUP_INTERVAL_SECONDS;
 	let second = since + LOOKUP_INTERVAL_SECONDS;
@@ -1274,7 +1520,8 @@ fn a_link_that_was_not_opened_never_lends_its_number_to_the_next_one() {
 		NotOpened::Declined,
 	] {
 		let relay = TestRelay::new();
-		let (mut ledger, helper) = paired_ledger(&relay);
+		let (mut ledger, helper) =
+			paired_ledger(&relay, HelperServer::Official);
 		for number in 2..5 {
 			let now = NOW + i64::from(number) * 24 * 60 * 60;
 			let link = gone_then_not_opened(&mut ledger, &relay, why, now);
@@ -1294,7 +1541,7 @@ fn nothing_paired_has_no_renewal_to_take_back() {
 		NotOpened::Declined,
 	] {
 		let relay = TestRelay::new();
-		let (paired, _) = paired_ledger(&relay);
+		let (paired, _) = paired_ledger(&relay, HelperServer::Official);
 		let mut off = HelperLedger::new();
 		off.renewal_not_opened(&paired, why, NOW);
 		assert_eq!(off, HelperLedger::new(), "{why:?}");
@@ -1304,7 +1551,7 @@ fn nothing_paired_has_no_renewal_to_take_back() {
 #[test]
 fn a_missing_helper_is_noted_beside_the_pairing_and_comes_back_from_storage() {
 	let relay = TestRelay::new();
-	let (mut ledger, _) = paired_ledger(&relay);
+	let (mut ledger, _) = paired_ledger(&relay, HelperServer::Official);
 	later(&mut ledger, &relay, LookupAnswer::Gone);
 	let before = ledger.clone();
 	assert!(!ledger.helper_missing());
@@ -1324,7 +1571,7 @@ fn a_missing_helper_is_noted_beside_the_pairing_and_comes_back_from_storage() {
 #[test]
 fn a_missing_helper_stored_as_anything_but_true_is_not_missing() {
 	let relay = TestRelay::new();
-	let (mut ledger, _) = paired_ledger(&relay);
+	let (mut ledger, _) = paired_ledger(&relay, HelperServer::Official);
 	let found = ledger.clone();
 	ledger.note_helper_missing(true);
 	let stored = String::from_utf8(ledger.to_stored().to_vec()).unwrap();
@@ -1349,12 +1596,12 @@ fn nothing_is_missing_once_nothing_is_paired() {
 	off.note_helper_missing(true);
 	assert_eq!(off, HelperLedger::new());
 
-	let (mut ledger, _) = paired_ledger(&relay);
+	let (mut ledger, _) = paired_ledger(&relay, HelperServer::Official);
 	ledger.note_helper_missing(true);
 	ledger.turn_off(&relay.kill_switch()).unwrap();
 	assert!(!ledger.helper_missing());
 
-	let (mut ledger, helper) = paired_ledger(&relay);
+	let (mut ledger, helper) = paired_ledger(&relay, HelperServer::Official);
 	ledger.note_helper_missing(true);
 	ledger
 		.receive(
@@ -1366,7 +1613,7 @@ fn nothing_is_missing_once_nothing_is_paired() {
 		.unwrap();
 	assert!(!ledger.helper_missing());
 
-	let (mut first, _) = turned_on(&relay);
+	let (mut first, _) = turned_on(&relay, HelperServer::Official);
 	first.note_helper_missing(true);
 	first.cancel();
 	assert_eq!(first, HelperLedger::new());

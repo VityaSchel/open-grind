@@ -39,7 +39,7 @@ pub(super) fn renewal(pairing: &HelperPairing) -> Renewal {
 }
 
 pub(super) fn renewing(renewal: Renewal) -> HelperPairing {
-	let mut pairing = paired_pairing();
+	let mut pairing = paired_pairing(HelperServer::Official);
 	pairing.status = PairingStatus::Renewing(renewal);
 	pairing
 }
@@ -69,7 +69,7 @@ fn next_waits(pairing: &mut HelperPairing, mut now: i64) -> Vec<i64> {
 #[test]
 fn renewals_without_an_answer_are_tried_ever_less_often_up_to_every_four_hours()
 {
-	let mut pairing = paired_pairing();
+	let mut pairing = paired_pairing(HelperServer::Official);
 	assert_eq!(
 		next_waits(&mut pairing, NOW),
 		[&WAITS[..], &[4 * HOUR]].concat()
@@ -79,7 +79,7 @@ fn renewals_without_an_answer_are_tried_ever_less_often_up_to_every_four_hours()
 
 #[test]
 fn a_renewal_that_is_not_due_yet_changes_nothing_and_opens_nothing() {
-	let mut pairing = paired_pairing();
+	let mut pairing = paired_pairing(HelperServer::Official);
 	tried_at(&mut pairing, NOW);
 	let sent = pairing.current.as_ref().unwrap().sent.last();
 	waits_at(&mut pairing, NOW);
@@ -92,7 +92,7 @@ fn a_renewal_that_is_not_due_yet_changes_nothing_and_opens_nothing() {
 #[test]
 fn a_settled_state_starts_the_spacing_over() {
 	for settles in ["paired", "ready", "registering"] {
-		let mut pairing = paired_pairing();
+		let mut pairing = paired_pairing(HelperServer::Official);
 		let channel = current(&pairing);
 		next_waits(&mut pairing, NOW);
 		match settles {
@@ -168,7 +168,7 @@ fn pair_again_waits_for_a_day_without_an_answer() {
 
 #[test]
 fn one_app_open_after_a_long_break_is_not_enough_for_pair_again() {
-	let mut pairing = paired_pairing();
+	let mut pairing = paired_pairing(HelperServer::Official);
 	tried_at(&mut pairing, NOW);
 	tried_at(&mut pairing, NOW + 3 * DAY);
 	waits_at(&mut pairing, NOW + 3 * DAY + 30 * MINUTE - 1);
@@ -216,7 +216,7 @@ fn a_series_start_in_the_future_is_treated_as_now() {
 
 #[test]
 fn a_clock_set_back_by_a_day_delays_the_next_try_by_four_hours_at_most() {
-	let mut pairing = paired_pairing();
+	let mut pairing = paired_pairing(HelperServer::Official);
 	tried_at(&mut pairing, NOW + DAY);
 	tried_at(&mut pairing, NOW);
 	assert_eq!(renewal(&pairing).next_try, NOW + 30 * MINUTE);
@@ -243,7 +243,7 @@ fn a_clock_set_back_by_a_day_delays_the_next_try_by_four_hours_at_most() {
 
 #[test]
 fn a_clock_set_forward_makes_a_try_due_and_counts_toward_the_day() {
-	let mut pairing = paired_pairing();
+	let mut pairing = paired_pairing(HelperServer::Official);
 	tried_at(&mut pairing, NOW);
 	tried_at(&mut pairing, NOW + FIRST_WAIT);
 	asks_to_pair_again_at(&mut pairing, NOW + 400 * DAY);
@@ -318,7 +318,7 @@ fn a_renewal_comes_back_from_storage_as_it_was() {
 }
 
 fn stored_by_an_earlier_build(unanswered: u8) -> Value {
-	let mut stored = paired_pairing().stored();
+	let mut stored = paired_pairing(HelperServer::Official).stored();
 	stored["status"] = json!({ "renewing": unanswered });
 	stored
 }

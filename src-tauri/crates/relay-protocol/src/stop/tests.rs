@@ -1090,3 +1090,32 @@ fn a_pairing_committed_while_another_finishes_the_stop_ends_as_stopped_queues_no
 		assert_eq!(ledger.take_stop().unwrap(), None, "{stop:?}");
 	}
 }
+
+#[test]
+fn a_stop_not_yet_told_outlives_forgetting_a_pairing_set_up_after_it_and_is_told_once(
+) {
+	for stop in [Stop::Unverified, Stop::Outdated] {
+		let device = Device::new();
+		let steps = Steps::new(None);
+		let process = Process::start(Phone::new(&device, &steps));
+		assert!(process.kill_switch().fire_on(stop));
+		process
+			.ledger
+			.commit(&RelayCommitment {
+				instance: "relay-b".to_owned(),
+				relay_key_hex: REFERENCE_PUBLIC.to_owned(),
+				profile_id: PROFILE.to_owned(),
+				fcm_token: Some("id:new".to_owned()),
+				to: None,
+				p256dh: crate::test_support::OTHER_P256DH.to_owned(),
+				credential: Credential::Auth(AUTH_SECRET.to_owned()),
+				resync_ts: NOW,
+			})
+			.unwrap();
+		assert!(process.ledger.instance().is_some(), "{stop:?}");
+		process.ledger.forget(None).unwrap();
+		assert_eq!(process.ledger.instance(), None, "{stop:?}");
+		assert_eq!(process.ledger.take_stop().unwrap(), Some(stop));
+		assert_eq!(process.ledger.take_stop().unwrap(), None, "{stop:?}");
+	}
+}
