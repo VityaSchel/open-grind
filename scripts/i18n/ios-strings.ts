@@ -38,7 +38,7 @@ const XML_ESCAPES = new Map([
 	[">", "&gt;"],
 ]);
 
-const escapeStrings = (text: string) =>
+export const escapeStrings = (text: string) =>
 	text.replace(
 		/[\\"\n\t]/g,
 		(character) => STRINGS_ESCAPES.get(character) ?? character,

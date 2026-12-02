@@ -9,11 +9,33 @@
 	import { hapticsAvailable } from "#lib/haptics.ts";
 	import { type PlainMessageKey, t } from "#lib/i18n/index.ts";
 	import { currentPlatform } from "#lib/platform/os.ts";
+	import { helperState } from "#lib/push/helper.ts";
 	import { RovingFocusState } from "#lib/util/roving-focus-state.svelte.ts";
 	import LanguageSetting from "./LanguageSetting.svelte";
 	import { updateSettingsOffered } from "./updates/update-settings-offered";
 
 	const rowId = $props.id();
+
+	let helperApplies = $state(false);
+
+	$effect(() => {
+		switch (currentPlatform()) {
+			case "ios":
+				helperState()
+					.then((state) => {
+						helperApplies = state !== "notApplicable";
+					})
+					.catch(() => {
+						helperApplies = false;
+					});
+				return;
+			case "android":
+			case "macos":
+			case "windows":
+			case "linux":
+				return;
+		}
+	});
 
 	const notificationsDescription = $derived.by((): PlainMessageKey | null => {
 		switch (currentPlatform()) {
@@ -24,7 +46,9 @@
 			case "linux":
 				return "settings.app.sectionDescriptions.notifications.desktop";
 			case "ios":
-				return null;
+				return helperApplies
+					? "settings.notifications.helper.title"
+					: null;
 		}
 	});
 

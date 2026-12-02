@@ -1,6 +1,13 @@
 #[cfg(all(feature = "e2e-root", not(debug_assertions)))]
 compile_error!("e2e-root is for debug e2e builds only");
 
+#[cfg(not(debug_assertions))]
+const _: () = assert!(
+	option_env!("OG_PUSH_DEV_CONNECT").is_none()
+		&& option_env!("OG_PUSH_DEV_DIGEST").is_none(),
+	"OG_PUSH_DEV_CONNECT and OG_PUSH_DEV_DIGEST are for debug builds only"
+);
+
 mod attestation;
 mod client;
 mod config;

@@ -1,0 +1,19 @@
+{
+	"catalogs": {
+		"en": {
+			"PUSH_FALLBACK": "New notification",
+			"push_body_album": "Shared their album",
+			"push_body_album_reaction": "Reacted to your album",
+			"push_body_audio": "Sent you an audio message",
+			"push_body_expiring_image": "Sent you an expiring image",
+			"push_body_gaymoji": "Sent you a Gaymoji",
+			"push_body_gif": "Sent you a GIF",
+			"push_body_location": "Sent you their location",
+			"push_body_message": "Sent you a message",
+			"push_body_picture": "Sent you a picture",
+			"push_body_tap": "Tapped you",
+			"push_body_video": "Sent you a video",
+			"push_someone": "Someone"
+		}
+	}
+}

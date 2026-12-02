@@ -226,9 +226,8 @@ async function firstAccount() {
 	const incoming =
 		await import("#lib/components/incoming-message-toast/incoming-message-toast-manager.ts");
 	const { load } = await import("../../../+layout");
-	expect(await load({} as Parameters<typeof load>[0])).toEqual({
-		ourProfileId: FIRST,
-	});
+	const loadEvent = {} as Parameters<typeof load>[0];
+	expect(await load(loadEvent)).toEqual({ ourProfileId: FIRST });
 	await preferences.setPreferences({
 		units: "imperial",
 		geohash: "u33dc0cpgp00",
@@ -278,9 +277,8 @@ async function assertSecondAccount(
 	const { signedInProfileId } = await import("#lib/api/current-session.ts");
 	expect(await signedInProfileId()).toBe(SECOND);
 	const { load } = await import("../../../+layout");
-	expect(await load({} as Parameters<typeof load>[0])).toEqual({
-		ourProfileId: SECOND,
-	});
+	const loadEvent = {} as Parameters<typeof load>[0];
+	expect(await load(loadEvent)).toEqual({ ourProfileId: SECOND });
 	expect(app.preferences.preferencesSnapshot()).toMatchObject({
 		units: "imperial",
 		geohash: null,

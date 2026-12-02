@@ -1,7 +1,13 @@
 use std::collections::BTreeSet;
 use std::future::Future;
 
-use crate::ledger::{Ledger, RelayBreak, Store};
+use crate::countdown::Countdown;
+use crate::lane::{GrindrLane, GRINDR_LANE};
+use crate::ledger::{
+	Ledger, Registration, RelayBreak, RelayTarget, Store, Unwritten,
+};
+
+pub const PROMPT_LIMIT_MS: i64 = 20_000;
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum RelayAnswer {
@@ -30,41 +36,117 @@ pub trait TokenRegistry {
 		token: &str,
 		profile_id: &str,
 	) -> impl Future<Output = RelayAnswer> + Send;
+
+	fn unregister_within(
+		&self,
+		token: &str,
+		profile_id: &str,
+		limit_ms: i64,
+	) -> impl Future<Output = Option<RelayAnswer>> + Send;
 }
 
-pub struct Registrar<'a, S, R> {
+pub trait Settling {
+	fn settled(&self) -> bool;
+}
+
+pub struct Registrar<'a, S, R, K> {
 	ledger: &'a Ledger<S>,
 	registry: &'a R,
+	settling: &'a K,
+	lane: &'a GrindrLane,
 }
 
-impl<'a, S: Store, R: TokenRegistry> Registrar<'a, S, R> {
-	pub fn new(ledger: &'a Ledger<S>, registry: &'a R) -> Registrar<'a, S, R> {
-		Registrar { ledger, registry }
+enum Deletion<'a, C> {
+	Unbounded,
+	Within(Countdown<'a, C>),
+}
+
+struct Landing<'a, S: Store> {
+	ledger: &'a Ledger<S>,
+	token: &'a str,
+	answered: bool,
+}
+
+impl<S: Store> Drop for Landing<'_, S> {
+	fn drop(&mut self) {
+		let landed = if self.answered {
+			self.ledger.registration_answered(self.token)
+		} else {
+			self.ledger.registration_cancelled(self.token)
+		};
+		landed.ok();
+	}
+}
+
+impl<'a, S: Store, R: TokenRegistry, K: Settling> Registrar<'a, S, R, K> {
+	pub fn new(
+		ledger: &'a Ledger<S>,
+		registry: &'a R,
+		settling: &'a K,
+	) -> Registrar<'a, S, R, K> {
+		Registrar {
+			ledger,
+			registry,
+			settling,
+			lane: &GRINDR_LANE,
+		}
+	}
+
+	#[cfg(test)]
+	pub(crate) fn in_lane(
+		ledger: &'a Ledger<S>,
+		registry: &'a R,
+		settling: &'a K,
+		lane: &'a GrindrLane,
+	) -> Registrar<'a, S, R, K> {
+		Registrar {
+			ledger,
+			registry,
+			settling,
+			lane,
+		}
 	}
 
 	pub async fn register(&self) -> RelayOutcome {
-		self.delete_orphans().await;
-		let ledger = self.ledger;
-		let Some(instance) = ledger.instance() else {
-			return RelayOutcome::Unpaired;
-		};
-		if !ledger.paired() || ledger.broken().is_some() {
-			return RelayOutcome::Unpaired;
+		if !self.settling.settled() {
+			return RelayOutcome::Failed;
 		}
-		let (Some(token), Some(profile_id)) =
-			(ledger.fcm_token(), ledger.profile_id())
-		else {
-			return RelayOutcome::Unpaired;
+		let _lane = self.lane.enter().await;
+		self.registering().await
+	}
+
+	async fn registering(&self) -> RelayOutcome {
+		let ledger = self.ledger;
+		self.orphans_deleted().await;
+		let (instance, profile_id, token) = match ledger.registration() {
+			Registration::Skip(outcome) => return outcome,
+			Registration::Due {
+				instance,
+				profile_id,
+				token,
+			} => (instance, profile_id, token),
 		};
-		ledger.registration_starting(&token);
-		match self.registry.register(&token, &profile_id).await {
+		if ledger.registration_starting(&token).is_err() {
+			return RelayOutcome::Failed;
+		}
+		let mut landing = Landing {
+			ledger,
+			token: &token,
+			answered: false,
+		};
+		let answer = self.registry.register(&token, &profile_id).await;
+		landing.answered = true;
+		drop(landing);
+		match answer {
 			RelayAnswer::Accepted => {
-				ledger.record_registered(&token);
+				if ledger.record_registered_of(&token, &profile_id).is_err() {
+					return RelayOutcome::Failed;
+				}
 				let retired = self
 					.delete_each(
 						&instance,
 						&profile_id,
-						ledger.pending_delete(),
+						ledger.pending_delete_of(&profile_id),
 					)
 					.await;
 				if retired == RelayOutcome::AccountChanged {
@@ -73,13 +155,32 @@ impl<'a, S: Store, R: TokenRegistry> Registrar<'a, S, R> {
 					RelayOutcome::Done
 				}
 			}
-			RelayAnswer::AccountChanged => self.account_changed(&instance),
+			RelayAnswer::AccountChanged => {
+				self.account_changed(&instance, &profile_id)
+			}
 			RelayAnswer::Retryable => RelayOutcome::Failed,
 		}
 	}
 
+	pub async fn adopt(
+		&self,
+		target: &RelayTarget,
+		token: &str,
+	) -> RelayOutcome {
+		if !self.settling.settled() {
+			return RelayOutcome::Failed;
+		}
+		let _lane = self.lane.enter().await;
+		match self.ledger.adopt_token(target, token) {
+			Ok(true) => self.registering().await,
+			Ok(false) => RelayOutcome::Done,
+			Err(Unwritten) => RelayOutcome::Failed,
+		}
+	}
+
 	pub async fn unregister_all(&self) -> RelayOutcome {
-		let orphan_deletion = self.delete_orphans().await;
+		let _lane = self.lane.enter().await;
+		let orphan_deletion = self.orphans_deleted().await;
 		let (Some(instance), Some(profile_id)) =
 			(self.ledger.instance(), self.ledger.profile_id())
 		else {
@@ -95,17 +196,115 @@ impl<'a, S: Store, R: TokenRegistry> Registrar<'a, S, R> {
 		}
 	}
 
+	pub async fn tear_down(&self, profile_id: &str) -> RelayOutcome {
+		let _lane = self.lane.enter().await;
+		let orphan_deletion = match self
+			.ledger
+			.orphans()
+			.filter(|orphans| orphans.profile_id == profile_id)
+		{
+			Some(orphans) => {
+				self.delete_orphans_by::<fn() -> i64>(
+					profile_id,
+					orphans.tokens,
+					Deletion::Unbounded,
+				)
+				.await
+			}
+			None => RelayOutcome::Done,
+		};
+		let Some(instance) = self.ledger.instance() else {
+			return orphan_deletion;
+		};
+		if self.ledger.profile_id().as_deref() != Some(profile_id) {
+			return orphan_deletion;
+		}
+		let paired_deletion = self
+			.delete_each(&instance, profile_id, self.ledger.every_token())
+			.await;
+		if paired_deletion == RelayOutcome::Done {
+			orphan_deletion
+		} else {
+			paired_deletion
+		}
+	}
+
 	pub async fn delete_orphans(&self) -> RelayOutcome {
+		let _lane = self.lane.enter().await;
+		self.orphans_deleted().await
+	}
+
+	pub async fn delete_orphans_promptly<C: Fn() -> i64>(
+		&self,
+		now_ms: &C,
+	) -> RelayOutcome {
+		let _lane = self.lane.enter().await;
+		let countdown = Countdown::new(PROMPT_LIMIT_MS, now_ms);
 		let Some(orphans) = self.ledger.orphans() else {
 			return RelayOutcome::Done;
 		};
+		self.delete_orphans_by(
+			&orphans.profile_id,
+			orphans.tokens,
+			Deletion::Within(countdown),
+		)
+		.await
+	}
+
+	async fn orphans_deleted(&self) -> RelayOutcome {
+		let Some(orphans) = self.ledger.orphans() else {
+			return RelayOutcome::Done;
+		};
+		self.delete_orphans_by::<fn() -> i64>(
+			&orphans.profile_id,
+			orphans.tokens,
+			Deletion::Unbounded,
+		)
+		.await
+	}
+
+	async fn delete_orphans_by<C: Fn() -> i64>(
+		&self,
+		profile_id: &str,
+		tokens: BTreeSet<String>,
+		deletion: Deletion<'_, C>,
+	) -> RelayOutcome {
 		let mut undeleted = false;
-		for token in &orphans.tokens {
-			match self.registry.unregister(token, &orphans.profile_id).await {
-				RelayAnswer::Accepted => self.ledger.orphan_deleted(token),
+		for token in &tokens {
+			if !self.ledger.orphaned(token, profile_id) {
+				continue;
+			}
+			if self.ledger.landing(token) {
+				undeleted = true;
+				continue;
+			}
+			let answer = match &deletion {
+				Deletion::Unbounded => {
+					self.registry.unregister(token, profile_id).await
+				}
+				Deletion::Within(countdown) => {
+					let left_ms = countdown.left_ms();
+					if left_ms == 0 {
+						return RelayOutcome::Failed;
+					}
+					self.registry
+						.unregister_within(token, profile_id, left_ms)
+						.await
+						.unwrap_or(RelayAnswer::Retryable)
+				}
+			};
+			match answer {
+				RelayAnswer::Accepted => {
+					if self.ledger.orphan_deleted_of(token, profile_id).is_err()
+					{
+						undeleted = true;
+					}
+				}
 				RelayAnswer::AccountChanged => {
-					self.ledger.drop_orphans(Some(&orphans.profile_id));
-					return RelayOutcome::Done;
+					return match self.ledger.drop_orphans(Some(profile_id)) {
+						Ok(()) => RelayOutcome::Done,
+						Err(Unwritten) => RelayOutcome::Failed,
+					};
 				}
 				RelayAnswer::Retryable => undeleted = true,
 			}
@@ -125,10 +324,19 @@ impl<'a, S: Store, R: TokenRegistry> Registrar<'a, S, R> {
 	) -> RelayOutcome {
 		let mut undeleted = false;
 		for token in &tokens {
+			if self.ledger.landing(token) {
+				undeleted = true;
+				continue;
+			}
 			match self.registry.unregister(token, profile_id).await {
-				RelayAnswer::Accepted => self.ledger.record_deleted(token),
+				RelayAnswer::Accepted => {
+					if self.ledger.record_deleted_of(token, profile_id).is_err()
+					{
+						undeleted = true;
+					}
+				}
 				RelayAnswer::AccountChanged => {
-					return self.account_changed(instance)
+					return self.account_changed(instance, profile_id)
 				}
 				RelayAnswer::Retryable => undeleted = true,
 			}
@@ -140,10 +348,19 @@ impl<'a, S: Store, R: TokenRegistry> Registrar<'a, S, R> {
 		}
 	}
 
-	fn account_changed(&self, instance: &str) -> RelayOutcome {
-		self.ledger
-			.mark_broken(RelayBreak::AccountChanged, instance, None);
-		RelayOutcome::AccountChanged
+	fn account_changed(
+		&self,
+		instance: &str,
+		profile_id: &str,
+	) -> RelayOutcome {
+		match self.ledger.mark_broken_of(
+			RelayBreak::AccountChanged,
+			instance,
+			profile_id,
+		) {
+			Ok(()) => RelayOutcome::AccountChanged,
+			Err(Unwritten) => RelayOutcome::Failed,
+		}
 	}
 }
 

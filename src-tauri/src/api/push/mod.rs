@@ -4,6 +4,9 @@ mod announcement;
 #[cfg(desktop)]
 mod desktop;
 mod error;
+pub mod helper;
+#[cfg(target_os = "ios")]
+pub mod ios;
 #[cfg(test)]
 mod pins;
 #[cfg(target_os = "ios")]

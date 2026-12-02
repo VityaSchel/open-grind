@@ -1,27 +1,18 @@
 use base64::engine::general_purpose::URL_SAFE_NO_PAD;
 use base64::Engine;
-use boring2::derive::Deriver;
-use boring2::pkey::PKey;
-use boring2::symm::{encrypt_aead, Cipher};
 
-use super::{
-	expand, generate_keys, hmac, open_aes128gcm, OpenError, UaKeys,
-	CONTENT_KEY_INFO, KEY_INFO, NONCE_INFO,
-};
-use crate::p256;
+use super::{generate_keys, open_aes128gcm, OpenError, UaKeys};
+use crate::fixtures::sealed_to;
 use crate::relay_key::RelayKey;
-use crate::test_support::private_key;
 
 const RFC_PLAINTEXT: &str =
 	"V2hlbiBJIGdyb3cgdXAsIEkgd2FudCB0byBiZSBhIHdhdGVybWVsb24";
-const RFC_AS_PRIVATE: &str = "yfWPiYE-n46HLnH0KqZOF1fJJU3MYrct3AELtAQ-oRw";
 const RFC_UA_PRIVATE: &str = "q1dXpw3UpT5VOmu_cf_v6ih07Aems3njxI-JWgLcM94";
 const RFC_UA_PUBLIC: &str = concat!(
 	"BCVxsr7N_eNgVRqvHtD0zTZsEc6-VV-JvLexhqUzORcxaOzi6-",
 	"AYWXvTBHm4bjyPjs7Vd8pZGH6SRpkNtoIAiw4",
 );
 const RFC_AUTH: &str = "BTBZMqHH6r4Tts7J_aSIgg";
-const RFC_SALT: &str = "DGv6ra1nlYgDCS1FRnbzlw";
 const RFC_RECORD: &str = concat!(
 	"DGv6ra1nlYgDCS1FRnbzlwAAEABBBP4z9KsN6nGRTbVYI_c7VJSPQTBtkgcy27mlmlMoZIIgDll6",
 	"e3vCYLocInmYWAmS6TlzAC8wEqKK6PBru3jl7A_yl95bQpu6cVPTpK4Mqgkf1CXztLVBSt2Ks3oZ",
@@ -35,61 +26,6 @@ fn decode(value: &str) -> Vec<u8> {
 
 fn rfc_keys() -> UaKeys {
 	UaKeys::from_parts(&decode(RFC_UA_PRIVATE), &decode(RFC_AUTH)).unwrap()
-}
-
-struct Sealing<'a> {
-	keys: &'a UaKeys,
-	sender_private: &'a [u8],
-	salt: &'a [u8],
-	record_size: u32,
-	padded: &'a [u8],
-}
-
-fn seal(sealing: Sealing<'_>) -> Vec<u8> {
-	let sender = private_key(sealing.sender_private);
-	let sender_public = super::public_point(&sender).unwrap();
-	let recipient = p256::public_key(sealing.keys.public_key()).unwrap();
-	let sender = PKey::from_ec_key(sender).unwrap();
-	let recipient = PKey::from_ec_key(recipient).unwrap();
-	let mut deriver = Deriver::new(&sender).unwrap();
-	deriver.set_peer(&recipient).unwrap();
-	let shared = deriver.derive_to_vec().unwrap();
-	let key_info =
-		[KEY_INFO, sealing.keys.public_key(), &sender_public].concat();
-	let key_prk = hmac(sealing.keys.auth_secret(), &shared).unwrap();
-	let ikm = expand(&*key_prk, &key_info).unwrap();
-	let prk = hmac(sealing.salt, &*ikm).unwrap();
-	let content_key = expand(&*prk, CONTENT_KEY_INFO).unwrap();
-	let nonce = expand(&*prk, NONCE_INFO).unwrap();
-	let mut tag = [0u8; 16];
-	let ciphertext = encrypt_aead(
-		Cipher::aes_128_gcm(),
-		&content_key[..16],
-		Some(&nonce[..12]),
-		&[],
-		sealing.padded,
-		&mut tag,
-	)
-	.unwrap();
-	[
-		sealing.salt,
-		&sealing.record_size.to_be_bytes(),
-		&[65],
-		&sender_public,
-		&ciphertext,
-		&tag,
-	]
-	.concat()
-}
-
-fn sealed_to(keys: &UaKeys, padded: &[u8]) -> Vec<u8> {
-	seal(Sealing {
-		keys,
-		sender_private: &decode(RFC_AS_PRIVATE),
-		salt: &decode(RFC_SALT),
-		record_size: 4096,
-		padded,
-	})
 }
 
 #[test]

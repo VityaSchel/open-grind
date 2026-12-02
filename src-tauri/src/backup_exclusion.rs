@@ -12,9 +12,13 @@ const CONTAINER_DIRS: [&str; 7] = [
 	"Library/WebKit",
 ];
 
+const GROUP_DIRS: [&str; 2] =
+	["Library/Application Support", "Library/Preferences"];
+
 struct Exclusion<'a, M> {
 	home: &'a Path,
 	app_data: &'a Path,
+	group: Option<&'a Path>,
 	mark: M,
 }
 
@@ -22,11 +26,17 @@ fn exclude_each<M: Fn(&Path) -> io::Result<()>>(
 	Exclusion {
 		home,
 		app_data,
+		group,
 		mark,
 	}: Exclusion<'_, M>,
 ) -> Vec<(PathBuf, io::Error)> {
 	std::iter::once(app_data.to_path_buf())
 		.chain(CONTAINER_DIRS.iter().map(|dir| home.join(dir)))
+		.chain(
+			group
+				.into_iter()
+				.flat_map(|group| GROUP_DIRS.iter().map(|dir| group.join(dir))),
+		)
 		.filter_map(|dir| {
 			fs::create_dir_all(&dir)
 				.and_then(|()| mark(&dir))
@@ -51,9 +61,11 @@ pub fn exclude_from_backups<R: tauri::Runtime>(app: &tauri::AppHandle<R>) {
 			return;
 		}
 	};
+	let group = push_store::group_container();
 	for (dir, error) in exclude_each(Exclusion {
 		home: &home,
 		app_data: &app_data,
+		group: group.as_deref(),
 		mark: ios::exclude,
 	}) {
 		tracing::warn!(
@@ -104,6 +116,7 @@ mod tests {
 		let failures = exclude_each(Exclusion {
 			home: &home,
 			app_data: &home.join(APP_DATA),
+			group: None,
 			mark: |dir: &Path| {
 				assert!(
 					dir.is_dir(),
@@ -135,6 +148,33 @@ mod tests {
 	}
 
 	#[test]
+	fn the_shared_push_key_and_suite_folders_of_the_app_group_are_marked_too() {
+		let home = ScratchDir::new();
+		let group = home.join("Shared/AppGroup/group");
+		let marked = RefCell::new(Vec::new());
+
+		let failures = exclude_each(Exclusion {
+			home: &home,
+			app_data: &home.join(APP_DATA),
+			group: Some(&group),
+			mark: |dir: &Path| {
+				marked.borrow_mut().push(dir.to_path_buf());
+				Ok(())
+			},
+		});
+
+		assert!(failures.is_empty());
+		let marked = marked.into_inner();
+		assert_eq!(marked.len(), 10);
+		for expected in ["Library/Application Support", "Library/Preferences"] {
+			assert!(
+				marked.contains(&group.join(expected)),
+				"{expected} of the app group would still go into backups"
+			);
+		}
+	}
+
+	#[test]
 	fn one_refused_store_does_not_leave_the_others_in_backups() {
 		let home = ScratchDir::new();
 		let refused = home.join("Library/Cookies");
@@ -143,6 +183,7 @@ mod tests {
 		let failures = exclude_each(Exclusion {
 			home: &home,
 			app_data: &home.join(APP_DATA),
+			group: None,
 			mark: |dir: &Path| {
 				if dir == refused {
 					return Err(io::Error::other("refused"));

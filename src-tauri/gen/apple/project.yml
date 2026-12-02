@@ -38,8 +38,8 @@ targets:
           - UIInterfaceOrientationPortrait
           - UIInterfaceOrientationLandscapeLeft
           - UIInterfaceOrientationLandscapeRight
-        CFBundleShortVersionString: 0.1.0
-        CFBundleVersion: "12000"
+        CFBundleShortVersionString: &shortVersion 0.1.0
+        CFBundleVersion: &bundleVersion "12000"
     entitlements:
       path: open-grind_iOS/open-grind_iOS.entitlements
     scheme:
@@ -60,6 +60,7 @@ targets:
         TARGETED_DEVICE_FAMILY: "1"
       groups: [app]
     dependencies:
+      - target: NotificationService
       - framework: libapp.a
         embed: false
       - sdk: AudioToolbox.framework
@@ -86,3 +87,39 @@ targets:
           done
         name: Copy Localized Info.plist Strings
         basedOnDependencyAnalysis: false
+  NotificationService:
+    type: app-extension
+    platform: iOS
+    sources:
+      - path: NotificationService
+    info:
+      path: NotificationService/Info.plist
+      properties:
+        CFBundleDisplayName: NotificationService
+        CFBundleShortVersionString: *shortVersion
+        CFBundleVersion: *bundleVersion
+        NSExtension:
+          NSExtensionPointIdentifier: com.apple.usernotifications.service
+          NSExtensionPrincipalClass: NotificationService
+    entitlements:
+      path: NotificationService/NotificationService.entitlements
+    settings:
+      base:
+        PRODUCT_NAME: NotificationService
+        PRODUCT_BUNDLE_IDENTIFIER: org.opengrind.app.NotificationService
+        DEVELOPMENT_TEAM: L3W5ZXTBAF
+        APPLICATION_EXTENSION_API_ONLY: true
+        ENABLE_BITCODE: false
+        ARCHS: [arm64]
+        VALID_ARCHS: arm64
+        TARGETED_DEVICE_FAMILY: "1"
+        SKIP_INSTALL: true
+        OTHER_LDFLAGS: $(inherited) $(DERIVED_FILE_DIR)/libog_nse.a
+    dependencies:
+      - sdk: UserNotifications.framework
+    preBuildScripts:
+      - script: bun "${SRCROOT:?}/../../../scripts/ios/build-nse.ts"
+        name: Build Rust Code
+        basedOnDependencyAnalysis: false
+        outputFiles:
+          - $(DERIVED_FILE_DIR)/libog_nse.a

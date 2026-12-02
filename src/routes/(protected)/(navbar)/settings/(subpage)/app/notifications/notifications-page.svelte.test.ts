@@ -22,6 +22,7 @@ import {
 	addon as addonInstaller,
 	checked,
 	disabled,
+	helper,
 	inMode,
 	installedFromFdroid,
 	installNow,
@@ -37,6 +38,11 @@ import {
 vi.mock(
 	"#lib/push/index.ts",
 	async () => (await import("./notifications-page-test-helpers.svelte")).push,
+);
+vi.mock(
+	"#lib/push/helper.ts",
+	async () =>
+		(await import("./notifications-page-test-helpers.svelte")).helper,
 );
 vi.mock(
 	"#lib/api/settings/account.ts",
@@ -76,6 +82,7 @@ const NotificationsPage = (await import("./+page.svelte")).default;
 const { reconcileNotifications } =
 	await import("#lib/push/notifications.svelte.ts");
 
+const UNSUPPORTED = "Notifications aren’t supported on this platform yet.";
 const ADDON_DESCRIPTION =
 	"Receive Grindr notifications instantly through Firebase. Needs Google Play services or microG.";
 const RELAY_DESCRIPTION =
@@ -91,18 +98,60 @@ afterEach(() => {
 });
 
 describe("the notifications page", () => {
-	it("says on iOS that notifications aren’t supported on this platform yet", () => {
+	it("says on iOS that notifications aren’t supported on this platform yet", async () => {
 		runningOn("ios");
 
 		render(NotificationsPage);
 
-		expect(
-			screen.getByText(
-				"Notifications aren’t supported on this platform yet.",
-			),
-		).toBeTruthy();
+		expect(await screen.findByText(UNSUPPORTED)).toBeTruthy();
+		expect(helper.helperState).toHaveBeenCalledOnce();
+		expect(screen.queryByText("Fast Mode")).toBeNull();
 		expect(screen.queryByRole("switch")).toBeNull();
 		expect(screen.queryByRole("listbox")).toBeNull();
+	});
+
+	it("says on iOS that notifications aren’t supported when the helper state can’t be read", async () => {
+		runningOn("ios");
+		helper.helperState.mockRejectedValue(new Error("no answer"));
+
+		render(NotificationsPage);
+
+		expect(await screen.findByText(UNSUPPORTED)).toBeTruthy();
+		expect(screen.queryByText("Fast Mode")).toBeNull();
+	});
+
+	it.each([
+		["notInstalled", "Needs the Open Grind Notifications app"],
+		["unavailable", "Not available in this build"],
+		["off", "Get instant notifications through Open Grind Notifications"],
+		["paired", "Delivered by Open Grind Notifications"],
+		["outdated", "Update Open Grind to keep Fast Mode notifications."],
+	] as const)(
+		"offers the helper’s Fast Mode on a self-signed iOS build in %s",
+		async (state, description) => {
+			runningOn("ios");
+			helper.helperState.mockResolvedValue(state);
+
+			render(NotificationsPage);
+
+			expect(await screen.findByText(description)).toBeTruthy();
+			expect(screen.getByText("Fast Mode")).toBeTruthy();
+			expect(screen.queryByText(UNSUPPORTED)).toBeNull();
+			expect(screen.queryByRole("switch")).toBeNull();
+			expect(screen.queryByRole("listbox")).toBeNull();
+		},
+	);
+
+	it("keeps Android’s settings without asking for the helper", async () => {
+		await opened(NotificationsPage);
+
+		expect(helper.helperState).not.toHaveBeenCalled();
+		expect(screen.queryByText(UNSUPPORTED)).toBeNull();
+		expect(
+			screen.queryByText(
+				"Get instant notifications through Open Grind Notifications",
+			),
+		).toBeNull();
 	});
 
 	it.each(["macos", "windows", "linux"] as const)(
@@ -120,6 +169,9 @@ describe("the notifications page", () => {
 				screen.getByRole("switch", { name: "New messages" }),
 			).toBeTruthy();
 			expect(screen.queryByRole("listbox")).toBeNull();
+			expect(helper.helperState).not.toHaveBeenCalled();
+			expect(screen.queryByText(UNSUPPORTED)).toBeNull();
+			expect(screen.queryByText("Fast Mode")).toBeNull();
 		},
 	);
 
@@ -476,6 +528,7 @@ describe("the notifications copy", () => {
 	it("says on iOS that notifications are unsupported in the active locale", async () => {
 		runningOn("ios");
 		render(NotificationsPage);
+		await screen.findByText(UNSUPPORTED);
 
 		await setLocale({ locale: "en-XA" });
 

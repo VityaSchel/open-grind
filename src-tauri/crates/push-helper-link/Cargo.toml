@@ -1,0 +1,25 @@
+[package]
+name = "push-helper-link"
+version = "0.1.0"
+description = "Sealed links between Open Grind and the Open Grind Notifications helper app"
+authors = ["Open Grind Governance (https://opengrind.org/governance)"]
+homepage = "https://opengrind.org"
+repository = "https://git.opengrind.org/open-grind/open-grind"
+license = "MIT"
+publish = false
+edition = "2021"
+
+[features]
+test-support = []
+
+[dependencies]
+base64 = "0.22"
+boring2 = "4.15.11"
+getrandom = "0.3"
+relay-protocol = { path = "../relay-protocol" }
+serde = "1"
+serde_json = "1"
+zeroize = "1"
+
+[dev-dependencies]
+relay-protocol = { path = "../relay-protocol", features = ["test-support"] }

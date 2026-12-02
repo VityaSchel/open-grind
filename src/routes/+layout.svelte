@@ -34,6 +34,7 @@
 	import { applySoftKeyboardLayout } from "#lib/platform/soft-keyboard.svelte.ts";
 	import { installSystemBack } from "#lib/platform/system-back-gesture.svelte.ts";
 	import { installVoiceOverWatch } from "#lib/platform/voice-over.svelte.ts";
+	import { watchHelperNotices } from "#lib/push/helper-notices.ts";
 	import { reconcileNotifications } from "#lib/push/notifications.svelte.ts";
 	import { startPushWatch } from "#lib/push/watch.ts";
 	import { startAddonUpdateWatch } from "#lib/updates/addon.svelte.ts";
@@ -59,6 +60,7 @@
 		const releaseContextMenuKey = bindContextMenuKey();
 		const releaseInAppLinks = keepLinksInApp();
 		const releaseKeyboardFocusReveal = revealKeyboardFocus();
+		const releaseHelperNotices = watchHelperNotices();
 		const hiddenAccountWatch = startHiddenAccountWatch();
 		installSystemBack();
 		installVoiceOverWatch();
@@ -75,6 +77,7 @@
 			releaseContextMenuKey();
 			releaseInAppLinks();
 			releaseKeyboardFocusReveal();
+			releaseHelperNotices();
 			void hiddenAccountWatch.then((stop) => stop());
 		};
 	});

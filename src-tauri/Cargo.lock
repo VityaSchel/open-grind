@@ -3874,6 +3874,20 @@ dependencies = [
 ]
 
 [[package]]
+name = "og-nse"
+version = "0.1.0"
+dependencies = [
+ "base64 0.22.1",
+ "block2",
+ "objc2",
+ "objc2-foundation",
+ "objc2-user-notifications",
+ "push-store",
+ "relay-protocol",
+ "serde_json",
+]
+
+[[package]]
 name = "once_cell"
 version = "1.21.4"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -3927,6 +3941,9 @@ dependencies = [
  "objc2-user-notifications",
  "pulseaudio",
  "push-client",
+ "push-gate",
+ "push-helper-link",
+ "push-store",
  "relay-protocol",
  "release-signature",
  "resvg",
@@ -3939,6 +3956,7 @@ dependencies = [
  "serde_json",
  "sha2 0.10.9",
  "symphonia",
+ "tao",
  "tauri",
  "tauri-build",
  "tauri-plugin-android-fs",
@@ -4651,6 +4669,43 @@ dependencies = [
 ]
 
 [[package]]
+name = "push-gate"
+version = "0.1.0"
+dependencies = [
+ "push-client",
+ "relay-protocol",
+]
+
+[[package]]
+name = "push-helper-link"
+version = "0.1.0"
+dependencies = [
+ "base64 0.22.1",
+ "boring2",
+ "getrandom 0.3.4",
+ "relay-protocol",
+ "serde",
+ "serde_json",
+ "zeroize",
+]
+
+[[package]]
+name = "push-store"
+version = "0.1.0"
+dependencies = [
+ "base64 0.22.1",
+ "boring2",
+ "libc",
+ "objc2",
+ "objc2-foundation",
+ "relay-protocol",
+ "security-framework",
+ "security-framework-sys",
+ "serde_json",
+ "zeroize",
+]
+
+[[package]]
 name = "pxfm"
 version = "0.1.29"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -4907,6 +4962,7 @@ dependencies = [
  "base64 0.22.1",
  "boring2",
  "serde_json",
+ "tokio",
  "zeroize",
 ]
 
@@ -6386,7 +6442,7 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "32497e9a4c7b38532efcdebeef879707aa9f794296a4f0244f6f69e9bc8574bd"
 dependencies = [
  "fastrand",
- "getrandom 0.3.4",
+ "getrandom 0.4.2",
  "once_cell",
  "rustix",
  "windows-sys 0.61.2",

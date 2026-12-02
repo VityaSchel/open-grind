@@ -10,7 +10,7 @@ use tokio::time::{timeout_at, Instant};
 
 use crate::error::AppError;
 
-const RELEASE_LIMIT: Duration = Duration::from_secs(20);
+pub(super) const RELEASE_LIMIT: Duration = Duration::from_secs(20);
 const CLEAR_RESERVE: Duration = Duration::from_secs(5);
 const REQUEST_EVENT: &str = "auth:release-hidden-account";
 
@@ -72,15 +72,16 @@ pub(crate) async fn end_hidden_session<R, End, Ended>(
 ) -> Result<(), AppError>
 where
 	R: Runtime,
-	End: FnOnce() -> Ended,
+	End: FnOnce(Instant) -> Ended,
 	Ended: Future<Output = Result<(), AppError>>,
 {
 	if client.session_receiver().borrow().is_none() {
 		return Ok(());
 	}
 	let deadline = Instant::now() + RELEASE_LIMIT;
-	ask(app, Phase::Release, deadline - CLEAR_RESERVE).await;
-	let ended = end().await;
+	let release_deadline = deadline - CLEAR_RESERVE;
+	ask(app, Phase::Release, release_deadline).await;
+	let ended = end(release_deadline).await;
 	ask(app, Phase::Clear, deadline).await;
 	ended
 }

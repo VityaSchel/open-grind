@@ -22,9 +22,9 @@ const KEY_SIZE: usize = 16;
 const NONCE_SIZE: usize = 12;
 const MIN_RECORD_SIZE: usize = TAG_SIZE + 2;
 const LAST_RECORD_DELIMITER: u8 = 0x02;
-const KEY_INFO: &[u8] = b"WebPush: info\0";
-const CONTENT_KEY_INFO: &[u8] = b"Content-Encoding: aes128gcm\0";
-const NONCE_INFO: &[u8] = b"Content-Encoding: nonce\0";
+pub(crate) const KEY_INFO: &[u8] = b"WebPush: info\0";
+pub(crate) const CONTENT_KEY_INFO: &[u8] = b"Content-Encoding: aes128gcm\0";
+pub(crate) const NONCE_INFO: &[u8] = b"Content-Encoding: nonce\0";
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum OpenError {
@@ -196,7 +196,7 @@ fn private_ec_key(scalar: &[u8]) -> Option<EcKey<Private>> {
 	Some(key)
 }
 
-fn public_point(key: &EcKey<Private>) -> Option<[u8; POINT_SIZE]> {
+pub(crate) fn public_point(key: &EcKey<Private>) -> Option<[u8; POINT_SIZE]> {
 	let mut context = BigNumContext::new().ok()?;
 	key.public_key()
 		.to_bytes(key.group(), PointConversionForm::UNCOMPRESSED, &mut context)
@@ -226,13 +226,19 @@ fn shared_secret(
 		.map_err(|_| OpenError::KeyAgreement)
 }
 
-fn hmac(key: &[u8], data: &[u8]) -> Result<Zeroizing<[u8; 32]>, OpenError> {
+pub(crate) fn hmac(
+	key: &[u8],
+	data: &[u8],
+) -> Result<Zeroizing<[u8; 32]>, OpenError> {
 	hmac_sha256(key, data)
 		.map(Zeroizing::new)
 		.map_err(|_| OpenError::KeyAgreement)
 }
 
-fn expand(prk: &[u8], info: &[u8]) -> Result<Zeroizing<[u8; 32]>, OpenError> {
+pub(crate) fn expand(
+	prk: &[u8],
+	info: &[u8],
+) -> Result<Zeroizing<[u8; 32]>, OpenError> {
 	hmac(prk, &[info, &[0x01]].concat())
 }
 

@@ -1,0 +1,17 @@
+[package]
+name = "push-gate"
+version = "0.1.0"
+description = "Open Grind push server calls that a stop gate admits one by one"
+authors = ["Open Grind Governance (https://opengrind.org/governance)"]
+homepage = "https://opengrind.org"
+repository = "https://git.opengrind.org/open-grind/open-grind"
+license = "MIT"
+publish = false
+edition = "2021"
+
+[dependencies]
+push-client = { path = "../push-client" }
+relay-protocol = { path = "../relay-protocol" }
+
+[dev-dependencies]
+relay-protocol = { path = "../relay-protocol", features = ["test-support"] }
