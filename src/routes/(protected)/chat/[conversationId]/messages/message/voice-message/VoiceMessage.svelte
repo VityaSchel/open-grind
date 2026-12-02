@@ -279,7 +279,7 @@
 			type="button"
 			data-slot="voice-message-play"
 			class={[
-				"grid size-10 shrink-0 place-items-center rounded-full bg-black aria-disabled:opacity-50",
+				"grid size-10 shrink-0 place-items-center rounded-full bg-black select-none aria-disabled:opacity-50",
 				{
 					"text-message-bubble-in": !isOut,
 					"text-message-bubble-out": isOut,
@@ -335,7 +335,9 @@
 					></span>
 				{/each}
 			</div>
-			<span class="text-xs leading-none text-black/60 tabular-nums">
+			<span
+				class="text-xs leading-none text-black/60 tabular-nums select-none"
+			>
 				{timeText}
 			</span>
 		</div>

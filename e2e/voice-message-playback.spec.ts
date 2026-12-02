@@ -138,6 +138,29 @@ test("both voice messages show their lengths over solid waveforms at rest", asyn
 	);
 });
 
+test.describe("with a mouse on macOS", () => {
+	test.use({ hasTouch: false });
+
+	test("the play button and the time stay out of text selection while the rest of the bubble can be selected", async ({
+		page,
+	}) => {
+		await VoiceComposer.open(page, { path: CHAT, platform: "macos" });
+		const voice = page.locator(VOICE).first();
+		await voice.waitFor();
+
+		const selectable = await voice.evaluate((root) =>
+			[
+				root.closest('[data-slot="message-bubble"]'),
+				root.querySelector('[data-slot="voice-message-play"]'),
+				root.querySelector('[data-slot="voice-message-play"] svg'),
+				root.querySelector(".tabular-nums"),
+			].map((part) => part && getComputedStyle(part).userSelect),
+		);
+
+		expect(selectable).toEqual(["text", "none", "none", "none"]);
+	});
+});
+
 test("playing counts up over dimmed bars, a pause holds the spot, and the end returns to rest", async ({
 	page,
 }) => {
