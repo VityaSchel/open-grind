@@ -2,6 +2,7 @@ use std::future::Future;
 
 use base64::{engine::general_purpose::URL_SAFE_NO_PAD, Engine as _};
 use serde::{Deserialize, Serialize};
+use tokio::time::Instant;
 
 use crate::api::session_recovery::another_account_signed_in;
 use crate::error::AppError;
@@ -214,7 +215,13 @@ pub(crate) async fn end_session<R: tauri::Runtime>(
 	let _one_at_a_time = ACCOUNT.lock().await;
 	let client = state.client()?;
 	end_session_of(client, if_signed_in_as, || {
-		forget_session(app, client, media)
+		release_and_forget(
+			app,
+			client,
+			media,
+			if_signed_in_as,
+			Instant::now() + hidden_account::RELEASE_LIMIT,
+		)
 	})
 	.await
 }
@@ -241,18 +248,43 @@ where
 	Ok(true)
 }
 
-async fn end_existing_session(
-	app: &tauri::AppHandle,
+async fn end_existing_session<R: tauri::Runtime>(
+	app: &tauri::AppHandle<R>,
 	state: &AppState,
 	media: &MediaProxy,
 ) -> Result<AccountChange, AppError> {
 	let one_at_a_time = ACCOUNT.lock().await;
 	let client = state.client()?;
-	hidden_account::end_hidden_session(app, client, || {
-		forget_session(app, client, media)
+	hidden_account::end_hidden_session(app, client, |deadline| {
+		release_and_forget(app, client, media, None, deadline)
 	})
 	.await?;
 	Ok(one_at_a_time)
+}
+
+async fn release_and_forget<R: tauri::Runtime>(
+	app: &tauri::AppHandle<R>,
+	client: &grindr::GrindrClient,
+	media: &MediaProxy,
+	account: Option<SignedInAccount>,
+	deadline: Instant,
+) -> Result<(), AppError> {
+	let ended = account
+		.and_then(|account| account.profile_id)
+		.map(|profile_id| profile_id.to_string());
+	forgotten_once_released(
+		super::push::helper::release_account(app, ended.as_deref(), deadline),
+		forget_session(app, client, media),
+	)
+	.await
+}
+
+async fn forgotten_once_released<Release>(
+	release: impl Future<Output = Release>,
+	forget: impl Future<Output = Result<(), AppError>>,
+) -> Result<(), AppError> {
+	let _released = release.await;
+	forget.await
 }
 
 async fn forget_session<R: tauri::Runtime>(
@@ -499,6 +531,205 @@ mod tests {
 			sign_out_as(&signed_in_as(Some("not-a-number")), Some(101)).await,
 			(false, false)
 		);
+	}
+
+	fn app_signed_in_as(
+		profile_id: Option<&str>,
+	) -> tauri::App<tauri::test::MockRuntime> {
+		let state = AppState {
+			client: std::sync::OnceLock::new(),
+		};
+		assert!(state.client.set(signed_in_as(profile_id)).is_ok());
+		tauri::test::mock_builder()
+			.manage(state)
+			.manage(MediaProxy::default())
+			.manage(hidden_account::HiddenAccountRequests::default())
+			.manage(crate::api::push::helper::Releases::default())
+			.build(tauri::test::mock_context(tauri::test::noop_assets()))
+			.expect("mock app")
+	}
+
+	fn released(
+		app: &tauri::App<tauri::test::MockRuntime>,
+	) -> Vec<Option<String>> {
+		use tauri::Manager;
+		app.state::<crate::api::push::helper::Releases>().accounts()
+	}
+
+	async fn end_session_in(
+		app: &tauri::App<tauri::test::MockRuntime>,
+		if_signed_in_as: Option<SignedInAccount>,
+	) -> Result<bool, AppError> {
+		use tauri::Manager;
+		end_session(
+			app.handle(),
+			&app.state::<AppState>(),
+			&app.state::<MediaProxy>(),
+			if_signed_in_as,
+		)
+		.await
+	}
+
+	#[tokio::test]
+	async fn a_late_sign_out_of_one_account_releases_nothing_of_the_next_one() {
+		for named in [Some(101), None] {
+			let app = app_signed_in_as(Some("202"));
+			let account = SignedInAccount { profile_id: named };
+
+			let ended = end_session_in(&app, Some(account)).await;
+
+			assert!(matches!(ended, Ok(false)));
+			assert!(released(&app).is_empty());
+		}
+	}
+
+	#[cfg(any(
+		target_os = "linux",
+		all(target_os = "macos", not(feature = "keychain"))
+	))]
+	#[test]
+	fn a_sign_out_releases_the_account_it_names_and_any_other_the_current_one()
+	{
+		crate::storage::test_support::with_file_store(|_| {
+			let runtime = tokio::runtime::Runtime::new().unwrap();
+			for (signed_in, named, expected) in [
+				(Some("101"), Some(Some(101)), Some("101")),
+				(None, Some(Some(101)), Some("101")),
+				(None, Some(None), None),
+				(Some("101"), None, None),
+			] {
+				runtime.block_on(async {
+					let app = app_signed_in_as(signed_in);
+					let account =
+						named.map(|profile_id| SignedInAccount { profile_id });
+
+					end_session_in(&app, account).await.unwrap();
+
+					assert_eq!(released(&app), [expected.map(str::to_owned)]);
+				});
+			}
+		});
+	}
+
+	#[cfg(any(
+		target_os = "linux",
+		all(target_os = "macos", not(feature = "keychain"))
+	))]
+	#[test]
+	fn a_sign_out_gives_the_release_twenty_seconds() {
+		use tauri::Manager;
+		crate::storage::test_support::with_file_store(|_| {
+			let runtime = tokio::runtime::Builder::new_current_thread()
+				.enable_all()
+				.start_paused(true)
+				.build()
+				.unwrap();
+			for named in [None, Some(Some(101))] {
+				runtime.block_on(async {
+					let app = app_signed_in_as(Some("101"));
+					let account =
+						named.map(|profile_id| SignedInAccount { profile_id });
+					let started = Instant::now();
+
+					end_session_in(&app, account).await.unwrap();
+
+					let releases =
+						app.state::<crate::api::push::helper::Releases>();
+					assert_eq!(
+						releases.deadlines(),
+						[started + std::time::Duration::from_secs(20)]
+					);
+				});
+			}
+		});
+	}
+
+	#[cfg(any(
+		target_os = "linux",
+		all(target_os = "macos", not(feature = "keychain"))
+	))]
+	#[test]
+	fn a_sign_in_over_a_hidden_session_releases_it_within_its_own_deadline() {
+		use tauri::{Listener, Manager};
+		crate::storage::test_support::with_file_store(|_| {
+			let runtime = tokio::runtime::Builder::new_current_thread()
+				.enable_all()
+				.start_paused(true)
+				.build()
+				.unwrap();
+			runtime.block_on(async {
+				let app = app_signed_in_as(Some("101"));
+				let handle = app.handle().clone();
+				app.listen("auth:release-hidden-account", move |event| {
+					let request: serde_json::Value =
+						serde_json::from_str(event.payload()).unwrap();
+					let id = request["id"].as_u64().unwrap();
+					let handle = handle.clone();
+					tokio::spawn(async move {
+						tokio::time::sleep(std::time::Duration::from_secs(12))
+							.await;
+						hidden_account::hidden_account_released(
+							handle.state(),
+							id,
+						);
+					});
+				});
+				let started = Instant::now();
+				let client = app.state::<AppState>().client().unwrap().clone();
+				let _account = end_existing_session(
+					app.handle(),
+					&app.state::<AppState>(),
+					&app.state::<MediaProxy>(),
+				)
+				.await
+				.unwrap();
+
+				let releases =
+					app.state::<crate::api::push::helper::Releases>();
+				assert_eq!(releases.accounts(), [None]);
+				assert_eq!(
+					releases.deadlines(),
+					[started + std::time::Duration::from_secs(15)]
+				);
+				assert!(client.session_receiver().borrow().is_none());
+			});
+		});
+	}
+
+	struct Held<'a>(&'a std::sync::Mutex<Vec<&'static str>>);
+
+	impl Drop for Held<'_> {
+		fn drop(&mut self) {
+			self.0.lock().unwrap().push("release ended");
+		}
+	}
+
+	#[tokio::test]
+	async fn the_release_lasts_until_the_session_is_forgotten_or_failed_to_be()
+	{
+		for fails in [false, true] {
+			let seen = std::sync::Mutex::new(Vec::new());
+			let forgotten = forgotten_once_released(
+				async {
+					seen.lock().unwrap().push("released");
+					Held(&seen)
+				},
+				async {
+					tokio::task::yield_now().await;
+					seen.lock().unwrap().push("forgotten");
+					if fails {
+						return Err(AppError::Http("no device".to_owned()));
+					}
+					Ok(())
+				},
+			)
+			.await;
+			assert_eq!(forgotten.is_err(), fails);
+			assert_eq!(
+				seen.into_inner().unwrap(),
+				["released", "forgotten", "release ended"]
+			);
+		}
 	}
 
 	#[test]

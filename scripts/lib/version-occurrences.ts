@@ -28,11 +28,11 @@ export function versionOccurrences({
 		},
 		{
 			file: "src-tauri/gen/apple/project.yml",
-			literal: `CFBundleShortVersionString: ${shortVersion}\n`,
+			literal: `CFBundleShortVersionString: &shortVersion ${shortVersion}\n`,
 		},
 		{
 			file: "src-tauri/gen/apple/project.yml",
-			literal: `CFBundleVersion: "${code}"\n`,
+			literal: `CFBundleVersion: &bundleVersion "${code}"\n`,
 		},
 		{
 			file: "src-tauri/gen/apple/open-grind_iOS/Info.plist",
@@ -40,6 +40,14 @@ export function versionOccurrences({
 		},
 		{
 			file: "src-tauri/gen/apple/open-grind_iOS/Info.plist",
+			literal: `<key>CFBundleVersion</key>\n\t<string>${code}</string>`,
+		},
+		{
+			file: "src-tauri/gen/apple/NotificationService/Info.plist",
+			literal: `<key>CFBundleShortVersionString</key>\n\t<string>${shortVersion}</string>`,
+		},
+		{
+			file: "src-tauri/gen/apple/NotificationService/Info.plist",
 			literal: `<key>CFBundleVersion</key>\n\t<string>${code}</string>`,
 		},
 		{

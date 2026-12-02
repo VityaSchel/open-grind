@@ -23,6 +23,15 @@ import {
 	renderMatcherCases,
 } from "./i18n/desktop-strings";
 import {
+	checkIosPushManifest,
+	IOS_PUSH_MANIFEST,
+	localizableStringsFileOf,
+	NSE_STRINGS,
+	renderLocalizableStrings,
+	renderNseStrings,
+	renderPushTexts,
+} from "./i18n/ios-push-strings";
+import {
 	checkIosManifest,
 	IOS_INFO_PLIST,
 	IOS_LOCALIZATIONS,
@@ -125,6 +134,11 @@ const desktop = checkDesktopManifest({
 
 const ios = checkIosManifest({ text: await readText(IOS_MANIFEST), messages });
 
+const iosPush = checkIosPushManifest({
+	text: await readText(IOS_PUSH_MANIFEST),
+	messages,
+});
+
 const english = catalogTexts(source);
 
 const iosPlistStrings = withPlistStrings({
@@ -143,6 +157,18 @@ const iosStrings = shipped.languages.map((locale) => ({
 	text: renderPlistStrings({
 		manifest: ios.manifest,
 		texts: catalogTexts(catalogs.get(locale) ?? []),
+	}),
+}));
+
+const pushTexts = [SOURCE_LOCALE, ...shipped.languages].map((locale) => ({
+	locale,
+	texts: renderPushTexts({
+		manifest: iosPush.manifest,
+		texts:
+			locale === SOURCE_LOCALE
+				? english
+				: catalogTexts(catalogs.get(locale) ?? []),
+		english,
 	}),
 }));
 
@@ -197,6 +223,7 @@ const problems = [
 	...android.errors,
 	...desktop.errors,
 	...ios.errors,
+	...iosPush.errors,
 	...iosPlistStrings.errors,
 	...[englishStrings, ...translatedStrings, ...desktopTexts].flatMap(
 		(rendered) =>
@@ -242,6 +269,18 @@ const outputs = [
 		}),
 	},
 	{ file: MATCHER_CASES, text: renderMatcherCases() },
+	...pushTexts.map(({ locale, texts }) => ({
+		file: localizableStringsFileOf(locale),
+		text: renderLocalizableStrings(texts),
+	})),
+	{
+		file: NSE_STRINGS,
+		text: renderNseStrings(
+			Object.fromEntries(
+				pushTexts.map(({ locale, texts }) => [locale, texts]),
+			),
+		),
+	},
 ];
 
 const changed: typeof outputs = [];
@@ -263,6 +302,17 @@ const drift = androidDrift({
 });
 
 const existingDesktop = await readText(DESKTOP_STRINGS);
+
+const ownedLocalizableStrings = new Set(
+	pushTexts.map(({ locale }) => localizableStringsFileOf(locale)),
+);
+
+const staleLocalizableStrings = globSync(
+	`${IOS_LOCALIZATIONS}/*.lproj/Localizable.strings`,
+	{ cwd: ROOT },
+)
+	.sort()
+	.filter((file) => !ownedLocalizableStrings.has(file));
 
 const iosFiles = iosDrift({
 	translated: iosStrings,
@@ -295,6 +345,7 @@ if (
 	drift.deletes.length === 0 &&
 	iosFiles.writes.length === 0 &&
 	iosFiles.deletes.length === 0 &&
+	staleLocalizableStrings.length === 0 &&
 	desktopStrings.write === undefined
 ) {
 	console.log(`i18n files up to date (${messages.length} messages)`);
@@ -310,6 +361,10 @@ if (
 		...changed.map(({ file }) => `${file} is out of date.`),
 		...drift.errors,
 		...iosFiles.errors,
+		...staleLocalizableStrings.map(
+			(file) =>
+				`${file} is for a language that shipped.json doesn’t list.`,
+		),
 		...desktopStrings.errors,
 	];
 	if (stale.length > 0) {
@@ -331,7 +386,11 @@ if (
 		await Bun.write(path.join(ROOT, file), text);
 		console.log(`wrote ${file}`);
 	}
-	for (const file of [...drift.deletes, ...iosFiles.deletes]) {
+	for (const file of [
+		...drift.deletes,
+		...iosFiles.deletes,
+		...staleLocalizableStrings,
+	]) {
 		const folder = path.dirname(path.join(ROOT, file));
 		rmSync(path.join(ROOT, file));
 		if (readdirSync(folder).length === 0) rmdirSync(folder);

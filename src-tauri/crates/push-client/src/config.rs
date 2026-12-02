@@ -63,6 +63,8 @@ pub(crate) struct Endpoint {
 	pub port: u16,
 	#[cfg(test)]
 	pub dialed: Option<SocketAddr>,
+	#[cfg(debug_assertions)]
+	pub connect: Option<String>,
 }
 
 pub(crate) struct Official {
@@ -70,6 +72,8 @@ pub(crate) struct Official {
 	pub approved_digests: BTreeSet<String>,
 	pub tokens_from: i64,
 	pub project_id: String,
+	#[cfg(debug_assertions)]
+	pub audience: Option<String>,
 }
 
 pub(crate) struct Custom {
@@ -82,11 +86,24 @@ pub(crate) enum Trust {
 	Custom(Custom),
 }
 
-pub(crate) fn is_image_digest(digest: &str) -> bool {
-	digest.strip_prefix(DIGEST_PREFIX).is_some_and(|hex| {
-		hex.len() == DIGEST_HEX_LENGTH
-			&& hex.bytes().all(|b| matches!(b, b'0'..=b'9' | b'a'..=b'f'))
-	})
+pub(crate) const fn is_image_digest(digest: &str) -> bool {
+	let (digest, prefix) = (digest.as_bytes(), DIGEST_PREFIX.as_bytes());
+	if digest.len() != prefix.len() + DIGEST_HEX_LENGTH {
+		return false;
+	}
+	let mut at = 0;
+	while at < digest.len() {
+		let fits = if at < prefix.len() {
+			digest[at] == prefix[at]
+		} else {
+			matches!(digest[at], b'0'..=b'9' | b'a'..=b'f')
+		};
+		if !fits {
+			return false;
+		}
+		at += 1;
+	}
+	true
 }
 
 impl Endpoint {
@@ -110,11 +127,23 @@ impl Endpoint {
 			port: authority.port_u16().unwrap_or(443),
 			#[cfg(test)]
 			dialed: None,
+			#[cfg(debug_assertions)]
+			connect: None,
 		})
 	}
 
 	pub(crate) fn is_official(&self) -> bool {
 		self.origin == OFFICIAL_ORIGIN
+	}
+}
+
+impl Official {
+	pub(crate) fn audience<'a>(&'a self, origin: &'a str) -> &'a str {
+		#[cfg(debug_assertions)]
+		if let Some(audience) = &self.audience {
+			return audience;
+		}
+		origin
 	}
 }
 
@@ -178,6 +207,8 @@ fn official_trust(anchors: &OfficialAnchors<'_>) -> Result<Trust, ConfigError> {
 			.collect(),
 		tokens_from: anchors.tokens_from,
 		project_id: anchors.project_id.to_owned(),
+		#[cfg(debug_assertions)]
+		audience: None,
 	}))
 }
 

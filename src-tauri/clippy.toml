@@ -1,0 +1,14 @@
+disallowed-methods = [
+	{ path = "push_client::PushClient::keys", reason = "call the push server through push_gate::GatedServer" },
+	{ path = "push_client::PushClient::enroll", reason = "call the push server through push_gate::GatedServer" },
+	{ path = "push_client::PushClient::confirm", reason = "call the push server through push_gate::GatedServer" },
+	{ path = "push_client::PushClient::lookup", reason = "call the push server through push_gate::GatedServer" },
+	{ path = "push_client::PushClient::update", reason = "call the push server through push_gate::GatedServer" },
+	{ path = "push_client::PushClient::unenroll", reason = "call the push server through push_gate::GatedServer" },
+	{ path = "push_gate::PushServer::keys", reason = "call the push server through push_gate::GatedServer" },
+	{ path = "push_gate::PushServer::enroll", reason = "call the push server through push_gate::GatedServer" },
+	{ path = "push_gate::PushServer::confirm", reason = "call the push server through push_gate::GatedServer" },
+	{ path = "push_gate::PushServer::lookup", reason = "call the push server through push_gate::GatedServer" },
+	{ path = "push_gate::PushServer::update", reason = "call the push server through push_gate::GatedServer" },
+	{ path = "push_gate::PushServer::unenroll", reason = "call the push server through push_gate::GatedServer" },
+]

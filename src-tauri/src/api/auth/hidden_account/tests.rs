@@ -80,15 +80,16 @@ async fn sign_in_over(
 	end_fails: bool,
 ) -> (Duration, Result<(), AppError>) {
 	let started = Instant::now();
-	let result = end_hidden_session(app.handle(), client, move || async move {
-		log.lock().unwrap().push("end".to_owned());
-		if end_fails {
-			return Err(AppError::Http("no device".to_owned()));
-		}
-		client.sign_out().await;
-		Ok(())
-	})
-	.await;
+	let result =
+		end_hidden_session(app.handle(), client, move |_| async move {
+			log.lock().unwrap().push("end".to_owned());
+			if end_fails {
+				return Err(AppError::Http("no device".to_owned()));
+			}
+			client.sign_out().await;
+			Ok(())
+		})
+		.await;
 	(started.elapsed(), result)
 }
 

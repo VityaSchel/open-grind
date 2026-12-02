@@ -296,7 +296,7 @@ fi
     | `codesign_allocate`                               | `flake.lock` (nixpkgs `cctools`)                                             |
     | App icon (`Assets.car`)                           | `src-tauri/gen/apple/AppIcon/`, committed (`actool` output varies)           |
 
-The IPA is signed ad-hoc without entitlements, so sideloaders re-sign it with their own identity.
+The IPA is signed ad-hoc without entitlements, so sideloaders re-sign it with their own identity. It leaves out the notification service extension, which only works with Open Grind's push entitlement.
 
 ```bash
 # 1. Reproduce the IPA locally

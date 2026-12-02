@@ -57,9 +57,10 @@ const ABOUT = [
 ];
 
 const fake = updateApiFake();
-const { capabilityApi, linkOpener } = vi.hoisted(() => ({
+const { capabilityApi, linkOpener, helperApi } = vi.hoisted(() => ({
 	capabilityApi: { getUpdateCapability: vi.fn<() => Promise<Capability>>() },
 	linkOpener: { openExternalLink: vi.fn() },
+	helperApi: { helperState: vi.fn<() => Promise<string>>() },
 }));
 
 vi.mock("#lib/updates/index.ts", async () => ({
@@ -69,6 +70,10 @@ vi.mock("#lib/updates/index.ts", async () => ({
 	...capabilityApi,
 }));
 vi.mock("#lib/platform/link-opener.ts", () => linkOpener);
+vi.mock("#lib/push/helper.ts", async (importOriginal) => ({
+	...(await importOriginal<typeof import("#lib/push/helper.ts")>()),
+	...helperApi,
+}));
 
 let testing: typeof import("@testing-library/svelte");
 
@@ -140,6 +145,7 @@ beforeEach(() => {
 	vi.resetModules();
 	vi.clearAllMocks();
 	fake.reset();
+	helperApi.helperState.mockResolvedValue("notApplicable");
 });
 
 afterEach(() => {
@@ -307,6 +313,16 @@ describe("the app settings menu", () => {
 				description: "App icon, PIN",
 			}),
 		).toBeTruthy();
+	}, 60_000);
+
+	it("shows the Notifications row on a self-signed iOS build that offers Fast Mode through the helper", async () => {
+		helperApi.helperState.mockResolvedValue("off");
+		await opened({ capability: FOREIGN_SIGNER, platform: "ios" });
+
+		await vi.waitFor(() => {
+			expect(rows()).toEqual([...SUBSCREENS, ...ABOUT]);
+		});
+		expect(descriptions()).toMatchObject({ Notifications: "Fast Mode" });
 	}, 60_000);
 
 	it("follows the active locale", async () => {

@@ -77,7 +77,7 @@ try {
 } finally {
 	await Bun.write(exportOptions, committedExportOptions);
 }
-await verifyIpa({ ipa: IPA, bundleVersion });
+await verifyIpa({ ipa: IPA, bundleVersion, distribution: "testflight" });
 console.log(`built ${IPA} (CFBundleVersion ${bundleVersion})`);
 
 const uploadCommand = [

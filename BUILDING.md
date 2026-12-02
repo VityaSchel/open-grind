@@ -306,7 +306,7 @@ This runs `tauri ios dev` on a simulator. `OG_SIMULATOR=<name>` picks the simula
 bun run package:ios
 ```
 
-This runs `nix run .#build-ios`, which builds the app, signs it ad-hoc without entitlements and writes `src-tauri/target/release/artifacts/open-grind-v<version>-ios.ipa`. It stops unless the selected Xcode and iOS SDK are the builds above. The IPA [reproduces](./REPRODUCIBILITY.md#ios) byte for byte. To install it, re-sign it with your own Apple ID through AltStore Classic, SideStore or Sideloadly.
+This runs `nix run .#build-ios`, which builds the app, drops the notification service extension, signs it ad-hoc without entitlements and writes `src-tauri/target/release/artifacts/open-grind-v<version>-ios.ipa`. It stops unless the selected Xcode and iOS SDK are the builds above. The IPA [reproduces](./REPRODUCIBILITY.md#ios) byte for byte. To install it, re-sign it with your own Apple ID through AltStore Classic, SideStore or Sideloadly.
 
 ### Build for TestFlight
 
@@ -316,7 +316,7 @@ APP_STORE_CONNECT_ISSUER=issuer-uuid \
   bun run package:ios -- --testflight --upload
 ```
 
-The key must be an App Store Connect team API key with the Admin role, at `~/.appstoreconnect/private_keys/AuthKey_<key ID>.p8`; Xcode uses it to create the distribution certificate and profile. The build writes `src-tauri/gen/apple/build/arm64/Open Grind.ipa`. `--upload` sends it to App Store Connect; without it, the script prints the upload command. Apple encrypts and re-signs TestFlight builds, so they don't reproduce.
+The key must be an App Store Connect team API key with the Admin role, at `~/.appstoreconnect/private_keys/AuthKey_<key ID>.p8`; Xcode uses it to create the distribution certificate and the profiles for the app and its notification service extension. The build writes `src-tauri/gen/apple/build/arm64/Open Grind.ipa`. `--upload` sends it to App Store Connect; without it, the script prints the upload command. Apple encrypts and re-signs TestFlight builds, so they don't reproduce.
 
 ### Verify iOS release
 

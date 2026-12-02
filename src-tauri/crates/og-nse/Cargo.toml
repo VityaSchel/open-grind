@@ -1,0 +1,29 @@
+[package]
+name = "og-nse"
+version = "0.1.0"
+description = "Open Grind notification service extension"
+authors = ["Open Grind Governance (https://opengrind.org/governance)"]
+homepage = "https://opengrind.org"
+repository = "https://git.opengrind.org/open-grind/open-grind"
+license = "MIT"
+publish = false
+edition = "2021"
+
+[lib]
+crate-type = ["staticlib"]
+
+[dependencies]
+base64 = "0.22"
+push-store = { path = "../push-store" }
+relay-protocol = { path = "../relay-protocol" }
+serde_json = "1"
+
+[dev-dependencies]
+push-store = { path = "../push-store", features = ["test-support"] }
+relay-protocol = { path = "../relay-protocol", features = ["test-support"] }
+
+[target.'cfg(target_os = "ios")'.dependencies]
+block2 = "0.6"
+objc2 = "0.6"
+objc2-foundation = { version = "0.3", default-features = false, features = ["std", "NSArray", "NSDictionary", "NSEnumerator", "NSObject", "NSString"] }
+objc2-user-notifications = { version = "0.3", default-features = false, features = ["std", "block2", "UNNotification", "UNNotificationContent", "UNNotificationRequest", "UNNotificationSound", "UNUserNotificationCenter"] }

@@ -6,10 +6,13 @@ use boring2::sha::sha256;
 use super::SignedEnvelope;
 use crate::hex;
 use crate::message::RelayMessage;
+use crate::seen::seen_remember;
 use crate::test_support::{
 	bytes, private_key, raw_signature, reference_key, resync_json, small_key,
-	PUSH_JSON, REFERENCE_SCALAR,
+	AUTH_SECRET, P256DH, PUSH_JSON, REFERENCE_SCALAR,
 };
+use base64::engine::general_purpose::URL_SAFE_NO_PAD;
+use base64::Engine;
 
 const PUSH_SIGNATURE: &str = concat!(
 	"8639a403579a14449dc091aaf049f2d67ee4257aed709c56304b49ba3496b80c",
@@ -261,4 +264,30 @@ fn split_copies_the_plaintext_so_later_changes_do_not_affect_the_envelope() {
 	let envelope = SignedEnvelope::split(&plaintext).unwrap();
 	plaintext.fill(0);
 	assert!(envelope.verify(&reference_key()));
+}
+
+#[test]
+fn a_signed_forgotten_splits_verifies_decodes_and_repeats_in_the_seen_ring() {
+	let p256dh = URL_SAFE_NO_PAD.decode(P256DH).unwrap();
+	let auth = URL_SAFE_NO_PAD.decode(AUTH_SECRET).unwrap();
+	let json = RelayMessage::forgotten_json(1793000000, &p256dh, &auth);
+	let key = private_key(&bytes(REFERENCE_SCALAR));
+	let plaintext =
+		[json.as_bytes(), &raw_signature(json.as_bytes(), &key)].concat();
+	let envelope = SignedEnvelope::split(&plaintext).unwrap();
+	assert!(envelope.verify(&reference_key()));
+	assert!(!envelope.verify(&small_key()));
+	assert!(envelope
+		.message()
+		.is_some_and(|message| message.forgets(&p256dh, &auth)));
+
+	let first = seen_remember(&[], &envelope.signature_hex());
+	assert!(!first.repeated);
+	assert!(seen_remember(&first.ring, &envelope.signature_hex()).repeated);
+
+	let mut tampered = plaintext.clone();
+	tampered[json.find("1793").unwrap()] = b'2';
+	assert!(!SignedEnvelope::split(&tampered)
+		.unwrap()
+		.verify(&reference_key()));
 }
