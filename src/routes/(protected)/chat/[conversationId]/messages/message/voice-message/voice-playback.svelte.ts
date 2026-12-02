@@ -30,6 +30,7 @@ export class VoicePlayback {
 	#generation = 0;
 	#frame = 0;
 	#mounted: Partial<Record<string, number>> = {};
+	#scrubbing = false;
 	readonly #createAudio: () => AudioLike;
 	readonly #requestFrame: (run: () => void) => number;
 	readonly #cancelFrame: (frame: number) => void;
@@ -79,20 +80,45 @@ export class VoicePlayback {
 				audio.src = src;
 				this.#loadedKey = key;
 			}
-			audio.currentTime = this.positionOf(key) / 1000;
-			await audio.play();
-			if (generation !== this.#generation) return;
-			this.#current = {
-				key,
-				status: "playing",
-				positionMs: this.positionOf(key),
-			};
-			this.#follow(generation);
+			if (this.#scrubbing) {
+				this.#current = {
+					key,
+					status: "playing",
+					positionMs: this.positionOf(key),
+				};
+				return;
+			}
+			await this.#start({ audio, key, generation });
 		} catch (error) {
 			if (generation !== this.#generation) return;
 			this.stop();
 			this.#onFailure(error);
 		}
+	}
+
+	beginScrub(key: string): void {
+		const current = this.#current;
+		if (current?.key !== key) return;
+		this.#scrubbing = true;
+		if (current.status !== "playing") return;
+		this.#generation++;
+		this.#cancelFrame(this.#frame);
+		this.#audio?.pause();
+	}
+
+	endScrub(key: string): void {
+		if (!this.#scrubbing) return;
+		this.#scrubbing = false;
+		const current = this.#current;
+		const audio = this.#audio;
+		if (current?.key !== key || current.status !== "playing") return;
+		if (audio === null || this.#loadedKey !== key) return;
+		const generation = ++this.#generation;
+		this.#start({ audio, key, generation }).catch((error: unknown) => {
+			if (generation !== this.#generation) return;
+			this.stop();
+			this.#onFailure(error);
+		});
 	}
 
 	pause(): void {
@@ -122,6 +148,7 @@ export class VoicePlayback {
 	}
 
 	stop(): void {
+		this.#scrubbing = false;
 		this.#generation++;
 		this.#cancelFrame(this.#frame);
 		this.#audio?.pause();
@@ -153,6 +180,7 @@ export class VoicePlayback {
 		const audio = this.#createAudio();
 		audio.addEventListener("ended", () => this.stop());
 		audio.addEventListener("pause", () => {
+			if (this.#scrubbing) return;
 			if (this.#current?.status === "playing") this.pause();
 		});
 		audio.addEventListener("error", () => {
@@ -169,6 +197,26 @@ export class VoicePlayback {
 		});
 		this.#audio = audio;
 		return audio;
+	}
+
+	async #start({
+		audio,
+		key,
+		generation,
+	}: {
+		audio: AudioLike;
+		key: string;
+		generation: number;
+	}): Promise<void> {
+		audio.currentTime = this.positionOf(key) / 1000;
+		await audio.play();
+		if (generation !== this.#generation) return;
+		this.#current = {
+			key,
+			status: "playing",
+			positionMs: this.positionOf(key),
+		};
+		this.#follow(generation);
 	}
 
 	#follow(generation: number): void {

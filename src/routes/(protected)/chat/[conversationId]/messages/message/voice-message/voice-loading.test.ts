@@ -15,7 +15,12 @@ const { readVoiceAudio } = vi.hoisted(() => ({
 vi.mock("#lib/platform/voice-audio.ts", () => ({ readVoiceAudio }));
 
 import type { MediaFailure } from "#lib/platform/media-failure.ts";
-import { adtsBytes, adtsFrame, repeated } from "./voice-bytes-test-helpers";
+import {
+	adtsBytes,
+	adtsFrame,
+	FRAME_MS,
+	repeated,
+} from "./voice-bytes-test-helpers";
 import { forgetVoices, loadVoice, VoiceLoadError } from "./voice-loading";
 import { WAVEFORM_LEVELS, waveformLevels } from "./voice-shape";
 
@@ -173,13 +178,13 @@ describe("loading a voice message", () => {
 		]);
 	});
 
-	it("draws the waveform and measures the length from the decoded audio", async () => {
+	it("draws the waveform from the decoded audio and measures the length from its frames", async () => {
 		const voice = await load("1");
 
 		expect(voice.levels).toEqual(waveformLevels(samples));
 		expect(voice.levels).toHaveLength(WAVEFORM_LEVELS);
 		expect(Math.max(...(voice.levels ?? []))).toBe(1);
-		expect(voice.durationMs).toBe(2500);
+		expect(voice.durationMs).toBe(4 * FRAME_MS);
 	});
 
 	it("decodes the same bytes it read", async () => {
@@ -304,7 +309,7 @@ describe("loading a voice message", () => {
 			expect(voice).toEqual({
 				src: made[0]?.url,
 				levels: null,
-				durationMs: null,
+				durationMs: 4 * FRAME_MS,
 			});
 			expect(logged).toHaveBeenCalledOnce();
 			expect(await bytesOf(made[0]?.blob)).toEqual([...aac()]);

@@ -85,7 +85,7 @@ async function read({
 		bytes: audio.bytes,
 		longestMs: LONGEST_VOICE_MS,
 	});
-	const bytes = adts ?? audio.bytes;
+	const bytes = adts?.bytes ?? audio.bytes;
 	const decoded = adts !== null || __DEMO__ ? await decode(bytes) : null;
 	if (startedAfter !== forgotten)
 		throw new VoiceLoadError({
@@ -98,7 +98,9 @@ async function read({
 		src,
 		levels:
 			decoded === null ? null : waveformLevels(decoded.getChannelData(0)),
-		durationMs: decoded === null ? null : decoded.duration * 1000,
+		durationMs:
+			adts?.lengthMs ??
+			(decoded === null ? null : decoded.duration * 1000),
 	};
 }
 

@@ -13,7 +13,7 @@ export function adtsPrefix({
 }: {
 	bytes: Uint8Array<ArrayBuffer>;
 	longestMs: number;
-}): Uint8Array<ArrayBuffer> | null {
+}): { bytes: Uint8Array<ArrayBuffer>; lengthMs: number } | null {
 	let offset = 0;
 	let lengthMs = 0;
 	while (offset + ADTS_HEADER_BYTES <= bytes.length) {
@@ -30,5 +30,5 @@ export function adtsPrefix({
 		lengthMs += frameMs;
 		offset += frameBytes;
 	}
-	return offset === 0 ? null : bytes.subarray(0, offset);
+	return offset === 0 ? null : { bytes: bytes.subarray(0, offset), lengthMs };
 }

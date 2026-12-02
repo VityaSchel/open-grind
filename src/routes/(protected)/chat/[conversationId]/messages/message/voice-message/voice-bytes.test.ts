@@ -13,7 +13,7 @@ function framesIn(
 	longestMs = LONGEST_VOICE_MS,
 ): number[] | null {
 	const kept = adtsPrefix({ bytes, longestMs });
-	return kept === null ? null : [...kept];
+	return kept === null ? null : [...kept.bytes];
 }
 
 const ascii = (text: string) =>

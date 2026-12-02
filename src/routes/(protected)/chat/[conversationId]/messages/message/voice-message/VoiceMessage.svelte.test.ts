@@ -212,6 +212,7 @@ describe("voice message time", () => {
 	});
 
 	it("shows the length again once the message plays to the end", async () => {
+		loadVoice.mockResolvedValue({ ...LOADED, durationMs: 7600 });
 		const { play, time, state } = renderVoice({ body: { length: 7600 } });
 		await playTo({ play, seconds: 7.6 });
 
@@ -241,7 +242,7 @@ describe("voice message play button", () => {
 		expect(play.querySelector('[class*="rtl:"]')).toBeNull();
 	});
 
-	it("spins while the audio loads, then offers to pause while playing", async () => {
+	it("offers to pause from the tap on, without a spinner while the audio starts", async () => {
 		const pending = Promise.withResolvers<LoadedVoice>();
 		loadVoice.mockReturnValue(pending.promise);
 		const { play, voice, state } = renderVoice();
@@ -250,7 +251,8 @@ describe("voice message play button", () => {
 
 		expect(state()).toBe("loading");
 		expect(play.getAttribute("aria-label")).toBe(PAUSE.name);
-		expect(within(voice).getByRole("status")).toBeTruthy();
+		expect(within(voice).queryByRole("status")).toBeNull();
+		expect(play.querySelector("svg")).not.toBeNull();
 
 		pending.resolve(LOADED);
 		await settled();
@@ -258,6 +260,7 @@ describe("voice message play button", () => {
 		expect(state()).toBe("playing");
 		expect(play.getAttribute("aria-label")).toBe(PAUSE.name);
 		expect(within(voice).queryByRole("status")).toBeNull();
+		expect(play.querySelector("svg")).not.toBeNull();
 		expect(audio.src).toBe(LOADED.src);
 		expect(audio.play).toHaveBeenCalledOnce();
 	});

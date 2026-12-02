@@ -3,7 +3,6 @@
 	import PlayIcon from "phosphor-svelte/lib/PlayIcon";
 	import { untrack } from "svelte";
 
-	import { Spinner } from "#lib/components/ui/spinner/index.ts";
 	import { t } from "#lib/i18n/index.ts";
 	import { getTextDirection } from "#lib/i18n/locale-state.svelte.ts";
 	import { LONG_PRESS_DURATION_MS } from "#lib/util/long-press.ts";
@@ -68,11 +67,10 @@
 		recording !== null && recording.phase !== "idle",
 	);
 	const playable = $derived(available && !recordingUnderway && !meta.clone);
-	const lengthMs = $derived(
-		message.length !== null && message.length > 0
-			? message.length
-			: (voice?.durationMs ?? 0),
+	const declaredMs = $derived(
+		message.length !== null && message.length > 0 ? message.length : null,
 	);
+	const lengthMs = $derived(voice?.durationMs ?? declaredMs ?? 0);
 	const status = $derived(voicePlayback.statusOf(key));
 	const positionMs = $derived(voicePlayback.positionOf(key));
 	const active = $derived(status !== "rest");
@@ -167,6 +165,7 @@
 		event: PointerEvent & { currentTarget: EventTarget & HTMLElement },
 	): void {
 		scrubbing = event.pointerId;
+		voicePlayback.beginScrub(key);
 		row.claimPointer?.(event);
 		if (event.pointerType !== "touch")
 			event.currentTarget.setPointerCapture(event.pointerId);
@@ -174,6 +173,7 @@
 	}
 
 	function forgetPointer(): void {
+		if (scrubbing !== null) voicePlayback.endScrub(key);
 		touch = null;
 		scrubbing = null;
 	}
@@ -259,7 +259,11 @@
 	);
 </script>
 
-<MessageBubble tone="sent" inset="even" widthPx={bubbleWidthPx(lengthMs)}>
+<MessageBubble
+	tone="sent"
+	inset="even"
+	widthPx={bubbleWidthPx(declaredMs ?? lengthMs)}
+>
 	<div
 		data-slot="voice-message"
 		data-state={status}
@@ -290,9 +294,7 @@
 			onclick={toggle}
 			ondblclick={keepFromRow}
 		>
-			{#if status === "loading"}
-				<Spinner class="size-4.5" />
-			{:else if status === "playing"}
+			{#if status === "playing" || status === "loading"}
 				<PauseIcon weight="fill" class="size-4.5" />
 			{:else}
 				<PlayIcon weight="fill" class="size-4.5 translate-x-px" />
