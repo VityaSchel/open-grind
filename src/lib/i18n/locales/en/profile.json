@@ -222,7 +222,7 @@
 				"trigger": "Profile menu"
 			},
 			"copyId": "Copy profile ID",
-			"idCopied": "Profile ID copied to clipboard",
+			"idCopied": "Profile ID {{id}} copied to clipboard",
 			"report": "Report user",
 			"hide": "Hide user",
 			"block": "Block user",

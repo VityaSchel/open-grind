@@ -916,7 +916,7 @@ export interface Messages {
 	"profile.topNav.actionsMenu.copyId": undefined;
 	"profile.topNav.actionsMenu.errors.copyIdFailed": undefined;
 	"profile.topNav.actionsMenu.hide": undefined;
-	"profile.topNav.actionsMenu.idCopied": undefined;
+	"profile.topNav.actionsMenu.idCopied": { id: string };
 	"profile.topNav.actionsMenu.report": undefined;
 	"profile.topNav.editProfile": undefined;
 	"profile.topNav.favorite.a11y.add": undefined;
@@ -1506,6 +1506,7 @@ export interface RichMessages {
 	"profile.miniCard.unreadCount": { count: "count"; srOnly: "tag" };
 	"profile.onlineStatus.lastOnline": { ago: "placeholder" };
 	"profile.report.rightNowPost.awaitingModerationSince": { time: "placeholder" };
+	"profile.topNav.actionsMenu.idCopied": { id: "placeholder" };
 	"settings.account.unimplemented": { issueLink: "placeholder" };
 	"settings.app.discreetAppIcon.errors.nameTaken": { appName: "placeholder" };
 	"settings.app.discreetAppIcon.restart.android": { appName: "placeholder" };

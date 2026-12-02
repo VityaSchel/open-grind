@@ -26,6 +26,14 @@ function selectedText(): string {
 	return textOf(screen.getByRole("option", { selected: true }));
 }
 
+function suggestion(prefix: string): HTMLElement {
+	const found = options().find((item) =>
+		textOf(item).startsWith(`Start with ${prefix} `),
+	);
+	if (found === undefined) throw new Error(`No ${prefix} suggestion`);
+	return found;
+}
+
 async function openGoToWithFirstSelected() {
 	await openWith("/");
 	await vi.waitFor(() => expect(selectedText()).toBe("/grid"));
@@ -63,6 +71,59 @@ describe("CommandCenter", () => {
 			"Start with @ to set location by geohash",
 		]);
 	});
+
+	it.each(["#", "?", "/", "@"])(
+		"types %s into the field when its suggestion is picked",
+		async (prefix) => {
+			openCommandCenter();
+
+			await fireEvent.click(suggestion(prefix));
+
+			expect(screen.getByRole("combobox")).toHaveProperty(
+				"value",
+				prefix,
+			);
+			await vi.waitFor(() =>
+				expect(
+					screen.queryByRole("group", { name: "Suggestions" }),
+				).toBeNull(),
+			);
+		},
+	);
+
+	it("opens the profile ID command from its suggestion", async () => {
+		openCommandCenter();
+
+		await fireEvent.click(suggestion("#"));
+
+		await vi.waitFor(() =>
+			expect(options().map(textOf)).toEqual([
+				"Enter the profile ID to search",
+			]),
+		);
+	});
+
+	it("types the highlighted suggestion's prefix on Enter", async () => {
+		openCommandCenter();
+		await vi.waitFor(() =>
+			expect(selectedText()).toBe(textOf(suggestion("#"))),
+		);
+
+		await fireEvent.keyDown(screen.getByRole("combobox"), { key: "Enter" });
+
+		expect(screen.getByRole("combobox")).toHaveProperty("value", "#");
+	});
+
+	it.each(["pointerDown", "mouseDown"] as const)(
+		"holds the text field's focus on %s over a suggestion",
+		async (press) => {
+			openCommandCenter();
+
+			const movesFocus = await fireEvent[press](suggestion("?"));
+
+			expect(movesFocus).toBe(false);
+		},
+	);
 
 	it("reports a query no command matches", async () => {
 		openCommandCenter();

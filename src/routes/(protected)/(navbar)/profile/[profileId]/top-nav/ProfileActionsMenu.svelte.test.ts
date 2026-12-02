@@ -230,7 +230,7 @@ describe("ProfileActionsMenu wording", () => {
 			String(PROFILE_ID),
 		);
 		expect(toastSuccessMock).toHaveBeenCalledExactlyOnceWith(
-			"Profile ID copied to clipboard",
+			`Profile ID ${PROFILE_ID} copied to clipboard`,
 		);
 	});
 
@@ -268,6 +268,9 @@ describe("ProfileActionsMenu wording", () => {
 		await copyId();
 
 		expect(toastSuccessMock.mock.lastCall?.[0]).toMatch(PSEUDO_MESSAGE);
+		expect(toastSuccessMock.mock.lastCall?.[0]).toContain(
+			String(PROFILE_ID),
+		);
 	});
 
 	it.each(failures)(
