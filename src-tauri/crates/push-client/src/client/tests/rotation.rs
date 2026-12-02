@@ -6,8 +6,10 @@ use base64::Engine;
 use relay_protocol::RelayKey;
 use serde_json::{json, Value};
 
-use super::{api, on, record, trace, CALL};
-use crate::error::{GateFailure, PushError, Transient, VerificationFailure};
+use super::{api, looking_up, on, record, trace, CALL};
+use crate::error::{
+	Claim, GateFailure, PushError, Transient, VerificationFailure,
+};
 use crate::test_support::{
 	official_client, Answer, Attesting, Handler, Identity, MockServer, DIGEST,
 	NEXT_DIGEST, RELAY_KEY,
@@ -52,7 +54,7 @@ async fn a_keys_mismatch_is_retried_once_on_a_fresh_connection_and_token() {
 	)
 	.await;
 	let client = official_client(&server.url(), &[DIGEST]);
-	assert!(client.lookup(&record()).await.is_ok());
+	assert!(client.lookup(looking_up(&record())).await.outcome.is_ok());
 	assert_eq!(
 		trace(&server),
 		[on(0, &["/v1/attestation", "/v1/keys"]), on(1, &CALL),].concat()
@@ -82,8 +84,8 @@ async fn a_keys_mismatch_on_a_reused_connection_is_retried_once_on_a_fresh_one()
 	)
 	.await;
 	let client = official_client(&server.url(), &[DIGEST]);
-	assert!(client.lookup(&record()).await.is_ok());
-	assert!(client.lookup(&record()).await.is_ok());
+	assert!(client.lookup(looking_up(&record())).await.outcome.is_ok());
+	assert!(client.lookup(looking_up(&record())).await.outcome.is_ok());
 	assert_eq!(
 		trace(&server),
 		[
@@ -103,9 +105,9 @@ async fn a_keys_mismatch_on_a_reused_connection_and_the_fresh_one_fails() {
 	)
 	.await;
 	let client = official_client(&server.url(), &[DIGEST]);
-	assert!(client.lookup(&record()).await.is_ok());
+	assert!(client.lookup(looking_up(&record())).await.outcome.is_ok());
 	assert_eq!(
-		client.lookup(&record()).await,
+		client.lookup(looking_up(&record())).await.outcome,
 		Err(VerificationFailure::KeysBinding.into())
 	);
 	assert_eq!(
@@ -117,8 +119,8 @@ async fn a_keys_mismatch_on_a_reused_connection_and_the_fresh_one_fails() {
 		]
 		.concat()
 	);
-	assert!(client.lookup(&record()).await.is_ok());
-	assert_eq!(trace(&server)[8..], on(2, &CALL));
+	assert!(client.lookup(looking_up(&record())).await.outcome.is_ok());
+	assert_eq!(trace(&server)[7..], on(2, &CALL));
 }
 
 #[tokio::test]
@@ -130,7 +132,7 @@ async fn a_second_keys_mismatch_fails_verification_without_a_third_attempt() {
 	.await;
 	let client = official_client(&server.url(), &[DIGEST]);
 	assert_eq!(
-		client.lookup(&record()).await,
+		client.lookup(looking_up(&record())).await.outcome,
 		Err(VerificationFailure::KeysBinding.into())
 	);
 	assert_eq!(
@@ -153,7 +155,7 @@ async fn a_keys_mismatch_then_a_network_failure_is_transient() {
 	.await;
 	let client = official_client(&server.url(), &[DIGEST]);
 	assert_eq!(
-		client.lookup(&record()).await,
+		client.lookup(looking_up(&record())).await.outcome,
 		Err(Transient::Network.into())
 	);
 	assert_eq!(trace(&server), on(0, &["/v1/attestation", "/v1/keys"]));
@@ -167,7 +169,10 @@ async fn a_keys_mismatch_then_a_tls_failure_is_transient() {
 	)
 	.await;
 	let client = official_client(&server.url(), &[DIGEST]);
-	assert_eq!(client.lookup(&record()).await, Err(Transient::Tls.into()));
+	assert_eq!(
+		client.lookup(looking_up(&record())).await.outcome,
+		Err(Transient::Tls.into())
+	);
 	assert_eq!(trace(&server), on(0, &["/v1/attestation", "/v1/keys"]));
 }
 
@@ -181,7 +186,7 @@ async fn a_keys_mismatch_then_a_gate_failure_is_transient() {
 		server(vec![Identity::official()], vec![mismatched(), relayed]).await;
 	let client = official_client(&server.url(), &[DIGEST]);
 	assert_eq!(
-		client.lookup(&record()).await,
+		client.lookup(looking_up(&record())).await.outcome,
 		Err(GateFailure::TlsBinding.into())
 	);
 	assert_eq!(
@@ -211,7 +216,7 @@ async fn a_keys_mismatch_then_an_outage_is_transient() {
 	.await;
 	let client = official_client(&server.url(), &[DIGEST]);
 	assert_eq!(
-		client.lookup(&record()).await,
+		client.lookup(looking_up(&record())).await.outcome,
 		Err(Transient::Unavailable { retry_after: None }.into())
 	);
 }
@@ -226,28 +231,37 @@ async fn a_keys_mismatch_then_a_failing_claim_fails_verification() {
 		server(vec![Identity::official()], vec![mismatched(), replaced]).await;
 	let client = official_client(&server.url(), &[DIGEST]);
 	assert_eq!(
-		client.lookup(&record()).await,
+		client.lookup(looking_up(&record())).await.outcome,
 		Err(VerificationFailure::DigestNotAllowed.into())
 	);
 }
 
 #[tokio::test]
 async fn other_verification_failures_are_not_retried() {
-	let alarmed = Attesting {
-		alarm: json!({"method": "SetIamPolicy"}),
+	let replaced = Attesting {
+		digest: NEXT_DIGEST,
 		..Attesting::default()
 	};
-	let server = server(
-		vec![Identity::official()],
-		vec![alarmed, Attesting::default()],
-	)
-	.await;
-	let client = official_client(&server.url(), &[DIGEST]);
-	assert_eq!(
-		client.lookup(&record()).await,
-		Err(VerificationFailure::Alarm.into())
-	);
-	assert!(server.seen().iter().all(|seen| seen.connection == 0));
+	let debugged = Attesting {
+		edit: |claims| claims["dbgstat"] = json!("enabled"),
+		..Attesting::default()
+	};
+	for (failing, failure) in [
+		(replaced, VerificationFailure::DigestNotAllowed),
+		(debugged, VerificationFailure::Claim(Claim::DebugStatus)),
+	] {
+		let server = server(
+			vec![Identity::official()],
+			vec![failing, Attesting::default()],
+		)
+		.await;
+		let client = official_client(&server.url(), &[DIGEST]);
+		assert_eq!(
+			client.lookup(looking_up(&record())).await.outcome,
+			Err(failure.into())
+		);
+		assert!(server.seen().iter().all(|seen| seen.connection == 0));
+	}
 }
 
 #[tokio::test]
@@ -273,14 +287,14 @@ async fn a_rotation_on_an_open_connection_is_transient_and_the_next_one_works()
 	)
 	.await;
 	let client = official_client(&server.url(), &[DIGEST]);
-	assert!(client.lookup(&record()).await.is_ok());
+	assert!(client.lookup(looking_up(&record())).await.outcome.is_ok());
 
 	swap.store(true, Ordering::SeqCst);
 	assert_eq!(
-		client.lookup(&record()).await,
+		client.lookup(looking_up(&record())).await.outcome,
 		Err(GateFailure::TlsBinding.into())
 	);
-	assert!(client.lookup(&record()).await.is_ok());
+	assert!(client.lookup(looking_up(&record())).await.outcome.is_ok());
 
 	assert_eq!(
 		trace(&server),
@@ -304,12 +318,12 @@ async fn every_connection_stands_on_its_own_key_and_token() {
 	.await;
 	let client = official_client(&server.url(), &[DIGEST]);
 	for _ in 0..4 {
-		assert!(client.lookup(&record()).await.is_ok());
+		assert!(client.lookup(looking_up(&record())).await.outcome.is_ok());
 	}
 	let connections: Vec<usize> =
 		server.seen().iter().map(|seen| seen.connection).collect();
-	assert_eq!(connections, [[0; 4], [1; 4], [2; 4], [3; 4]].concat());
-	assert_eq!(calls.load(Ordering::SeqCst), 16);
+	assert_eq!(connections, [[0; 3], [1; 3], [2; 3], [3; 3]].concat());
+	assert_eq!(calls.load(Ordering::SeqCst), 12);
 }
 
 #[tokio::test]
@@ -325,10 +339,10 @@ async fn a_gate_failure_is_never_remembered_as_a_verification_failure() {
 	.await;
 	let client = official_client(&server.url(), &[DIGEST]);
 	assert!(matches!(
-		client.lookup(&record()).await,
+		client.lookup(looking_up(&record())).await.outcome,
 		Err(PushError::Transient(Transient::Gate(
 			GateFailure::TlsBinding
 		)))
 	));
-	assert!(client.lookup(&record()).await.is_ok());
+	assert!(client.lookup(looking_up(&record())).await.outcome.is_ok());
 }

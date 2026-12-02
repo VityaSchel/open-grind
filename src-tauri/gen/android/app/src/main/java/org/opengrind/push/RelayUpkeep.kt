@@ -4,8 +4,11 @@ import android.content.Context
 import android.util.Log
 import java.util.concurrent.Executors
 import org.opengrind.push.relay.RelayKillSwitch
+import org.opengrind.push.relay.RelayLedger
 import org.opengrind.push.relay.RelayShutdown
 import org.opengrind.push.relay.Upkeep
+import org.opengrind.push.relay.UpkeepRound
+import org.opengrind.push.relay.UpkeepSteps
 import org.unifiedpush.android.connector.UnifiedPush
 
 object RelayUpkeep {
@@ -17,22 +20,9 @@ object RelayUpkeep {
 
 	fun later(task: () -> Unit) = worker.execute { task() }
 
-	fun opened(context: Context): Upkeep {
-		if (!settled(context)) return Upkeep.Retry
-		if (RelayPairing.ledger(context).checkPutOff()) return Upkeep.Done
-		return maintain(context, forceCheck = false)
-	}
+	fun opened(context: Context): Upkeep = UpkeepRound(AndroidSteps(context)).opened()
 
-	fun maintain(context: Context, forceCheck: Boolean): Upkeep {
-		if (!settled(context)) return Upkeep.Retry
-		val moved = moveEndpoint(context)
-		val settled = moved.stop != null || moved == Upkeep.Gone
-		val checked = if (settled) moved else RelayPairing.maintenance(context).check(forceCheck)
-		if (killSwitch(context).fireOn(checked)) return checked
-		RelayJobService.registerIfDue(context)
-		if (checked == Upkeep.Gone) return checked
-		return if (Upkeep.Retry in setOf(moved, checked)) Upkeep.Retry else Upkeep.Done
-	}
+	fun maintain(context: Context, forceCheck: Boolean): Upkeep = UpkeepRound(AndroidSteps(context)).run(forceCheck)
 
 	@Synchronized
 	fun proofArrived(instance: String, content: ByteArray): Boolean {
@@ -65,7 +55,7 @@ object RelayUpkeep {
 
 	private fun moveEndpoint(context: Context): Upkeep {
 		val instance = RelayPairing.instance(context) ?: return Upkeep.Done
-		val waits = RelayWaits().apply { relayKey = RelayPairing.relayKey(context) }
+		val waits = RelayWaits()
 		return fly(instance, waits, yields = false) { RelayPairing.maintenance(context).moveEndpoint(waits) }
 	}
 
@@ -76,17 +66,31 @@ object RelayUpkeep {
 	fun killSwitch(context: Context) = RelayKillSwitch(
 		ledger = RelayPairing.ledger(context),
 		shutdown = AndroidShutdown(context),
-		alarms = RelayAlarms.log(context),
-		nowSeconds = RelayPairing::nowSeconds,
 		onUnfinished = { failure ->
 			Log.e(TAG, "could not stop using the push server yet", failure)
 			runCatching { RelayJobService.scheduleStopRetry(context) }
 		},
 	)
 
-	private class AndroidShutdown(private val context: Context) : RelayShutdown {
-		override fun abortSetup() = RelaySetup.abortForAlarm(context)
+	private class AndroidSteps(private val context: Context) : UpkeepSteps {
+		override val ledger: RelayLedger
+			get() = RelayPairing.ledger(context)
 
+		override val killSwitch: RelayKillSwitch
+			get() = killSwitch(context)
+
+		override fun settled(): Boolean = settled(context)
+
+		override fun moveEndpoint(): Upkeep = moveEndpoint(context)
+
+		override fun check(force: Boolean): Upkeep = RelayPairing.maintenance(context).check(force)
+
+		override fun registerIfDue() {
+			RelayJobService.registerIfDue(context)
+		}
+	}
+
+	private class AndroidShutdown(private val context: Context) : RelayShutdown {
 		override fun cancelJobs() {
 			RelayJobService.cancel(context)
 			RelayJobService.cancelUpkeep(context)

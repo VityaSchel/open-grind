@@ -8,24 +8,35 @@ interface ReenrollSteps {
 	fun register()
 
 	fun cleanUpOrphans()
-
-	fun stop(upkeep: Upkeep)
 }
 
 class ReenrollFlow(
 	private val ledger: RelayLedger,
 	private val plan: ReenrollPlan,
 	private val steps: ReenrollSteps,
+	private val killSwitch: RelayKillSwitch,
+	private val attested: () -> Boolean,
 	private val attempt: () -> Reenrollment,
 ) {
 	fun woken() {
 		ledger.beginReenroll()
-		steps.schedule(plan.wakeDelayMs())
+		steps.schedule(plan.firstTryDelayMs())
 	}
 
-	fun recordGone() {
-		if (plan.active() == null) ledger.beginReenroll()
-		tryNow()
+	fun opened(upkeep: Upkeep) {
+		val waiting = plan.active()?.let(plan::firstTryPending) == true && attested()
+		if (upkeep == Upkeep.Gone) recordGone(spread = false) else if (waiting) tryNow()
+	}
+
+	fun recordGone(spread: Boolean) {
+		val run = plan.active()
+		if (run == null) ledger.beginReenroll()
+		when {
+			!spread || !attested() -> tryNow()
+			run == null -> steps.schedule(plan.firstTryDelayMs())
+			plan.firstTryPending(run) -> Unit
+			else -> tryNow()
+		}
 	}
 
 	fun tryNow() {
@@ -40,7 +51,7 @@ class ReenrollFlow(
 				tryAgain(run, result.askedMs)
 			}
 			Reenrollment.Over -> end(run)
-			is Reenrollment.Stopped -> steps.stop(result.upkeep)
+			is Reenrollment.Stopped -> killSwitch.fireOn(result.upkeep)
 		}
 		if (ledger.orphansPending()) steps.cleanUpOrphans()
 	}

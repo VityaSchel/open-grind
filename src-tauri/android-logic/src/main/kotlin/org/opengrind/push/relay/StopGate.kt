@@ -1,6 +1,12 @@
 package org.opengrind.push.relay
 
-class StopGate(private val server: PushServerCalls, private val killSwitch: RelayKillSwitch) : PushServerCalls {
+class StopGate(
+	private val server: AttestablePushServer,
+	private val killSwitch: RelayKillSwitch,
+) : AttestablePushServer {
+	override val attested: Boolean
+		get() = server.attested
+
 	override fun keys(): ServerReply = unlessStopping { server.keys() }
 
 	override fun check(pinned: RelayKey): ServerReply = unlessStopping { server.check(pinned) }

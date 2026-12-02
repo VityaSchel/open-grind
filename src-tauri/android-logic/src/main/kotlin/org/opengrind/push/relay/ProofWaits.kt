@@ -4,22 +4,21 @@ open class ProofWaits(private val clock: () -> Long) : EnrollmentWaits {
 	protected val lock = Object()
 
 	@Volatile
-	var relayKey: RelayKey? = null
+	final override var proofKeys: Set<RelayKey> = emptySet()
 
 	@Volatile
 	final override var cancelled = false
 		private set
 
-	private var proof: RelayProof? = null
+	private val proofs = mutableMapOf<RelayKey, RelayProof>()
 
 	fun cancel() = offer { cancelled = true }
 
 	fun proofArrived(content: ByteArray): Boolean {
-		val key = relayKey ?: return false
 		val envelope = SignedEnvelope.split(content) ?: return false
 		val message = envelope.message() as? RelayProof ?: return false
-		if (!envelope.verifiedBy(key)) return false
-		offer { proof = message }
+		val signer = proofKeys.firstOrNull(envelope::verifiedBy) ?: return false
+		offer { proofs[signer] = message }
 		return true
 	}
 
@@ -30,7 +29,7 @@ open class ProofWaits(private val clock: () -> Long) : EnrollmentWaits {
 		return !cancelled
 	}
 
-	final override fun proof(timeoutMs: Long): RelayProof? = await(timeoutMs) { proof }
+	final override fun proof(timeoutMs: Long): RelayProof? = await(timeoutMs) { proofKeys.firstNotNullOfOrNull(proofs::get) }
 
 	protected fun offer(change: () -> Unit) = synchronized(lock) {
 		change()

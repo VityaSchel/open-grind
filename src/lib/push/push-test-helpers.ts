@@ -201,18 +201,16 @@ export const paired: RelayStatus = {
 	paired: true,
 	broken: null,
 	stopped: null,
-	alarmRaisedAt: null,
 };
 
 export const unpaired: RelayStatus = {
 	paired: false,
 	broken: null,
 	stopped: null,
-	alarmRaisedAt: null,
 };
 
 export function brokenBy(broken: RelayBreak): RelayStatus {
-	return { paired: true, broken, stopped: null, alarmRaisedAt: null };
+	return { paired: true, broken, stopped: null };
 }
 
 export const pushServer: PushServer = {

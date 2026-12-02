@@ -210,55 +210,16 @@ class RelayMessageTest {
 		assertEquals(4102444800L, message("""{"type":"proof","ts":4102444800,"code":"$code"}""")?.ts)
 	}
 
-	private fun alarmJson(reason: String) = """{"type":"alarm","ts":1793000000,"reason":$reason}"""
-
-	private fun alarm(reason: String) = RelayAlarm(1793000000, reason)
-
 	@Test
-	fun `an alarm carries its timestamp and reason`() {
-		for (reason in listOf("provider:unknown-digest", "decrypt:revoked", "policy:key")) {
-			val parsed = message(alarmJson("\"$reason\""))
-			assertEquals(alarm(reason), parsed)
-			assertEquals(1793000000L, parsed?.ts)
-		}
-		assertEquals(alarm("a.b_c:d-e.0-9"), message(alarmJson("\"a.b_c:d-e.0-9\"")))
-	}
-
-	@Test
-	fun `an alarm reason is one to 64 lowercase ascii bytes`() {
-		val longest = "a".repeat(64)
-		assertEquals(alarm(longest), message(alarmJson("\"$longest\"")))
-		assertEquals(alarm("x"), message(alarmJson("\"x\"")))
-	}
-
-	@Test
-	fun `an alarm with any other reason is not a message`() {
-		val tooLong = "\"${"a".repeat(65)}\""
-		val reasons = listOf(
-			tooLong,
-			"\"\"",
-			"\"Provider:unknown\"",
-			"\"policy key\"",
-			"\"policy/key\"",
-			"\"policé\"",
-			"\"Alert\"",
-			"\"policy:key\\n\"",
-			"null",
-			"42",
-			"true",
-			"[\"policy:key\"]",
-		)
-		for (reason in reasons) {
-			assertNull(reason, message(alarmJson(reason)))
-		}
-		assertNull(message("""{"type":"alarm","ts":1793000000}"""))
-	}
-
-	@Test
-	fun `an alarm without an integer timestamp is not a message`() {
-		for (ts in listOf(null, "1793000000.5", "\"1793000000\"")) {
-			val field = if (ts == null) "" else "\"ts\":$ts,"
-			assertNull(ts, message("""{"type":"alarm",$field"reason":"policy:key"}"""))
+	fun `an alarm of an earlier server is not a message, whatever else it carries`() {
+		for (fields in listOf(
+			"",
+			""","reason":"policy:key"""",
+			""","fcmToken":"fid:APA91bX","relayKey":"${RelayFixtures.REFERENCE_PUBLIC}"""",
+			""","code":"${RelayFixtures.PROOF_CODE}"""",
+			""","data":{"body":"hey"}""",
+		)) {
+			assertNull(fields, message("""{"type":"alarm","ts":1793000000$fields}"""))
 		}
 	}
 

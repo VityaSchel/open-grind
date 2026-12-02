@@ -127,7 +127,7 @@ fn no_server_answer_is_ever_a_verification_failure() {
 		let Ok(code) = StatusCode::from_u16(code) else {
 			continue;
 		};
-		for body in ["", "{}", r#"{"error":"alarm"}"#, "<html>"] {
+		for body in ["", "{}", r#"{"error":"unverified"}"#, "<html>"] {
 			assert!(
 				!matches!(
 					classify(code, body.as_bytes(), None),
@@ -152,7 +152,7 @@ fn errors_carry_no_server_text() {
 		assert!(!shown.contains("up.example"), "{shown}");
 	}
 	assert_eq!(
-		PushError::from(VerificationFailure::Alarm).to_string(),
-		"Verification(Alarm)"
+		PushError::from(VerificationFailure::KeysMismatch).to_string(),
+		"Verification(KeysMismatch)"
 	);
 }

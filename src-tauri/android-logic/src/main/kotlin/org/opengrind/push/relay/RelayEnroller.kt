@@ -3,6 +3,8 @@ package org.opengrind.push.relay
 interface EnrollmentWaits {
 	val cancelled: Boolean
 
+	var proofKeys: Set<RelayKey>
+
 	fun nowMs(): Long
 
 	fun pause(ms: Long): Boolean
@@ -11,7 +13,7 @@ interface EnrollmentWaits {
 }
 
 sealed interface Enrolled {
-	class Ready(val fcmToken: String?, val proofTs: Long) : Enrolled
+	class Ready(val fcmToken: String?, val proofTs: Long, val keys: ServerKeys? = null) : Enrolled
 
 	class Failed(val outcome: ServerOutcome, val confirmed: Boolean) : Enrolled
 
@@ -27,22 +29,19 @@ val Enrolled.leavesRecord: Boolean
 		is Enrolled.Ready, Enrolled.ProofMissing -> false
 	}
 
-private val UNREACHABLE_RECORD = setOf(
-	ServerOutcome.Unverified,
-	ServerOutcome.Outdated,
-	ServerOutcome.Gone,
-	ServerOutcome.CredentialRejected,
-)
+private val UNREACHABLE_RECORD = setOf(ServerOutcome.Unverified, ServerOutcome.Outdated)
 
 class RelayEnroller(
 	private val server: PushServerCalls,
 	private val waits: EnrollmentWaits,
 	private val sendWindowMs: Long = SEND_WINDOW_MS,
+	private val beforeConfirm: () -> Boolean = { true },
 ) {
-	fun enroll(enrollment: RelayEnrollment): Enrolled = proven({ server.enroll(enrollment) }) { proof ->
+	fun enroll(enrollment: RelayEnrollment): Enrolled = proven({ server.enroll(enrollment) }, refusal = null) { proof, _ ->
+		if (!beforeConfirm()) return@proven Enrolled.Cancelled(confirmed = false)
 		val reply = retrying(window = CONFIRM_WINDOW_MS) { server.confirm(enrollment, proof.code) }
-			?: return@proven Enrolled.Cancelled(confirmed = false)
-		if (reply.outcome != ServerOutcome.Done) return@proven Enrolled.Failed(reply.outcome, confirmed = false)
+			?: return@proven Enrolled.Cancelled(confirmed = true)
+		if (reply.outcome != ServerOutcome.Done) return@proven Enrolled.Failed(reply.outcome, confirmed = true)
 		when (reply.state) {
 			RecordState.Ready -> reply.fcmToken?.let { Enrolled.Ready(it, proof.ts) } ?: polled(enrollment, proof)
 			RecordState.Registering, null -> polled(enrollment, proof)
@@ -50,25 +49,38 @@ class RelayEnroller(
 		}
 	}
 
-	fun move(current: RelayEnrollment, next: RelayEnrollment): Enrolled =
-		proven({ server.update(current, next) }) { proof ->
+	fun move(
+		current: RelayEnrollment,
+		next: RelayEnrollment,
+		refusal: ((ServerKeys) -> ServerOutcome?)?,
+	): Enrolled =
+		proven({ server.update(current, next) }, refusal) { proof, keys ->
 			val reply = retrying(window = CONFIRM_WINDOW_MS) { server.confirm(next, proof.code) }
 				?: return@proven Enrolled.Cancelled(confirmed = false)
 			if (reply.outcome == ServerOutcome.Done) {
-				Enrolled.Ready(reply.fcmToken, proof.ts)
+				Enrolled.Ready(reply.fcmToken, proof.ts, keys)
 			} else {
 				Enrolled.Failed(reply.outcome, confirmed = false)
 			}
 		}
 
-	private fun proven(send: () -> ServerReply, then: (RelayProof) -> Enrolled): Enrolled {
+	private fun proven(
+		send: () -> ServerReply,
+		refusal: ((ServerKeys) -> ServerOutcome?)?,
+		then: (RelayProof, ServerKeys?) -> Enrolled,
+	): Enrolled {
 		val sent = retrying(window = sendWindowMs, call = send) ?: return Enrolled.Cancelled(confirmed = false)
 		if (sent.outcome != ServerOutcome.Done) return Enrolled.Failed(sent.outcome, confirmed = false)
+		val keys = sent.keys.takeIf { refusal != null }
+		if (keys != null) {
+			refusal?.invoke(keys)?.let { return Enrolled.Failed(it, confirmed = false) }
+			waits.proofKeys = setOf(keys.relayKey)
+		}
 		val proof = waits.proof(PROOF_WAIT_MS)
 		return when {
 			waits.cancelled -> Enrolled.Cancelled(confirmed = false)
 			proof == null -> Enrolled.ProofMissing
-			else -> then(proof)
+			else -> then(proof, keys)
 		}
 	}
 

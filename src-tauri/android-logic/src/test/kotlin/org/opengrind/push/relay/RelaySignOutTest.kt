@@ -8,12 +8,15 @@ import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
+import org.junit.runner.RunWith
+import org.junit.runners.Parameterized
 import org.opengrind.push.RelayOutcome
 import org.opengrind.push.RelayStop
 import org.opengrind.push.relay.PairingBench.Companion.OTHER_PROFILE
 import org.opengrind.push.relay.PairingBench.Companion.PROFILE
 
-class RelaySignOutTest {
+@RunWith(Parameterized::class)
+class RelaySignOutTest(private val stop: RelayStop) {
 	private val bench = PairingBench()
 	private val ledger = bench.ledger
 	private val grindr = bench.grindr
@@ -30,17 +33,17 @@ class RelaySignOutTest {
 	}
 
 	@After
-	fun stop() {
+	fun release() {
 		released.countDown()
 		worker.shutdownNow()
 	}
 
 	private fun answerOnline() = if (signedInAs == PROFILE) RelayAnswer.Accepted else RelayAnswer.AccountChanged
 
-	private fun alarmed(token: String) {
+	private fun stopped(token: String) {
 		bench.pair("relay-a", token = token)
 		ledger.recordRegistered(token)
-		ledger.forget(RelayStop.Alarm)
+		ledger.forget(stop)
 	}
 
 	private fun teardown(limitMs: Long = 5_000): RelayOutcome? = queuedCalls.within(limitMs, registrar::unregisterAll)
@@ -51,30 +54,30 @@ class RelaySignOutTest {
 	}
 
 	@Test
-	fun `signing out deletes an alarmed token first although nothing is paired any more`() {
-		alarmed(ALARMED)
+	fun `signing out deletes a stopped token first although nothing is paired any more`() {
+		stopped(STOPPED)
 		assertNull(ledger.instance())
 		assertEquals(RelayOutcome.Done, teardown())
-		assertEquals(listOf("unregister $ALARMED $PROFILE"), grindr.calls)
+		assertEquals(listOf("unregister $STOPPED $PROFILE"), grindr.calls)
 		ledger.dropOrphans()
 		assertEquals(emptyList<Int>(), bench.dropped)
 	}
 
 	@Test
-	fun `an alarmed token goes before the tokens of a pairing made since`() {
-		alarmed(ALARMED)
+	fun `a stopped token goes before the tokens of a pairing made since`() {
+		stopped(STOPPED)
 		bench.pair("relay-a", token = PAIRED)
 		ledger.recordRegistered(PAIRED)
 		assertEquals(RelayOutcome.Done, teardown())
-		assertEquals(listOf("unregister $ALARMED $PROFILE", "unregister $PAIRED $PROFILE"), grindr.calls)
+		assertEquals(listOf("unregister $STOPPED $PROFILE", "unregister $PAIRED $PROFILE"), grindr.calls)
 	}
 
 	@Test
 	fun `signing out offline drops the token and says how many stay at Grindr`() {
-		alarmed(ALARMED)
+		stopped(STOPPED)
 		grindr.unregisterAnswer = { RelayAnswer.Retryable }
 		assertEquals(RelayOutcome.Failed, teardown())
-		assertEquals(setOf(ALARMED), ledger.orphans()?.tokens)
+		assertEquals(setOf(STOPPED), ledger.orphans()?.tokens)
 		signedInAs = null
 		ledger.dropOrphans()
 		assertNull(ledger.orphans())
@@ -90,8 +93,8 @@ class RelaySignOutTest {
 			{ registrar.deleteOrphansPromptly(BoundedCalls { it.run() }) { 0L } },
 		)) {
 			bench.dropped.clear()
-			alarmed(ALARMED)
-			alarmed(PAIRED)
+			stopped(STOPPED)
+			stopped(PAIRED)
 			signedInAs = null
 			assertEquals(RelayOutcome.Done, deletion())
 			assertNull(ledger.orphans())
@@ -102,7 +105,7 @@ class RelaySignOutTest {
 
 	@Test
 	fun `forgetting another account's pairing counts the orphans it replaces`() {
-		alarmed(ALARMED)
+		stopped(STOPPED)
 		bench.pair("relay-a", token = OTHER, profileId = OTHER_PROFILE)
 		ledger.recordRegistered(OTHER)
 		ledger.forget()
@@ -113,17 +116,17 @@ class RelaySignOutTest {
 
 	@Test
 	fun `forgetting the same account's pairing keeps its earlier orphans`() {
-		alarmed(ALARMED)
+		stopped(STOPPED)
 		bench.pair("relay-a", token = PAIRED)
 		ledger.recordRegistered(PAIRED)
 		ledger.forget()
 		assertEquals(emptyList<Int>(), bench.dropped)
-		assertEquals(setOf(ALARMED, PAIRED), ledger.orphans()?.tokens)
+		assertEquals(setOf(STOPPED, PAIRED), ledger.orphans()?.tokens)
 	}
 
 	@Test
 	fun `a sign-out that failed leaves the token to the job, which then deletes it`() {
-		alarmed(ALARMED)
+		stopped(STOPPED)
 		grindr.unregisterAnswer = { RelayAnswer.Retryable }
 		assertEquals(RelayOutcome.Failed, teardown())
 		grindr.unregisterAnswer = { answerOnline() }
@@ -144,7 +147,7 @@ class RelaySignOutTest {
 
 	@Test(timeout = 20_000)
 	fun `a delete Grindr never answers does not hold sign-out up`() {
-		alarmed(ALARMED)
+		stopped(STOPPED)
 		grindr.unregisterAnswer = {
 			released.await()
 			RelayAnswer.AccountChanged
@@ -237,11 +240,15 @@ class RelaySignOutTest {
 		}
 	}
 
-	private companion object {
-		const val ALARMED = "id:alarmed"
-		const val PAIRED = "id:paired"
-		const val OTHER = "id:other"
-		const val OTHER_OLD = "id:other-old"
-		const val SHARED = "id:shared"
+	companion object {
+		private const val STOPPED = "id:stopped"
+		private const val PAIRED = "id:paired"
+		private const val OTHER = "id:other"
+		private const val OTHER_OLD = "id:other-old"
+		private const val SHARED = "id:shared"
+
+		@JvmStatic
+		@Parameterized.Parameters(name = "{0}")
+		fun stops() = RelayStop.entries
 	}
 }

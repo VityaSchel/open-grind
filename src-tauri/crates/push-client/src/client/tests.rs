@@ -24,12 +24,14 @@ use crate::test_support::{
 };
 use crate::transport::Limits;
 use crate::wire::{
-	Confirm, Confirmation, Destination, Record, Registration, Subscription,
-	Update,
+	Confirm, Confirmation, Destination, Lookup, Record, Registration,
+	Subscription, Update,
 };
 
+mod answering_keys;
 mod compat_server;
 mod kill_switch;
+mod not_ready;
 mod reuse;
 mod rotation;
 
@@ -38,9 +40,8 @@ const P256DH: &str = "BCVxsr7N_eNgVRqvHtD0zTZsEc6-VV-JvLexhqUzORcxaOzi6-AYWXvTBH
 const AUTH: &str = "BTBZMqHH6r4Tts7J_aSIgg";
 const CODE: &str = "Zm9vYmFyYmF6cXV4cXV1dQ";
 const FCM_TOKEN: &str = "fQ3x:APA91bH_token-value";
-const CHECKS: [&str; 3] = ["/v1/attestation", "/v1/keys", "/v1/status"];
-const CALL: [&str; 4] =
-	["/v1/attestation", "/v1/keys", "/v1/status", "/v1/lookup"];
+const CHECKS: [&str; 2] = ["/v1/attestation", "/v1/keys"];
+const CALL: [&str; 3] = ["/v1/attestation", "/v1/keys", "/v1/lookup"];
 const WELL_UNDER_THE_DEFAULTS: Duration = Duration::from_secs(10);
 const IMPATIENT: Limits = Limits {
 	request: Duration::from_secs(2),
@@ -62,6 +63,10 @@ fn record() -> Record {
 	}
 }
 
+fn looking_up(record: &Record) -> Lookup<'_> {
+	Lookup { record, app: None }
+}
+
 #[test]
 fn the_client_and_its_calls_can_cross_threads() {
 	fn shareable<T: Send + Sync>(_: &T) {}
@@ -74,7 +79,7 @@ fn the_client_and_its_calls_can_cross_threads() {
 		subscription: &subscription(),
 		code: CODE,
 	}));
-	sendable(client.lookup(&record()));
+	sendable(client.lookup(looking_up(&record())));
 	sendable(client.update(Update {
 		current: &subscription(),
 		new: &subscription(),
@@ -178,7 +183,7 @@ async fn every_call_follows_the_checks_on_the_same_connection() {
 		.unwrap();
 	assert_eq!(confirmed, Confirmation::Token(FCM_TOKEN.to_owned()));
 	assert_eq!(
-		client.lookup(&record()).await.unwrap(),
+		client.lookup(looking_up(&record())).await.outcome.unwrap(),
 		Registration::Ready(FCM_TOKEN.to_owned())
 	);
 	client
@@ -187,6 +192,7 @@ async fn every_call_follows_the_checks_on_the_same_connection() {
 			new: &moved,
 		})
 		.await
+		.outcome
 		.unwrap();
 	client.unenroll(&record()).await.unwrap();
 
@@ -264,7 +270,7 @@ async fn an_empty_compiled_list_fails_every_official_check() {
 		Err(VerificationFailure::DigestNotAllowed.into())
 	);
 	assert_eq!(
-		client.lookup(&record()).await,
+		client.lookup(looking_up(&record())).await.outcome,
 		Err(VerificationFailure::DigestNotAllowed.into())
 	);
 	assert_eq!(server.paths(), ["/v1/attestation", "/v1/attestation"]);
@@ -292,9 +298,9 @@ async fn a_server_image_outside_the_list_fails_on_its_next_connection() {
 	)
 	.await;
 	let client = official_client(&server.url(), &[DIGEST]);
-	client.lookup(&record()).await.unwrap();
+	client.lookup(looking_up(&record())).await.outcome.unwrap();
 	assert_eq!(
-		client.lookup(&record()).await,
+		client.lookup(looking_up(&record())).await.outcome,
 		Err(VerificationFailure::DigestNotAllowed.into())
 	);
 }
@@ -311,7 +317,10 @@ async fn a_web_pki_certificate_never_reaches_the_token_checks() {
 	.await;
 	let client = official_client(&server.url(), &[DIGEST]);
 	assert_eq!(client.keys().await, Err(Transient::Tls.into()));
-	assert_eq!(client.lookup(&record()).await, Err(Transient::Tls.into()));
+	assert_eq!(
+		client.lookup(looking_up(&record())).await.outcome,
+		Err(Transient::Tls.into())
+	);
 	assert!(server.paths().is_empty());
 }
 
@@ -341,43 +350,12 @@ async fn a_redirect_is_never_followed() {
 		.await;
 		let client = official_client(&server.url(), &[DIGEST]);
 		assert_eq!(
-			client.lookup(&record()).await,
+			client.lookup(looking_up(&record())).await.outcome,
 			Err(Transient::UnexpectedStatus { status }.into())
 		);
 		assert_eq!(server.paths(), ["/v1/attestation"]);
 	}
 	assert!(elsewhere.paths().is_empty());
-}
-
-#[tokio::test]
-async fn a_status_alarm_fails_verification_and_no_call_is_sent() {
-	let server = official_server(
-		Attesting {
-			alarm: json!({"method": "SetIamPolicy", "time": "2026-11-20T10:00:00Z"}),
-			..Attesting::default()
-		},
-		api,
-	)
-	.await;
-	let client = official_client(&server.url(), &[DIGEST]);
-	assert_eq!(
-		client.unenroll(&record()).await,
-		Err(VerificationFailure::Alarm.into())
-	);
-	assert_eq!(server.paths(), CHECKS);
-
-	let quiet = official_server(
-		Attesting {
-			alarm: json!(false),
-			..Attesting::default()
-		},
-		api,
-	)
-	.await;
-	assert!(official_client(&quiet.url(), &[DIGEST])
-		.keys()
-		.await
-		.is_ok());
 }
 
 #[tokio::test]
@@ -399,7 +377,7 @@ async fn outages_and_captive_portals_are_transient() {
 			Transient::UnexpectedStatus { status: 404 }.into(),
 		),
 		(
-			"/v1/status",
+			"/v1/keys",
 			Answer::new(200, "maintenance"),
 			Transient::MalformedResponse.into(),
 		),
@@ -411,7 +389,11 @@ async fn outages_and_captive_portals_are_transient() {
 		)
 		.await;
 		let client = official_client(&server.url(), &[DIGEST]);
-		assert_eq!(client.lookup(&record()).await, Err(expected), "{path}");
+		assert_eq!(
+			client.lookup(looking_up(&record())).await.outcome,
+			Err(expected),
+			"{path}"
+		);
 	}
 }
 
@@ -431,7 +413,10 @@ async fn an_unproven_server_cannot_set_a_retry_time() {
 			)
 			.await;
 			let client = official_client(&server.url(), &[DIGEST]);
-			assert_eq!(client.lookup(&record()).await, Err(expected.into()));
+			assert_eq!(
+				client.lookup(looking_up(&record())).await.outcome,
+				Err(expected.into())
+			);
 			assert_eq!(server.paths(), ["/v1/attestation"]);
 		}
 	}
@@ -450,9 +435,9 @@ async fn an_earlier_proof_does_not_let_a_later_unproven_answer_set_a_retry_time(
 	)
 	.await;
 	let client = official_client(&server.url(), &[DIGEST]);
-	assert!(client.lookup(&record()).await.is_ok());
+	assert!(client.lookup(looking_up(&record())).await.outcome.is_ok());
 	assert_eq!(
-		client.lookup(&record()).await,
+		client.lookup(looking_up(&record())).await.outcome,
 		Err(Transient::Unavailable { retry_after: None }.into())
 	);
 	assert_eq!(
@@ -463,7 +448,7 @@ async fn an_earlier_proof_does_not_let_a_later_unproven_answer_set_a_retry_time(
 
 #[tokio::test]
 async fn a_proven_server_sets_a_retry_time_of_at_most_an_hour() {
-	for path in ["/v1/keys", "/v1/status", "/v1/lookup"] {
+	for path in ["/v1/keys", "/v1/lookup"] {
 		for (wait, seconds) in
 			[("10", 10), ("3600", 3600), ("3601", 3600), (HUGE, 3600)]
 		{
@@ -475,7 +460,7 @@ async fn a_proven_server_sets_a_retry_time_of_at_most_an_hour() {
 			.await;
 			let client = official_client(&server.url(), &[DIGEST]);
 			assert_eq!(
-				client.lookup(&record()).await,
+				client.lookup(looking_up(&record())).await.outcome,
 				Err(Transient::Unavailable {
 					retry_after: Some(Duration::from_secs(seconds)),
 				}
@@ -496,7 +481,10 @@ async fn a_custom_servers_retry_time_is_at_most_an_hour() {
 		)
 		.await;
 		assert_eq!(
-			custom_client(&server.url()).lookup(&record()).await,
+			custom_client(&server.url())
+				.lookup(looking_up(&record()))
+				.await
+				.outcome,
 			Err(Transient::Unavailable {
 				retry_after: Some(Duration::from_secs(3600)),
 			}
@@ -517,11 +505,19 @@ async fn times_out_and_drops_the_connection(at: usize) {
 	)
 	.await;
 	let client = official_client(&server.url(), &[DIGEST]).within(IMPATIENT);
-	let outcome =
-		timeout(WELL_UNDER_THE_DEFAULTS, client.lookup(&record())).await;
+	let outcome = timeout(
+		WELL_UNDER_THE_DEFAULTS,
+		client.lookup(looking_up(&record())),
+	)
+	.await
+	.map(|answered| answered.outcome);
 	assert_eq!(outcome, Ok(Err(Transient::Timeout.into())), "{}", CALL[at]);
 	assert!(!holds_a_connection(&client).await, "{}", CALL[at]);
-	assert!(client.lookup(&record()).await.is_ok(), "{}", CALL[at]);
+	assert!(
+		client.lookup(looking_up(&record())).await.outcome.is_ok(),
+		"{}",
+		CALL[at]
+	);
 	assert_eq!(trace(&server), [on(0, &CALL[..=at]), on(1, &CALL)].concat());
 }
 
@@ -531,7 +527,6 @@ async fn a_request_that_never_answers_times_out_and_drops_the_connection() {
 		times_out_and_drops_the_connection(0),
 		times_out_and_drops_the_connection(1),
 		times_out_and_drops_the_connection(2),
-		times_out_and_drops_the_connection(3),
 	);
 }
 
@@ -545,8 +540,8 @@ async fn an_unreachable_server_is_transient() {
 async fn a_reused_connection_is_attested_again_before_each_call() {
 	let server = official_server(Attesting::default(), api).await;
 	let client = official_client(&server.url(), &[DIGEST]);
-	client.lookup(&record()).await.unwrap();
-	client.lookup(&record()).await.unwrap();
+	client.lookup(looking_up(&record())).await.outcome.unwrap();
+	client.lookup(looking_up(&record())).await.outcome.unwrap();
 	let expected: Vec<String> =
 		[checked("/v1/lookup"), checked("/v1/lookup")].concat();
 	assert_eq!(server.paths(), expected);
@@ -570,11 +565,11 @@ async fn a_restarted_server_with_a_new_tls_key_is_attested_on_the_new_connection
 	)
 	.await;
 	let client = official_client(&server.url(), &[DIGEST]);
-	client.lookup(&record()).await.unwrap();
-	client.lookup(&record()).await.unwrap();
+	client.lookup(looking_up(&record())).await.outcome.unwrap();
+	client.lookup(looking_up(&record())).await.outcome.unwrap();
 	let connections: Vec<usize> =
 		server.seen().iter().map(|seen| seen.connection).collect();
-	assert_eq!(connections, [0, 0, 0, 0, 1, 1, 1, 1]);
+	assert_eq!(connections, [0, 0, 0, 1, 1, 1]);
 }
 
 #[tokio::test]
@@ -601,20 +596,23 @@ async fn server_answers_map_to_the_error_classes() {
 	.await;
 	let client = official_client(&server.url(), &[DIGEST]);
 	assert_eq!(
-		client.lookup(&record()).await,
+		client.lookup(looking_up(&record())).await.outcome,
 		Err(PushError::CredentialRejected)
 	);
-	assert_eq!(client.lookup(&record()).await, Err(PushError::Gone));
 	assert_eq!(
-		client.lookup(&record()).await,
+		client.lookup(looking_up(&record())).await.outcome,
+		Err(PushError::Gone)
+	);
+	assert_eq!(
+		client.lookup(looking_up(&record())).await.outcome,
 		Err(PushError::Request(RequestFault::Malformed))
 	);
 	assert_eq!(
-		client.lookup(&record()).await,
+		client.lookup(looking_up(&record())).await.outcome,
 		Ok(Registration::Registering)
 	);
 	assert_eq!(
-		client.lookup(&record()).await,
+		client.lookup(looking_up(&record())).await.outcome,
 		Err(Transient::MalformedResponse.into())
 	);
 	assert_eq!(
@@ -627,7 +625,8 @@ async fn server_answers_map_to_the_error_classes() {
 				current: &subscription(),
 				new: &subscription(),
 			})
-			.await,
+			.await
+			.outcome,
 		Err(PushError::Request(RequestFault::TooLarge))
 	);
 	assert_eq!(

@@ -4,6 +4,7 @@ import android.content.Context
 import android.util.Log
 import java.util.concurrent.TimeUnit
 import org.opengrind.push.relay.RelayEnrollment
+import org.opengrind.push.relay.RelayInbox
 import org.opengrind.push.relay.RelayKey
 import org.opengrind.push.relay.RelayLedger
 import org.opengrind.push.relay.RelayMaintenance
@@ -76,9 +77,10 @@ object RelayPairing {
 	fun maintenance(context: Context) = RelayMaintenance(
 		ledger = ledger(context),
 		server = PushServer.calls(context),
-		alarms = RelayAlarms.log(context),
 		settled = { RelayUpkeep.settled(context) },
 	)
+
+	fun inbox(context: Context) = RelayInbox(ledger(context), attested = { PushServer.calls(context).attested })
 
 	internal fun ledger(context: Context) = RelayLedger(
 		store = SharedPreferenceStore(

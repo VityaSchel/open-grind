@@ -2,18 +2,28 @@ use std::panic::AssertUnwindSafe;
 use std::sync::OnceLock;
 
 use jni::objects::{JClass, JString};
-use jni::sys::jstring;
+use jni::sys::{jboolean, jstring};
 use jni::JNIEnv;
 use push_client::{
-	ConfigError, Confirm, Credential, Destination, PushClient, Record,
+	ConfigError, Confirm, Credential, Destination, Lookup, PushClient, Record,
 	Subscription, Update,
 };
 
 use super::{
-	check_reply, confirmation_reply, done_reply, keys_reply,
-	registration_reply, ServerOutcome, ServerReply,
+	attested, check_reply, confirmation_reply, done_reply, keys_reply,
+	registration_reply, update_reply, ServerOutcome, ServerReply,
 };
 use crate::push_server::PUSH_SERVER;
+
+#[no_mangle]
+pub extern "system" fn Java_org_opengrind_push_PushServer_nativeAttested<
+	'local,
+>(
+	_env: JNIEnv<'local>,
+	_class: JClass<'local>,
+) -> jboolean {
+	jboolean::from(attested(&PUSH_SERVER))
+}
 
 #[no_mangle]
 pub extern "system" fn Java_org_opengrind_push_PushServer_nativeKeys<'local>(
@@ -121,7 +131,14 @@ pub extern "system" fn Java_org_opengrind_push_PushServer_nativeLookup<
 		return unreadable(&mut env, "lookup");
 	};
 	answer(&mut env, "lookup", async |client| {
-		registration_reply(client.lookup(&record).await)
+		registration_reply(
+			client
+				.lookup(Lookup {
+					record: &record,
+					app: None,
+				})
+				.await,
+		)
 	})
 }
 
@@ -159,7 +176,7 @@ pub extern "system" fn Java_org_opengrind_push_PushServer_nativeUpdate<
 		return unreadable(&mut env, "update");
 	};
 	answer(&mut env, "update", async |client| {
-		done_reply(
+		update_reply(
 			client
 				.update(Update {
 					current: &current,

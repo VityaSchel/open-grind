@@ -2,25 +2,26 @@ package org.opengrind.push.relay
 
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
-import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
+import org.junit.runner.RunWith
+import org.junit.runners.Parameterized
 import org.opengrind.push.RelayBreak
 import org.opengrind.push.RelayOutcome
 import org.opengrind.push.RelayStop
 import org.opengrind.push.relay.PairingBench.Companion.NOW
 import org.opengrind.push.relay.ReenrollDevice.Companion.OLD
 
-class UnfinishedAlarmTest {
-	private val alarm = RelayFixtures.signedBy(
-		"""{"type":"alarm","ts":$NOW,"reason":"policy:key"}""",
-		RelayFixtures.REFERENCE_SCALAR,
-	)
+@RunWith(Parameterized::class)
+class UnfinishedStopTest(
+	private val upkeep: Upkeep,
+	private val outcome: ServerOutcome,
+	private val attested: Boolean,
+) {
 	private val next = RelayEnrollment.of("https://up.example.net/next", RelayFixtures.SMALL_P256DH, RelayFixtures.AUTH)!!
 	private val effects = listOf(
-		"abort setup",
-		"unregister distributor",
+		BEFORE_FORGETTING,
 		"cancel jobs",
 		"schedule orphan cleanup",
 		"leave relay",
@@ -43,7 +44,7 @@ class UnfinishedAlarmTest {
 			ledger.beginReenroll()
 			flow.tryNow()
 		},
-		"record gone" to { flow.recordGone() },
+		"record gone" to { flow.recordGone(spread = true) },
 		"setup keys" to { server.keys() },
 		"setup enroll" to { RelayEnroller(server, setupWaits).enroll(next) },
 		"unenroll job" to {
@@ -54,10 +55,10 @@ class UnfinishedAlarmTest {
 	)
 
 	private fun raised(fails: (String) -> Boolean): Pair<ReenrollDevice, ReenrollProcess> {
-		val device = ReenrollDevice()
+		val device = ReenrollDevice(attested)
 		device.tearingDown = true
 		val process = ReenrollProcess(device, fails = fails)
-		assertTrue(process.killSwitch.fireOn(alarm))
+		assertTrue(process.killSwitch.fireOn(upkeep))
 		device.drain()
 		return device to process
 	}
@@ -70,16 +71,15 @@ class UnfinishedAlarmTest {
 	private fun assertStopped(device: ReenrollDevice, process: ReenrollProcess, label: String) {
 		assertFalse(label, process.killSwitch.unfinished())
 		assertNull(label, process.ledger.instance())
-		assertEquals(label, RelayStop.Alarm, process.ledger.takeStop())
+		assertEquals(label, upkeep.stop, process.ledger.takeStop())
 		process.registrar.deleteOrphans()
 		assertEquals(label, emptyMap<String, String>(), device.grindr.live)
-		assertNotNull(label, process.alarms.latest())
 	}
 
 	@Test
-	fun `an alarm whose finish throws once is finished by whatever runs next, which reaches no server`() {
+	fun `a stop whose finish throws once is finished by whatever runs next, which reaches no server`() {
 		for (failing in effects) {
-			for ((name, trigger) in triggers) {
+			for ((name, trigger) in triggers - "setup enroll") {
 				val label = "$failing fails once, then $name"
 				var left = 1
 				val (device, process) = raised { it == failing && left-- > 0 }
@@ -96,10 +96,23 @@ class UnfinishedAlarmTest {
 	}
 
 	@Test
-	fun `an alarm whose finish throws once is finished by the trigger itself where that only tries to finish it`() {
+	fun `a setup whose call finishes the stop has that call refused and starts over with a check of the server`() {
+		for (failing in effects) {
+			var left = 1
+			val (device, process) = raised { it == failing && left-- > 0 }
+			device.server.answer = { ServerReply(outcome) }
+			val enrolled = RelayEnroller(process.server, process.setupWaits).enroll(next)
+			assertEquals(failing, outcome, (enrolled as Enrolled.Failed).outcome)
+			assertEquals(failing, listOf("enroll"), device.server.calls)
+			assertFalse(failing, enrolled.leavesRecord)
+		}
+	}
+
+	@Test
+	fun `a stop whose finish throws once is finished by the trigger itself where that only tries to finish it`() {
 		for (name in listOf("check", "app open", "hourly job", "endpoint move", "re-enroll job", "setup keys", "register job")) {
 			var left = 1
-			val (_, process) = raised { it == "abort setup" && left-- > 0 }
+			val (_, process) = raised { it == BEFORE_FORGETTING && left-- > 0 }
 			triggers.getValue(name)(process)
 			assertFalse(name, process.killSwitch.unfinished())
 			assertNull(name, process.ledger.instance())
@@ -107,7 +120,7 @@ class UnfinishedAlarmTest {
 	}
 
 	@Test
-	fun `an alarm whose finish always throws leaves the server unreachable through every path`() {
+	fun `a stop whose finish always throws leaves the server unreachable through every path`() {
 		for (failing in effects) {
 			val (device, process) = raised { it == failing }
 			for (round in 1..3) {
@@ -141,26 +154,6 @@ class UnfinishedAlarmTest {
 	}
 
 	@Test
-	fun `a failed check whose stop throws reaches no server either, and is finished later`() {
-		for (failing in effects - "abort setup") {
-			val device = ReenrollDevice()
-			device.tearingDown = true
-			val process = ReenrollProcess(device, fails = { it == failing })
-			process.killSwitch.fireOn(Upkeep.Unverified)
-			device.drain()
-			for ((name, trigger) in triggers) {
-				process.trigger()
-				device.drain()
-				assertUnused(device, "$failing, $name")
-			}
-			val recovered = ReenrollProcess(device)
-			assertTrue(recovered.killSwitch.settled())
-			assertNull(failing, recovered.ledger.instance())
-			assertEquals(failing, RelayStop.Unverified, recovered.ledger.takeStop())
-		}
-	}
-
-	@Test
 	fun `every call is refused while a stop is unfinished and let through otherwise`() {
 		val calls = mapOf<String, PushServerCalls.() -> ServerReply>(
 			"keys" to { keys() },
@@ -172,19 +165,19 @@ class UnfinishedAlarmTest {
 			"unenroll" to { unenroll(next.record) },
 		)
 		for ((name, call) in calls) {
-			val open = ReenrollDevice()
+			val open = ReenrollDevice(attested)
 			ReenrollProcess(open).server.call()
 			assertEquals(listOf(name), open.server.calls)
-			val (device, process) = raised { it == "abort setup" }
+			val (device, process) = raised { it == BEFORE_FORGETTING }
 			assertEquals(name, ServerOutcome.Retry(null), process.server.call().outcome)
 			assertEquals(name, emptyList<String>(), device.server.calls)
 		}
 	}
 
 	@Test
-	fun `a call that finishes the alarm itself is still refused, and the next one goes through`() {
+	fun `a call that finishes the stop itself is still refused, and the next one goes through`() {
 		var left = 1
-		val (device, process) = raised { it == "abort setup" && left-- > 0 }
+		val (device, process) = raised { it == BEFORE_FORGETTING && left-- > 0 }
 		assertEquals(ServerOutcome.Retry(null), process.server.keys().outcome)
 		assertEquals(emptyList<String>(), device.server.calls)
 		assertFalse(process.killSwitch.unfinished())
@@ -193,24 +186,22 @@ class UnfinishedAlarmTest {
 	}
 
 	@Test
-	fun `a move or a setup under way when the gate finishes the alarm sends nothing more`() {
-		for (name in listOf("endpoint move", "setup enroll")) {
-			val device = ReenrollDevice()
-			val process = ReenrollProcess(device, fails = { false })
-			var sent = 0
-			device.server.onCall = {
-				sent += 1
-				if (sent == 1) process.alarms.record(RelayAlarm(ts = device.now, reason = "policy:key"), received = device.now)
-			}
-			device.server.answer = { ServerReply(ServerOutcome.Retry(null)).takeIf { sent == 1 } }
-			triggers.getValue(name)(process)
-			assertEquals(name, 1, device.server.calls.size)
-			assertFalse(name, process.killSwitch.unfinished())
+	fun `a move under way when the gate finishes the stop sends nothing more`() {
+		val device = ReenrollDevice(attested)
+		val process = ReenrollProcess(device)
+		var sent = 0
+		device.server.onCall = {
+			sent += 1
+			if (sent == 1) process.ledger.beginStop(upkeep.stop!!)
 		}
+		device.server.answer = { ServerReply(ServerOutcome.Retry(null)).takeIf { sent == 1 } }
+		triggers.getValue("endpoint move")(process)
+		assertEquals(1, device.server.calls.size)
+		assertFalse(process.killSwitch.unfinished())
 	}
 
 	@Test
-	fun `a check or a move that finishes the alarm itself has nothing to come back for`() {
+	fun `a check or a move that finishes the stop itself has nothing to come back for`() {
 		for (run in listOf<ReenrollProcess.() -> Upkeep>(
 			{ maintenance.check(force = true) },
 			{
@@ -219,14 +210,14 @@ class UnfinishedAlarmTest {
 			},
 		)) {
 			var left = 1
-			val (_, process) = raised { it == "abort setup" && left-- > 0 }
+			val (_, process) = raised { it == BEFORE_FORGETTING && left-- > 0 }
 			assertEquals(Upkeep.Done, process.run())
 		}
 	}
 
 	@Test
-	fun `a check or a move that cannot finish the alarm comes back later without waiting around`() {
-		val (_, process) = raised { it == "abort setup" }
+	fun `a check or a move that cannot finish the stop comes back later without waiting around`() {
+		val (_, process) = raised { it == BEFORE_FORGETTING }
 		process.ledger.endpointChanged("relay-a", next)
 		assertEquals(Upkeep.Retry, process.maintenance.moveEndpoint(process.waits))
 		assertEquals(emptyList<Long>(), process.waits.pauses)
@@ -236,7 +227,7 @@ class UnfinishedAlarmTest {
 
 	@Test
 	fun `a finish that fails before the pairing is forgotten leaves it paired but unusable`() {
-		val (device, process) = raised { it == "abort setup" }
+		val (device, process) = raised { it == BEFORE_FORGETTING }
 		assertEquals("relay-a", process.ledger.instance())
 		assertEquals(Upkeep.Retry, process.maintenance.check(force = true))
 		process.ledger.endpointChanged("relay-a", next)
@@ -250,40 +241,18 @@ class UnfinishedAlarmTest {
 
 	@Test
 	fun `turning Fast Mode off during an unfinished stop never unenrolls at the server that failed`() {
-		for (failing in effects - "abort setup") {
-			for (raise in listOf<ReenrollProcess.() -> Unit>(
-				{ killSwitch.fireOn(Upkeep.Unverified) },
-				{ killSwitch.fireOn(Upkeep.Outdated) },
-			)) {
-				val device = ReenrollDevice()
-				device.tearingDown = true
-				val process = ReenrollProcess(device, fails = { it == failing })
-				process.raise()
-				device.drain()
-				assertTrue(failing, process.killSwitch.unfinished())
-				process.ledger.forget()
-				val recovered = ReenrollProcess(device)
-				assertTrue(failing, recovered.killSwitch.settled())
-				device.drain()
-				recovered.maintenance.unenrollOrphans()
-				assertEquals(failing, emptyList<String>(), device.server.calls)
-				assertEquals(failing, emptySet<RelayRecord>(), recovered.ledger.orphanedRecords())
-				assertNotNull(failing, recovered.ledger.takeStop())
-			}
+		for (failing in effects) {
+			val (device, process) = raised { it == failing }
+			assertTrue(failing, process.killSwitch.unfinished())
+			process.ledger.forget()
+			val recovered = ReenrollProcess(device)
+			assertTrue(failing, recovered.killSwitch.settled())
+			device.drain()
+			recovered.maintenance.unenrollOrphans()
+			assertEquals(failing, emptyList<String>(), device.server.calls)
+			assertEquals(failing, emptySet<RelayRecord>(), recovered.ledger.orphanedRecords())
+			assertEquals(failing, upkeep.stop, recovered.ledger.takeStop())
 		}
-	}
-
-	@Test
-	fun `turning Fast Mode off during an unfinished alarm never unenrolls at the server that raised it`() {
-		val (device, process) = raised { it == "abort setup" }
-		assertEquals("relay-a", process.ledger.instance())
-		process.ledger.forget()
-		val recovered = ReenrollProcess(device)
-		assertTrue(recovered.killSwitch.settled())
-		device.drain()
-		recovered.maintenance.unenrollOrphans()
-		assertEquals(emptyList<String>(), device.server.calls)
-		assertEquals(emptySet<RelayRecord>(), recovered.ledger.orphanedRecords())
 	}
 
 	@Test
@@ -292,5 +261,18 @@ class UnfinishedAlarmTest {
 		assertEquals(RelayOutcome.Done, process.registrar.deleteOrphans())
 		assertEquals(emptyMap<String, String>(), device.grindr.live)
 		assertTrue(process.killSwitch.unfinished())
+	}
+
+	companion object {
+		private const val BEFORE_FORGETTING = "unregister distributor"
+
+		@JvmStatic
+		@Parameterized.Parameters(name = "{0}, attested {2}")
+		fun failedChecks() = listOf(false, true).flatMap { attested ->
+			listOf(
+				arrayOf(Upkeep.Unverified, ServerOutcome.Unverified, attested),
+				arrayOf(Upkeep.Outdated, ServerOutcome.Outdated, attested),
+			)
+		}
 	}
 }

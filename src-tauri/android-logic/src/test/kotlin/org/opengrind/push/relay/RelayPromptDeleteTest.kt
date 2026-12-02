@@ -37,7 +37,7 @@ class RelayPromptDeleteTest {
 			bench.pair("relay-a", token = token, profileId = profileId)
 			ledger.recordRegistered(token)
 		}
-		ledger.forget(RelayStop.Alarm)
+		ledger.forget(RelayStop.Unverified)
 	}
 
 	@Test

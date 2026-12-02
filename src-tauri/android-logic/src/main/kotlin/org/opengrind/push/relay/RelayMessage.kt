@@ -7,8 +7,6 @@ sealed interface RelayMessage {
 
 	companion object {
 		private const val PROOF_CODE_SIZE = 16
-		private const val ALARM_REASON_MAX_BYTES = 64
-		private val ALARM_REASON_MARKS = setOf('.'.code, '_'.code, ':'.code, '-'.code)
 
 		internal fun parse(json: ByteArray): RelayMessage? {
 			val root = try {
@@ -21,24 +19,10 @@ sealed interface RelayMessage {
 				"push" -> (root.opt("data") as? JSONObject)?.let { RelayPush(ts, stringEntries(it)) }
 				"resync" -> resync(ts, root)
 				"proof" -> proof(ts, root)
-				"alarm" -> alarm(ts, root)
 				"reenroll" -> RelayReenroll(ts)
 				else -> null
 			}
 		}
-
-		private fun alarm(ts: Long, root: JSONObject): RelayAlarm? {
-			val reason = (root.opt("reason") as? String)?.takeIf(::isAlarmReason) ?: return null
-			return RelayAlarm(ts, reason)
-		}
-
-		private fun isAlarmReason(reason: String): Boolean {
-			val bytes = reason.toByteArray(Charsets.UTF_8)
-			return bytes.size in 1..ALARM_REASON_MAX_BYTES && bytes.all { isAlarmReasonByte(it.toInt()) }
-		}
-
-		private fun isAlarmReasonByte(byte: Int): Boolean =
-			byte in 'a'.code..'z'.code || byte in '0'.code..'9'.code || byte in ALARM_REASON_MARKS
 
 		private fun resync(ts: Long, root: JSONObject): RelayResync? {
 			val fcmToken = (root.opt("fcmToken") as? String)
@@ -75,8 +59,6 @@ data class RelayPush(override val ts: Long, val data: Map<String, String>) : Rel
 class RelayResync(override val ts: Long, val fcmToken: String, val relayKey: RelayKey) : RelayMessage
 
 data class RelayProof(override val ts: Long, val code: String) : RelayMessage
-
-data class RelayAlarm(override val ts: Long, val reason: String) : RelayMessage
 
 data class RelayReenroll(override val ts: Long) : RelayMessage
 
