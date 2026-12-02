@@ -28,7 +28,7 @@ const pinnedByClarifyStanza: Record<
 		ids: ["ISC", "MIT", "OpenSSL"],
 		texts: ["205956f17539e9b1", "99fa98e8c63e7f05"],
 	},
-	"curve25519-dalek": { ids: ["BSD-3-Clause"], texts: ["82771e440a2341f4"] },
+	"curve25519-dalek": { ids: ["BSD-3-Clause"], texts: ["75681f7a0b762fa3"] },
 	dpi: {
 		ids: ["Apache-2.0", "MIT"],
 		texts: ["6dc0e068dcf3a5bc", "e07664cb9e316442"],
