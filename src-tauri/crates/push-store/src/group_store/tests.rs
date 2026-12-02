@@ -1000,14 +1000,15 @@ fn an_unreadable_ledger_file_refuses_every_write_and_asks_for_the_stop_to_be_ret
 }
 
 #[test]
-fn a_ledger_file_this_process_may_not_open_stays_shut_and_is_never_taken_for_damage(
+fn a_ledger_file_this_process_cannot_read_stays_shut_and_is_never_taken_for_damage(
 ) {
-	use std::os::unix::fs::PermissionsExt;
 	let shared = Shared::new();
 	shared.ledger().commit(&commitment()).unwrap();
 	let path = shared.scratch.path().join(PUSH_LEDGER_FILE);
+	let aside = shared.scratch.path().join("ledger-aside");
 	let before = fs::read(&path).unwrap();
-	fs::set_permissions(&path, fs::Permissions::from_mode(0o000)).unwrap();
+	fs::rename(&path, &aside).unwrap();
+	std::os::unix::fs::symlink(&path, &path).unwrap();
 
 	let ledger = shared.ledger();
 	assert!(ledger.stopping());
@@ -1016,8 +1017,13 @@ fn a_ledger_file_this_process_may_not_open_stays_shut_and_is_never_taken_for_dam
 	assert!(!KillSwitch::isolated(&ledger, &effects).settled());
 	assert_eq!(*effects.retries.borrow(), [None]);
 	assert!(!shared.scratch.path().join(PUSH_LEDGER_DAMAGED).exists());
+	assert!(fs::symlink_metadata(&path)
+		.unwrap()
+		.file_type()
+		.is_symlink());
 
-	fs::set_permissions(&path, fs::Permissions::from_mode(0o600)).unwrap();
+	fs::remove_file(&path).unwrap();
+	fs::rename(&aside, &path).unwrap();
 	assert_eq!(fs::read(&path).unwrap(), before);
 	assert!(shared.ledger().paired());
 }
