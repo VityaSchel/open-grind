@@ -21,7 +21,6 @@ import {
 	PushFailure,
 	resetNotificationsPage,
 	showErrorToast,
-	UNPAIRED,
 } from "./notifications-page-test-helpers.svelte";
 
 vi.mock(
@@ -245,39 +244,11 @@ describe("the push server consent", () => {
 		expect(checked(slow)).toBe("true");
 	});
 
-	it("says on which day the server raised a security alarm, without its reason", async () => {
-		push.relayStatus.mockResolvedValue({
-			...UNPAIRED,
-			alarmRaisedAt: 1_795_176_000,
-		});
-		const { sheet } = await consent();
-
-		const notice = await within(sheet).findByText(/security alarm/);
-
-		expect(notice.textContent).toBe(
-			"Open Grind’s server raised a security alarm on Nov 20, 2026.",
-		);
-		expect(
-			within(sheet)
-				.getAllByRole("button")
-				.map((button) => button.textContent.trim()),
-		).toEqual(["Cancel", "Agree and continue"]);
-	});
-
-	it("shows no alarm line when the server never raised one", async () => {
-		const { sheet } = await consent();
-
-		await new Promise((resolve) => setTimeout(resolve, 0));
-
-		expect(within(sheet).queryByText(/security alarm/)).toBeNull();
-	});
-
 	it("isn't asked again while the server is still set up", async () => {
 		push.relayStatus.mockResolvedValue({
 			paired: true,
 			broken: null,
 			stopped: null,
-			alarmRaisedAt: null,
 		});
 		const { relay } = await opened(NotificationsPage);
 

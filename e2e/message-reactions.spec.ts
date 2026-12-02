@@ -42,6 +42,24 @@ test.describe("with a cursor", () => {
 		await expect(reactable(page).locator(CHIP)).toBeVisible();
 	});
 
+	test("a reaction stays out of text selection while its bubble can be selected", async ({
+		page,
+	}) => {
+		await openConversation(page);
+		const chip = page.locator(CHIP).first();
+		await chip.waitFor();
+
+		const selectable = await chip.evaluate((image) =>
+			[
+				image.closest('[data-slot="message-bubble"]'),
+				image.parentElement,
+				image,
+			].map((part) => part && getComputedStyle(part).userSelect),
+		);
+
+		expect(selectable).toEqual(["text", "none", "none"]);
+	});
+
 	test("our own message offers no reaction, in the menu or otherwise", async ({
 		page,
 	}) => {

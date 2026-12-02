@@ -17,6 +17,41 @@ class RelayLedger(
 
 	fun relayKey(): RelayKey? = synchronized(lock) { store.string(RELAY_KEY)?.let(RelayKey::ofHex) }
 
+	fun vapidKey(): String? = synchronized(lock) { store.string(VAPID_KEY) }
+
+	fun candidate(): RelayKey? = synchronized(lock) { store.string(CANDIDATE)?.let(RelayKey::ofHex) }
+
+	fun proofKeys(): Set<RelayKey> = synchronized(lock) { setOfNotNull(relayKey(), candidate()) }
+
+	fun liveUnder(keys: ServerKeys): LiveUnder = synchronized(lock) {
+		val vapidKey = vapidKey()
+		when {
+			vapidKey != null && keys.vapidKey != vapidKey -> LiveUnder.OtherVapidKey
+			keys.relayKey == relayKey() -> LiveUnder.Pinned
+			vapidKey != null && keys.relayKey == candidate() -> LiveUnder.Candidate
+			else -> LiveUnder.OtherRelayKey
+		}
+	}
+
+	fun vapidKeyDiffers(instance: String, keys: ServerKeys, gone: Boolean): Boolean {
+		synchronized(lock) {
+			if (store.string(INSTANCE) != instance) return false
+			val stored = vapidKey()
+			val differs = if (stored == null) gone else stored != keys.vapidKey
+			val now = nowSeconds()
+			val lasted = now - store.long(VAPID_DIFFERS_SINCE, fallback = Long.MAX_VALUE)
+			when {
+				!differs -> if (VAPID_DIFFERS_SINCE in store) store.edit { remove(VAPID_DIFFERS_SINCE) }
+				lasted < 0 -> store.edit { putLong(VAPID_DIFFERS_SINCE, now) }
+				lasted >= VAPID_DIFFERS_SECONDS -> {
+					replaceBreak(instance, from = RelayBreak.EndpointChanged, to = RelayBreak.Unregistered)
+					markBroken(RelayBreak.Unregistered, instance)
+				}
+			}
+			return differs
+		}
+	}
+
 	fun paired(): Boolean = synchronized(lock) { instance() != null && relayKey() != null }
 
 	fun broken(): RelayBreak? =
@@ -68,6 +103,9 @@ class RelayLedger(
 			store.edit {
 				putString(INSTANCE, commitment.instance)
 				putString(RELAY_KEY, commitment.relayKeyHex)
+				putString(VAPID_KEY, commitment.vapidKey)
+				remove(CANDIDATE)
+				remove(VAPID_DIFFERS_SINCE)
 				putString(PROFILE_ID, commitment.profileId)
 				if (commitment.fcmToken == null) remove(FCM_TOKEN) else putString(FCM_TOKEN, commitment.fcmToken)
 				remove(DELETED_TOKEN)
@@ -81,7 +119,6 @@ class RelayLedger(
 				remove(SEEN)
 				remove(BROKEN)
 				remove(SETUP_INSTANCE)
-				remove(UNENROLLS_BARRED)
 				remove(UNFINISHED_STOP)
 				remove(RETIRING)
 				remove(REENROLL_SINCE)
@@ -144,24 +181,30 @@ class RelayLedger(
 		}
 	}
 
-	fun endpointMoved(instance: String, moved: RelayEnrollment, fcmToken: String?): Boolean {
+	fun endpointMoved(
+		instance: String,
+		moved: RelayEnrollment,
+		fcmToken: String?,
+		repinned: RelayKey? = null,
+	): Boolean {
 		synchronized(lock) {
 			if (store.string(INSTANCE) != instance || broken() != RelayBreak.EndpointChanged) return false
 			if (nextEnrollment() != moved) return false
+			if (repinned != null && repinned != candidate()) return false
 			store.edit {
 				enrolledAt(moved)
-				if (fcmToken != null) replaceToken(fcmToken)
+				if (fcmToken != null) {
+					replaceToken(fcmToken)
+					if (repinned != null) pin(repinned)
+				}
 			}
 			return true
 		}
 	}
 
-	fun adoptToken(instance: String, fcmToken: String): Boolean {
-		synchronized(lock) {
-			if (store.string(INSTANCE) != instance || store.string(FCM_TOKEN) == fcmToken) return false
-			store.edit { replaceToken(fcmToken) }
-			return true
-		}
+	fun adoptToken(target: RelayTarget, fcmToken: String, repinned: RelayKey? = null): Boolean = synchronized(lock) {
+		val adopted = repinned == null && store.string(FCM_TOKEN) == fcmToken
+		!adopted && reenrolled(target, fcmToken, proofTs = null, repinned = repinned)
 	}
 
 	fun seen(signatureHex: String): Boolean = synchronized(lock) { signatureHex in seenRing() }
@@ -223,7 +266,7 @@ class RelayLedger(
 			val profileId = store.string(PROFILE_ID)
 			val undeleted = everyToken()
 			val stopped = stop ?: unfinishedStop()
-			val enrolled = enrollment()?.record?.takeIf { stopped == null && UNENROLLS_BARRED !in store }
+			val enrolled = enrollment()?.record?.takeIf { stopped == null }
 			if (profileId != null && undeleted.isNotEmpty() && profileId != store.string(ORPHANED_PROFILE)) dropOrphans()
 			store.edit {
 				pairingKeys.forEach { key -> remove(key) }
@@ -267,11 +310,28 @@ class RelayLedger(
 		owns(target) && BROKEN !in store && RETIRING !in store && UNFINISHED_STOP !in store
 	}
 
-	fun reenrolled(target: RelayTarget, fcmToken: String, proofTs: Long?): Boolean {
+	fun nominate(target: RelayTarget, candidate: RelayKey): Boolean {
 		synchronized(lock) {
 			if (!serves(target)) return false
+			if (candidate() != candidate) store.edit { putString(CANDIDATE, candidate.hex) }
+			return true
+		}
+	}
+
+	fun dropCandidate(target: RelayTarget, unless: RelayKey) {
+		synchronized(lock) {
+			if (!serves(target) || CANDIDATE !in store || candidate() == unless) return
+			store.edit { remove(CANDIDATE) }
+		}
+	}
+
+	fun reenrolled(target: RelayTarget, fcmToken: String, proofTs: Long?, repinned: RelayKey? = null): Boolean {
+		synchronized(lock) {
+			if (!serves(target)) return false
+			if (repinned != null && repinned != candidate()) return false
 			store.edit {
 				replaceToken(fcmToken)
+				if (repinned != null) pin(repinned)
 				if (proofTs != null) {
 					val last = store.long(LAST_RESYNC_TS, fallback = 0L)
 					putLong(LAST_RESYNC_TS, maxOf(last, clampedResyncTs(proofTs, nowSeconds())))
@@ -377,18 +437,8 @@ class RelayLedger(
 
 	fun orphansPending(): Boolean = synchronized(lock) { ORPHANED_TOKENS in store || ORPHANED_RECORDS in store }
 
-	fun barUnenrolls() {
-		synchronized(lock) {
-			store.edit {
-				remove(ORPHANED_RECORDS)
-				putBoolean(UNENROLLS_BARRED, true)
-			}
-		}
-	}
-
 	fun queueUnenroll(record: RelayRecord) {
 		synchronized(lock) {
-			if (UNENROLLS_BARRED in store) return
 			val queued = store.strings(ORPHANED_RECORDS)
 			if (entryOf(record) in queued) return
 			store.edit { putStrings(ORPHANED_RECORDS, queued + entryOf(record)) }
@@ -467,6 +517,11 @@ class RelayLedger(
 		putStrings(PENDING_DELETE, store.strings(PENDING_DELETE) + setOfNotNull(undeleted) - fcmToken)
 	}
 
+	private fun PreferenceEdit.pin(candidate: RelayKey) {
+		putString(RELAY_KEY, candidate.hex)
+		remove(CANDIDATE)
+	}
+
 	private fun owns(target: RelayTarget): Boolean =
 		store.string(INSTANCE) == target.instance &&
 			store.string(PROFILE_ID) == target.profileId &&
@@ -499,6 +554,10 @@ class RelayLedger(
 	private companion object {
 		const val INSTANCE = "instance"
 		const val RELAY_KEY = "relay_key"
+		const val VAPID_KEY = "vapid_key"
+		const val VAPID_DIFFERS_SINCE = "vapid_differs_since"
+		const val VAPID_DIFFERS_SECONDS = 24 * 60 * 60L
+		const val CANDIDATE = "candidate_relay_key"
 		const val PROFILE_ID = "profile_id"
 		const val FCM_TOKEN = "fcm_token"
 		const val DELETED_TOKEN = "deleted_token"
@@ -526,9 +585,8 @@ class RelayLedger(
 		const val ORPHANED_TOKENS = "orphaned_tokens"
 		const val ORPHANED_PROFILE = "orphaned_profile"
 		const val ORPHANED_RECORDS = "orphaned_records"
-		const val UNENROLLS_BARRED = "unenrolls_barred"
 		val ORPHAN_KEYS = setOf(ORPHANED_TOKENS, ORPHANED_PROFILE)
-		val KEPT_KEYS = ORPHAN_KEYS + ORPHANED_RECORDS + UNENROLLS_BARRED + STOP + UNFINISHED_STOP
+		val KEPT_KEYS = ORPHAN_KEYS + ORPHANED_RECORDS + STOP + UNFINISHED_STOP
 		const val SEEN_SEPARATOR = ","
 		const val RECORD_SEPARATOR = ":"
 		const val FIRST_INSTANCE = "relay-a"

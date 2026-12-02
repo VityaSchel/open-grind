@@ -1,6 +1,7 @@
 use push_client::{
-	Claim, Confirmation, Conflict, GateFailure, PushError, Registration,
-	RequestFault, ServerKeys, Transient, VapidKey, VerificationFailure,
+	Anchors, Answered, Claim, Confirmation, Conflict, CustomAnchors,
+	GateFailure, OfficialAnchors, PushError, Registration, RequestFault,
+	ServerConfig, ServerKeys, Transient, VapidKey, VerificationFailure,
 };
 use relay_protocol::RelayKey;
 use serde_json::{json, Value};
@@ -63,7 +64,6 @@ fn every_verification_failure() -> Vec<VerificationFailure> {
 		VerificationFailure::KeysBinding,
 		VerificationFailure::DigestNotAllowed,
 		VerificationFailure::KeysMismatch,
-		VerificationFailure::Alarm,
 	];
 	failures.extend(every_claim().map(VerificationFailure::Claim));
 	failures
@@ -74,8 +74,7 @@ const fn expected_stop(failure: VerificationFailure) -> ServerOutcome {
 		VerificationFailure::DigestNotAllowed => ServerOutcome::Outdated,
 		VerificationFailure::Claim(_)
 		| VerificationFailure::KeysBinding
-		| VerificationFailure::KeysMismatch
-		| VerificationFailure::Alarm => ServerOutcome::Unverified,
+		| VerificationFailure::KeysMismatch => ServerOutcome::Unverified,
 	}
 }
 
@@ -86,8 +85,43 @@ fn keys() -> ServerKeys {
 	}
 }
 
+fn registration(
+	outcome: Result<Registration, PushError>,
+	keys: Option<ServerKeys>,
+) -> Value {
+	wire(&registration_reply(Answered { outcome, keys }))
+}
+
+fn update(outcome: Result<(), PushError>, keys: Option<ServerKeys>) -> Value {
+	wire(&update_reply(Answered { outcome, keys }))
+}
+
 fn wire(reply: &ServerReply) -> Value {
 	serde_json::from_str(&reply.json()).unwrap()
+}
+
+#[test]
+fn only_the_official_server_is_attested() {
+	let official = ServerConfig {
+		url: "https://push.opengrind.org",
+		anchors: Anchors::Official(OfficialAnchors {
+			attestation_root_sha256: "",
+			approved_digests: &[],
+			tokens_from: 0,
+			project_id: "",
+		}),
+	};
+	let custom = ServerConfig {
+		url: "https://push.opengrind.org",
+		anchors: Anchors::Custom(CustomAnchors {
+			relay_key: RELAY_KEY,
+			vapid_key: VAPID_KEY,
+			#[cfg(feature = "push-e2e")]
+			extra_root: None,
+		}),
+	};
+	assert!(attested(&official));
+	assert!(!attested(&custom));
 }
 
 #[test]
@@ -291,19 +325,41 @@ fn a_confirmation_hands_over_the_token_or_says_it_is_still_registering() {
 #[test]
 fn a_lookup_names_the_record_state() {
 	assert_eq!(
-		wire(&registration_reply(Ok(Registration::Ready(
-			TOKEN.to_owned()
-		)))),
+		registration(Ok(Registration::Ready(TOKEN.to_owned())), None),
 		json!({ "outcome": 0, "state": "ready", "fcmToken": TOKEN })
 	);
 	assert_eq!(
-		wire(&registration_reply(Ok(Registration::Registering))),
+		registration(Ok(Registration::Registering), None),
 		json!({ "outcome": 0, "state": "registering" })
 	);
 	assert_eq!(
-		wire(&registration_reply(Ok(Registration::Rejected))),
+		registration(Ok(Registration::Rejected), None),
 		json!({ "outcome": 0, "state": "rejected" })
 	);
+}
+
+#[test]
+fn an_attested_answer_reaches_kotlin_with_the_keys_it_came_under() {
+	let under_its_keys = |mut reply: Value| {
+		reply["relayKey"] = json!(RELAY_KEY);
+		reply["vapidKey"] = json!(VAPID_KEY);
+		reply
+	};
+	assert_eq!(
+		registration(Err(PushError::Gone), Some(keys())),
+		under_its_keys(json!({ "outcome": 3 }))
+	);
+	assert_eq!(
+		registration(Ok(Registration::Ready(TOKEN.to_owned())), Some(keys())),
+		under_its_keys(
+			json!({ "outcome": 0, "state": "ready", "fcmToken": TOKEN })
+		)
+	);
+	assert_eq!(
+		update(Ok(()), Some(keys())),
+		under_its_keys(json!({ "outcome": 0 }))
+	);
+	assert_eq!(update(Ok(()), None), json!({ "outcome": 0 }));
 }
 
 #[test]

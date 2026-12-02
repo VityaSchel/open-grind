@@ -4,6 +4,7 @@ class MemoryPreferences(vararg initial: Pair<String, Any>) : PreferenceStore {
 	val values = linkedMapOf(*initial)
 	var writes = 0
 		private set
+	var onWrite: () -> Unit = {}
 
 	override val keys: Set<String>
 		get() = values.keys.toSet()
@@ -26,6 +27,7 @@ class MemoryPreferences(vararg initial: Pair<String, Any>) : PreferenceStore {
 			if (value == null) values.remove(key) else values[key] = value
 		}
 		writes++
+		onWrite()
 	}
 
 	private class Staging(private val staged: MutableMap<String, Any?>) : PreferenceEdit {

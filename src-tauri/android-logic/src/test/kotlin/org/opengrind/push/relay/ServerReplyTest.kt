@@ -98,6 +98,15 @@ class ServerReplyTest {
 	}
 
 	@Test
+	fun `every outcome of an attested server carries the keys it answered under`() {
+		for (code in 0..10) {
+			val reply = ServerReply.parse("""{"outcome":$code,"relayKey":"$REFERENCE_PUBLIC","vapidKey":"$P256DH"}""")
+			assertEquals(ServerKeys(RelayKey.ofHex(REFERENCE_PUBLIC)!!, P256DH), reply.keys)
+			assertNull(ServerReply.parse("""{"outcome":$code}""").keys)
+		}
+	}
+
+	@Test
 	fun `keys with a VAPID value that is not a P-256 point are dropped`() {
 		for (vapid in listOf("", "AAAA", P256DH.dropLast(1), "$P256DH=")) {
 			assertNull(ServerReply.parse("""{"outcome":0,"relayKey":"$REFERENCE_PUBLIC","vapidKey":"$vapid"}""").keys)

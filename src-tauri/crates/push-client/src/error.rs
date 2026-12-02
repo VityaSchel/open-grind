@@ -28,7 +28,6 @@ pub enum VerificationFailure {
 	KeysBinding,
 	DigestNotAllowed,
 	KeysMismatch,
-	Alarm,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]

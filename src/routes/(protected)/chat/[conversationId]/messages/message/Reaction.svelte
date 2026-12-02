@@ -7,7 +7,7 @@
 </script>
 
 <Badge
-	class="h-auto shrink-0 border border-muted-foreground/20 px-1 text-xs text-white"
+	class="h-auto shrink-0 border border-muted-foreground/20 px-1 text-xs text-white select-none"
 	variant="secondary"
 >
 	{#if type === 1}

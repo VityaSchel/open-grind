@@ -317,7 +317,6 @@ async function reportStoppedRelay(stop: RelayStop): Promise<void> {
 	await readFastSource();
 	switch (stop) {
 		case "unverified":
-		case "alarm":
 			toast.error(t(pushFailures.relayStoppedUnverified), {
 				id: RELAY_STOPPED_TOAST_ID,
 			});

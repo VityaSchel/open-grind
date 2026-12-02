@@ -6,6 +6,8 @@ import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
+import org.junit.runner.RunWith
+import org.junit.runners.Parameterized
 import org.opengrind.push.RelayBreak
 import org.opengrind.push.RelayStop
 import org.opengrind.push.relay.FakeServer.Companion.failed
@@ -15,12 +17,15 @@ import org.opengrind.push.relay.FakeServer.Companion.retry
 import org.opengrind.push.relay.PairingBench.Companion.PROFILE
 import org.opengrind.push.relay.ReenrollDevice.Companion.OLD
 
-class RelayReenrollerTest {
-	private val device = ReenrollDevice()
+@RunWith(Parameterized::class)
+class RelayReenrollerTest(private val attested: Boolean) {
+	private val device = ReenrollDevice(attested)
 	private val server = device.server
 	private val process = ReenrollProcess(device)
 	private val ledger = process.ledger
 	private val record = RelayFixtures.enrollment().record
+	private val checkCalls = if (attested) listOf("lookup") else listOf("check", "lookup")
+	private val keyCalls = if (attested) listOf("lookup") else listOf("lookup", "check")
 
 	private fun attempt() = process.reenroller.attempt()
 
@@ -31,8 +36,8 @@ class RelayReenrollerTest {
 
 	@Test
 	fun `a record the server lost is enrolled again and its token replaces the old one`() {
-		process.hourlyCheck()
-		assertEquals(listOf("check", "lookup", "lookup", "check", "enroll", "confirm"), server.calls)
+		process.reenrolls()
+		assertEquals(checkCalls + keyCalls + listOf("enroll", "confirm"), server.calls)
 		assertEquals("id:new1", ledger.fcmToken())
 		assertEquals(server.records[record], ledger.fcmToken())
 		assertEquals(mapOf("id:new1" to PROFILE), device.grindr.live)
@@ -85,6 +90,18 @@ class RelayReenrollerTest {
 	}
 
 	@Test
+	fun `a token named by a record that is not ready is not adopted`() {
+		for (state in listOf(RecordState.Registering, null)) {
+			answering("lookup" to ServerReply(ServerOutcome.Done, state = state, fcmToken = "id:early"))
+			server.calls.clear()
+			assertEquals("$state", Reenrollment.Later(null), attempt())
+			assertEquals("$state", listOf("lookup"), server.calls)
+			assertEquals("$state", OLD, ledger.fcmToken())
+			assertEquals("$state", emptySet<String>(), ledger.pendingDelete())
+		}
+	}
+
+	@Test
 	fun `an enrollment a killed process confirmed is found by its new token`() {
 		server.records[record] = "id:found"
 		assertEquals(Reenrollment.Later(null, adopted = true), attempt())
@@ -119,7 +136,7 @@ class RelayReenrollerTest {
 	fun `enrollment closed for an upgrade is tried once and then later, no sooner than asked`() {
 		answering("enroll" to retry(afterMs = 30_000))
 		assertEquals(Reenrollment.Later(30_000), attempt())
-		assertEquals(listOf("lookup", "check", "enroll"), server.calls)
+		assertEquals(keyCalls + "enroll", server.calls)
 		assertEquals(emptyList<Long>(), process.waits.pauses)
 	}
 
@@ -127,7 +144,7 @@ class RelayReenrollerTest {
 	fun `a proof that never arrives is tried again later`() {
 		process.waits.proof = null
 		assertEquals(Reenrollment.Later(null), attempt())
-		assertEquals(listOf("lookup", "check", "enroll"), server.calls)
+		assertEquals(keyCalls + "enroll", server.calls)
 	}
 
 	@Test
@@ -166,14 +183,14 @@ class RelayReenrollerTest {
 			ServerOutcome.Unverified to Upkeep.Unverified,
 			ServerOutcome.Outdated to Upkeep.Outdated,
 		)) {
-			for (call in listOf("lookup", "check", "enroll", "confirm")) {
+			for (call in keyCalls + listOf("enroll", "confirm")) {
 				answering(call to failed(outcome))
 				assertEquals("$call $outcome", Reenrollment.Stopped(upkeep), attempt())
 				assertEquals(OLD, ledger.fcmToken())
 			}
 		}
 		answering("enroll" to failed(ServerOutcome.Unverified))
-		process.flow.recordGone()
+		process.flow.recordGone(spread = false)
 		assertNull(ledger.instance())
 		assertEquals(RelayStop.Unverified, ledger.takeStop())
 	}
@@ -181,9 +198,13 @@ class RelayReenrollerTest {
 	@Test
 	fun `a changed relay key keeps its own path and enrolls nothing`() {
 		answering("check" to failed(ServerOutcome.KeysChanged))
+		if (attested) {
+			server.records[record] = OLD
+			server.serverKeys = RelayFixtures.boots[1].keys()
+		}
 		assertEquals(Reenrollment.Over, attempt())
 		assertEquals(RelayBreak.RelayKeyChanged, ledger.broken())
-		assertEquals(listOf("lookup", "check"), server.calls)
+		assertEquals(keyCalls, server.calls)
 	}
 
 	@Test
@@ -203,7 +224,7 @@ class RelayReenrollerTest {
 	fun `a late resync of the old enrollment does not bring its token back`() {
 		val proof = RelayProof(ts = device.now + 500, code = RelayFixtures.PROOF_CODE)
 		process.waits.proof = proof
-		process.hourlyCheck()
+		process.reenrolls()
 		for (ts in listOf(proof.ts - 400, proof.ts)) {
 			assertFalse(ledger.acceptResync("relay-a", ts = ts, fcmToken = OLD))
 			assertEquals("id:new1", ledger.fcmToken())
@@ -253,7 +274,7 @@ class RelayReenrollerTest {
 		while (device.scheduledMs != null) process.jobRuns()
 		assertNull(ledger.reenrollRun())
 		server.restart()
-		process.hourlyCheck()
+		process.reenrolls()
 		assertEquals("id:new1", ledger.fcmToken())
 	}
 
@@ -340,7 +361,7 @@ class RelayReenrollerTest {
 	@Test
 	fun `a wake during an enrollment keeps its own run`() {
 		server.onCall = { if (it == "confirm") process.flow.woken() }
-		process.hourlyCheck()
+		process.reenrolls()
 		assertEquals("id:new1", ledger.fcmToken())
 		assertNotNull(ledger.reenrollRun())
 		assertNotNull(device.scheduledMs)
@@ -355,5 +376,11 @@ class RelayReenrollerTest {
 		assertEquals(180_000L, device.scheduledMs)
 		assertEquals(0L, ledger.reenrollRun()?.tries)
 		assertTrue(process.plan.active() != null)
+	}
+
+	companion object {
+		@JvmStatic
+		@Parameterized.Parameters(name = "attested {0}")
+		fun servers() = listOf(false, true)
 	}
 }

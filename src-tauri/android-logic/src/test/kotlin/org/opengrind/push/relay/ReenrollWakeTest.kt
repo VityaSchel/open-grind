@@ -6,9 +6,13 @@ import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
+import org.junit.runner.RunWith
+import org.junit.runners.Parameterized
+import org.opengrind.push.relay.ReenrollDevice.Companion.OLD
 
-class ReenrollWakeTest {
-	private val device = ReenrollDevice()
+@RunWith(Parameterized::class)
+class ReenrollWakeTest(private val attested: Boolean) {
+	private val device = ReenrollDevice(attested)
 	private val process = ReenrollProcess(device)
 	private val ledger = process.ledger
 
@@ -49,7 +53,7 @@ class ReenrollWakeTest {
 		val unsigned = RelayFixtures.unsigned(json(device.now))
 		assertIgnored(unsigned, "unsigned")
 		assertFalse(ledger.seen(unsigned.signatureHex()))
-		val other = ReenrollDevice()
+		val other = ReenrollDevice(attested)
 		val paired = ReenrollProcess(other)
 		paired.ledger.commit(
 			other.commitment("id:x", RelayFixtures.enrollment(), relayKeyHex = RelayFixtures.SMALL_PUBLIC),
@@ -74,7 +78,7 @@ class ReenrollWakeTest {
 	fun `a wake a killed process did not finish taking is taken when delivered again`() {
 		val wake = signed()
 		for (step in 1..3) {
-			val fresh = ReenrollDevice()
+			val fresh = ReenrollDevice(attested)
 			try {
 				ReenrollProcess(fresh, killBefore = step).wake.takes(wake)
 			} catch (e: Killed) {
@@ -86,11 +90,6 @@ class ReenrollWakeTest {
 		}
 	}
 
-	private val alarm = RelayFixtures.signedBy(
-		"""{"type":"alarm","ts":${device.now},"reason":"policy:key"}""",
-		RelayFixtures.REFERENCE_SCALAR,
-	)
-
 	@Test
 	fun `a wake is ignored without a pairing`() {
 		ledger.forget()
@@ -98,49 +97,48 @@ class ReenrollWakeTest {
 	}
 
 	@Test
-	fun `a wake is refused while an alarm is unfinished, and not remembered`() {
-		process.alarms.record(RelayAlarm(ts = device.now, reason = "policy:key"), received = device.now)
-		val wake = signed()
-		assertIgnored(wake, "unfinished alarm")
-		assertFalse(ledger.seen(wake.signatureHex()))
-	}
-
-	@Test
-	fun `a wake is refused at every step of an alarm a killed process left unfinished`() {
-		val steps = ReenrollProcess(ReenrollDevice()).apply { killSwitch.fireOn(alarm) }.steps
-		for (step in 2..steps) {
-			val killed = ReenrollDevice()
-			try {
-				ReenrollProcess(killed, killBefore = step).killSwitch.fireOn(alarm)
-			} catch (e: Killed) {
-				killed.worker.clear()
+	fun `a wake at any step of a stop a killed process left unfinished reaches no server`() {
+		for (upkeep in listOf(Upkeep.Unverified, Upkeep.Outdated)) {
+			val steps = ReenrollProcess(ReenrollDevice(attested)).apply { killSwitch.fireOn(upkeep) }.steps
+			for (step in 2..steps) {
+				val killed = ReenrollDevice(attested)
+				killed.tearingDown = true
+				try {
+					ReenrollProcess(killed, killBefore = step).killSwitch.fireOn(upkeep)
+				} catch (e: Killed) {
+					killed.worker.clear()
+				}
+				val restarted = ReenrollProcess(killed)
+				assertTrue("$upkeep step $step", restarted.killSwitch.unfinished())
+				restarted.wake.takes(signed())
+				restarted.jobRuns()
+				assertEquals("$upkeep step $step", emptyList<String>(), killed.server.calls)
+				assertEquals("$upkeep step $step", OLD, restarted.ledger.fcmToken() ?: OLD)
 			}
-			val restarted = ReenrollProcess(killed)
-			assertTrue("step $step", restarted.alarms.unsettled())
-			restarted.wake.takes(signed())
-			assertNull("step $step", restarted.ledger.reenrollRun())
 		}
 	}
 
 	@Test
-	fun `a wake is honored again once the alarm is settled and the user has paired again`() {
-		process.killSwitch.fireOn(alarm)
-		assertFalse(process.alarms.unsettled())
-		assertNotNull(process.alarms.latest())
+	fun `a wake is honored again once a failed check's stop is finished and the user has paired again`() {
+		device.tearingDown = true
+		process.killSwitch.fireOn(Upkeep.Unverified)
+		assertFalse(process.killSwitch.unfinished())
 		assertIgnored(signed(), "nothing paired")
+		device.tearingDown = false
 		ledger.commit(device.commitment("id:again", RelayFixtures.enrollment()))
 		assertTrue(process.wake.takes(signed()))
 		assertNotNull(device.scheduledMs)
 		ReenrollProcess(device).jobRuns()
 		assertEquals("id:new1", ReenrollProcess(device).ledger.fcmToken())
-		assertNotNull(ReenrollProcess(device).alarms.latest())
 	}
 
 	@Test
 	fun `every other message is left to the push service`() {
-		val push = RelayFixtures.signedBy(RelayFixtures.PUSH_JSON, RelayFixtures.REFERENCE_SCALAR)
-		assertFalse(process.wake.takes(push))
-		assertNull(device.scheduledMs)
+		val alarm = """{"type":"alarm","ts":${device.now},"reason":"policy:key"}"""
+		for (json in listOf(RelayFixtures.PUSH_JSON, alarm)) {
+			assertFalse(process.wake.takes(RelayFixtures.signedBy(json, RelayFixtures.REFERENCE_SCALAR)))
+			assertNull(device.scheduledMs)
+		}
 	}
 
 	@Test
@@ -150,5 +148,11 @@ class ReenrollWakeTest {
 		process.wake.takes(signed(ts = device.now + 1))
 		assertEquals(180_000L, device.scheduledMs)
 		assertEquals(0L, ledger.reenrollRun()?.tries)
+	}
+
+	companion object {
+		@JvmStatic
+		@Parameterized.Parameters(name = "attested {0}")
+		fun servers() = listOf(false, true)
 	}
 }

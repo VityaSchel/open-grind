@@ -5,9 +5,11 @@ import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
-import org.opengrind.push.MemoryPreferences
+import org.junit.runner.RunWith
+import org.junit.runners.Parameterized
 import org.opengrind.push.RelayBreak
 import org.opengrind.push.RelayOutcome
+import org.opengrind.push.RelayStop
 import org.opengrind.push.relay.FakeServer.Companion.failed
 import org.opengrind.push.relay.FakeServer.Companion.ready
 import org.opengrind.push.relay.FakeServer.Companion.retry
@@ -15,14 +17,25 @@ import org.opengrind.push.relay.RelayFixtures.AUTH
 import org.opengrind.push.relay.RelayFixtures.P256DH
 import org.opengrind.push.relay.RelayFixtures.SMALL_P256DH
 
-class RelayMaintenanceTest {
+@RunWith(Parameterized::class)
+class RelayMaintenanceTest(private val attested: Boolean) {
 	private val bench = PairingBench()
 	private val ledger = bench.ledger
-	private val server = FakeServer()
-	private val alarms = RelayAlarmLog(MemoryPreferences())
-	private val maintenance = RelayMaintenance(ledger, server, alarms)
+	private val server = FakeServer(attested)
+	private val maintenance = RelayMaintenance(ledger, server, settled = { true })
+	private val firstCall = if (attested) "lookup" else "check"
+	private val checkCalls = if (attested) listOf("lookup") else listOf("check", "lookup")
 	private val record = RelayRecord(P256DH, AUTH)
 	private val other = RelayRecord(SMALL_P256DH, AUTH)
+
+	private fun firstCallAnswers(reply: () -> ServerReply) {
+		if (attested) server.lookup = reply else server.check = reply
+	}
+
+	private fun everyCallAnswers() {
+		server.check = { ServerReply(ServerOutcome.Done) }
+		server.lookup = { ready(FakeServer.TOKEN) }
+	}
 
 	@Test
 	fun `a forgotten pairing is unenrolled with the stored credential`() {
@@ -146,9 +159,37 @@ class RelayMaintenanceTest {
 		bench.pair("relay-a", token = "id:t0")
 		server.lookup = { FakeServer.ready("id:t1") }
 		assertEquals(Upkeep.Done, maintenance.check(force = true))
-		assertEquals(listOf("check", "lookup"), server.calls)
+		assertEquals(checkCalls, server.calls)
 		assertEquals("id:t1", ledger.fcmToken())
 		assertEquals(null, ledger.broken())
+	}
+
+	@Test
+	fun `a token is not adopted by a pairing that broke, was torn down, stopped or was replaced during the lookup`() {
+		val undoing = listOf<() -> Unit>(
+			{ ledger.markBroken(RelayBreak.DistributorGone, "relay-a") },
+			{ ledger.endpointChanged("relay-a", newEndpoint) },
+			{ ledger.retire() },
+			{ ledger.beginStop(RelayStop.Unverified) },
+			{ bench.pair("relay-b", token = "id:t0") },
+		)
+		val answers = if (attested) listOf(RelayFixtures.boots[0].keys(), RelayFixtures.boots[1].keys()) else listOf(null)
+		for (keys in answers) {
+			for (undo in undoing) {
+				bench.pair("relay-a", token = "id:t0")
+				keys?.let { ledger.nominate(ledger.target()!!, RelayFixtures.boots[1].relayKey) }
+				server.lookup = {
+					undo()
+					ready("id:t1").under(keys)
+				}
+				assertEquals(Upkeep.Done, maintenance.check(force = true))
+				assertEquals("id:t0", ledger.fcmToken())
+				assertEquals(RelayFixtures.referenceKey, ledger.relayKey())
+				ledger.forget()
+				ledger.endStop()
+				ledger.takeStop()
+			}
+		}
 	}
 
 	@Test
@@ -161,15 +202,15 @@ class RelayMaintenanceTest {
 		assertEquals(emptyList<String>(), server.calls)
 		bench.now += 1
 		maintenance.check(force = false)
-		assertEquals(listOf("check", "lookup"), server.calls)
+		assertEquals(checkCalls, server.calls)
 	}
 
 	@Test
 	fun `an unreachable server is checked again on the next chance a minute later`() {
 		bench.pair("relay-a")
-		server.check = { retry(afterMs = 10_000) }
+		firstCallAnswers { retry(afterMs = 10_000) }
 		assertEquals(Upkeep.Retry, maintenance.check(force = false))
-		server.check = { ServerReply(ServerOutcome.Done) }
+		everyCallAnswers()
 		bench.now += RelayMaintenance.CHECK_SPACING_SECONDS
 		assertEquals(Upkeep.Done, maintenance.check(force = false))
 	}
@@ -177,12 +218,16 @@ class RelayMaintenanceTest {
 	@Test
 	fun `only a verification failure asks for the kill switch`() {
 		bench.pair("relay-a")
-		for (outcome in listOf(ServerOutcome.Retry(null), ServerOutcome.Refused, ServerOutcome.Gone)) {
-			server.check = { failed(outcome) }
-			assertEquals(Upkeep.Retry, maintenance.check(force = true))
+		for ((outcome, custom, official) in listOf(
+			Triple(ServerOutcome.Retry(null), Upkeep.Retry, Upkeep.Retry),
+			Triple(ServerOutcome.Refused, Upkeep.Retry, Upkeep.Done),
+			Triple(ServerOutcome.Gone, Upkeep.Retry, Upkeep.Gone),
+		)) {
+			firstCallAnswers { failed(outcome) }
+			assertEquals(if (attested) official else custom, maintenance.check(force = true))
 			bench.now += RelayMaintenance.CHECK_SPACING_SECONDS
 		}
-		server.check = { failed(ServerOutcome.Unverified) }
+		firstCallAnswers { failed(ServerOutcome.Unverified) }
 		assertEquals(Upkeep.Unverified, maintenance.check(force = true))
 		server.check = { ServerReply(ServerOutcome.Done) }
 		server.lookup = { failed(ServerOutcome.Unverified) }
@@ -192,7 +237,7 @@ class RelayMaintenanceTest {
 	@Test
 	fun `a server image this build does not approve asks for the kill switch as outdated`() {
 		bench.pair("relay-a")
-		server.check = { failed(ServerOutcome.Outdated) }
+		firstCallAnswers { failed(ServerOutcome.Outdated) }
 		assertEquals(Upkeep.Outdated, maintenance.check(force = true))
 		server.check = { ServerReply(ServerOutcome.Done) }
 		server.lookup = { failed(ServerOutcome.Outdated) }
@@ -201,12 +246,37 @@ class RelayMaintenanceTest {
 	}
 
 	@Test
+	fun `the stop gate hides neither kind of server from the check`() {
+		bench.pair("relay-a")
+		val gate = StopGate(server, ReenrollProcess(ReenrollDevice(attested)).killSwitch)
+		assertEquals(attested, gate.attested)
+		assertEquals(Upkeep.Done, RelayMaintenance(ledger, gate, settled = { true }).check(force = true))
+		assertEquals(checkCalls, server.calls)
+	}
+
+	@Test
+	fun `a check whose lookup failed verification is due again at once`() {
+		for ((outcome, expected) in listOf(
+			ServerOutcome.Unverified to Upkeep.Unverified,
+			ServerOutcome.Outdated to Upkeep.Outdated,
+		)) {
+			bench.pair("relay-a")
+			server.lookup = { failed(outcome) }
+			for (force in listOf(false, true, false)) {
+				assertEquals(expected, maintenance.check(force))
+			}
+			assertTrue(ledger.checkDue(RelayMaintenance.CHECK_SPACING_SECONDS))
+		}
+	}
+
+	@Test
 	fun `server keys that changed break the pairing so the app enrolls again`() {
 		bench.pair("relay-a")
 		server.check = { failed(ServerOutcome.KeysChanged) }
+		server.serverKeys = RelayFixtures.boots[1].keys()
 		assertEquals(Upkeep.Done, maintenance.check(force = true))
 		assertEquals(RelayBreak.RelayKeyChanged, ledger.broken())
-		assertEquals(listOf("check"), server.calls)
+		assertEquals(listOf(firstCall), server.calls)
 	}
 
 	@Test
@@ -238,22 +308,18 @@ class RelayMaintenanceTest {
 	fun `the fifteen minutes are not used up by a check that did not get through`() {
 		assertEquals(15 * 60L, RelayMaintenance.CHECK_INTERVAL_SECONDS)
 		bench.pair("relay-a")
-		for (fail in listOf<() -> Unit>(
-			{ server.check = { retry() } },
-			{ server.check = { failed(ServerOutcome.Refused) } },
-			{ server.lookup = { retry() } },
-		)) {
-			server.check = { ServerReply(ServerOutcome.Done) }
-			server.lookup = { ready("id:t1") }
+		val unanswered = listOf<() -> Unit>({ firstCallAnswers { retry() } }, { server.lookup = { retry() } })
+		val refused = listOf<() -> Unit>({ server.check = { failed(ServerOutcome.Refused) } })
+		for (fail in if (attested) unanswered else unanswered + refused) {
+			everyCallAnswers()
 			bench.now += RelayMaintenance.CHECK_INTERVAL_SECONDS
 			fail()
 			assertEquals(Upkeep.Retry, opens())
-			server.check = { ServerReply(ServerOutcome.Done) }
-			server.lookup = { ready("id:t1") }
+			everyCallAnswers()
 			bench.now += RelayMaintenance.CHECK_SPACING_SECONDS
 			server.calls.clear()
 			assertEquals(Upkeep.Done, opens())
-			assertEquals(listOf("check", "lookup"), server.calls)
+			assertEquals(checkCalls, server.calls)
 		}
 	}
 
@@ -264,7 +330,7 @@ class RelayMaintenanceTest {
 			opens()
 			bench.now += 1
 		}
-		assertEquals(4, server.calls.count { it == "check" })
+		assertEquals(4, server.calls.count { it == firstCall })
 		assertEquals(4, server.calls.count { it == "lookup" })
 	}
 
@@ -276,7 +342,7 @@ class RelayMaintenanceTest {
 			bench.pair("relay-a")
 			bench.now += RelayMaintenance.CHECK_INTERVAL_SECONDS
 			server.calls.clear()
-			server.check = { reply }
+			firstCallAnswers { reply }
 			repeat(60 * 60) {
 				opens()
 				bench.now += 1
@@ -292,7 +358,7 @@ class RelayMaintenanceTest {
 		server.calls.clear()
 		bench.now += 5 * 60
 		assertEquals(Upkeep.Done, hourly())
-		assertEquals(listOf("check", "lookup"), server.calls)
+		assertEquals(checkCalls, server.calls)
 	}
 
 	@Test
@@ -302,22 +368,22 @@ class RelayMaintenanceTest {
 			bench.now += RelayMaintenance.CHECK_INTERVAL_SECONDS
 			server.calls.clear()
 			order.forEach { it() }
-			assertEquals(listOf("check", "lookup"), server.calls)
+			assertEquals(checkCalls, server.calls)
 		}
 	}
 
 	@Test
 	fun `an hourly check right after one that failed asks nothing and is tried again`() {
 		bench.pair("relay-a")
-		server.check = { retry() }
+		firstCallAnswers { retry() }
 		opens()
 		server.calls.clear()
 		assertEquals(Upkeep.Retry, hourly())
 		assertEquals(emptyList<String>(), server.calls)
 		bench.now += RelayMaintenance.CHECK_SPACING_SECONDS
-		server.check = { ServerReply(ServerOutcome.Done) }
+		everyCallAnswers()
 		assertEquals(Upkeep.Done, hourly())
-		assertEquals(listOf("check", "lookup"), server.calls)
+		assertEquals(checkCalls, server.calls)
 	}
 
 	@Test
@@ -327,15 +393,15 @@ class RelayMaintenanceTest {
 		bench.now -= PairingBench.DAY
 		server.calls.clear()
 		assertEquals(Upkeep.Done, opens())
-		assertEquals(listOf("check", "lookup"), server.calls)
-		server.check = { retry() }
+		assertEquals(checkCalls, server.calls)
+		firstCallAnswers { retry() }
 		bench.now += PairingBench.DAY
 		opens()
 		bench.now -= 2 * PairingBench.DAY
-		server.check = { ServerReply(ServerOutcome.Done) }
+		everyCallAnswers()
 		server.calls.clear()
 		assertEquals(Upkeep.Done, opens())
-		assertEquals(listOf("check", "lookup"), server.calls)
+		assertEquals(checkCalls, server.calls)
 	}
 
 	@Test
@@ -392,42 +458,36 @@ class RelayMaintenanceTest {
 	}
 
 	@Test
-	fun `an alarm not yet acted on holds every queued unenroll back`() {
+	fun `an unenroll another job finished meanwhile is not sent again`() {
 		ledger.queueUnenroll(record)
-		alarms.record(RelayAlarm(ts = PairingBench.NOW, reason = "policy:key"), received = PairingBench.NOW)
+		ledger.queueUnenroll(other)
+		server.unenroll = { sent ->
+			ledger.recordUnenrolled(if (sent == record) other else record)
+			ServerReply(ServerOutcome.Done)
+		}
 		assertEquals(RelayOutcome.Done, maintenance.unenrollOrphans())
-		assertEquals(emptyList<String>(), server.calls)
+		assertEquals(listOf("unenroll"), server.calls)
+		assertEquals(emptySet<RelayRecord>(), ledger.orphanedRecords())
 	}
 
 	@Test
-	fun `an unenroll queued before an alarm is never sent, not even once the user pairs again`() {
-		ledger.queueUnenroll(record)
-		ledger.barUnenrolls()
-		bench.pair("relay-b")
-		assertEquals(RelayOutcome.Done, maintenance.unenrollOrphans())
-		assertEquals(emptyList<String>(), server.calls)
-	}
-
-	@Test
-	fun `an alarm while unenrolls are being sent stops the ones left`() {
+	fun `a failed check while unenrolls are being sent stops the ones left`() {
 		val second = RelayRecord(RelayFixtures.SMALL_P256DH, RelayFixtures.AUTH)
-		for (raise in listOf<() -> Unit>(
-			{ ledger.barUnenrolls() },
-			{ alarms.record(RelayAlarm(ts = PairingBench.NOW, reason = "policy:key"), received = PairingBench.NOW) },
-		)) {
+		for (stop in listOf(RelayStop.Unverified, RelayStop.Outdated)) {
 			server.calls.clear()
 			ledger.queueUnenroll(record)
 			ledger.queueUnenroll(second)
 			server.unenroll = {
-				raise()
+				ledger.beginStop(stop)
 				ServerReply(ServerOutcome.Done)
 			}
-			assertEquals(RelayOutcome.Done, maintenance.unenrollOrphans())
+			val process = ReenrollProcess(ReenrollDevice(attested))
+			val killSwitch = RelayKillSwitch(ledger, process.shutdown)
+			val gated = RelayMaintenance(ledger, StopGate(server, killSwitch), settled = killSwitch::settled)
+			assertEquals(RelayOutcome.Failed, gated.unenrollOrphans())
 			assertEquals(listOf("unenroll"), server.calls)
-			bench.pair("relay-a")
-			ledger.barUnenrolls()
-			bench.pair("relay-a")
-			alarms.settle()
+			assertEquals(1, ledger.orphanedRecords().size)
+			ledger.orphanedRecords().forEach(ledger::recordUnenrolled)
 		}
 	}
 
@@ -439,5 +499,11 @@ class RelayMaintenanceTest {
 			assertEquals(RelayOutcome.Done, maintenance.unenrollOrphans())
 			assertEquals(setOf(record), ledger.orphanedRecords())
 		}
+	}
+
+	companion object {
+		@JvmStatic
+		@Parameterized.Parameters(name = "attested {0}")
+		fun servers() = listOf(false, true)
 	}
 }

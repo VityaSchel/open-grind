@@ -5,6 +5,7 @@ import org.opengrind.push.relay.RelayEnrollment
 class RelayCommitment(
 	val instance: String,
 	val relayKeyHex: String,
+	val vapidKey: String,
 	val profileId: String,
 	val fcmToken: String?,
 	val enrollment: RelayEnrollment,

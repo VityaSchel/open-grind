@@ -19,14 +19,8 @@ const CATEGORIES = [
 	{ category: "taps", enabled: true, systemBlocked: false },
 ];
 const ONBOARDED = { onboardingComplete: true };
-const UNPAIRED = {
-	paired: false,
-	broken: null,
-	stopped: null,
-	alarmRaisedAt: null,
-};
+const UNPAIRED = { paired: false, broken: null, stopped: null };
 const PAIRED = { ...UNPAIRED, paired: true };
-const ALARM_RAISED_AT = 1_795_176_000;
 const RELAY_SETUP_FAILURES = [
 	["relayNoDistributor", "relay-no-distributor"],
 	["relayActionRequired", "relay-action-required"],
@@ -170,30 +164,6 @@ export const relayConsentSheet: Scene = {
 			drive: async (page) => {
 				await enableAndroidNotifications(page);
 				await askRelayConsent(page);
-			},
-		},
-	],
-};
-
-export const relayConsentAfterAlarm: Scene = {
-	platform: "phone",
-	native: {
-		...ANDROID_PUSH,
-		push_relay_status: {
-			answer: { ...UNPAIRED, alarmRaisedAt: ALARM_RAISED_AT },
-		},
-	},
-	preferences: ONBOARDED,
-	views: [
-		{
-			id: "settings/notifications/relay-consent-alarm",
-			screen: "settings/notifications",
-			drive: async (page) => {
-				await enableAndroidNotifications(page);
-				await askRelayConsent(page);
-				await relayConsent(page)
-					.getByText(/security alarm/)
-					.waitFor();
 			},
 		},
 	],

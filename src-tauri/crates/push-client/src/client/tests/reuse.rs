@@ -5,8 +5,8 @@ use std::time::Duration;
 use tokio::time::sleep;
 
 use super::{
-	answering, api, checked, holds_a_connection, official_server, on, record,
-	subscription, trace, CALL,
+	answering, api, checked, holds_a_connection, looking_up, official_server,
+	on, record, subscription, trace, CALL,
 };
 use crate::client::PushClient;
 use crate::test_support::{
@@ -26,7 +26,7 @@ async fn cancelled_once_seen(
 		}
 	};
 	tokio::select! {
-		outcome = client.lookup(&record) => panic!("{outcome:?}"),
+		outcome = client.lookup(looking_up(&record)) => panic!("{outcome:?}"),
 		() = arrived => {}
 	}
 }
@@ -42,7 +42,10 @@ async fn a_cancelled_call_drops_its_connection_wherever_it_was_stopped() {
 		let client = official_client(&server.url(), &[DIGEST]);
 		cancelled_once_seen(&client, &server, at + 1).await;
 		assert!(!holds_a_connection(&client).await, "{path}");
-		assert!(client.lookup(&record()).await.is_ok(), "{path}");
+		assert!(
+			client.lookup(looking_up(&record())).await.outcome.is_ok(),
+			"{path}"
+		);
 		assert_eq!(
 			trace(&server),
 			[on(0, &CALL[..=at]), on(1, &CALL)].concat()
@@ -63,12 +66,15 @@ async fn a_call_cancelled_on_a_reused_connection_drops_it() {
 		)
 		.await;
 		let client = official_client(&server.url(), &[DIGEST]);
-		assert!(client.lookup(&record()).await.is_ok());
+		assert!(client.lookup(looking_up(&record())).await.outcome.is_ok());
 		assert!(holds_a_connection(&client).await);
 		stuck.store(true, Ordering::SeqCst);
 		cancelled_once_seen(&client, &server, CALL.len() + at + 1).await;
 		assert!(!holds_a_connection(&client).await, "{path}");
-		assert!(client.lookup(&record()).await.is_ok(), "{path}");
+		assert!(
+			client.lookup(looking_up(&record())).await.outcome.is_ok(),
+			"{path}"
+		);
 		assert_eq!(
 			trace(&server),
 			[on(0, &CALL), on(0, &CALL[..=at]), on(1, &CALL)].concat()
@@ -83,14 +89,16 @@ async fn concurrent_calls_each_follow_their_own_checks() {
 	let record = record();
 	let subscription = subscription();
 	let (looked_up, enrolled, unenrolled) = tokio::join!(
-		client.lookup(&record),
+		client.lookup(looking_up(&record)),
 		client.enroll(&subscription),
 		client.unenroll(&record),
 	);
-	assert!(looked_up.is_ok() && enrolled.is_ok() && unenrolled.is_ok());
+	assert!(
+		looked_up.outcome.is_ok() && enrolled.is_ok() && unenrolled.is_ok()
+	);
 	let paths = server.paths();
 	let mut posts = Vec::new();
-	for call in paths.chunks(4) {
+	for call in paths.chunks(3) {
 		let post = call.last().unwrap();
 		assert_eq!(call, checked(post));
 		posts.push(post.as_str());
@@ -103,17 +111,17 @@ async fn concurrent_calls_each_follow_their_own_checks() {
 async fn a_call_waiting_on_a_cancelled_one_still_follows_its_own_checks() {
 	let server = MockServer::start(
 		vec![Identity::official(), Identity::official()],
-		answering("/v1/status", Answer::never(), |seen| seen.connection == 0),
+		answering("/v1/keys", Answer::never(), |seen| seen.connection == 0),
 	)
 	.await;
 	let client = official_client(&server.url(), &[DIGEST]);
 	let record = record();
 	let ((), waiting) = tokio::join!(
-		cancelled_once_seen(&client, &server, 3),
-		client.lookup(&record),
+		cancelled_once_seen(&client, &server, 2),
+		client.lookup(looking_up(&record)),
 	);
-	assert!(waiting.is_ok());
-	assert_eq!(trace(&server), [on(0, &CALL[..3]), on(1, &CALL)].concat());
+	assert!(waiting.outcome.is_ok());
+	assert_eq!(trace(&server), [on(0, &CALL[..2]), on(1, &CALL)].concat());
 }
 
 async fn server_whose_first_certificate_is_valid(
@@ -141,10 +149,10 @@ async fn a_connection_is_not_reused_after_its_certificate_expires() {
 			.await;
 	let client = official_client(&server.url(), &[DIGEST])
 		.at(|| now() + SKEW.load(Ordering::SeqCst));
-	assert!(client.lookup(&record()).await.is_ok());
-	assert!(client.lookup(&record()).await.is_ok());
+	assert!(client.lookup(looking_up(&record())).await.outcome.is_ok());
+	assert!(client.lookup(looking_up(&record())).await.outcome.is_ok());
 	SKEW.store(120, Ordering::SeqCst);
-	assert!(client.lookup(&record()).await.is_ok());
+	assert!(client.lookup(looking_up(&record())).await.outcome.is_ok());
 	assert_eq!(
 		trace(&server),
 		[on(0, &CALL), on(0, &CALL), on(1, &CALL)].concat()
@@ -159,10 +167,10 @@ async fn a_connection_is_not_reused_before_its_certificate_starts() {
 			.await;
 	let client = official_client(&server.url(), &[DIGEST])
 		.at(|| now() + SKEW.load(Ordering::SeqCst));
-	assert!(client.lookup(&record()).await.is_ok());
-	assert!(client.lookup(&record()).await.is_ok());
+	assert!(client.lookup(looking_up(&record())).await.outcome.is_ok());
+	assert!(client.lookup(looking_up(&record())).await.outcome.is_ok());
 	SKEW.store(-120, Ordering::SeqCst);
-	assert!(client.lookup(&record()).await.is_ok());
+	assert!(client.lookup(looking_up(&record())).await.outcome.is_ok());
 	assert_eq!(
 		trace(&server),
 		[on(0, &CALL), on(0, &CALL), on(1, &CALL)].concat()

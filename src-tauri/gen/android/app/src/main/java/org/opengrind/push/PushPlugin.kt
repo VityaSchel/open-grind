@@ -20,7 +20,6 @@ import app.tauri.plugin.Plugin
 import org.json.JSONObject
 import org.opengrind.addon.AddonGate
 import org.opengrind.addon.AddonLaunchCheck
-import org.opengrind.push.relay.Upkeep
 import org.unifiedpush.android.connector.UnifiedPush
 
 private const val NOTIFICATION_ALIAS = "postNotification"
@@ -240,7 +239,7 @@ class PushPlugin(private val activity: Activity) : Plugin(activity) {
 		RelayUpkeep.later {
 			val upkeep = RelayUpkeep.opened(context)
 			invoke.resolve(relayAnswer().apply { put("stopped", RelayPairing.takeStop(context)?.wire ?: JSONObject.NULL) })
-			if (upkeep == Upkeep.Gone) RelayReenrollment.recordGone(context)
+			RelayReenrollment.opened(context, upkeep)
 		}
 	}
 
@@ -347,7 +346,6 @@ class PushPlugin(private val activity: Activity) : Plugin(activity) {
 	private fun relayAnswer() = JSObject().apply {
 		put("paired", RelayPairing.paired(activity))
 		put("broken", RelayPairing.broken(activity)?.wire ?: JSONObject.NULL)
-		put("alarmRaisedAt", RelayAlarms.log(activity).latest()?.ts ?: JSONObject.NULL)
 	}
 
 	private fun noticeMissingDistributor() {

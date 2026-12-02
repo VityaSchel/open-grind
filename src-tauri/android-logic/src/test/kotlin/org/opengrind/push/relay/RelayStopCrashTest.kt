@@ -6,6 +6,8 @@ import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
+import org.junit.runner.RunWith
+import org.junit.runners.Parameterized
 import org.opengrind.push.MemoryPreferences
 import org.opengrind.push.PreferenceEdit
 import org.opengrind.push.PreferenceStore
@@ -15,12 +17,12 @@ import org.opengrind.push.RelayStop
 import org.opengrind.push.relay.PairingBench.Companion.NOW
 import org.opengrind.push.relay.PairingBench.Companion.PROFILE
 
-class RelayStopCrashTest {
+@RunWith(Parameterized::class)
+class RelayStopCrashTest(private val attested: Boolean) {
 	private class Killed : Error()
 
 	private class Device {
 		val pairing = MemoryPreferences()
-		val alarms = MemoryPreferences()
 		val effects = mutableListOf<String>()
 		val tokensAtGrindr = mutableSetOf(TOKEN)
 
@@ -30,6 +32,7 @@ class RelayStopCrashTest {
 				RelayCommitment(
 					instance = "relay-a",
 					relayKeyHex = RelayFixtures.REFERENCE_PUBLIC,
+					vapidKey = RelayFixtures.VAPID,
 					profileId = PROFILE,
 					fcmToken = TOKEN,
 					enrollment = RelayFixtures.enrollment(),
@@ -46,7 +49,6 @@ class RelayStopCrashTest {
 			private set
 
 		val ledger = RelayLedger(Killable(device.pairing), nowSeconds = { NOW })
-		val alarms = RelayAlarmLog(Killable(device.alarms))
 		private val grindr = object : RelayTokenRegistry {
 			override fun register(token: String, profileId: String): RelayAnswer {
 				device.tokensAtGrindr += token
@@ -58,8 +60,8 @@ class RelayStopCrashTest {
 				return RelayAnswer.Accepted
 			}
 		}
-		val registrar = RelayRegistrar(ledger, grindr)
-		val killSwitch = RelayKillSwitch(ledger, Effects(), alarms, nowSeconds = { NOW })
+		val registrar = RelayRegistrar(ledger, grindr, settled = { killSwitch.settled() })
+		val killSwitch = RelayKillSwitch(ledger, Effects())
 
 		private fun step() {
 			steps++
@@ -79,8 +81,6 @@ class RelayStopCrashTest {
 		}
 
 		private inner class Effects : RelayShutdown {
-			override fun abortSetup() = effect("abort setup")
-
 			override fun cancelJobs() = effect("cancel jobs")
 
 			override fun unregisterDistributor(instance: String) = effect("unregister distributor $instance")
@@ -97,7 +97,6 @@ class RelayStopCrashTest {
 	}
 
 	private enum class Trigger(val stop: RelayStop, val fire: RelayKillSwitch.() -> Boolean) {
-		Alarm(RelayStop.Alarm, { fireOn(ALARM) }),
 		Unverified(RelayStop.Unverified, { fireOn(Upkeep.Unverified) }),
 		Outdated(RelayStop.Outdated, { fireOn(Upkeep.Outdated) }),
 	}
@@ -130,7 +129,6 @@ class RelayStopCrashTest {
 		assertNull(label, after.ledger.instance())
 		assertNull(label, after.ledger.relayKey())
 		assertNull(label, after.ledger.fcmToken())
-		assertFalse(label, after.alarms.unsettled())
 		assertNull(label, after.ledger.unfinishedStop())
 		assertEquals(label, emptySet<String>(), device.tokensAtGrindr)
 		assertNull(label, after.ledger.orphans())
@@ -139,9 +137,7 @@ class RelayStopCrashTest {
 		}
 		assertEquals(label, RelayOutcome.Unpaired, after.registrar.register())
 		assertEquals(label, emptySet<String>(), device.tokensAtGrindr)
-		val alarmed = trigger == Trigger.Alarm
-		assertEquals(label, alarmed, after.alarms.latest() != null)
-		assertEquals(label, if (alarmed) emptySet() else setOf(QUEUED), after.ledger.orphanedRecords())
+		assertEquals(label, setOf(QUEUED), after.ledger.orphanedRecords())
 		assertEquals(label, trigger.stop, after.ledger.takeStop())
 	}
 
@@ -162,16 +158,15 @@ class RelayStopCrashTest {
 			assertEquals("relay-a", Process(device).ledger.instance())
 			assertEquals(setOf(TOKEN), device.tokensAtGrindr)
 			val recorded = Process(device)
-			assertTrue("$trigger", recorded.alarms.unsettled() || recorded.ledger.unfinishedStop() == trigger.stop)
+			assertEquals("$trigger", trigger.stop, recorded.ledger.unfinishedStop())
 		}
 	}
 
 	@Test
-	fun `a process killed before it recorded anything leaves the pairing to the next alarm or check`() {
+	fun `a process killed before it recorded anything leaves the pairing to the next check`() {
 		for (trigger in Trigger.entries) {
 			val device = killed(trigger, step = 1)
 			assertEquals(emptyList<String>(), device.effects)
-			assertNull(Process(device).alarms.latest())
 			trigger.fire(Process(device).killSwitch)
 			assertStopped(device, trigger, "$trigger delivered again")
 		}
@@ -202,26 +197,63 @@ class RelayStopCrashTest {
 		}
 	}
 
+	private val failedChecks = mapOf(
+		Trigger.Unverified to ServerOutcome.Unverified,
+		Trigger.Outdated to ServerOutcome.Outdated,
+	)
+
 	@Test
-	fun `no unenroll reaches the server that raised the alarm, even before the next start has run`() {
-		for (step in 2..steps(Trigger.Alarm)) {
-			val job = Process(killed(Trigger.Alarm, step))
-			val server = FakeServer()
-			RelayMaintenance(job.ledger, server, job.alarms).unenrollOrphans()
-			assertEquals("killed before step $step", emptyList<String>(), server.calls)
+	fun `no unenroll reaches the server that failed the check, even before the next start has run`() {
+		for (trigger in failedChecks.keys) {
+			for (step in 2..steps(trigger)) {
+				val job = Process(killed(trigger, step))
+				val server = FakeServer(attested)
+				val maintenance = RelayMaintenance(
+					ledger = job.ledger,
+					server = StopGate(server, job.killSwitch),
+					settled = job.killSwitch::settled,
+				)
+				maintenance.unenrollOrphans()
+				assertEquals("$trigger killed before step $step", emptyList<String>(), server.calls)
+				assertEquals("$trigger killed before step $step", setOf(QUEUED), job.ledger.orphanedRecords())
+			}
 		}
 	}
 
 	@Test
-	fun `once the next start has run, the server that raised the alarm has no pairing to reach`() {
-		for (step in 2..steps(Trigger.Alarm)) {
-			val start = Process(killed(Trigger.Alarm, step))
-			start.killSwitch.settled()
-			val server = FakeServer()
-			val maintenance = RelayMaintenance(start.ledger, server, start.alarms)
-			assertEquals(Upkeep.Done, maintenance.check(force = true))
-			assertEquals(RelayOutcome.Done, maintenance.unenrollOrphans())
-			assertEquals(emptyList<String>(), server.calls)
+	fun `once the next start has run, the server that failed the check has no pairing to reach and keeps its queue`() {
+		for ((trigger, outcome) in failedChecks) {
+			for (step in 2..steps(trigger)) {
+				val start = Process(killed(trigger, step))
+				start.killSwitch.settled()
+				val server = FakeServer(attested).apply { unenroll = { ServerReply(outcome) } }
+				val maintenance = RelayMaintenance(
+					ledger = start.ledger,
+					server = StopGate(server, start.killSwitch),
+					settled = start.killSwitch::settled,
+				)
+				assertEquals(Upkeep.Done, maintenance.check(force = true))
+				assertEquals(emptyList<String>(), server.calls)
+				assertEquals(RelayOutcome.Done, maintenance.unenrollOrphans())
+				assertEquals(setOf(QUEUED), start.ledger.orphanedRecords())
+			}
+		}
+	}
+
+	@Test
+	fun `a failed check that lands on a half finished stop of another finishes both`() {
+		for ((first, second) in listOf(Trigger.Unverified to Trigger.Outdated, Trigger.Outdated to Trigger.Unverified)) {
+			for (step in 2..steps(first)) {
+				val device = killed(first, step)
+				val restarted = Process(device)
+				second.fire(restarted.killSwitch)
+				restarted.killSwitch.settled()
+				assertNull(restarted.ledger.instance())
+				assertNull(restarted.ledger.unfinishedStop())
+				assertEquals(emptySet<String>(), device.tokensAtGrindr)
+				assertEquals(setOf(QUEUED), restarted.ledger.orphanedRecords())
+				assertNotNull(restarted.ledger.takeStop())
+			}
 		}
 	}
 
@@ -233,31 +265,15 @@ class RelayStopCrashTest {
 			device.pairing.values.putAll(Device().pairing.values)
 			repeat(2) { Process(device).killSwitch.settled() }
 			assertEquals("relay-a", Process(device).ledger.instance())
-			assertEquals(trigger == Trigger.Alarm, Process(device).alarms.latest() != null)
 		}
 	}
 
-	@Test
-	fun `an alarm that lands on a half finished verification failure finishes both`() {
-		for (step in 2..steps(Trigger.Unverified)) {
-			val device = killed(Trigger.Unverified, step)
-			val restarted = Process(device)
-			restarted.killSwitch.fireOn(ALARM)
-			restarted.killSwitch.settled()
-			assertNull(restarted.ledger.instance())
-			assertNull(restarted.ledger.unfinishedStop())
-			assertFalse(restarted.alarms.unsettled())
-			assertEquals(emptySet<String>(), device.tokensAtGrindr)
-			assertNotNull(restarted.ledger.takeStop())
-		}
-	}
+	companion object {
+		private const val TOKEN = "id:t1"
+		private val QUEUED = RelayRecord(RelayFixtures.SMALL_P256DH, RelayFixtures.AUTH)
 
-	private companion object {
-		const val TOKEN = "id:t1"
-		val QUEUED = RelayRecord(RelayFixtures.SMALL_P256DH, RelayFixtures.AUTH)
-		val ALARM = RelayFixtures.signedBy(
-			"""{"type":"alarm","ts":$NOW,"reason":"policy:key"}""",
-			RelayFixtures.REFERENCE_SCALAR,
-		)
+		@JvmStatic
+		@Parameterized.Parameters(name = "attested {0}")
+		fun servers() = listOf(false, true)
 	}
 }

@@ -1064,7 +1064,6 @@ export interface Messages {
 	"settings.notifications.categories.taps": undefined;
 	"settings.notifications.categories.unavailableInSlowMode": undefined;
 	"settings.notifications.consent.agree": undefined;
-	"settings.notifications.consent.alarm": { date: string };
 	"settings.notifications.consent.body": undefined;
 	"settings.notifications.consent.privacyPolicy": undefined;
 	"settings.notifications.consent.title": undefined;
@@ -1529,7 +1528,6 @@ export interface RichMessages {
 	"settings.credits.license": { license: "placeholder" };
 	"settings.credits.licenseWithVersions": { license: "placeholder"; versions: "placeholder" };
 	"settings.credits.sections.platformLibraries": { platform: "placeholder" };
-	"settings.notifications.consent.alarm": { date: "placeholder" };
 	"settings.notifications.mode.relay.title": { host: "placeholder" };
 	"settings.privacy.showDistance.description": { distance: "placeholder" };
 	"settings.profile.combo.a11y.remove": { label: "placeholder" };

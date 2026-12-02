@@ -23,9 +23,9 @@ class ReenrollPlanTest {
 
 	@Test
 	fun `the first try waits a minute and then up to four more`() {
-		assertEquals(FIRST_TRY_MS, plan { 0.0 }.wakeDelayMs())
-		assertEquals(FIRST_TRY_MS + FIRST_TRY_SPREAD_MS / 2, plan { 0.5 }.wakeDelayMs())
-		assertTrue(plan { 0.999_999 }.wakeDelayMs() < FIRST_TRY_MS + FIRST_TRY_SPREAD_MS)
+		assertEquals(FIRST_TRY_MS, plan { 0.0 }.firstTryDelayMs())
+		assertEquals(FIRST_TRY_MS + FIRST_TRY_SPREAD_MS / 2, plan { 0.5 }.firstTryDelayMs())
+		assertTrue(plan { 0.999_999 }.firstTryDelayMs() < FIRST_TRY_MS + FIRST_TRY_SPREAD_MS)
 	}
 
 	@Test
@@ -33,7 +33,7 @@ class ReenrollPlanTest {
 		val phones = 10_000
 		val source = Random(20_261_124)
 		val plan = plan(source::nextDouble)
-		val perSecond = (0 until phones).groupingBy { (plan.wakeDelayMs() / 1_000).toInt() }.eachCount()
+		val perSecond = (0 until phones).groupingBy { (plan.firstTryDelayMs() / 1_000).toInt() }.eachCount()
 		val seconds = (FIRST_TRY_SPREAD_MS / 1_000).toInt()
 		val even = phones.toDouble() / seconds
 		assertEquals(phones, perSecond.values.sum())
@@ -87,7 +87,7 @@ class ReenrollPlanTest {
 		bench.pair("relay-a")
 		ledger.beginReenroll()
 		val began = bench.now
-		bench.now += plan.wakeDelayMs() / 1_000
+		bench.now += plan.firstTryDelayMs() / 1_000
 		var tries = 1
 		while (true) {
 			val run = ledger.reenrollRun()!!

@@ -155,13 +155,13 @@ class SignedEnvelopeTest {
 	}
 
 	@Test
-	fun `a signed alarm splits verifies and decodes`() {
+	fun `a signed message of a type nobody knows splits and verifies and is no message`() {
 		val json = """{"type":"alarm","ts":1793000000,"reason":"provider:unknown-digest"}""".toByteArray()
 		val key = RelayFixtures.privateKey(RelayFixtures.REFERENCE_SCALAR)
 		val envelope = SignedEnvelope.split(json + RelayFixtures.rawSignature(json, key))!!
 		assertTrue(envelope.verifiedBy(reference))
 		assertFalse(envelope.verifiedBy(RelayFixtures.smallKey))
-		assertEquals(RelayAlarm(1793000000, "provider:unknown-digest"), envelope.message())
+		assertNull(envelope.message())
 	}
 
 	@Test

@@ -189,7 +189,7 @@ class RelayLedgerTest {
 		for (end in listOf<() -> Unit>(
 			{ ledger.markBroken(RelayBreak.EndpointChanged, "relay-a") },
 			{ ledger.retire() },
-			{ ledger.beginStop(RelayStop.Alarm) },
+			{ ledger.beginStop(RelayStop.Unverified) },
 			{ ledger.forget() },
 		)) {
 			bench.pair("relay-a", token = "id:t0")
@@ -262,6 +262,7 @@ class RelayLedgerTest {
 			mapOf(
 				"instance" to "relay-a",
 				"relay_key" to REFERENCE_PUBLIC,
+				"vapid_key" to RelayFixtures.VAPID,
 				"profile_id" to PROFILE,
 				"fcm_token" to "id:t0",
 				"pending_delete" to emptySet<String>(),
@@ -500,6 +501,21 @@ class RelayLedgerTest {
 	}
 
 	@Test
+	fun `a move is stored only for the pairing still moving to that endpoint`() {
+		bench.pair("relay-a", token = "id:t0")
+		val next = RelayFixtures.enrollment(to = "https://up.example.net/next")
+		ledger.endpointChanged("relay-a", next)
+		ledger.clearBreak("relay-a", RelayBreak.EndpointChanged)
+		assertFalse(ledger.endpointMoved("relay-a", next, fcmToken = "id:t1"))
+		bench.pair("relay-b", token = "id:t0")
+		ledger.endpointChanged("relay-b", next)
+		assertFalse(ledger.endpointMoved("relay-a", next, fcmToken = "id:t1"))
+		assertEquals(RelayBreak.EndpointChanged, ledger.broken())
+		assertEquals(next, ledger.nextEnrollment())
+		assertEquals("id:t0", ledger.fcmToken())
+	}
+
+	@Test
 	fun `an endpoint change never hides a break the app must act on`() {
 		bench.pair("relay-a")
 		ledger.markBroken(RelayBreak.AccountChanged, "relay-a")
@@ -537,9 +553,12 @@ class RelayLedgerTest {
 	fun `a token adopted from the server replaces the stored one once`() {
 		bench.pair("relay-a", token = "id:t0")
 		ledger.recordRegistered("id:t0")
-		assertFalse(ledger.adoptToken("relay-a", "id:t0"))
-		assertFalse(ledger.adoptToken("relay-b", "id:t1"))
-		assertTrue(ledger.adoptToken("relay-a", "id:t1"))
+		val target = ledger.target()!!
+		val writes = bench.store.writes
+		assertFalse(ledger.adoptToken(target, "id:t0"))
+		assertFalse(ledger.adoptToken(target.copy(instance = "relay-b"), "id:t1"))
+		assertEquals(writes, bench.store.writes)
+		assertTrue(ledger.adoptToken(target, "id:t1"))
 		assertEquals("id:t1", ledger.fcmToken())
 		assertEquals(setOf("id:t0"), ledger.pendingDelete())
 	}
@@ -566,23 +585,37 @@ class RelayLedgerTest {
 	}
 
 	@Test
-	fun `barring unenrolls drops the queued ones and takes no more until the next pairing`() {
-		val queued = RelayFixtures.enrollment().record
-		ledger.queueUnenroll(queued)
-		ledger.barUnenrolls()
-		assertEquals(emptySet<RelayRecord>(), ledger.orphanedRecords())
-		assertFalse(ledger.orphansPending())
+	fun `a stop for a reason an earlier version kept reads as unverified`() {
+		for (kept in listOf("alarm", "bored", "")) {
+			bench.store.values["unfinished_stop"] = kept
+			bench.store.values["stop"] = kept
+			assertEquals(RelayStop.Unverified, ledger.unfinishedStop())
+			assertEquals(RelayStop.Unverified, ledger.takeStop())
+		}
+	}
 
+	@Test
+	fun `a bar on unenrolls an earlier version kept holds nothing back and leaves with the pairing`() {
+		val queued = RelayRecord(RelayFixtures.SMALL_P256DH, RelayFixtures.AUTH)
+		bench.store.values["unenrolls_barred"] = true
 		ledger.queueUnenroll(queued)
-		ledger.forget()
-		ledger.dropOrphans()
-		ledger.queueUnenroll(queued)
-		assertEquals(emptySet<RelayRecord>(), ledger.orphanedRecords())
-
+		assertEquals(setOf(queued), ledger.orphanedRecords())
 		bench.pair("relay-a")
-		assertEquals(emptySet<RelayRecord>(), ledger.orphanedRecords())
 		ledger.forget()
-		assertEquals(setOf(RelayFixtures.enrollment().record), ledger.orphanedRecords())
+		assertEquals(setOf(queued, RelayFixtures.enrollment().record), ledger.orphanedRecords())
+		assertFalse("unenrolls_barred" in bench.store)
+	}
+
+	@Test
+	fun `the stop notice outlives turning Fast Mode off before it is shown`() {
+		for (stop in RelayStop.entries) {
+			bench.pair("relay-a")
+			ledger.forget(stop)
+			ledger.forget()
+			bench.pair("relay-a")
+			ledger.forget()
+			assertEquals(stop, ledger.takeStop())
+		}
 	}
 
 	@Test
@@ -616,17 +649,7 @@ class RelayLedgerTest {
 	}
 
 	@Test
-	fun `turning Fast Mode off while unenrolls are barred queues nothing`() {
-		bench.pair("relay-a")
-		ledger.barUnenrolls()
-		ledger.forget()
-		assertEquals(emptySet<RelayRecord>(), ledger.orphanedRecords())
-		assertEquals(setOf("id:t1"), ledger.orphans()?.tokens)
-		assertNull(ledger.takeStop())
-	}
-
-	@Test
-	fun `turning Fast Mode off with nothing stopped or barred still queues the unenroll`() {
+	fun `turning Fast Mode off with nothing stopped still queues the unenroll`() {
 		bench.pair("relay-a")
 		ledger.forget()
 		assertEquals(setOf(RelayFixtures.enrollment().record), ledger.orphanedRecords())
@@ -663,6 +686,7 @@ class RelayLedgerTest {
 			RelayCommitment(
 				instance = "relay-a",
 				relayKeyHex = REFERENCE_PUBLIC,
+				vapidKey = RelayFixtures.VAPID,
 				profileId = PROFILE,
 				fcmToken = null,
 				enrollment = RelayFixtures.enrollment(),
@@ -673,5 +697,139 @@ class RelayLedgerTest {
 		assertNull(ledger.fcmToken())
 		assertTrue(ledger.acceptResync("relay-a", ts = NOW + 1, fcmToken = "id:t1"))
 		assertEquals("id:t1", ledger.fcmToken())
+	}
+
+	@Test
+	fun `the VAPID key lasts as long as the pairing it was registered with`() {
+		bench.pair("relay-a")
+		assertEquals(RelayFixtures.VAPID, ledger.vapidKey())
+		ledger.forget()
+		assertNull(ledger.vapidKey())
+	}
+
+	private val candidate = RelayFixtures.boots[1].relayKey
+	private val stranger = RelayFixtures.boots[2].relayKey
+
+	private fun nominated(): RelayTarget {
+		bench.pair("relay-a")
+		val target = ledger.target()!!
+		assertTrue(ledger.nominate(target, candidate))
+		return target
+	}
+
+	@Test
+	fun `a candidate is stored beside the pin and changes nothing else`() {
+		bench.pair("relay-a")
+		val before = bench.store.values.toMap()
+		assertTrue(ledger.nominate(ledger.target()!!, candidate))
+		assertEquals(before + ("candidate_relay_key" to candidate.hex), bench.store.values)
+		val writes = bench.store.writes
+		assertTrue(ledger.nominate(ledger.target()!!, candidate))
+		assertEquals(writes, bench.store.writes)
+		assertEquals(setOf(RelayKey.ofHex(REFERENCE_PUBLIC)!!, candidate), ledger.proofKeys())
+	}
+
+	@Test
+	fun `a candidate of a later restart replaces the one stored`() {
+		val target = nominated()
+		assertTrue(ledger.nominate(target, stranger))
+		assertEquals(stranger, ledger.candidate())
+	}
+
+	@Test
+	fun `a pairing that is no longer served takes no candidate and keeps the one it has`() {
+		for (undo in listOf<() -> Unit>(
+			{ ledger.markBroken(RelayBreak.EndpointChanged, "relay-a") },
+			{ ledger.retire() },
+			{ ledger.beginStop(RelayStop.Unverified) },
+		)) {
+			val target = nominated()
+			undo()
+			assertFalse(ledger.nominate(target, stranger))
+			ledger.dropCandidate(target, unless = stranger)
+			assertEquals(candidate, ledger.candidate())
+			assertFalse(ledger.reenrolled(target, "id:t2", proofTs = null, repinned = candidate))
+			assertFalse(ledger.adoptToken(target, "id:t2", repinned = candidate))
+			assertFalse(ledger.adoptToken(target, "id:t2"))
+			assertEquals("id:t1", ledger.fcmToken())
+			ledger.forget()
+			ledger.endStop()
+		}
+		val target = nominated()
+		bench.pair("relay-b")
+		assertFalse(ledger.nominate(target, stranger))
+		assertNull(ledger.candidate())
+	}
+
+	@Test
+	fun `only the stored candidate is ever pinned`() {
+		val target = nominated()
+		val before = bench.store.values.toMap()
+		assertFalse(ledger.reenrolled(target, "id:t2", proofTs = null, repinned = stranger))
+		assertFalse(ledger.adoptToken(target, "id:t2", repinned = stranger))
+		assertFalse(ledger.adoptToken(target.copy(instance = "relay-b"), "id:t2", repinned = candidate))
+		assertEquals(before, bench.store.values)
+		val next = RelayFixtures.enrollment(to = "https://up.example.net/next")
+		ledger.endpointChanged("relay-a", next)
+		assertFalse(ledger.endpointMoved("relay-a", next, "id:t2", repinned = stranger))
+		assertEquals(next, ledger.nextEnrollment())
+		assertEquals(RelayKey.ofHex(REFERENCE_PUBLIC), ledger.relayKey())
+	}
+
+	@Test
+	fun `pinning the candidate takes one write with its token`() {
+		val next = RelayFixtures.enrollment(to = "https://up.example.net/next")
+		val unmoved = { _: RelayTarget -> }
+		val moving = { _: RelayTarget -> ledger.endpointChanged("relay-a", next) }
+		for ((before, pin) in listOf<Pair<(RelayTarget) -> Unit, (RelayTarget) -> Boolean>>(
+			unmoved to { ledger.reenrolled(it, "id:t2", proofTs = null, repinned = candidate) },
+			unmoved to { ledger.adoptToken(it, "id:t2", repinned = candidate) },
+			moving to { ledger.endpointMoved("relay-a", next, "id:t2", repinned = candidate) },
+		)) {
+			val target = nominated()
+			before(target)
+			val writes = bench.store.writes
+			assertTrue(pin(target))
+			assertEquals(writes + 1, bench.store.writes)
+			assertEquals(candidate, ledger.relayKey())
+			assertEquals("id:t2", ledger.fcmToken())
+			assertEquals(setOf("id:t1"), ledger.pendingDelete())
+			assertNull(ledger.candidate())
+			assertNull(ledger.broken())
+		}
+	}
+
+	@Test
+	fun `a token alone leaves the pin and the candidate as they are`() {
+		val target = nominated()
+		assertTrue(ledger.adoptToken(target, "id:t2"))
+		assertTrue(ledger.reenrolled(target, "id:t3", proofTs = null))
+		assertTrue(ledger.acceptResync("relay-a", ts = NOW + 1, fcmToken = "id:t4"))
+		assertEquals(RelayKey.ofHex(REFERENCE_PUBLIC), ledger.relayKey())
+		assertEquals(candidate, ledger.candidate())
+	}
+
+	@Test
+	fun `a record is told apart by the keys it lives under`() {
+		nominated()
+		val (pinned, next, other) = RelayFixtures.boots
+		assertEquals(LiveUnder.Pinned, ledger.liveUnder(pinned.keys()))
+		assertEquals(LiveUnder.Candidate, ledger.liveUnder(next.keys()))
+		assertEquals(LiveUnder.OtherRelayKey, ledger.liveUnder(other.keys()))
+		for (boot in RelayFixtures.boots) {
+			assertEquals(LiveUnder.OtherVapidKey, ledger.liveUnder(boot.keys(RelayFixtures.OTHER_VAPID)))
+		}
+		bench.store.values -= "vapid_key"
+		for (vapidKey in listOf(RelayFixtures.VAPID, RelayFixtures.OTHER_VAPID)) {
+			assertEquals(LiveUnder.Pinned, ledger.liveUnder(pinned.keys(vapidKey)))
+			assertEquals(LiveUnder.OtherRelayKey, ledger.liveUnder(next.keys(vapidKey)))
+			assertEquals(LiveUnder.OtherRelayKey, ledger.liveUnder(other.keys(vapidKey)))
+		}
+	}
+
+	@Test
+	fun `only another relay key breaks by itself`() {
+		assertEquals(listOf(LiveUnder.OtherRelayKey), LiveUnder.entries.filter { it.broken != null })
+		assertEquals(RelayBreak.RelayKeyChanged, LiveUnder.OtherRelayKey.broken)
 	}
 }

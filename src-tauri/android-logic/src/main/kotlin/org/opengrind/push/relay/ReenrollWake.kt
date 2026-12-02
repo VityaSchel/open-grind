@@ -2,7 +2,6 @@ package org.opengrind.push.relay
 
 class ReenrollWake(
 	private val ledger: RelayLedger,
-	private val alarms: RelayAlarmLog,
 	private val flow: ReenrollFlow,
 	private val nowSeconds: () -> Long,
 ) {
@@ -18,7 +17,6 @@ class ReenrollWake(
 		val pinned = ledger.relayKey() ?: return false
 		return isFresh(wake.ts, nowSeconds()) &&
 			envelope.verifiedBy(pinned) &&
-			!ledger.seen(envelope.signatureHex()) &&
-			!alarms.unsettled()
+			!ledger.seen(envelope.signatureHex())
 	}
 }

@@ -14,42 +14,67 @@ sealed interface Reenrollment {
 
 class RelayReenroller(
 	private val ledger: RelayLedger,
-	private val alarms: RelayAlarmLog,
-	private val server: PushServerCalls,
+	private val server: AttestablePushServer,
 	private val waits: EnrollmentWaits,
 	private val setupInProgress: () -> Boolean,
-	private val settled: () -> Boolean = { !alarms.unsettled() },
+	private val settled: () -> Boolean,
 ) {
 	fun attempt(): Reenrollment {
 		if (!settled()) return Reenrollment.Later(askedMs = null)
 		val target = ledger.target() ?: return unserved()
 		val calls = WantedCalls(server) { wanted(target) }
 		val reply = calls.lookup(target.enrollment.record)
+		val keys = reply.answeredUnder.takeIf { server.attested }
+		val gone = reply.outcome == ServerOutcome.Gone
+		if (keys != null && ledger.vapidKeyDiffers(target.instance, keys, gone)) return unserved()
 		return when (reply.outcome) {
 			ServerOutcome.Done -> found(target, reply)
-			ServerOutcome.Gone -> enroll(target, calls)
+			ServerOutcome.Gone -> lost(target, reply, calls)
 			ServerOutcome.CredentialRejected -> broken(target, RelayBreak.CredentialRejected)
 			else -> notYet(reply.outcome)
 		}
 	}
 
 	private fun found(target: RelayTarget, reply: ServerReply): Reenrollment = when (reply.state) {
-		RecordState.Ready -> reply.fcmToken
-			?.takeIf { it != ledger.fcmToken() }
-			?.let { adopt(target, it) }
-			?: Reenrollment.Later(askedMs = null)
-		RecordState.Registering, null -> Reenrollment.Later(askedMs = null)
+		RecordState.Ready -> live(target, reply, reply.fcmToken)
+		RecordState.Registering -> live(target, reply, fcmToken = null)
 		RecordState.Rejected -> broken(target, RelayBreak.RecordGone)
+		null -> Reenrollment.Later(askedMs = null)
 	}
 
-	private fun enroll(target: RelayTarget, calls: PushServerCalls): Reenrollment {
+	private fun live(target: RelayTarget, reply: ServerReply, fcmToken: String?): Reenrollment {
+		val under = if (server.attested) reply.keys?.let(ledger::liveUnder) else LiveUnder.Pinned
+		under?.broken?.let { return broken(target, it) }
+		if (fcmToken == null) return Reenrollment.Later(askedMs = null)
+		return when (under) {
+			LiveUnder.Candidate -> commit(target, fcmToken, proofTs = null, repinned = reply.keys?.relayKey)
+			LiveUnder.Pinned -> if (fcmToken == ledger.fcmToken()) Reenrollment.Later(askedMs = null) else adopt(target, fcmToken)
+			LiveUnder.OtherRelayKey, LiveUnder.OtherVapidKey, null -> Reenrollment.Later(askedMs = null)
+		}
+	}
+
+	private fun lost(target: RelayTarget, reply: ServerReply, calls: PushServerCalls): Reenrollment {
+		if (!server.attested) return lostByPinned(target, calls)
+		val candidate = reply.keys ?: return Reenrollment.Later(askedMs = null)
+		ledger.dropCandidate(target, unless = candidate.relayKey)
+		return enroll(target, calls, candidate)
+	}
+
+	private fun lostByPinned(target: RelayTarget, calls: PushServerCalls): Reenrollment {
 		val keys = calls.check(target.relayKey).outcome
 		if (keys == ServerOutcome.KeysChanged) return broken(target, RelayBreak.RelayKeyChanged)
 		if (keys != ServerOutcome.Done) return notYet(keys)
-		val enrolled = RelayEnroller(calls, waits, sendWindowMs = 0L).enroll(target.enrollment)
-		val outcome = when (enrolled) {
+		return enroll(target, calls, candidate = null)
+	}
+
+	private fun enroll(target: RelayTarget, calls: PushServerCalls, candidate: ServerKeys?): Reenrollment {
+		waits.proofKeys = setOf(candidate?.relayKey ?: target.relayKey)
+		val enroller = RelayEnroller(calls, waits, sendWindowMs = 0L) {
+			candidate == null || ledger.nominate(target, candidate.relayKey)
+		}
+		val outcome = when (val enrolled = enroller.enroll(target.enrollment)) {
 			is Enrolled.Ready -> enrolled.fcmToken
-				?.let { commit(target, it, enrolled.proofTs) }
+				?.let { commit(target, it, enrolled.proofTs, repinned = candidate?.relayKey) }
 				?: Reenrollment.Later(askedMs = null)
 			is Enrolled.Failed -> notYet(enrolled.outcome)
 			Enrolled.ProofMissing, is Enrolled.Cancelled -> Reenrollment.Later(askedMs = null)
@@ -58,8 +83,8 @@ class RelayReenroller(
 		return outcome
 	}
 
-	private fun commit(target: RelayTarget, fcmToken: String, proofTs: Long?): Reenrollment {
-		if (!wanted(target) || !ledger.reenrolled(target, fcmToken, proofTs)) return unserved()
+	private fun commit(target: RelayTarget, fcmToken: String, proofTs: Long?, repinned: RelayKey? = null): Reenrollment {
+		if (!wanted(target) || !ledger.reenrolled(target, fcmToken, proofTs, repinned)) return unserved()
 		return Reenrollment.Enrolled
 	}
 
@@ -95,7 +120,7 @@ class RelayReenroller(
 	}
 
 	private fun wanted(target: RelayTarget): Boolean =
-		!waits.cancelled && !setupInProgress() && !alarms.unsettled() && ledger.serves(target)
+		!waits.cancelled && !setupInProgress() && ledger.serves(target)
 }
 
 private class WantedCalls(private val server: PushServerCalls, private val wanted: () -> Boolean) : PushServerCalls {

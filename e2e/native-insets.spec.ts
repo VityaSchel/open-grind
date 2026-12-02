@@ -329,22 +329,29 @@ for (const { platform, send } of NATIVE_SENDERS) {
 
 		await switchKeyboardAtOnce(page, { ...KEYBOARD_OPEN, send });
 		await expect(mainNav(page)).toBeHidden();
-		await about.evaluate((field) => field.scrollIntoView({ block: "end" }));
-		await afterTwoFrames(page);
-
-		expect(
-			await about.evaluate((field) => {
-				const { left, right, bottom } = field.getBoundingClientRect();
-				const hit = document.elementFromPoint(
-					(left + right) / 2,
-					bottom - 2,
+		await expect
+			.poll(async () => {
+				await about.evaluate((field) =>
+					field.scrollIntoView({ block: "end" }),
 				);
-				return {
-					bottom: Math.round(bottom),
-					uncovered: hit !== null && field.contains(hit),
-				};
-			}),
-		).toEqual({ bottom: KEYBOARD_OPEN.viewport.height, uncovered: true });
+				await afterTwoFrames(page);
+				return about.evaluate((field) => {
+					const { left, right, bottom } =
+						field.getBoundingClientRect();
+					const hit = document.elementFromPoint(
+						(left + right) / 2,
+						bottom - 2,
+					);
+					return {
+						bottom: Math.round(bottom),
+						uncovered: hit !== null && field.contains(hit),
+					};
+				});
+			})
+			.toEqual({
+				bottom: KEYBOARD_OPEN.viewport.height,
+				uncovered: true,
+			});
 
 		await switchKeyboardAtOnce(page, { ...KEYBOARD_CLOSED, send });
 		await expect(mainNav(page)).toBeVisible();

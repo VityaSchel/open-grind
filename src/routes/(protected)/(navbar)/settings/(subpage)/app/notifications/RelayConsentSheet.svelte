@@ -12,7 +12,6 @@
 		dismissRelayConsent,
 	} from "#lib/push/delivery.svelte.ts";
 	import { notificationSettings } from "#lib/push/notification-state.svelte.ts";
-	import RelayAlarmNotice from "./RelayAlarmNotice.svelte";
 
 	let { onCloseAutoFocus }: { onCloseAutoFocus: (event: Event) => void } =
 		$props();
@@ -80,7 +79,6 @@
 					{t("settings.notifications.consent.privacyPolicy")}
 				</Link>
 			</p>
-			<RelayAlarmNotice />
 		</ResponsiveDialog.Header>
 		<ResponsiveDialog.Footer drawerClass="flex-col-reverse">
 			<Button variant="outline" size="lg" onclick={dismissRelayConsent}>

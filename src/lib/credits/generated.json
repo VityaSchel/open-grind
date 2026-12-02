@@ -6543,7 +6543,7 @@
 			"name": "pin-project-lite",
 			"ecosystem": "rust",
 			"versions": [
-				"0.2.17"
+				"0.2.19"
 			],
 			"spdx": "Apache-2.0 OR MIT",
 			"shipped": "MIT",

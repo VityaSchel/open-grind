@@ -18,7 +18,7 @@ interface RelayTokenRegistry {
 class RelayRegistrar(
 	private val ledger: RelayLedger,
 	private val registry: RelayTokenRegistry,
-	private val settled: () -> Boolean = { true },
+	private val settled: () -> Boolean,
 ) {
 	fun register(): RelayOutcome {
 		if (ledger.retiring()) return RelayOutcome.Done

@@ -15,3 +15,7 @@ interface PushServerCalls {
 
 	fun unenroll(record: RelayRecord): ServerReply
 }
+
+interface AttestablePushServer : PushServerCalls {
+	val attested: Boolean
+}
