@@ -63,7 +63,11 @@
 					const clipboard =
 						await import("@tauri-apps/plugin-clipboard-manager");
 					await clipboard.writeText(String(profileId));
-					toast.success(t("profile.topNav.actionsMenu.idCopied"));
+					toast.success(
+						t("profile.topNav.actionsMenu.idCopied", {
+							id: String(profileId),
+						}),
+					);
 				} catch (error) {
 					console.error(error);
 					showErrorToast({
