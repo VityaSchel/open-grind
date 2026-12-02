@@ -5,9 +5,9 @@ use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
 use std::time::Duration;
 
 use push_client::{
-	Anchors, Confirm, Confirmation, Credential, CustomAnchors, OfficialAnchors,
-	PushError, Record, Registration, ServerConfig, ServerKeys, Subscription,
-	Transient, Update,
+	Anchors, Answered, Confirm, Confirmation, Credential, CustomAnchors,
+	OfficialAnchors, PushError, Record, Registration, ServerConfig, ServerKeys,
+	Subscription, Transient, Update,
 };
 use push_gate::PushServer;
 use push_helper_link::{HelperLedger, NotOpened, SealedLink, SetupId};
@@ -325,6 +325,24 @@ fn unreached() -> PushError {
 
 pub(super) struct FakeServer(Arc<Script>);
 
+impl FakeServer {
+	fn looked_up(
+		&self,
+		record: &Record,
+	) -> impl Future<Output = Result<Registration, PushError>> + Send {
+		self.0.holds.note();
+		locked(&self.0.looked_up).push(record.clone());
+		let answer = locked(&self.0.lookups)
+			.pop_front()
+			.unwrap_or(Err(unreached()));
+		let delay = *locked(&self.0.lookup_delay);
+		async move {
+			tokio::time::sleep(delay).await;
+			answer
+		}
+	}
+}
+
 impl PushServer for FakeServer {
 	fn keys(
 		&self,
@@ -350,15 +368,19 @@ impl PushServer for FakeServer {
 		&self,
 		record: &Record,
 	) -> impl Future<Output = Result<Registration, PushError>> + Send {
-		self.0.holds.note();
-		locked(&self.0.looked_up).push(record.clone());
-		let answer = locked(&self.0.lookups)
-			.pop_front()
-			.unwrap_or(Err(unreached()));
-		let delay = *locked(&self.0.lookup_delay);
+		self.looked_up(record)
+	}
+
+	fn lookup_answered(
+		&self,
+		record: &Record,
+	) -> impl Future<Output = Answered<Registration>> + Send {
+		let lookup = self.looked_up(record);
 		async move {
-			tokio::time::sleep(delay).await;
-			answer
+			Answered {
+				outcome: lookup.await,
+				keys: None,
+			}
 		}
 	}
 

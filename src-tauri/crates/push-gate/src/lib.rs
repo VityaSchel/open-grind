@@ -1,8 +1,8 @@
 use std::future::Future;
 
 use push_client::{
-	Confirm, Confirmation, Lookup, PushClient, PushError, Record, Registration,
-	ServerKeys, Subscription, Update,
+	Answered, Confirm, Confirmation, Lookup, PushClient, PushError, Record,
+	Registration, ServerKeys, Subscription, Update,
 };
 use relay_protocol::{
 	Admission, KillSwitch, RelayKey, ServerCall, Shutdown, StopGate, Store,
@@ -27,6 +27,11 @@ pub trait PushServer {
 		&self,
 		record: &Record,
 	) -> impl Future<Output = Result<Registration, PushError>> + Send;
+
+	fn lookup_answered(
+		&self,
+		record: &Record,
+	) -> impl Future<Output = Answered<Registration>> + Send;
 
 	fn update(
 		&self,
@@ -64,6 +69,13 @@ impl PushServer for PushClient {
 		PushClient::lookup(self, Lookup { record, app: None })
 			.await
 			.outcome
+	}
+
+	fn lookup_answered(
+		&self,
+		record: &Record,
+	) -> impl Future<Output = Answered<Registration>> + Send {
+		PushClient::lookup(self, Lookup { record, app: None })
 	}
 
 	async fn update(&self, update: Update<'_>) -> Result<(), PushError> {
@@ -133,6 +145,14 @@ impl<'a, P: PushServer, S: Store, D: Shutdown> GatedServer<'a, P, S, D> {
 	pub async fn lookup(&self, record: &Record) -> Result<Registration, Gated> {
 		self.admit(ServerCall::Lookup)?;
 		self.server.lookup(record).await.map_err(Gated::Failed)
+	}
+
+	pub async fn lookup_answered(
+		&self,
+		record: &Record,
+	) -> Result<Answered<Registration>, Gated> {
+		self.admit(ServerCall::Lookup)?;
+		Ok(self.server.lookup_answered(record).await)
 	}
 
 	pub async fn update(&self, update: Update<'_>) -> Result<(), Gated> {
