@@ -361,6 +361,13 @@ export interface Messages {
 	"chat.message.video.a11y.play": undefined;
 	"chat.message.video.errors.loadFailed": undefined;
 	"chat.message.video.errors.openFailed": undefined;
+	"chat.message.voice.a11y.pause": undefined;
+	"chat.message.voice.a11y.play": undefined;
+	"chat.message.voice.a11y.position": undefined;
+	"chat.message.voice.a11y.positionValue": { length: string; position: string };
+	"chat.message.voice.errors.codecsGuide": undefined;
+	"chat.message.voice.errors.decoderMissing": undefined;
+	"chat.message.voice.errors.playFailed": undefined;
 	"chat.messagePreview.album": undefined;
 	"chat.messagePreview.albumReaction": undefined;
 	"chat.messagePreview.expiringPhoto": undefined;
@@ -1421,6 +1428,7 @@ export interface RichMessages {
 	"chat.message.status.readAt": { time: "placeholder" };
 	"chat.message.status.sentAt": { time: "placeholder" };
 	"chat.message.unsupported": { type: "placeholder" };
+	"chat.message.voice.a11y.positionValue": { length: "placeholder"; position: "placeholder" };
 	"commands.commandCenter.suggestions.filterGrid": { prefix: "placeholder" };
 	"commands.commandCenter.suggestions.openProfileById": { prefix: "placeholder" };
 	"commands.commandCenter.suggestions.quickGoTo": { prefix: "placeholder" };

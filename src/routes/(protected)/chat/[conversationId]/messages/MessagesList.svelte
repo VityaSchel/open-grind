@@ -27,7 +27,8 @@
 
 	let { seenMessageIds }: { seenMessageIds: Set<string> } = $props();
 
-	const MESSAGE_CELL = "a[href], button";
+	const MESSAGE_CELL =
+		'a[href], button, [role="slider"]:not([aria-disabled="true"])';
 
 	let reportOpen = $state(false);
 	let reportProfileId = $state<number | null>(null);

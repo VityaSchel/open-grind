@@ -12,5 +12,6 @@ export {
 	demoFinishVoice,
 	demoStartVoice,
 	demoUploadVoice,
+	demoVoiceAudio,
 } from "./mock/voice";
 export { demoCallMethod, demoRoute, demoSendCommand } from "./route";

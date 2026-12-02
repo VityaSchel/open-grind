@@ -139,7 +139,7 @@ export function demoUploadVoice(attempt: string): Promise<MediaUploadResponse> {
 			uploadedLengths.set(mediaId, length);
 			return {
 				mediaId,
-				url: voiceUrl(mediaId),
+				url: demoVoiceUrl({ mediaId }),
 				mediaHash: hashFromSeed(`voice-${mediaId}`),
 			};
 		},
@@ -173,19 +173,103 @@ function speechRms(elapsedMs: number): number {
 	return Math.round(LOUD_SPEECH_RMS * syllable * phrase);
 }
 
-function voiceUrl(mediaId: number): string {
-	return `https://example.com/opengrind-demo-voice/${mediaId}.aac`;
+const DEMO_VOICE_HOST = "https://example.com/opengrind-demo-voice/";
+const DEMO_SAMPLE_RATE = 8000;
+const DEMO_FALLBACK_MS = 4000;
+
+export function demoVoiceUrl({
+	mediaId,
+	lengthMs,
+}: {
+	mediaId: number;
+	lengthMs?: number;
+}): string {
+	const length = lengthMs === undefined ? "" : `?ms=${lengthMs}`;
+	return `${DEMO_VOICE_HOST}${mediaId}.aac${length}`;
 }
 
-export function demoVoiceMessage(mediaId: number) {
+function demoSpeech({
+	seed,
+	lengthMs,
+}: {
+	seed: number;
+	lengthMs: number;
+}): Int16Array {
+	const count = Math.round((lengthMs / 1000) * DEMO_SAMPLE_RATE);
+	const samples = new Int16Array(count);
+	const pitch = 120 + (seed % 5) * 20;
+	for (let index = 0; index < count; index++) {
+		const seconds = index / DEMO_SAMPLE_RATE;
+		const syllable = Math.abs(Math.sin(seconds * 7 + seed));
+		const phrase = Math.max(Math.sin(seconds * 1.4 + seed * 2), 0.08);
+		const voice =
+			Math.sin(2 * Math.PI * pitch * seconds) +
+			0.5 * Math.sin(2 * Math.PI * pitch * 2 * seconds) +
+			0.25 * Math.sin(2 * Math.PI * pitch * 3 * seconds);
+		samples[index] = Math.round(9000 * syllable * phrase * voice);
+	}
+	return samples;
+}
+
+function wave(samples: Int16Array): ArrayBuffer {
+	const bytes = new ArrayBuffer(44 + samples.length * 2);
+	const view = new DataView(bytes);
+	const text = (at: number, value: string) => {
+		for (let index = 0; index < value.length; index++)
+			view.setUint8(at + index, value.charCodeAt(index));
+	};
+	text(0, "RIFF");
+	view.setUint32(4, 36 + samples.length * 2, true);
+	text(8, "WAVE");
+	text(12, "fmt ");
+	view.setUint32(16, 16, true);
+	view.setUint16(20, 1, true);
+	view.setUint16(22, 1, true);
+	view.setUint32(24, DEMO_SAMPLE_RATE, true);
+	view.setUint32(28, DEMO_SAMPLE_RATE * 2, true);
+	view.setUint16(32, 2, true);
+	view.setUint16(34, 16, true);
+	text(36, "data");
+	view.setUint32(40, samples.length * 2, true);
+	samples.forEach((sample, index) =>
+		view.setInt16(44 + index * 2, sample, true),
+	);
+	return bytes;
+}
+
+export function demoVoiceAudio(
+	url: string,
+): Promise<{ bytes: Uint8Array<ArrayBuffer>; type: string }> {
+	if (!url.startsWith(DEMO_VOICE_HOST))
+		return Promise.reject(new Error("Not a demo voice message"));
+	const address = new URL(url);
+	const mediaId = Number.parseInt(address.pathname.split("/").at(-1)!, 10);
+	const lengthMs =
+		Number(address.searchParams.get("ms")) ||
+		uploadedLengths.get(mediaId) ||
+		DEMO_FALLBACK_MS;
+	const samples = demoSpeech({ seed: mediaId, lengthMs });
+	return Promise.resolve({
+		bytes: new Uint8Array(wave(samples)),
+		type: "audio/wav",
+	});
+}
+
+export function demoVoiceMessage({
+	mediaId,
+	lengthMs,
+}: {
+	mediaId: number;
+	lengthMs?: number;
+}) {
 	return {
 		type: "Audio" as const,
 		body: {
 			mediaId,
 			mediaHash: null,
-			url: voiceUrl(mediaId),
+			url: demoVoiceUrl({ mediaId, lengthMs }),
 			contentType: "audio/aac",
-			length: uploadedLengths.get(mediaId) ?? null,
+			length: lengthMs ?? uploadedLengths.get(mediaId) ?? null,
 			expiresAt: null,
 		},
 	};

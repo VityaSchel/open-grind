@@ -119,6 +119,19 @@
 				"openFailed": "Couldn’t open expiring photo"
 			}
 		},
+		"voice": {
+			"a11y": {
+				"play": "Play voice message",
+				"pause": "Pause voice message",
+				"position": "Voice message position",
+				"positionValue": "{{position}} of {{length}}"
+			},
+			"errors": {
+				"playFailed": "Couldn’t play voice message",
+				"decoderMissing": "Playing voice messages needs an AAC decoder, which isn’t installed on this system",
+				"codecsGuide": "How to install"
+			}
+		},
 		"video": {
 			"a11y": {
 				"play": "Play expiring video"

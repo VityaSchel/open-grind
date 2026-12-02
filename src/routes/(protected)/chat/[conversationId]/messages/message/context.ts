@@ -9,6 +9,11 @@ export const [getMessageContext, setMessageContext] =
 			lastInStack: boolean;
 			indexInStack: number;
 			isOut: boolean;
+			claimPointer?: (
+				event: PointerEvent & {
+					currentTarget: EventTarget & HTMLElement;
+				},
+			) => void;
 		}
 	>();
 

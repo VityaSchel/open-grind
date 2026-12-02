@@ -315,6 +315,7 @@ pub fn run() {
             api::rest::request,
             api::rest::fetch_external,
             media::media_failure,
+            media::voice_message_audio,
             upload::bytes::upload_media,
             upload::inspect::inspect_media_file,
             upload::preview::preview_media,
@@ -689,6 +690,8 @@ mod frontend_method_pins {
 		include_str!("../../src/lib/platform/voice-recorder.ts");
 	const GESTURE_EXCLUSION: &str =
 		include_str!("../../src/lib/platform/gesture-exclusion.ts");
+	const VOICE_AUDIO: &str =
+		include_str!("../../src/lib/platform/voice-audio.ts");
 
 	fn between<'a>(haystack: &'a str, open: &str, close: &str) -> &'a str {
 		let start = haystack.find(open).expect(open) + open.len();
@@ -770,6 +773,7 @@ mod frontend_method_pins {
 				],
 			),
 			(GESTURE_EXCLUSION, &["voice_exclude_gesture"]),
+			(VOICE_AUDIO, &["voice_message_audio"]),
 		];
 		for (source, expected) in bridges {
 			assert_eq!(&invoked_commands(source), expected);

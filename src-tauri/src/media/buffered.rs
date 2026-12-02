@@ -13,10 +13,12 @@ use super::response::{deliverable_status, refused, Freshness};
 use super::stream::serve_streamed_until;
 use super::target::host_of;
 use super::upstream::{
-	deliver_upstream, detail_of, fetch, refusal, serve_windowed, Fallback,
-	FetchError,
+	deliver_upstream, detail_of, fetch, fetch_at_most, refusal, serve_windowed,
+	Fallback, FetchError,
 };
-use super::{MediaProxy, ANDROID_ANSWER_DEADLINE, STREAMING_PLATFORM};
+use super::{
+	MediaProxy, ANDROID_ANSWER_DEADLINE, MAX_MEDIA_BYTES, STREAMING_PLATFORM,
+};
 
 pub async fn serve_buffered<R: Runtime>(
 	app: &AppHandle<R>,
@@ -41,6 +43,7 @@ async fn serve_buffered_within<R: Runtime>(
 	let freshness = Freshness::of(url);
 	let key = cache_key(url).to_owned();
 	let proxy = app.state::<MediaProxy>();
+	let epoch = proxy.epoch();
 
 	if let Some(hit) = proxy.cached(&key).await {
 		return deliver_ranged(&hit, range, is_head, freshness);
@@ -94,7 +97,7 @@ async fn serve_buffered_within<R: Runtime>(
 		}
 	};
 
-	settle(&proxy, &key, url, fetched, range, is_head).await
+	settle(&proxy, &key, url, fetched, range, is_head, epoch).await
 }
 
 async fn within<F: Future>(
@@ -139,8 +142,9 @@ pub async fn settle(
 	fetched: MediaResponse,
 	range: Option<&str>,
 	is_head: bool,
+	epoch: u64,
 ) -> Response<Vec<u8>> {
-	match remember(proxy, key, url, fetched).await {
+	match remember(proxy, key, url, fetched, epoch).await {
 		Ok(media) => deliver_ranged(&media, range, is_head, Freshness::of(url)),
 		Err(fetched) => deliver_upstream(fetched, is_head),
 	}
@@ -151,6 +155,7 @@ async fn remember(
 	key: &str,
 	url: &str,
 	fetched: MediaResponse,
+	epoch: u64,
 ) -> Result<CachedMedia, MediaResponse> {
 	if deliverable_status(fetched.status) != Some(StatusCode::OK) {
 		let failure = MediaFailure::of_status(fetched.status, url);
@@ -161,6 +166,9 @@ async fn remember(
 		content_type: fetched.content_type,
 		body: fetched.body,
 	};
+	if proxy.epoch() != epoch {
+		return Ok(media);
+	}
 	proxy.cache.lock().await.put(key, media.clone());
 	proxy.failures.lock().await.forget(key);
 	Ok(media)
@@ -170,25 +178,44 @@ pub async fn read_photo<R: Runtime>(
 	app: &AppHandle<R>,
 	url: &str,
 ) -> Option<Bytes> {
+	read_media(app, url, MediaFetcher::ImageLoader, MAX_MEDIA_BYTES)
+		.await
+		.ok()
+}
+
+pub async fn read_media<R: Runtime>(
+	app: &AppHandle<R>,
+	url: &str,
+	fetcher: MediaFetcher,
+	max_bytes: usize,
+) -> Result<Bytes, MediaFailure> {
 	if !url.starts_with("https://") {
-		return None;
+		return Err(MediaFailure::refused(url));
 	}
 	let proxy = app.state::<MediaProxy>();
+	let epoch = proxy.epoch();
 	let key = cache_key(url);
 	if let Some(hit) = proxy.cached(key).await {
-		return Some(hit.body);
+		return Ok(hit.body);
 	}
 	let _flight = proxy.flights.acquire(key).await;
 	if let Some(hit) = proxy.cached(key).await {
-		return Some(hit.body);
+		return Ok(hit.body);
 	}
-	let fetched = fetch(app, url, MediaFetcher::ImageLoader, None)
+	let fetched = match fetch_at_most(app, url, fetcher, None, max_bytes).await
+	{
+		Ok(fetched) => fetched,
+		Err(error) => {
+			let failure = MediaFailure::of_error(&error, url);
+			proxy.failures.lock().await.record(key, failure.clone());
+			return Err(failure);
+		}
+	};
+	let status = fetched.status;
+	remember(&proxy, key, url, fetched, epoch)
 		.await
-		.ok()?;
-	remember(&proxy, key, url, fetched)
-		.await
-		.ok()
 		.map(|media| media.body)
+		.map_err(|_| MediaFailure::of_status(status, url))
 }
 
 #[cfg(test)]
@@ -206,7 +233,9 @@ mod tests {
 	use super::super::failures::FailureKind;
 	use super::super::tests::{app_without_a_client, cache};
 	use super::super::{MediaProxy, OFFICIAL_APP_REQUESTS_PER_HOST};
-	use super::{read_photo, serve_buffered_within, streamed_instead};
+	use super::{
+		read_media, read_photo, serve_buffered_within, settle, streamed_instead,
+	};
 
 	const PHOTO: &str = "https://cdns.grindr.com/images/thumb/320x320/ff";
 	const DEADLINE: Duration = Duration::from_secs(25);
@@ -358,5 +387,79 @@ mod tests {
 
 		assert_eq!(read_photo(app.handle(), plain).await, None);
 		assert_eq!(read_photo(app.handle(), "file:///etc/passwd").await, None);
+	}
+
+	const VOICE: &str = "https://cdns.grindr.com/grindr/chat/voice.aac";
+
+	#[tokio::test]
+	async fn cached_media_reads_whole_without_asking_upstream() {
+		let app = app_without_a_client();
+		cache(&app, VOICE, b"adts").await;
+
+		let read =
+			read_media(app.handle(), VOICE, MediaFetcher::MediaPlayer, 1024)
+				.await;
+
+		assert_eq!(read.as_deref(), Ok(&b"adts"[..]));
+	}
+
+	#[tokio::test]
+	async fn media_that_cannot_be_fetched_says_why_and_is_remembered() {
+		let app = app_without_a_client();
+
+		let read =
+			read_media(app.handle(), VOICE, MediaFetcher::MediaPlayer, 1024)
+				.await;
+
+		let failure = read.expect_err("no client to fetch with");
+		assert_eq!(failure.kind, FailureKind::NotReady);
+		assert_eq!(failure.host, "cdns.grindr.com");
+		let proxy = app.state::<MediaProxy>();
+		let remembered = proxy.failures.lock().await.get(cache_key(VOICE));
+		assert_eq!(remembered, Some(failure));
+	}
+
+	#[tokio::test]
+	async fn media_that_is_not_https_is_refused() {
+		let app = app_without_a_client();
+		let plain = "http://cdns.grindr.com/grindr/chat/voice.aac";
+		cache(&app, plain, b"adts").await;
+
+		let read =
+			read_media(app.handle(), plain, MediaFetcher::MediaPlayer, 1024)
+				.await;
+
+		assert_eq!(
+			read.map_err(|failure| failure.kind),
+			Err(FailureKind::Refused)
+		);
+	}
+
+	#[tokio::test]
+	async fn media_fetched_across_a_sign_out_is_not_cached_again() {
+		let app = app_without_a_client();
+		let proxy = app.state::<MediaProxy>();
+		let epoch = proxy.epoch();
+
+		proxy.forget_everything().await;
+		let response = settle(
+			&proxy,
+			cache_key(PHOTO),
+			PHOTO,
+			grindr::MediaResponse {
+				status: 200,
+				content_type: Some("image/jpeg".to_owned()),
+				content_range: None,
+				accept_ranges: None,
+				body: grindr::Bytes::from_static(b"jpegbytes"),
+			},
+			None,
+			false,
+			epoch,
+		)
+		.await;
+
+		assert_eq!(response.status(), StatusCode::OK);
+		assert!(proxy.cached(cache_key(PHOTO)).await.is_none());
 	}
 }

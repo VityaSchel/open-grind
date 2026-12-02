@@ -40,6 +40,14 @@ const VIDEO_BODY = {
 	viewsRemaining: 2,
 	looping: false,
 };
+const VOICE_BODY = {
+	mediaId: 900_002,
+	mediaHash: "b".repeat(64),
+	url: "https://cdns.grindr.com/audio/chat/voice.aac",
+	contentType: "audio/aac",
+	length: 7400,
+	expiresAt: null,
+};
 
 type MessageActions = Pick<
 	ComponentProps<typeof Message>,
@@ -143,13 +151,20 @@ function cellSlots(row: HTMLElement): (string | undefined)[] {
 	);
 }
 
+class UnseenIntersections {
+	observe() {}
+	disconnect() {}
+}
+
 beforeEach(() => {
 	runningOn("windows");
+	vi.stubGlobal("IntersectionObserver", UnseenIntersections);
 });
 
 afterEach(() => {
 	cleanup();
 	vi.resetAllMocks();
+	vi.unstubAllGlobals();
 	resetPlatform();
 });
 
@@ -212,6 +227,15 @@ describe("message translation boundary", () => {
 				.closest("[translate]")
 				?.getAttribute("translate"),
 		).toBe("no");
+	});
+});
+
+describe("voice message", () => {
+	it("draws an audio message as a voice bubble instead of calling it unsupported", () => {
+		const row = renderMessage({ type: "Audio", body: VOICE_BODY });
+
+		expect(row.querySelector('[data-slot="voice-message"]')).not.toBeNull();
+		expect(row.textContent).not.toContain("Unsupported message type");
 	});
 });
 

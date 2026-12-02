@@ -9,9 +9,11 @@ import {
 	demoRoute,
 	demoStartVoice,
 	demoUploadVoice,
+	demoVoiceAudio,
 } from "#lib/demo/index.ts";
 import { apiResponseMessageSchema } from "#lib/model/messaging/messages.ts";
 import type { VoiceEvent } from "#lib/platform/voice-recorder.ts";
+import { demoVoiceUrl } from "./mock/voice";
 import { screenshotScene } from "./screenshot-scene";
 
 let events: VoiceEvent[];
@@ -225,5 +227,116 @@ describe("the demo voice recorder in a screenshot scene", () => {
 		await expect(demoUploadVoice("a")).rejects.toMatchObject({
 			cause: error,
 		});
+	});
+});
+
+describe("the demo voice audio", () => {
+	const SAMPLE_RATE = 8000;
+
+	function wave(bytes: Uint8Array<ArrayBuffer>) {
+		const view = new DataView(bytes.buffer, bytes.byteOffset);
+		const text = (at: number) =>
+			String.fromCharCode(...bytes.subarray(at, at + 4));
+		return {
+			riff: text(0),
+			riffSize: view.getUint32(4, true),
+			wave: text(8),
+			fmt: text(12),
+			fmtSize: view.getUint32(16, true),
+			format: view.getUint16(20, true),
+			channels: view.getUint16(22, true),
+			sampleRate: view.getUint32(24, true),
+			byteRate: view.getUint32(28, true),
+			blockAlign: view.getUint16(32, true),
+			bitsPerSample: view.getUint16(34, true),
+			data: text(36),
+			dataSize: view.getUint32(40, true),
+		};
+	}
+
+	function samplesOf(bytes: Uint8Array<ArrayBuffer>): Int16Array {
+		return new Int16Array(bytes.slice(44).buffer);
+	}
+
+	async function lengthMsOf(url: string): Promise<number> {
+		const { bytes } = await demoVoiceAudio(url);
+		return (samplesOf(bytes).length / SAMPLE_RATE) * 1000;
+	}
+
+	it("is a 16-bit mono PCM WAV file at 8 kHz", async () => {
+		const audio = await demoVoiceAudio(
+			demoVoiceUrl({ mediaId: 900_101, lengthMs: 1000 }),
+		);
+
+		expect(audio.type).toBe("audio/wav");
+		expect(wave(audio.bytes)).toEqual({
+			riff: "RIFF",
+			riffSize: audio.bytes.byteLength - 8,
+			wave: "WAVE",
+			fmt: "fmt ",
+			fmtSize: 16,
+			format: 1,
+			channels: 1,
+			sampleRate: SAMPLE_RATE,
+			byteRate: SAMPLE_RATE * 2,
+			blockAlign: 2,
+			bitsPerSample: 16,
+			data: "data",
+			dataSize: audio.bytes.byteLength - 44,
+		});
+	});
+
+	it("lasts as long as its url says", async () => {
+		expect(
+			await lengthMsOf(
+				demoVoiceUrl({ mediaId: 900_101, lengthMs: 7400 }),
+			),
+		).toBe(7400);
+		expect(
+			await lengthMsOf(
+				demoVoiceUrl({ mediaId: 900_102, lengthMs: 21_000 }),
+			),
+		).toBe(21_000);
+	});
+
+	it("lasts as long as the recording it was uploaded from", async () => {
+		await recordFor({ attempt: "a", ms: 2500 });
+		await demoFinishVoice("a");
+		const { url } = await settled(demoUploadVoice("a"));
+
+		expect(url).not.toContain("?");
+		expect(await lengthMsOf(url)).toBe(2500);
+	});
+
+	it("lasts four seconds when nothing says how long", async () => {
+		expect(
+			await lengthMsOf("https://example.com/opengrind-demo-voice/77.aac"),
+		).toBe(4000);
+	});
+
+	it("is not silent", async () => {
+		const { bytes } = await demoVoiceAudio(
+			demoVoiceUrl({ mediaId: 900_101, lengthMs: 7400 }),
+		);
+		const loudest = samplesOf(bytes).reduce(
+			(loudest, sample) => Math.max(loudest, Math.abs(sample)),
+			0,
+		);
+
+		expect(loudest).toBeGreaterThan(5000);
+	});
+
+	it("sounds the same every time for the same message", async () => {
+		const url = demoVoiceUrl({ mediaId: 900_101, lengthMs: 1000 });
+		const first = await demoVoiceAudio(url);
+		const second = await demoVoiceAudio(url);
+
+		expect(samplesOf(second.bytes)).toEqual(samplesOf(first.bytes));
+	});
+
+	it("refuses a url that is not a demo voice message", async () => {
+		await expect(
+			demoVoiceAudio("https://cdns.grindr.com/audio/chat/900101.aac"),
+		).rejects.toThrow();
 	});
 });

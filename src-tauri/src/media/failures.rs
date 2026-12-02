@@ -43,6 +43,10 @@ impl MediaFailure {
 		(!matches!(status, 200 | 206)).then(|| Self::of_status(status, url))
 	}
 
+	pub fn refused(url: &str) -> Self {
+		Self::new(FailureKind::Refused, url)
+	}
+
 	pub fn late(url: &str) -> Self {
 		Self::new(FailureKind::Timeout, url)
 	}
