@@ -10,6 +10,7 @@ enum class Upkeep(val stop: RelayStop? = null) {
 	Unverified(RelayStop.Unverified),
 	Outdated(RelayStop.Outdated),
 	Gone,
+	Paused,
 }
 
 class RelayMaintenance(
@@ -61,7 +62,7 @@ class RelayMaintenance(
 		for (record in ledger.orphanedRecords()) {
 			if (record !in ledger.orphanedRecords()) continue
 			when (server.unenroll(record).outcome) {
-				is ServerOutcome.Retry -> retry = true
+				is ServerOutcome.Retry, ServerOutcome.Paused -> retry = true
 				ServerOutcome.Unverified, ServerOutcome.Outdated -> Unit
 				else -> ledger.recordUnenrolled(record)
 			}
@@ -82,7 +83,7 @@ class RelayMaintenance(
 
 	private fun recorded(checked: Upkeep): Upkeep {
 		when (checked) {
-			Upkeep.Done, Upkeep.Gone -> ledger.recordChecked()
+			Upkeep.Done, Upkeep.Gone, Upkeep.Paused -> ledger.recordChecked()
 			Upkeep.Retry, Upkeep.Unverified, Upkeep.Outdated -> Unit
 		}
 		return checked
@@ -111,6 +112,8 @@ class RelayMaintenance(
 	private fun lookedUpUnder(instance: String): Upkeep {
 		val enrollment = ledger.enrollment() ?: return Upkeep.Done
 		val reply = server.lookup(enrollment.record)
+		if (reply.outcome == ServerOutcome.Paused) return paused()
+		if (passedTheCheck(reply.outcome)) ledger.resume()
 		val gone = reply.outcome == ServerOutcome.Gone
 		if (reply.answeredUnder?.let { ledger.vapidKeyDiffers(instance, it, gone) } == true) return Upkeep.Done
 		val under = reply.keys?.let(ledger::liveUnder)
@@ -147,6 +150,24 @@ class RelayMaintenance(
 
 	private fun served(enrollment: RelayEnrollment): RelayTarget? = ledger.target()?.takeIf { it.enrollment == enrollment }
 
+	private fun paused(): Upkeep {
+		ledger.pause()
+		return Upkeep.Paused
+	}
+
+	private fun passedTheCheck(outcome: ServerOutcome): Boolean = when (outcome) {
+		ServerOutcome.Done,
+		ServerOutcome.Gone,
+		ServerOutcome.CredentialRejected,
+		ServerOutcome.DestinationRejected,
+		ServerOutcome.DestinationFull,
+		ServerOutcome.Exists,
+		ServerOutcome.Refused,
+		ServerOutcome.KeysChanged,
+		-> true
+		ServerOutcome.Unverified, ServerOutcome.Outdated, ServerOutcome.Paused, is ServerOutcome.Retry -> false
+	}
+
 	private fun putOff(outcome: ServerOutcome): Upkeep {
 		val askedSeconds = (outcome as? ServerOutcome.Retry)?.afterMs?.let { it / MS_PER_SECOND } ?: 0L
 		ledger.putOffCheck(maxOf(askedSeconds, CHECK_SPACING_SECONDS))
@@ -158,6 +179,7 @@ class RelayMaintenance(
 			is ServerOutcome.Retry -> return putOff(outcome)
 			ServerOutcome.Unverified -> return Upkeep.Unverified
 			ServerOutcome.Outdated -> return Upkeep.Outdated
+			ServerOutcome.Paused -> return paused()
 			ServerOutcome.Gone -> return if (ledger.adoptEndpoint(instance, next)) Upkeep.Gone else Upkeep.Done
 			ServerOutcome.CredentialRejected -> RelayBreak.CredentialRejected
 			ServerOutcome.Done,

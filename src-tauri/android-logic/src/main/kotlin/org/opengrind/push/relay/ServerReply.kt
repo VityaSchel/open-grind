@@ -11,6 +11,8 @@ sealed interface ServerOutcome {
 
 	data object Outdated : ServerOutcome
 
+	data object Paused : ServerOutcome
+
 	data object Gone : ServerOutcome
 
 	data object CredentialRejected : ServerOutcome
@@ -55,6 +57,7 @@ class ServerReply(
 		const val REFUSED = 8
 		const val KEYS_CHANGED = 9
 		const val OUTDATED = 10
+		const val PAUSED = 11
 
 		const val MAX_SERVER_WAIT_MS = 10L * 60L * 1000L
 
@@ -87,6 +90,7 @@ class ServerReply(
 			REFUSED -> ServerOutcome.Refused
 			KEYS_CHANGED -> ServerOutcome.KeysChanged
 			OUTDATED -> ServerOutcome.Outdated
+			PAUSED -> ServerOutcome.Paused
 			else -> null
 		}
 

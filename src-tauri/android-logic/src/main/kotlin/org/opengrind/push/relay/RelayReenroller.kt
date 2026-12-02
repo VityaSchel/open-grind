@@ -108,6 +108,7 @@ class RelayReenroller(
 		ServerOutcome.Unverified -> Reenrollment.Stopped(Upkeep.Unverified)
 		ServerOutcome.Outdated -> Reenrollment.Stopped(Upkeep.Outdated)
 		is ServerOutcome.Retry -> Reenrollment.Later(outcome.afterMs)
+		ServerOutcome.Paused,
 		ServerOutcome.Done,
 		ServerOutcome.Gone,
 		ServerOutcome.CredentialRejected,

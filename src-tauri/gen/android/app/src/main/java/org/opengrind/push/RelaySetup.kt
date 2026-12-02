@@ -194,7 +194,7 @@ object RelaySetup {
 	}
 
 	private fun markerOf(outcome: ServerOutcome): String = when (outcome) {
-		is ServerOutcome.Retry -> RelayContract.ERROR_SERVER_UNAVAILABLE
+		is ServerOutcome.Retry, ServerOutcome.Paused -> RelayContract.ERROR_SERVER_UNAVAILABLE
 		ServerOutcome.Unverified -> RelayContract.ERROR_SERVER_UNVERIFIED
 		ServerOutcome.Outdated -> RelayContract.ERROR_SERVER_OUTDATED
 		ServerOutcome.DestinationRejected -> RelayContract.ERROR_DESTINATION_REJECTED
