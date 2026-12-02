@@ -120,6 +120,11 @@ impl<'a, S: Store, R: TokenRegistry, K: Settling> Registrar<'a, S, R, K> {
 		self.orphans_deleted().await;
 		let (instance, profile_id, token) = match ledger.registration() {
 			Registration::Skip(outcome) => return outcome,
+			Registration::Paused {
+				instance,
+				profile_id,
+				tokens,
+			} => return self.delete_each(&instance, &profile_id, tokens).await,
 			Registration::Due {
 				instance,
 				profile_id,

@@ -205,6 +205,90 @@ fn a_server_image_this_build_does_not_approve_asks_for_the_kill_switch_as_outdat
 }
 
 #[test]
+fn a_server_without_stable_pauses_the_pairing_and_keeps_everything_else() {
+	let bench = PairingBench::new();
+	let server = Server::new();
+	bench.pair_instance("relay-a");
+	let enrollment = bench.ledger.enrollment();
+	server.answer(|| LookupAnswer::Paused);
+	assert_eq!(hourly(&bench, &server), Upkeep::Paused);
+	assert!(bench.ledger.paused());
+	assert_eq!(bench.ledger.instance().as_deref(), Some("relay-a"));
+	assert_eq!(bench.ledger.enrollment(), enrollment);
+	assert_eq!(bench.ledger.broken(), None);
+	assert_eq!(bench.ledger.unfinished_stop(), None);
+	assert!(bench.ledger.orphaned_records().is_empty());
+	assert_eq!(hourly(&bench, &server), Upkeep::Done);
+	assert_eq!(server.calls(), 1);
+}
+
+#[test]
+fn the_first_check_a_server_passes_ends_the_pause() {
+	for passed in [
+		LookupAnswer::Ready(None),
+		LookupAnswer::Ready(Some("id:t1".to_owned())),
+		LookupAnswer::Registering,
+		LookupAnswer::Rejected,
+		LookupAnswer::Gone,
+		LookupAnswer::CredentialRejected,
+		LookupAnswer::Refused,
+	] {
+		let bench = PairingBench::new();
+		let server = Server::new();
+		bench.pair_instance("relay-a");
+		bench.ledger.pause().unwrap();
+		let answer = passed.clone();
+		server.answer(move || answer.clone());
+		hourly(&bench, &server);
+		assert!(!bench.ledger.paused(), "{passed:?}");
+	}
+}
+
+#[test]
+fn a_check_that_proves_nothing_keeps_the_pause() {
+	for kept in [
+		retry(None),
+		retry(Some(30)),
+		LookupAnswer::Paused,
+		LookupAnswer::Unverified,
+		LookupAnswer::Outdated,
+	] {
+		let bench = PairingBench::new();
+		let server = Server::new();
+		bench.pair_instance("relay-a");
+		bench.ledger.pause().unwrap();
+		let answer = kept.clone();
+		server.answer(move || answer.clone());
+		hourly(&bench, &server);
+		assert!(bench.ledger.paused(), "{kept:?}");
+	}
+}
+
+#[test]
+fn a_failed_check_after_a_pause_stops_as_usual_ends_the_pause_and_is_told_once()
+{
+	for (answer, stop) in [
+		(LookupAnswer::Unverified, Stop::Unverified),
+		(LookupAnswer::Outdated, Stop::Outdated),
+	] {
+		let bench = PairingBench::new();
+		let server = Server::new();
+		bench.pair_instance("relay-a");
+		server.answer(|| LookupAnswer::Paused);
+		assert_eq!(hourly(&bench, &server), Upkeep::Paused, "{stop:?}");
+		bench.advance(DAY);
+		server.answer(move || answer.clone());
+		assert_eq!(hourly(&bench, &server), Upkeep::Stop(stop), "{stop:?}");
+		let kill_switch = KillSwitch::isolated(&bench.ledger, &Idle);
+		assert!(kill_switch.fire_on(stop), "{stop:?}");
+		assert!(!bench.ledger.paused(), "{stop:?}");
+		assert_eq!(bench.ledger.instance(), None, "{stop:?}");
+		assert_eq!(bench.ledger.take_stop().unwrap(), Some(stop));
+		assert_eq!(bench.ledger.take_stop().unwrap(), None, "{stop:?}");
+	}
+}
+
+#[test]
 fn a_record_the_server_rejected_breaks_the_pairing() {
 	for (answer, expected) in [
 		(LookupAnswer::Rejected, RelayBreak::RecordGone),

@@ -1601,3 +1601,92 @@ async fn a_delete_never_overlaps_a_registration_in_flight() {
 	assert!(world.grindr.live.lock().unwrap().is_empty());
 	assert_eq!(world.ledger.orphans(), None);
 }
+
+#[test]
+fn a_registration_in_flight_when_the_server_pauses_cannot_land_after_the_pause_deletes(
+) {
+	let held = Held::new();
+	held.hold_registers();
+	held.pair(PAIRED, PROFILE);
+	let registrar = held.registrar();
+	let mut in_flight = pin!(registrar.register());
+	assert!(poll_once(in_flight.as_mut()).is_pending());
+
+	held.ledger.pause().unwrap();
+	let pausing_registrar = held.registrar();
+	let mut pausing = pin!(pausing_registrar.register());
+	assert!(poll_once(pausing.as_mut()).is_pending());
+	assert_eq!(held.grindr.calls(), [format!("register {PAIRED}")]);
+
+	held.grindr.release(RelayAnswer::Accepted);
+	assert!(poll_once(in_flight.as_mut()).is_ready());
+	assert_eq!(
+		poll_once(pausing.as_mut()),
+		std::task::Poll::Ready(RelayOutcome::Done)
+	);
+	assert_eq!(
+		held.grindr.calls(),
+		[format!("register {PAIRED}"), format!("unregister {PAIRED}")]
+	);
+	assert!(held.grindr.live().is_empty());
+	assert!(held.ledger.registered().is_empty());
+	assert_eq!(held.ledger.fcm_token().as_deref(), Some(PAIRED));
+	assert!(held.ledger.paused());
+	assert!(!held.ledger.registration_due());
+}
+
+#[test]
+fn a_pause_resumed_after_its_delete_registers_the_same_token_again() {
+	let held = Held::new();
+	held.pair(PAIRED, PROFILE);
+	held.ledger.record_registered(PAIRED).unwrap();
+	held.ledger.pause().unwrap();
+	assert!(held.ledger.registration_due());
+	assert_eq!(ready_now(held.registrar().register()), RelayOutcome::Done);
+	assert_eq!(held.grindr.calls(), [format!("unregister {PAIRED}")]);
+	assert!(!held.ledger.registration_due());
+
+	held.ledger.resume().unwrap();
+	assert!(held.ledger.registration_due());
+	assert_eq!(ready_now(held.registrar().register()), RelayOutcome::Done);
+	assert_eq!(
+		held.grindr.calls(),
+		[format!("unregister {PAIRED}"), format!("register {PAIRED}")]
+	);
+	assert_eq!(held.grindr.live(), set(&[PAIRED]));
+	assert_eq!(held.ledger.registered(), set(&[PAIRED]));
+	assert!(!held.ledger.registration_due());
+}
+
+#[test]
+fn a_pause_resumed_while_its_delete_waits_in_the_lane_leaves_the_token_registered(
+) {
+	let held = Held::new();
+	held.hold_registers();
+	held.pair(PAIRED, PROFILE);
+	let registrar = held.registrar();
+	let mut holding_the_lane = pin!(registrar.register());
+	assert!(poll_once(holding_the_lane.as_mut()).is_pending());
+
+	held.ledger.pause().unwrap();
+	let queued_registrar = held.registrar();
+	let mut queued = pin!(queued_registrar.register());
+	assert!(poll_once(queued.as_mut()).is_pending());
+	held.ledger.resume().unwrap();
+
+	*held.grindr.hold_registers.lock().unwrap() = false;
+	held.grindr.release(RelayAnswer::Accepted);
+	assert!(poll_once(holding_the_lane.as_mut()).is_ready());
+	assert_eq!(
+		poll_once(queued.as_mut()),
+		std::task::Poll::Ready(RelayOutcome::Done)
+	);
+	assert!(!held
+		.grindr
+		.calls()
+		.iter()
+		.any(|call| call.starts_with("unregister")));
+	assert_eq!(held.grindr.live(), set(&[PAIRED]));
+	assert_eq!(held.ledger.registered(), set(&[PAIRED]));
+	assert!(!held.ledger.paused());
+}

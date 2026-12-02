@@ -1115,3 +1115,48 @@ fn a_forget_that_fails_for_any_reason_but_sealing_keeps_the_record_for_unenrolli
 	assert!(!bench.ledger.paired());
 	assert_eq!(bench.ledger.orphaned_records().len(), 1);
 }
+
+#[test]
+fn a_pause_marks_only_a_pairing_and_ends_with_it() {
+	let bench = PairingBench::new();
+	bench.ledger.pause().unwrap();
+	assert!(!bench.ledger.paused());
+	assert!(bench.keys().is_empty());
+
+	bench.pair_instance("relay-a");
+	bench.ledger.pause().unwrap();
+	assert!(bench.ledger.paused());
+	bench.pair_instance("relay-b");
+	assert!(!bench.ledger.paused());
+
+	for stop in [None, Some(Stop::Unverified), Some(Stop::Outdated)] {
+		bench.pair_instance("relay-a");
+		bench.ledger.pause().unwrap();
+		bench.ledger.forget(stop).unwrap();
+		assert!(!bench.ledger.paused(), "{stop:?}");
+		bench.ledger.take_stop().unwrap();
+		bench.ledger.drop_orphans(None).unwrap();
+	}
+}
+
+#[test]
+fn a_paused_pairing_owes_grindr_only_the_deletes_of_its_tokens() {
+	let bench = PairingBench::new();
+	bench.pair_token("relay-a", "id:t0");
+	bench.ledger.record_registered("id:t0").unwrap();
+	assert!(!bench.ledger.registration_due());
+
+	bench.ledger.pause().unwrap();
+	assert!(bench.ledger.registration_due());
+	bench.ledger.retire().unwrap();
+	assert!(!bench.ledger.registration_due());
+	bench.ledger.unretire().unwrap();
+	assert!(bench.ledger.registration_due());
+
+	bench.ledger.record_deleted("id:t0").unwrap();
+	assert!(!bench.ledger.registration_due());
+	assert_eq!(bench.ledger.fcm_token().as_deref(), Some("id:t0"));
+
+	bench.ledger.resume().unwrap();
+	assert!(bench.ledger.registration_due());
+}
