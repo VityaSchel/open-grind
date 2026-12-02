@@ -180,11 +180,11 @@ Not a backport: tao 0.37 still drops iOS windows silently. **Keep it.**
 
 tao's iOS app delegate has no remote notification methods, so APNs tokens and background pushes never reach the app. UIKit can cache which delegate methods exist, so they are added when the class is registered, not at runtime.
 
-| File                                           | Change                                                                                                |
-| ---------------------------------------------- | ----------------------------------------------------------------------------------------------------- |
-| `src/platform_impl/ios/view.rs`                | Register the token, registration failure and background push methods on the app delegate.             |
-| `src/platform_impl/ios/remote_notification.rs` | Forward them to the handler the app sets, and finish a background push with no data when none is set. |
-| `src/platform/ios.rs`                          | `RemoteNotification` and `set_remote_notification_handler`.                                           |
+| File                                           | Change                                                                                                                                                          |
+| ---------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `src/platform_impl/ios/view.rs`                | Register the token, registration failure and background push methods on the app delegate.                                                                       |
+| `src/platform_impl/ios/remote_notification.rs` | Forward them to the handler the app sets. Until it is set, keep the latest token or failure and hold background pushes, finishing each with no data after 25 s. |
+| `src/platform/ios.rs`                          | `RemoteNotification` and `set_remote_notification_handler`.                                                                                                     |
 
 Not a backport. **Keep it.**
 
