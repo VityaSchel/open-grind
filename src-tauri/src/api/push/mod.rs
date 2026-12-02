@@ -1,6 +1,8 @@
 #[cfg(target_os = "android")]
 mod android;
 mod announcement;
+#[cfg(any(target_os = "ios", test))]
+pub mod delivery;
 #[cfg(desktop)]
 mod desktop;
 mod error;

@@ -13,7 +13,6 @@ use relay_protocol::{Enrollment, RelayKey};
 
 use super::HelperState;
 
-const OFFICIAL_BUNDLE_IDENTIFIER: &str = "org.opengrind.app";
 pub(super) const REFRESH_TASK: &str = "org.opengrind.app.push-refresh";
 const SCHEME_SEPARATOR: &str = "://";
 const AUTHORITY_END: [char; 3] = ['/', '?', '#'];
@@ -55,11 +54,6 @@ pub(super) fn opening(attempt: Attempt) -> Result<(), NotOpened> {
 			installed: true,
 		} => Err(NotOpened::Declined),
 	}
-}
-
-pub(super) fn is_self_signed(bundle_identifier: Option<&str>) -> bool {
-	bundle_identifier
-		.is_some_and(|identifier| identifier != OFFICIAL_BUNDLE_IDENTIFIER)
 }
 
 pub(super) fn state_of(availability: Availability) -> HelperState {
@@ -174,8 +168,6 @@ mod tests {
 
 	use super::*;
 
-	const TAURI_IOS_CONF: &str =
-		include_str!("../../../../tauri.ios.conf.json");
 	const INFO_PLIST_SOURCES: [&str; 2] = [
 		include_str!("../../../../Info.ios.plist"),
 		include_str!("../../../../gen/apple/open-grind_iOS/Info.plist"),
@@ -217,21 +209,6 @@ mod tests {
 			assert!(plist_strings(plist, "LSApplicationQueriesSchemes")
 				.contains(&push_helper_link::HELPER_SCHEME));
 		}
-	}
-
-	#[test]
-	fn the_official_bundle_identifier_is_the_one_the_ios_build_signs() {
-		let conf: serde_json::Value =
-			serde_json::from_str(TAURI_IOS_CONF).unwrap();
-		assert_eq!(conf["identifier"], OFFICIAL_BUNDLE_IDENTIFIER);
-	}
-
-	#[test]
-	fn only_a_bundle_with_another_identifier_is_self_signed() {
-		assert!(!is_self_signed(Some("org.opengrind.app")));
-		assert!(is_self_signed(Some("com.example.opengrind")));
-		assert!(is_self_signed(Some("org.opengrind.app.sideload")));
-		assert!(!is_self_signed(None));
 	}
 
 	#[test]
