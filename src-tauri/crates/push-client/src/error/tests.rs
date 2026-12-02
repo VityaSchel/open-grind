@@ -229,3 +229,8 @@ fn no_transient_failure_or_attestation_gate_failure_asks_for_the_kill_switch() {
 		);
 	}
 }
+
+#[test]
+fn a_server_without_stable_pauses_without_asking_for_the_kill_switch() {
+	assert_eq!(PushError::Paused.stop(), None);
+}

@@ -26,6 +26,7 @@ pub(super) enum ServerOutcome {
 	Refused,
 	KeysChanged,
 	Outdated,
+	Paused,
 }
 
 impl ServerOutcome {
@@ -42,6 +43,7 @@ impl ServerOutcome {
 			Self::Refused => 8,
 			Self::KeysChanged => 9,
 			Self::Outdated => 10,
+			Self::Paused => 11,
 		}
 	}
 }
@@ -132,6 +134,7 @@ fn classified(error: PushError) -> (ServerOutcome, Option<Duration>) {
 			(ServerOutcome::Outdated, None)
 		}
 		PushError::Verification(_) => (ServerOutcome::Unverified, None),
+		PushError::Paused => (ServerOutcome::Paused, None),
 		PushError::Transient(transient) => {
 			(ServerOutcome::Retry, retry_after(transient))
 		}

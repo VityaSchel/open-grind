@@ -25,7 +25,7 @@ macro_rules! every {
 	}};
 }
 
-fn every_claim() -> [Claim; 12] {
+fn every_claim() -> [Claim; 11] {
 	every!(Claim {
 		Issuer,
 		Nonce,
@@ -33,7 +33,6 @@ fn every_claim() -> [Claim; 12] {
 		DebugStatus,
 		HardwareModel,
 		SecureBoot,
-		SupportAttributes,
 		MemoryMonitoring,
 		ImageDigest,
 		RestartPolicy,
@@ -138,6 +137,7 @@ fn every_outcome_kotlin_tells_apart_has_its_own_code() {
 		ServerOutcome::Refused,
 		ServerOutcome::KeysChanged,
 		ServerOutcome::Outdated,
+		ServerOutcome::Paused,
 	];
 	let codes: std::collections::BTreeSet<i32> =
 		outcomes.iter().map(|outcome| outcome.code()).collect();
@@ -190,6 +190,20 @@ fn only_a_verification_failure_reaches_kotlin_as_unverified() {
 				"{error:?} would fire the kill switch"
 			);
 		}
+	}
+}
+
+#[test]
+fn a_server_without_stable_reaches_kotlin_as_paused_and_never_fires_the_kill_switch(
+) {
+	let reply = wire(&ServerReply::failed(PushError::Paused));
+	assert_eq!(reply, json!({ "outcome": ServerOutcome::Paused.code() }));
+	for other in [
+		ServerOutcome::Unverified,
+		ServerOutcome::Outdated,
+		ServerOutcome::Retry,
+	] {
+		assert_ne!(reply["outcome"], other.code(), "{other:?}");
 	}
 }
 

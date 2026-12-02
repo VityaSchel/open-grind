@@ -291,7 +291,7 @@ async fn a_clock_outside_the_certificate_window_sends_nothing() {
 
 #[tokio::test]
 async fn every_failing_claim_after_the_gate_fails_verification() {
-	let cases: [(Claim, Edit); 11] = [
+	let cases: [(Claim, Edit); 10] = [
 		(Claim::Issuer, |claims| {
 			claims["iss"] = json!("https://issuer.example");
 		}),
@@ -306,13 +306,6 @@ async fn every_failing_claim_after_the_gate_fails_verification() {
 		}),
 		(Claim::SecureBoot, |claims| {
 			claims["secboot"] = json!(false);
-		}),
-		(Claim::SupportAttributes, |claims| {
-			set(
-				claims,
-				"/submods/confidential_space/support_attributes",
-				json!(["LATEST"]),
-			);
 		}),
 		(Claim::MemoryMonitoring, |claims| {
 			set(
@@ -444,6 +437,86 @@ async fn a_keys_nonce_that_only_shares_the_prefix_fails_verification() {
 		Err(VerificationFailure::KeysBinding.into())
 	);
 	assert!(!server.paths().contains(&"/v1/lookup".to_owned()));
+}
+
+fn without_stable(claims: &mut Value) {
+	set(
+		claims,
+		"/submods/confidential_space/support_attributes",
+		json!(["LATEST", "USABLE"]),
+	);
+}
+
+async fn looked_up_without_stable(
+	edit: Edit,
+	approved: &[&str],
+) -> (Result<(), PushError>, Vec<String>) {
+	let server = official_server(
+		Attesting {
+			edit,
+			..Attesting::default()
+		},
+		api,
+	)
+	.await;
+	let client = official_client(&server.url(), approved);
+	let outcome = client
+		.lookup(looking_up(&record()))
+		.await
+		.outcome
+		.map(|_| ());
+	(outcome, server.paths())
+}
+
+#[tokio::test]
+async fn a_token_without_stable_that_passes_every_other_check_pauses_and_sends_nothing(
+) {
+	let (outcome, paths) =
+		looked_up_without_stable(without_stable, &[DIGEST]).await;
+	assert_eq!(outcome, Err(PushError::Paused));
+	assert!(!paths.contains(&"/v1/lookup".to_owned()), "{paths:?}");
+}
+
+#[tokio::test]
+async fn a_token_without_stable_from_an_image_this_build_does_not_approve_is_outdated(
+) {
+	let (outcome, paths) =
+		looked_up_without_stable(without_stable, &[NEXT_DIGEST]).await;
+	assert_eq!(outcome, Err(VerificationFailure::DigestNotAllowed.into()));
+	assert_eq!(paths, ["/v1/attestation"]);
+}
+
+#[tokio::test]
+async fn a_token_without_stable_bound_to_other_keys_fails_verification() {
+	let (outcome, paths) = looked_up_without_stable(
+		|claims| {
+			without_stable(claims);
+			claims["eat_nonce"][1] =
+				json!(tls_nonce(&[1; 32])
+					.replace("push-tls-v1:", "push-keys-v1:"));
+		},
+		&[DIGEST],
+	)
+	.await;
+	assert_eq!(outcome, Err(VerificationFailure::KeysBinding.into()));
+	assert!(!paths.contains(&"/v1/lookup".to_owned()), "{paths:?}");
+}
+
+#[tokio::test]
+async fn a_token_without_stable_that_fails_a_claim_fails_on_that_claim() {
+	let (outcome, paths) = looked_up_without_stable(
+		|claims| {
+			without_stable(claims);
+			claims["dbgstat"] = json!("enabled");
+		},
+		&[DIGEST],
+	)
+	.await;
+	assert_eq!(
+		outcome,
+		Err(VerificationFailure::Claim(Claim::DebugStatus).into())
+	);
+	assert_eq!(paths, ["/v1/attestation"]);
 }
 
 #[tokio::test]
