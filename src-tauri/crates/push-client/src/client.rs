@@ -249,6 +249,9 @@ impl PushClient {
 		if attested.keys_nonce != attestation::keys_nonce(&keys) {
 			return Err(VerificationFailure::KeysBinding.into());
 		}
+		if !gated.stable() {
+			return Err(PushError::Paused);
+		}
 		Ok(keys)
 	}
 }

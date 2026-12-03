@@ -74,6 +74,7 @@ class RelayLedger(
 		synchronized(lock) { if (pairedAs(ofProfile)) store.strings(PENDING_DELETE) else emptySet() }
 
 	fun registrationDue(): Boolean = synchronized(lock) {
+		if (PAUSED in store) return@synchronized !retiring() && everyToken().isNotEmpty()
 		val token = store.string(FCM_TOKEN) ?: return@synchronized false
 		!retiring() && (token !in store.strings(REGISTERED) || store.strings(PENDING_DELETE).isNotEmpty())
 	}
@@ -121,6 +122,7 @@ class RelayLedger(
 				remove(SETUP_INSTANCE)
 				remove(UNFINISHED_STOP)
 				remove(RETIRING)
+				remove(PAUSED)
 				remove(REENROLL_SINCE)
 				remove(REENROLL_TRIES)
 				remove(LAST_CHECK)
@@ -296,6 +298,22 @@ class RelayLedger(
 	}
 
 	fun retiring(): Boolean = synchronized(lock) { store.boolean(RETIRING, fallback = false) }
+
+	fun pause() {
+		synchronized(lock) {
+			if (INSTANCE !in store || PAUSED in store) return
+			store.edit { putBoolean(PAUSED, true) }
+		}
+	}
+
+	fun resume() {
+		synchronized(lock) {
+			if (PAUSED !in store) return
+			store.edit { remove(PAUSED) }
+		}
+	}
+
+	fun paused(): Boolean = synchronized(lock) { PAUSED in store }
 
 	fun target(): RelayTarget? = synchronized(lock) {
 		RelayTarget(
@@ -576,6 +594,7 @@ class RelayLedger(
 		const val STOP = "stop"
 		const val UNFINISHED_STOP = "unfinished_stop"
 		const val RETIRING = "retiring"
+		const val PAUSED = "paused"
 		const val REENROLL_NUMBER = "reenroll_number"
 		const val REENROLL_SINCE = "reenroll_since"
 		const val REENROLL_TRIES = "reenroll_tries"

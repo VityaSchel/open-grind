@@ -14,6 +14,7 @@ pub enum Upkeep {
 	Gone,
 	Adopt(String),
 	Stop(Stop),
+	Paused,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -47,7 +48,25 @@ pub enum LookupAnswer {
 	Refused,
 	Unverified,
 	Outdated,
+	Paused,
 	Retry { after_seconds: Option<i64> },
+}
+
+impl LookupAnswer {
+	fn passed_the_check(&self) -> bool {
+		match self {
+			LookupAnswer::Ready(_)
+			| LookupAnswer::Registering
+			| LookupAnswer::Rejected
+			| LookupAnswer::Gone
+			| LookupAnswer::CredentialRejected
+			| LookupAnswer::Refused => true,
+			LookupAnswer::Unverified
+			| LookupAnswer::Outdated
+			| LookupAnswer::Paused
+			| LookupAnswer::Retry { .. } => false,
+		}
+	}
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -96,7 +115,11 @@ impl<'a, S: Store, D: Shutdown> Maintenance<'a, S, D> {
 		answer: LookupAnswer,
 	) -> Upkeep {
 		let ledger = self.ledger();
+		if answer.passed_the_check() && ledger.resume().is_err() {
+			return Upkeep::Retry;
+		}
 		let upkeep = match answer {
+			LookupAnswer::Paused => self.paused(),
 			LookupAnswer::Ready(Some(token)) => self.adopted(target, token),
 			LookupAnswer::Ready(None) | LookupAnswer::Registering => {
 				Upkeep::Done
@@ -151,6 +174,13 @@ impl<'a, S: Store, D: Shutdown> Maintenance<'a, S, D> {
 			Upkeep::Gone
 		} else {
 			Upkeep::Done
+		}
+	}
+
+	fn paused(&self) -> Upkeep {
+		match self.ledger().pause() {
+			Ok(()) => Upkeep::Paused,
+			Err(Unwritten) => Upkeep::Retry,
 		}
 	}
 

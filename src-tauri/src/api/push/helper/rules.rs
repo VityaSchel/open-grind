@@ -154,6 +154,7 @@ pub(super) fn lookup_answer(
 				| Transient::UnexpectedStatus { .. }
 				| Transient::MalformedResponse,
 			)
+			| PushError::Paused
 			| PushError::DestinationRejected
 			| PushError::Request(_)
 			| PushError::Conflict(_),

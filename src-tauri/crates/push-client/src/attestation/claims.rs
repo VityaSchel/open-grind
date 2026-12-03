@@ -38,17 +38,6 @@ impl Gated {
 			Claim::SecureBoot,
 		)?;
 		require(
-			claims
-				.pointer("/submods/confidential_space/support_attributes")
-				.and_then(Value::as_array)
-				.is_some_and(|attributes| {
-					attributes
-						.iter()
-						.any(|attribute| attribute == SUPPORT_ATTRIBUTE)
-				}),
-			Claim::SupportAttributes,
-		)?;
-		require(
 			claims.pointer(
 				"/submods/confidential_space/monitoring_enabled/memory",
 			) == Some(&Value::Bool(false)),
@@ -80,6 +69,17 @@ impl Gated {
 			image_digest: image_digest.to_owned(),
 			keys_nonce: keys_nonce.to_owned(),
 		})
+	}
+
+	pub(crate) fn stable(&self) -> bool {
+		self.claims
+			.pointer("/submods/confidential_space/support_attributes")
+			.and_then(Value::as_array)
+			.is_some_and(|attributes| {
+				attributes
+					.iter()
+					.any(|attribute| attribute == SUPPORT_ATTRIBUTE)
+			})
 	}
 }
 

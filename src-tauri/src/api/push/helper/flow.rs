@@ -413,7 +413,7 @@ fn gated_unenroll<S: Store>(
 		PushError::Request(_)
 		| PushError::DestinationRejected
 		| PushError::Conflict(_) => UnenrollAnswer::Refused,
-		PushError::Transient(_) => UnenrollAnswer::Retry,
+		PushError::Paused | PushError::Transient(_) => UnenrollAnswer::Retry,
 	}
 }
 

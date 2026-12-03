@@ -27,6 +27,7 @@ class RelayRegistrar(
 		val instance = ledger.instance() ?: return RelayOutcome.Unpaired
 		if (!ledger.paired() || ledger.broken() != null) return RelayOutcome.Unpaired
 		val profileId = ledger.profileId() ?: return RelayOutcome.Unpaired
+		if (ledger.paused()) return deleteEach(instance = instance, profileId = profileId, tokens = ledger.everyToken())
 		val token = ledger.fcmToken() ?: return RelayOutcome.Done
 		ledger.registrationStarting(token)
 		return when (registry.register(token, profileId)) {

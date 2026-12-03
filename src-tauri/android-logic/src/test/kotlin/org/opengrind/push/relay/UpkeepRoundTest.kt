@@ -3,6 +3,8 @@ package org.opengrind.push.relay
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
+import org.junit.Assert.assertTrue
+import org.junit.Assume.assumeTrue
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.junit.runners.Parameterized
@@ -177,6 +179,25 @@ class UpkeepRoundTest(private val attested: Boolean) {
 		device.server.answer = { if (it == "update") retry(afterMs = 300_000) else ready(OLD) }
 		assertEquals(Upkeep.Retry, process.hourlyCheck())
 		assertEquals(setOf("update"), device.server.calls.toSet())
+	}
+
+	@Test
+	fun `a round against a server without STABLE deletes the token at Grindr, keeps Fast Mode and fires nothing`() {
+		assumeTrue(attested)
+		val device = serving()
+		val process = ReenrollProcess(device)
+		device.server.answer = { if (it == "lookup") failed(ServerOutcome.Paused) else null }
+		assertEquals(Upkeep.Done, process.hourlyCheck())
+		assertTrue(process.ledger.paused())
+		assertEquals("relay-a", process.ledger.instance())
+		assertEquals(emptySet<String>(), device.grindr.live.keys)
+		assertFalse(process.killSwitch.unfinished())
+		assertNull(process.ledger.takeStop())
+
+		device.server.answer = { null }
+		assertEquals(Upkeep.Done, process.hourlyCheck())
+		assertFalse(process.ledger.paused())
+		assertEquals(setOf(OLD), device.grindr.live.keys)
 	}
 
 	companion object {

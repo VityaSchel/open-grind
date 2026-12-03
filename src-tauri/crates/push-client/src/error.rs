@@ -8,6 +8,7 @@ use serde::Deserialize;
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum PushError {
 	Verification(VerificationFailure),
+	Paused,
 	Transient(Transient),
 	Gone,
 	CredentialRejected,
@@ -39,7 +40,6 @@ pub enum Claim {
 	DebugStatus,
 	HardwareModel,
 	SecureBoot,
-	SupportAttributes,
 	MemoryMonitoring,
 	ImageDigest,
 	RestartPolicy,
@@ -89,7 +89,8 @@ impl PushError {
 				Some(Stop::Outdated)
 			}
 			PushError::Verification(_) => Some(Stop::Unverified),
-			PushError::Transient(_)
+			PushError::Paused
+			| PushError::Transient(_)
 			| PushError::Gone
 			| PushError::CredentialRejected
 			| PushError::DestinationRejected

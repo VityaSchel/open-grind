@@ -20,6 +20,7 @@ enum Outcome {
 	Gate(GateFailure),
 	Claim(Claim),
 	Attested(Attested),
+	Unstable,
 }
 
 struct Judge {
@@ -49,10 +50,13 @@ impl Judge {
 			now: self.now,
 		}
 		.admit(token.as_bytes());
-		match admitted.map(|gated| gated.attested()) {
+		match admitted {
 			Err(failure) => Outcome::Gate(failure),
-			Ok(Err(claim)) => Outcome::Claim(claim),
-			Ok(Ok(attested)) => Outcome::Attested(attested),
+			Ok(gated) => match gated.attested() {
+				Err(claim) => Outcome::Claim(claim),
+				Ok(attested) if gated.stable() => Outcome::Attested(attested),
+				Ok(_) => Outcome::Unstable,
+			},
 		}
 	}
 }
@@ -719,24 +723,89 @@ fn the_image_must_be_a_production_confidential_space_on_amd_sev() {
 	}
 }
 
-#[test]
-fn the_image_must_be_stable_with_memory_monitoring_off() {
-	assert_eq!(
-		edited(|claims| set(
-			claims,
-			"/submods/confidential_space/support_attributes",
-			json!(["LATEST", "USABLE"])
-		)),
-		Outcome::Claim(Claim::SupportAttributes)
+fn unstable(claims: &mut Value) {
+	set(
+		claims,
+		"/submods/confidential_space/support_attributes",
+		json!(["LATEST", "USABLE"]),
 	);
+}
+
+#[test]
+fn an_image_without_stable_passes_every_claim_but_reads_unstable() {
+	assert_eq!(edited(unstable), Outcome::Unstable);
+	for attributes in
+		[json!([]), json!("STABLE"), json!(["stable"]), Value::Null]
+	{
+		assert_eq!(
+			edited(|claims| set(
+				claims,
+				"/submods/confidential_space/support_attributes",
+				attributes.clone()
+			)),
+			Outcome::Unstable,
+			"{attributes}"
+		);
+	}
 	assert_eq!(
 		edited(|claims| remove(
 			claims,
 			"/submods/confidential_space",
 			"support_attributes"
 		)),
-		Outcome::Claim(Claim::SupportAttributes)
+		Outcome::Unstable
 	);
+}
+
+type ClaimEdit = fn(&mut Value);
+
+#[test]
+fn an_image_without_stable_that_fails_another_claim_reports_that_claim() {
+	let failures: [(Claim, ClaimEdit); 9] = [
+		(Claim::SoftwareName, |claims| {
+			claims["swname"] = json!("GCE")
+		}),
+		(Claim::DebugStatus, |claims| {
+			claims["dbgstat"] = json!("enabled")
+		}),
+		(Claim::HardwareModel, |claims| {
+			claims["hwmodel"] = json!("GCP_INTEL_TDX")
+		}),
+		(Claim::SecureBoot, |claims| claims["secboot"] = json!(false)),
+		(Claim::MemoryMonitoring, |claims| {
+			set(
+				claims,
+				"/submods/confidential_space/monitoring_enabled/memory",
+				json!(true),
+			)
+		}),
+		(Claim::RestartPolicy, |claims| {
+			set(claims, "/submods/container/restart_policy", json!("Never"))
+		}),
+		(Claim::EnvOverride, |claims| {
+			claims["submods"]["container"]["env_override"] = json!({"A": "1"})
+		}),
+		(Claim::CmdOverride, |claims| {
+			claims["submods"]["container"]["cmd_override"] = json!(["sh"])
+		}),
+		(Claim::ImageDigest, |claims| {
+			set(claims, "/submods/container/image_digest", json!("latest"))
+		}),
+	];
+	for (claim, fail) in failures {
+		assert_eq!(
+			edited(|claims| {
+				unstable(claims);
+				fail(claims);
+			}),
+			Outcome::Claim(claim),
+			"{claim:?}"
+		);
+	}
+}
+
+#[test]
+fn the_image_must_have_memory_monitoring_off() {
 	assert_eq!(
 		edited(|claims| set(
 			claims,
@@ -809,7 +878,7 @@ fn a_debug_image_as_captured_fails_on_its_debug_claims() {
 	assert_eq!(captured(|_| {}), Outcome::Claim(Claim::DebugStatus));
 	assert_eq!(
 		captured(|claims| claims["dbgstat"] = json!("disabled-since-boot")),
-		Outcome::Claim(Claim::SupportAttributes)
+		Outcome::Unstable
 	);
 	assert_eq!(
 		captured(|claims| {

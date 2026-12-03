@@ -22,6 +22,7 @@ class ServerReplyTest {
 			8 to ServerOutcome.Refused,
 			9 to ServerOutcome.KeysChanged,
 			10 to ServerOutcome.Outdated,
+			11 to ServerOutcome.Paused,
 		)) {
 			assertEquals(expected, ServerReply.parse("""{"outcome":$code}""").outcome)
 		}
@@ -85,7 +86,7 @@ class ServerReplyTest {
 
 	@Test
 	fun `an unreadable answer is a refusal and never a verification failure`() {
-		for (json in listOf(null, "", "nope", "{}", """{"outcome":"0"}""", """{"outcome":11}""", "[0]")) {
+		for (json in listOf(null, "", "nope", "{}", """{"outcome":"0"}""", """{"outcome":12}""", "[0]")) {
 			assertSame(ServerReply.refused.outcome, ServerReply.parse(json).outcome)
 		}
 	}
@@ -99,7 +100,7 @@ class ServerReplyTest {
 
 	@Test
 	fun `every outcome of an attested server carries the keys it answered under`() {
-		for (code in 0..10) {
+		for (code in 0..11) {
 			val reply = ServerReply.parse("""{"outcome":$code,"relayKey":"$REFERENCE_PUBLIC","vapidKey":"$P256DH"}""")
 			assertEquals(ServerKeys(RelayKey.ofHex(REFERENCE_PUBLIC)!!, P256DH), reply.keys)
 			assertNull(ServerReply.parse("""{"outcome":$code}""").keys)

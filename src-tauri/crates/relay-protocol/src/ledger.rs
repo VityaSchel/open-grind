@@ -31,6 +31,7 @@ const UNENROLLS_BARRED: &str = "unenrolls_barred";
 const STOP: &str = "stop";
 const UNFINISHED_STOP: &str = "unfinished_stop";
 const RETIRING: &str = "retiring";
+const PAUSED: &str = "paused";
 const LAST_CHECK: &str = "last_check";
 const CHECK_PUT_OFF_UNTIL: &str = "check_put_off_until";
 const STOP_RETRY_DUE: &str = "stop_retry_due";
@@ -384,6 +385,11 @@ pub(crate) enum Registration {
 		profile_id: String,
 		token: String,
 	},
+	Paused {
+		instance: String,
+		profile_id: String,
+		tokens: BTreeSet<String>,
+	},
 }
 
 impl<S: Store> Ledger<S> {
@@ -486,6 +492,10 @@ impl<S: Store> Ledger<S> {
 
 	pub fn registration_due(&self) -> bool {
 		let _guard = self.guard();
+		if self.store.contains(PAUSED) {
+			return !self.store.contains(RETIRING)
+				&& !undeleted_tokens(&self.store).is_empty();
+		}
 		let Some(token) = self.store.string(FCM_TOKEN) else {
 			return false;
 		};
@@ -569,6 +579,7 @@ impl<S: Store> Ledger<S> {
 				Edit::remove(UNENROLLS_BARRED),
 				Edit::remove(UNFINISHED_STOP),
 				Edit::remove(RETIRING),
+				Edit::remove(PAUSED),
 				Edit::remove(LAST_CHECK),
 				Edit::remove(CHECK_PUT_OFF_UNTIL),
 			];
@@ -845,6 +856,31 @@ impl<S: Store> Ledger<S> {
 	pub fn retiring(&self) -> bool {
 		let _guard = self.guard();
 		self.store.contains(RETIRING)
+	}
+
+	pub fn pause(&self) -> Result<(), Unwritten> {
+		let _guard = self.guard();
+		self.store.update(|store| {
+			if !store.contains(INSTANCE) || store.contains(PAUSED) {
+				return (Vec::new(), ());
+			}
+			(vec![Edit::put_long(PAUSED, FLAG)], ())
+		})
+	}
+
+	pub fn resume(&self) -> Result<(), Unwritten> {
+		let _guard = self.guard();
+		self.store.update(|store| {
+			if !store.contains(PAUSED) {
+				return (Vec::new(), ());
+			}
+			(vec![Edit::remove(PAUSED)], ())
+		})
+	}
+
+	pub fn paused(&self) -> bool {
+		let _guard = self.guard();
+		self.store.contains(PAUSED)
 	}
 
 	pub fn begin_stop(&self, stop: Stop) -> Result<(), Unwritten> {
@@ -1307,6 +1343,17 @@ fn registration_of<S: Store>(store: &S) -> Registration {
 	};
 	if store.contains(BROKEN) {
 		return Registration::Skip(RelayOutcome::Unpaired);
+	}
+	if store.contains(PAUSED) {
+		let tokens = undeleted_tokens(store);
+		if tokens.is_empty() {
+			return Registration::Skip(RelayOutcome::Done);
+		}
+		return Registration::Paused {
+			instance,
+			profile_id,
+			tokens,
+		};
 	}
 	let Some(token) = store.string(FCM_TOKEN) else {
 		return Registration::Skip(RelayOutcome::Done);
