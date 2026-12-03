@@ -15,10 +15,11 @@ use push_store::{
 };
 use relay_protocol::{
 	generate_keys, is_fresh, CheckStart, CheckTrigger, Committing, KillSwitch,
-	Ledger, LookupAnswer, Maintenance, Registrar, RelayBreak as LedgerBreak,
-	RelayCommitment, RelayKey, RelayMessage, RelayOutcome, RelayRecord,
-	Shutdown, Stop, StopRetry, TokenRegistry, UnenrollAnswer, Unwritten,
-	Upkeep, CHECK_INTERVAL_SECONDS, CHECK_SPACING_SECONDS, PROMPT_LIMIT_MS,
+	Ledger, LookupAnswer, Maintenance, ReenrollPlan, Registrar,
+	RelayBreak as LedgerBreak, RelayCommitment, RelayKey, RelayMessage,
+	RelayOutcome, RelayRecord, Retrying, Shutdown, Stop, StopRetry,
+	TokenRegistry, UnenrollAnswer, Unwritten, Upkeep, CHECK_INTERVAL_SECONDS,
+	CHECK_SPACING_SECONDS, PROMPT_LIMIT_MS,
 };
 use tokio::sync::MutexGuard;
 use tokio::time::Instant;
@@ -43,8 +44,6 @@ const REGISTERING_POLLS: [Duration; 5] = [
 const LOCK_WAIT: Duration = Duration::from_secs(5);
 const TOKEN_WAIT: Duration =
 	Duration::from_millis(PROMPT_LIMIT_MS.unsigned_abs());
-const WAKE_DELAY_SECONDS: i64 = 60;
-const WAKE_SPREAD_SECONDS: u64 = 240;
 const CHECK_EVERY_SECONDS: i64 = 60 * 60;
 const MESSAGES: &str = "messages";
 const TAPS: &str = "taps";
@@ -124,7 +123,7 @@ pub(super) trait Device: Clone + Send + Sync + 'static {
 
 	fn monotonic_ms(&self) -> i64;
 
-	fn spread_seconds(&self, bound: u64) -> u64;
+	fn random_fraction(&self) -> f64;
 
 	fn wait(&self, duration: Duration) -> impl Future<Output = ()> + Send;
 
@@ -307,6 +306,7 @@ pub(super) struct Home<D: Device> {
 	flow: tokio::sync::Mutex<()>,
 	cancelled: AtomicBool,
 	device_token: Mutex<Option<String>>,
+	run_due: Mutex<Option<i64>>,
 }
 
 impl<D: Device> Home<D> {
@@ -316,6 +316,7 @@ impl<D: Device> Home<D> {
 			flow: tokio::sync::Mutex::const_new(()),
 			cancelled: AtomicBool::new(false),
 			device_token: Mutex::new(None),
+			run_due: Mutex::new(None),
 		}
 	}
 
@@ -346,6 +347,14 @@ impl<D: Device> Home<D> {
 		let changed = known.as_deref() != Some(token);
 		*known = Some(token.to_owned());
 		changed
+	}
+
+	fn set_run_due(&self, due: Option<i64>) {
+		*self.run_due.lock().unwrap_or_else(PoisonError::into_inner) = due;
+	}
+
+	fn run_due(&self) -> Option<i64> {
+		*self.run_due.lock().unwrap_or_else(PoisonError::into_inner)
 	}
 
 	fn device_token(&self) -> Option<String> {
@@ -388,7 +397,7 @@ async fn flow_lock<D: Device>(device: &D) -> Option<MutexGuard<'static, ()>> {
 
 #[derive(Debug, Clone, PartialEq, Eq)]
 enum Failure {
-	Later,
+	Later(Option<i64>),
 	Paused,
 	Stopped(Stop),
 	Cancelled,
@@ -398,7 +407,7 @@ enum Failure {
 impl Failure {
 	fn reason(self) -> PushError {
 		match self {
-			Failure::Later | Failure::Paused => {
+			Failure::Later(_) | Failure::Paused => {
 				PushError::RelayServerUnavailable
 			}
 			Failure::Stopped(Stop::Outdated) => PushError::RelayServerOutdated,
@@ -530,7 +539,8 @@ pub(super) async fn enable<D: Device>(
 	let candidate = match gated.keys().await {
 		Ok(keys) => keys,
 		Err(error) => {
-			let failure = failure(relay, error).err().unwrap_or(Failure::Later);
+			let failure =
+				failure(relay, error).err().unwrap_or(Failure::Later(None));
 			return Err(failure.reason());
 		}
 	};
@@ -628,7 +638,7 @@ async fn confirmed<D: Device>(
 	candidate: &ServerKeys,
 ) -> Result<String, (Failure, bool)> {
 	let device = &relay.device;
-	let gated = relay.gated().ok_or((Failure::Later, false))?;
+	let gated = relay.gated().ok_or((Failure::Later(None), false))?;
 	let enroll_until = device.monotonic_ms().saturating_add(ENROLL_WINDOW_MS);
 	loop {
 		if device.home().cancelled() {
@@ -644,7 +654,10 @@ async fn confirmed<D: Device>(
 			i64::try_from(wait.as_millis()).unwrap_or(i64::MAX),
 		);
 		if waited_until > enroll_until {
-			return Err((Failure::Later, false));
+			let asked_ms = later.retry_after.map(|asked| {
+				i64::try_from(asked.as_millis()).unwrap_or(i64::MAX)
+			});
+			return Err((Failure::Later(asked_ms), false));
 		}
 		device.wait(wait).await;
 	}
@@ -660,7 +673,8 @@ async fn confirmed<D: Device>(
 	let confirmation = match confirmation {
 		Ok(confirmation) => confirmation,
 		Err(error) => {
-			let failure = failure(relay, error).err().unwrap_or(Failure::Later);
+			let failure =
+				failure(relay, error).err().unwrap_or(Failure::Later(None));
 			return Err((failure, false));
 		}
 	};
@@ -686,7 +700,7 @@ async fn proof<D: Device>(
 			return Ok(code);
 		}
 		if device.monotonic_ms() >= wait_until {
-			return Err(Failure::Later);
+			return Err(Failure::Later(None));
 		}
 		device.wait(PROOF_POLL).await;
 	}
@@ -697,7 +711,7 @@ async fn registered<D: Device>(
 	subscription: &Subscription,
 	candidate: &ServerKeys,
 ) -> Result<String, Failure> {
-	let gated = relay.gated().ok_or(Failure::Later)?;
+	let gated = relay.gated().ok_or(Failure::Later(None))?;
 	let record = Record {
 		p256dh: subscription.p256dh.clone(),
 		credential: Credential::Auth(subscription.auth.clone()),
@@ -714,7 +728,7 @@ async fn registered<D: Device>(
 		match outcome {
 			Ok(Registration::Ready(token)) if same_boot => return Ok(token),
 			Ok(Registration::Ready(_) | Registration::Rejected) => {
-				return Err(Failure::Later);
+				return Err(Failure::Later(None));
 			}
 			Ok(Registration::Registering) => {}
 			Err(ServerError::Paused) => return Err(Failure::Paused),
@@ -726,7 +740,7 @@ async fn registered<D: Device>(
 			}
 		}
 	}
-	Err(Failure::Later)
+	Err(Failure::Later(None))
 }
 
 pub(super) async fn register<D: Device>(device: &D) -> Result<(), PushError> {
@@ -848,9 +862,9 @@ async fn check<D: Device>(relay: &'static Relay<D>, trigger: CheckTrigger) {
 	let Some(enrollment) = relay.ledger.enrollment() else {
 		return;
 	};
-	let due_after = match device.pause() {
-		Some(_) => CheckTrigger::Scheduled,
-		None => trigger,
+	let due_after = match (device.pause(), relay.ledger.active_reenroll()) {
+		(None, None) => trigger,
+		(Some(_), _) | (_, Some(_)) => CheckTrigger::Scheduled,
 	};
 	let moved = device
 		.home()
@@ -885,10 +899,20 @@ async fn check<D: Device>(relay: &'static Relay<D>, trigger: CheckTrigger) {
 	let looked_up = gated.lookup_answered(&record).await;
 	let (answer, keys) = lookup_answer(relay, looked_up, &target.relay_key);
 	let answered_ready = matches!(answer, LookupAnswer::Ready(_));
+	let asked_ms = match &answer {
+		LookupAnswer::Retry { after_seconds } => {
+			after_seconds.map(|seconds| seconds.saturating_mul(1_000))
+		}
+		_ => None,
+	};
 	match maintenance.looked_up(&target, answer) {
-		Upkeep::Done if answered_ready => resumed(device),
+		Upkeep::Done if answered_ready => {
+			end_run(relay);
+			resumed(device);
+		}
 		Upkeep::Adopt(token) => {
 			relay.registrar.adopt(&target, &token).await;
+			end_run(relay);
 			resumed(device);
 		}
 		Upkeep::Gone => {
@@ -902,9 +926,42 @@ async fn check<D: Device>(relay: &'static Relay<D>, trigger: CheckTrigger) {
 			)
 			.await;
 		}
-		Upkeep::Retry => paused_later(device, trigger),
-		Upkeep::Done | Upkeep::Stop(_) | Upkeep::Paused => {}
+		Upkeep::Retry => {
+			try_again(relay, asked_ms);
+			paused_later(device, trigger);
+		}
+		Upkeep::Paused => try_again(relay, None),
+		Upkeep::Done | Upkeep::Stop(_) => {}
 	}
+}
+
+fn try_again<D: Device>(relay: &Relay<D>, asked_ms: Option<i64>) {
+	let device = &relay.device;
+	let Some(run) = relay.ledger.active_reenroll() else {
+		return;
+	};
+	let now_seconds = device.now_seconds();
+	let plan = ReenrollPlan::new(|| device.random_fraction());
+	match plan.retry_delay_ms(Retrying {
+		run,
+		asked_ms,
+		now_seconds,
+	}) {
+		Some(delay_ms) => {
+			relay.ledger.reenroll_tried(&run).ok();
+			let due = now_seconds.saturating_add(delay_ms / 1_000);
+			device.home().set_run_due(Some(due));
+			device.submit_refresh(due);
+		}
+		None => end_run(relay),
+	}
+}
+
+fn end_run<D: Device>(relay: &Relay<D>) {
+	if let Some(run) = relay.ledger.reenroll_run() {
+		relay.ledger.end_reenroll(&run).ok();
+	}
+	relay.device.home().set_run_due(None);
 }
 
 fn lookup_answer<D: Device>(
@@ -987,7 +1044,11 @@ async fn reenroll<D: Device>(
 	if device.signed_in_profile().as_deref() != Some(profile_id.as_str()) {
 		return;
 	}
+	if relay.ledger.active_reenroll().is_none() {
+		relay.ledger.begin_reenroll().ok();
+	}
 	let Some(token) = device.device_token().await else {
+		try_again(relay, None);
 		paused_later(device, reenrolling.trigger);
 		return;
 	};
@@ -1005,8 +1066,18 @@ async fn reenroll<D: Device>(
 				}
 				Err(error) => {
 					match failure(relay, error) {
-						Ok(_) => paused_later(device, reenrolling.trigger),
-						Err(Failure::Paused) => paused_by_the_server(relay),
+						Ok(later) => {
+							let asked_ms = later.retry_after.map(|asked| {
+								i64::try_from(asked.as_millis())
+									.unwrap_or(i64::MAX)
+							});
+							try_again(relay, asked_ms);
+							paused_later(device, reenrolling.trigger);
+						}
+						Err(Failure::Paused) => {
+							paused_by_the_server(relay);
+							try_again(relay, None);
+						}
 						Err(_) => {}
 					}
 					return;
@@ -1029,12 +1100,21 @@ async fn reenroll<D: Device>(
 			if reenrolling.cause == Cause::Moved {
 				relay.ledger.queue_unenroll(&enrollment.record()).ok();
 			}
+			device.home().set_run_due(None);
 			resumed(device);
 		}
-		Err(Failure::Later | Failure::Refused(_)) => {
+		Err(Failure::Later(asked_ms)) => {
+			try_again(relay, asked_ms);
 			paused_later(device, reenrolling.trigger);
 		}
-		Err(Failure::Paused) => paused_by_the_server(relay),
+		Err(Failure::Refused(_)) => {
+			try_again(relay, None);
+			paused_later(device, reenrolling.trigger);
+		}
+		Err(Failure::Paused) => {
+			paused_by_the_server(relay);
+			try_again(relay, None);
+		}
 		Err(Failure::Stopped(_) | Failure::Cancelled) => {}
 	}
 }
@@ -1111,7 +1191,7 @@ pub(super) async fn received<D: Device>(
 			{
 				return false;
 			}
-			woken(device);
+			woken(relay);
 			true
 		}
 		(KeySlot::Setup | KeySlot::Committed, _) => false,
@@ -1133,18 +1213,18 @@ async fn resynced<D: Device>(
 	true
 }
 
-fn woken<D: Device>(device: &D) {
+fn woken<D: Device>(relay: &Relay<D>) {
+	let device = &relay.device;
 	if device.pause().is_none() {
 		device.save_pause(Some(Pause { noticed: false }));
 	}
-	let spread =
-		i64::try_from(device.spread_seconds(WAKE_SPREAD_SECONDS)).unwrap_or(0);
-	device.submit_refresh(
-		device
-			.now_seconds()
-			.saturating_add(WAKE_DELAY_SECONDS)
-			.saturating_add(spread),
-	);
+	relay.ledger.begin_reenroll().ok();
+	let plan = ReenrollPlan::new(|| device.random_fraction());
+	let due = device
+		.now_seconds()
+		.saturating_add(plan.first_try_delay_ms() / 1_000);
+	device.home().set_run_due(Some(due));
+	device.submit_refresh(due);
 }
 
 pub(super) async fn device_token_arrived<D: Device>(device: &D, token: &str) {
@@ -1275,7 +1355,12 @@ fn schedule_refresh<D: Device>(relay: &Relay<D>) {
 	let ledger = relay.ledger;
 	let now = device.now_seconds();
 	let soon = now.saturating_add(CHECK_SPACING_SECONDS);
+	let run_due = ledger
+		.active_reenroll()
+		.and(device.home().run_due())
+		.map(|due| due.max(now));
 	let due = [
+		run_due,
 		ledger.stop_retry_due(),
 		ledger.orphans_pending().then_some(now),
 		(!ledger.orphaned_records().is_empty()).then_some(soon),

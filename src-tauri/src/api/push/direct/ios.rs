@@ -145,8 +145,9 @@ impl Device for IosDevice {
 		i64::try_from(elapsed.as_millis()).unwrap_or(i64::MAX)
 	}
 
-	fn spread_seconds(&self, bound: u64) -> u64 {
-		getrandom::u64().unwrap_or(0) % bound.max(1)
+	fn random_fraction(&self) -> f64 {
+		getrandom::u64()
+			.map_or(0.5, |bits| (bits >> 11) as f64 / (1u64 << 53) as f64)
 	}
 
 	fn wait(&self, duration: Duration) -> impl Future<Output = ()> + Send {

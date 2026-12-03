@@ -452,8 +452,8 @@ impl Device for FakeDevice {
 		i64::try_from(self.0.started.elapsed().as_millis()).unwrap_or(i64::MAX)
 	}
 
-	fn spread_seconds(&self, bound: u64) -> u64 {
-		bound / 2
+	fn random_fraction(&self) -> f64 {
+		0.5
 	}
 
 	fn wait(&self, duration: Duration) -> impl Future<Output = ()> + Send {

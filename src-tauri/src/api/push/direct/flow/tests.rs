@@ -348,6 +348,8 @@ async fn a_wake_signed_by_the_pinned_key_pauses_and_asks_for_a_later_check() {
 	assert!(received(&device, Some(&wake)).await);
 	assert!(device.pause().is_some());
 	assert!(device.submitted().contains(&(NOW + 60 + 120)));
+	let run = reach_ledger(&device).reenroll_run().unwrap();
+	assert_eq!((run.since, run.tries), (NOW, 0));
 	assert!(!received(&device, Some(&wake)).await);
 }
 
@@ -755,4 +757,68 @@ async fn a_setup_a_crashed_process_left_behind_is_abandoned_and_its_record_unenr
 		.iter()
 		.any(|record| record.p256dh == keys.p256dh()
 			&& record.credential == Credential::Auth(keys.auth())));
+}
+
+#[tokio::test(start_paused = true)]
+async fn a_failed_reenrollment_tries_again_by_the_plan_and_a_success_ends_the_run(
+) {
+	let _lane = alone_in_the_grindr_lane().await;
+	let device = paired().await;
+	device.script().enroll_down.store(true, Ordering::SeqCst);
+	locked(&device.script().lookups)
+		.push_back(answered(Err(ServerError::Gone), Some(other_boot())));
+
+	refreshed(&device).await;
+
+	let run = reach_ledger(&device).reenroll_run().unwrap();
+	assert_eq!(run.tries, 1);
+	let now = device.now_seconds();
+	assert!(device.submitted().contains(&(now + 60)));
+
+	device.script().enroll_down.store(false, Ordering::SeqCst);
+	device.0.now.fetch_add(120, Ordering::SeqCst);
+	let next = other_boot();
+	locked(&device.script().lookups)
+		.push_back(answered(Err(ServerError::Gone), Some(next.clone())));
+	refreshed(&device).await;
+
+	assert!(pinned(&device) == Some(next.relay_key));
+	assert_eq!(reach_ledger(&device).reenroll_run(), None);
+}
+
+#[tokio::test(start_paused = true)]
+async fn a_run_past_its_window_asks_for_no_more_tries() {
+	let _lane = alone_in_the_grindr_lane().await;
+	let device = paired().await;
+	let ledger = reach_ledger(&device);
+	ledger.begin_reenroll().unwrap();
+	device.0.now.fetch_add(
+		relay_protocol::REENROLL_WINDOW_SECONDS - 30,
+		Ordering::SeqCst,
+	);
+	device.script().enroll_down.store(true, Ordering::SeqCst);
+	locked(&device.script().lookups)
+		.push_back(answered(Err(ServerError::Gone), Some(other_boot())));
+
+	refreshed(&device).await;
+
+	assert_eq!(ledger.reenroll_run(), None);
+}
+
+#[tokio::test(start_paused = true)]
+async fn a_paused_server_spaces_the_next_refresh_of_a_run_by_the_plan() {
+	let _lane = alone_in_the_grindr_lane().await;
+	let device = paired().await;
+	let ledger = reach_ledger(&device);
+	ledger.begin_reenroll().unwrap();
+	locked(&device.script().lookups)
+		.push_back(answered(Err(ServerError::Paused), None));
+
+	refreshed(&device).await;
+
+	assert!(ledger.paused());
+	let run = ledger.reenroll_run().unwrap();
+	assert_eq!(run.tries, 1);
+	let now = device.now_seconds();
+	assert_eq!(device.submitted().last(), Some(&(now + 60)));
 }
