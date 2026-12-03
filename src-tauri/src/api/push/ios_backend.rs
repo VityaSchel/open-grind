@@ -279,16 +279,32 @@ pub async fn notify(
 pub async fn take_deeplink(
 	app: &AppHandle,
 ) -> Result<Option<String>, PushError> {
-	unsupported::take_deeplink(app).await
+	match this_build() {
+		Some(IosDelivery::Direct) => Ok(direct::take_deeplink()),
+		Some(IosDelivery::Helper) | None => {
+			unsupported::take_deeplink(app).await
+		}
+	}
 }
 
 pub async fn deeplink_pending(app: &AppHandle) -> Result<bool, PushError> {
-	unsupported::deeplink_pending(app).await
+	match this_build() {
+		Some(IosDelivery::Direct) => Ok(direct::deeplink_pending()),
+		Some(IosDelivery::Helper) | None => {
+			unsupported::deeplink_pending(app).await
+		}
+	}
 }
 
 pub fn watch(
 	app: &AppHandle,
 	on_event: Channel<PushSignal>,
 ) -> Result<(), PushError> {
-	unsupported::watch(app, on_event)
+	match this_build() {
+		Some(IosDelivery::Direct) => {
+			direct::watch(on_event);
+			Ok(())
+		}
+		Some(IosDelivery::Helper) | None => unsupported::watch(app, on_event),
+	}
 }

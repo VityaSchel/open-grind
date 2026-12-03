@@ -18,13 +18,15 @@ use objc2_ui_kit::{
 use objc2_user_notifications::{
 	UNAuthorizationOptions, UNAuthorizationStatus,
 	UNMutableNotificationContent, UNNotification,
-	UNNotificationInterruptionLevel, UNNotificationRequest,
-	UNNotificationSettings, UNUserNotificationCenter,
+	UNNotificationInterruptionLevel, UNNotificationPresentationOptions,
+	UNNotificationRequest, UNNotificationResponse, UNNotificationSettings,
+	UNUserNotificationCenter,
 };
 use push_client::PushClient;
 use push_store::{Keychain, Suite};
 use relay_protocol::{CheckTrigger, KillSwitch, Ledger};
 use tao::platform::ios::{set_remote_notification_handler, RemoteNotification};
+use tauri::ipc::Channel;
 use tauri::{AppHandle, Manager};
 use tokio::sync::oneshot;
 
@@ -32,12 +34,13 @@ use super::flow::{
 	self, Choices, Device, DirectKillSwitch, DirectShutdown, DirectStore, Home,
 	Pause,
 };
+use super::taps::{deeplink, Tapped};
 use crate::api::push::helper::ios::refresh;
 use crate::api::push::helper::ios::{SharedGrindr, TauriSpawner};
 use crate::api::push::helper::tokens::GrindrRegistry;
 use crate::api::push::{
 	FastSource, NotificationPermission, NotificationPermissionState,
-	PushCategory, PushError, PushMode, RelayStatus,
+	PushCategory, PushError, PushMode, PushSignal, RelayStatus,
 };
 use crate::background_task::{background_hold, BackgroundHold};
 use crate::native_strings::NativeText;
@@ -65,6 +68,8 @@ static HOME: Home<IosDevice> = Home::new();
 static APP: OnceLock<AppHandle> = OnceLock::new();
 static DEVICE_TOKEN_WAITERS: Mutex<Vec<oneshot::Sender<Option<String>>>> =
 	Mutex::new(Vec::new());
+static DEEPLINK: Mutex<Option<String>> = Mutex::new(None);
+static WATCHER: Mutex<Option<Channel<PushSignal>>> = Mutex::new(None);
 
 thread_local! {
 	static FOREGROUND: OnceCell<Observer> = const { OnceCell::new() };
@@ -412,6 +417,11 @@ fn record_of(user_info: &AnyObject) -> Option<String> {
 	Some(value?.downcast::<NSString>().ok()?.to_string())
 }
 
+fn record_in(user_info: &NSDictionary) -> Option<String> {
+	let value = user_info.objectForKey(&NSString::from_str(RECORD_KEY))?;
+	Some(value.downcast::<NSString>().ok()?.to_string())
+}
+
 fn tidy_housekeeping() {
 	let completion =
 		RcBlock::new(|delivered: NonNull<NSArray<UNNotification>>| {
@@ -436,6 +446,54 @@ fn tidy_housekeeping() {
 		});
 	UNUserNotificationCenter::currentNotificationCenter()
 		.getDeliveredNotificationsWithCompletionHandler(&completion);
+}
+
+pub fn presentation(
+	notification: &UNNotification,
+) -> UNNotificationPresentationOptions {
+	let thread = notification
+		.request()
+		.content()
+		.threadIdentifier()
+		.to_string();
+	if thread == HOUSEKEEPING_THREAD {
+		tidy_housekeeping();
+	}
+	if let Some(device) = device() {
+		let record = record_in(&notification.request().content().userInfo());
+		tauri::async_runtime::spawn(async move {
+			flow::received(&device, record.as_deref()).await;
+		});
+	}
+	UNNotificationPresentationOptions::empty()
+}
+
+pub fn tapped(response: &UNNotificationResponse) {
+	let thread = response
+		.notification()
+		.request()
+		.content()
+		.threadIdentifier()
+		.to_string();
+	let Some(device) = device() else {
+		return;
+	};
+	let signed_in = device.signed_in_profile();
+	let Some(link) = deeplink(Tapped {
+		thread: &thread,
+		signed_in_profile: signed_in.as_deref(),
+	}) else {
+		return;
+	};
+	*locked(&DEEPLINK) = Some(link);
+	if let Some(watcher) = locked(&WATCHER).as_ref() {
+		watcher
+			.send(PushSignal {
+				deeplink_pending: true,
+				token_changed: false,
+			})
+			.ok();
+	}
 }
 
 pub async fn refreshed() -> Option<bool> {
@@ -548,6 +606,18 @@ pub fn set_category(
 	enabled: bool,
 ) -> Result<(), PushError> {
 	flow::set_category(&of(app), category, enabled)
+}
+
+pub fn take_deeplink() -> Option<String> {
+	locked(&DEEPLINK).take()
+}
+
+pub fn deeplink_pending() -> bool {
+	locked(&DEEPLINK).is_some()
+}
+
+pub fn watch(on_event: Channel<PushSignal>) {
+	*locked(&WATCHER) = Some(on_event);
 }
 
 fn permission_of(status: UNAuthorizationStatus) -> NotificationPermission {
