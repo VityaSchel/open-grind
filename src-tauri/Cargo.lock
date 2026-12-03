@@ -2298,9 +2298,9 @@ dependencies = [
 
 [[package]]
 name = "grindr"
-version = "0.35.0+26.25.0.197500"
+version = "0.36.0+26.26.0.198829"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "95065624a3d45904f3a20a55d5153b8dad73a42a8fdc9ce94644c32636ba3284"
+checksum = "051814a84cabf10a0cc65a5378aedca084f54b2a92b85faaf0ecc82f841e7ded"
 dependencies = [
  "base64 0.22.1",
  "bytes",
