@@ -1618,3 +1618,53 @@ fn nothing_is_missing_once_nothing_is_paired() {
 	first.cancel();
 	assert_eq!(first, HelperLedger::new());
 }
+
+#[test]
+fn a_server_without_the_stable_label_pauses_the_relay_and_a_passing_lookup_resumes_it(
+) {
+	let relay = TestRelay::new();
+	let (mut ledger, _) = paired_ledger(&relay, HelperServer::Official);
+
+	let effects = later(&mut ledger, &relay, LookupAnswer::Paused);
+
+	assert!(effects.is_empty());
+	assert!(relay.ledger.paused());
+	assert!(relay.ledger.paired());
+	assert_eq!(ledger.view(), HelperView::Paired);
+	assert_eq!(
+		ledger.lookup_due(&relay.ledger, NOW + 2 * LOOKUP_INTERVAL_SECONDS - 1),
+		None
+	);
+
+	ledger
+		.after_lookup(
+			LookupAnswer::Ready(FCM_TOKEN.to_owned()),
+			&relay.kill_switch(),
+			PROFILE,
+			NOW + 2 * LOOKUP_INTERVAL_SECONDS,
+		)
+		.unwrap();
+
+	assert!(!relay.ledger.paused());
+	assert_eq!(ledger.view(), HelperView::Paired);
+}
+
+#[test]
+fn a_lookup_that_fails_without_passing_the_check_keeps_a_pause() {
+	let relay = TestRelay::new();
+	let (mut ledger, _) = paired_ledger(&relay, HelperServer::Official);
+	later(&mut ledger, &relay, LookupAnswer::Paused);
+
+	ledger
+		.after_lookup(
+			LookupAnswer::Transient {
+				retry_after_seconds: None,
+			},
+			&relay.kill_switch(),
+			PROFILE,
+			NOW + 2 * LOOKUP_INTERVAL_SECONDS,
+		)
+		.unwrap();
+
+	assert!(relay.ledger.paused());
+}
