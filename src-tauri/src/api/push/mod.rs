@@ -5,10 +5,14 @@ mod announcement;
 pub mod delivery;
 #[cfg(desktop)]
 mod desktop;
+#[cfg(any(target_os = "ios", test))]
+pub(crate) mod direct;
 mod error;
 pub mod helper;
 #[cfg(target_os = "ios")]
 pub mod ios;
+#[cfg(target_os = "ios")]
+mod ios_backend;
 #[cfg(test)]
 mod pins;
 #[cfg(target_os = "ios")]
@@ -22,16 +26,38 @@ pub use backend::plugin;
 use desktop as backend;
 pub use error::PushError;
 #[cfg(target_os = "ios")]
-use unsupported as backend;
+use ios_backend as backend;
 
 use std::time::Duration;
 
 use serde::{Deserialize, Serialize};
-use tauri::AppHandle;
+use tauri::{AppHandle, Runtime};
 
 use crate::error::AppError;
 use crate::push_server::{links, PushServerLinks, PUSH_SERVER};
 use crate::state::AppState;
+
+pub async fn release_account<R: Runtime>(
+	app: &tauri::AppHandle<R>,
+	ended: Option<&str>,
+	deadline: tokio::time::Instant,
+) -> helper::AccountRelease {
+	#[cfg(target_os = "ios")]
+	if let Some(app) = (app as &dyn std::any::Any).downcast_ref::<AppHandle>() {
+		direct::release_account(app, ended, deadline).await;
+	}
+	helper::release_account(app, ended, deadline).await
+}
+
+#[cfg(test)]
+static GRINDR_LANE_USERS: tokio::sync::Mutex<()> =
+	tokio::sync::Mutex::const_new(());
+
+#[cfg(test)]
+pub(crate) async fn alone_in_the_grindr_lane(
+) -> tokio::sync::MutexGuard<'static, ()> {
+	GRINDR_LANE_USERS.lock().await
+}
 
 const MINT_ATTEMPTS: usize = 3;
 const MINT_RETRY: Duration = Duration::from_secs(2);

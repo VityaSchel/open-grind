@@ -1394,6 +1394,7 @@ export interface Messages {
 	"updates.push.errors.relayStoppedUnverified": undefined;
 	"updates.push.errors.relayUpdateAction": undefined;
 	"updates.push.errors.switchToSlowModeFailed": undefined;
+	"updates.push.paused": undefined;
 	"updates.settings.automaticChecks.addonsTitle": undefined;
 	"updates.settings.automaticChecks.description.addonsOnly": undefined;
 	"updates.settings.automaticChecks.description.addonsOnlyWithReason": { reason: string };

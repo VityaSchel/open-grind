@@ -9,11 +9,13 @@ use tokio::sync::oneshot;
 const REGISTER_PATH: &str = "/v3/gcm-push-tokens";
 const UNREGISTER_PATH: &str = "/v3/push-tokens/";
 
-pub(super) trait Spawner: Clone + Send + Sync + 'static {
+pub(in crate::api::push) trait Spawner:
+	Clone + Send + Sync + 'static
+{
 	fn spawn(&self, task: impl Future<Output = ()> + Send + 'static);
 }
 
-pub(super) fn detached<T: Send + 'static>(
+pub(in crate::api::push) fn detached<T: Send + 'static>(
 	spawner: &impl Spawner,
 	task: impl Future<Output = T> + Send + 'static,
 ) -> oneshot::Receiver<T> {
@@ -24,7 +26,7 @@ pub(super) fn detached<T: Send + 'static>(
 	receiver
 }
 
-pub(super) async fn within<T>(
+pub(in crate::api::push) async fn within<T>(
 	limit: Duration,
 	answer: oneshot::Receiver<T>,
 ) -> Option<T> {
@@ -32,14 +34,16 @@ pub(super) async fn within<T>(
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub(super) enum Account {
+pub(in crate::api::push) enum Account {
 	Paired,
 	Changed,
 	SignedOut,
 	Unknown,
 }
 
-pub(super) trait GrindrCalls: Clone + Send + Sync + 'static {
+pub(in crate::api::push) trait GrindrCalls:
+	Clone + Send + Sync + 'static
+{
 	fn account(&self, profile_id: &str) -> Account;
 
 	fn send(
@@ -51,21 +55,21 @@ pub(super) trait GrindrCalls: Clone + Send + Sync + 'static {
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub(super) enum TokenCall {
+pub(in crate::api::push) enum TokenCall {
 	Register,
 	Unregister,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
-pub(super) struct TokenRequest {
-	pub(super) method: Method,
-	pub(super) path: String,
-	pub(super) body: Option<Registration>,
+pub(in crate::api::push) struct TokenRequest {
+	pub(in crate::api::push) method: Method,
+	pub(in crate::api::push) path: String,
+	pub(in crate::api::push) body: Option<Registration>,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize)]
 #[serde(rename_all = "camelCase")]
-pub(super) struct Registration {
+pub(in crate::api::push) struct Registration {
 	vendor_provided_identifier: String,
 	token: String,
 }
@@ -84,7 +88,10 @@ impl Registration {
 }
 
 impl TokenCall {
-	pub(super) fn request(self, token: &str) -> Option<TokenRequest> {
+	pub(in crate::api::push) fn request(
+		self,
+		token: &str,
+	) -> Option<TokenRequest> {
 		match self {
 			TokenCall::Register => {
 				Registration::of(token).map(|registration| TokenRequest {
@@ -101,7 +108,7 @@ impl TokenCall {
 		}
 	}
 
-	pub(super) fn answer(self, status: u16) -> RelayAnswer {
+	pub(in crate::api::push) fn answer(self, status: u16) -> RelayAnswer {
 		let succeeded = (200..300).contains(&status);
 		let accepted = match self {
 			TokenCall::Register => succeeded,
@@ -137,13 +144,13 @@ fn unregister_path(token: &str) -> String {
 	format!("{UNREGISTER_PATH}{encoded}")
 }
 
-pub(super) struct Answering<C, P> {
-	pub(super) calls: C,
-	pub(super) spawner: P,
+pub(in crate::api::push) struct Answering<C, P> {
+	pub(in crate::api::push) calls: C,
+	pub(in crate::api::push) spawner: P,
 }
 
 impl<C: GrindrCalls, P: Spawner> Answering<C, P> {
-	pub(super) async fn answered(
+	pub(in crate::api::push) async fn answered(
 		self,
 		call: TokenCall,
 		token: String,
@@ -209,9 +216,9 @@ async fn registered<C: GrindrCalls>(
 	}
 }
 
-pub(super) struct GrindrRegistry<C, P> {
-	pub(super) calls: C,
-	pub(super) spawner: P,
+pub(in crate::api::push) struct GrindrRegistry<C, P> {
+	pub(in crate::api::push) calls: C,
+	pub(in crate::api::push) spawner: P,
 }
 
 impl<C: GrindrCalls, P: Spawner> GrindrRegistry<C, P> {

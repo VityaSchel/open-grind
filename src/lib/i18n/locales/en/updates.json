@@ -231,7 +231,8 @@
 			"relayStoppedOutdated": "Update Open Grind to keep Fast Mode notifications.",
 			"relayStoppedAction": "Set up",
 			"relayUpdateAction": "Update"
-		}
+		},
+		"paused": "Notifications are paused until you open Open Grind."
 	},
 	"transfers": {
 		"channel": "Transfers"

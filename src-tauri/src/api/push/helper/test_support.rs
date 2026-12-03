@@ -85,13 +85,7 @@ const READY_PAIRING: &str = concat!(
 	r#""sent":1,"server":"official"},"status":"ready"},"v":1}"#,
 );
 
-static GRINDR_LANE_USERS: tokio::sync::Mutex<()> =
-	tokio::sync::Mutex::const_new(());
-
-pub(super) async fn alone_in_the_grindr_lane(
-) -> tokio::sync::MutexGuard<'static, ()> {
-	GRINDR_LANE_USERS.lock().await
-}
+pub(super) use crate::api::push::alone_in_the_grindr_lane;
 
 fn locked<T>(mutex: &Mutex<T>) -> MutexGuard<'_, T> {
 	mutex.lock().unwrap_or_else(PoisonError::into_inner)

@@ -43,7 +43,7 @@ use crate::state::{self, AppState};
 use crate::storage;
 use crate::uikit::{observe, on_main_thread, Observer};
 
-mod refresh;
+pub(in crate::api::push) mod refresh;
 
 pub use refresh::register as register_refresh;
 
@@ -66,7 +66,7 @@ struct IosDevice {
 }
 
 #[derive(Clone, Copy)]
-struct TauriSpawner;
+pub(in crate::api::push) struct TauriSpawner;
 
 impl Spawner for TauriSpawner {
 	fn spawn(&self, task: impl Future<Output = ()> + Send + 'static) {
@@ -103,7 +103,7 @@ impl Vault for AppKeychain {
 }
 
 #[derive(Clone, Copy)]
-struct SharedGrindr;
+pub(in crate::api::push) struct SharedGrindr;
 
 impl GrindrCalls for SharedGrindr {
 	fn account(&self, profile_id: &str) -> Account {
@@ -424,7 +424,7 @@ pub async fn turn_off(app: &AppHandle) -> Result<HelperState, AppError> {
 	flow::turn_off(&IosDevice { app: app.clone() }).await
 }
 
-async fn refreshed() -> Option<bool> {
+pub(in crate::api::push) async fn refreshed() -> Option<bool> {
 	let app = APP.get()?.clone();
 	Some(flow::refreshed(&IosDevice { app }).await)
 }

@@ -9,6 +9,8 @@ use objc2_user_notifications::{
 	UNUserNotificationCenter, UNUserNotificationCenterDelegate,
 };
 
+use super::delivery::{self, IosDelivery};
+use super::{direct, helper};
 use crate::background_task::while_held;
 
 define_class!(
@@ -63,4 +65,13 @@ pub fn install() {
 		DELEGATE.get_or_init(|| unsafe { msg_send![Delegate::alloc(), init] });
 	UNUserNotificationCenter::currentNotificationCenter()
 		.setDelegate(Some(ProtocolObject::from_ref(&**delegate)));
+}
+
+pub async fn refreshed() -> bool {
+	let refreshed = match delivery::this_build() {
+		Some(IosDelivery::Direct) => direct::refreshed().await,
+		Some(IosDelivery::Helper) => helper::ios::refreshed().await,
+		None => Some(true),
+	};
+	refreshed.unwrap_or(false)
 }

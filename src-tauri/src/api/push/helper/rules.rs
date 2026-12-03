@@ -199,7 +199,10 @@ mod tests {
 				plist_strings(plist, "BGTaskSchedulerPermittedIdentifiers"),
 				[REFRESH_TASK]
 			);
-			assert_eq!(plist_strings(plist, "UIBackgroundModes"), ["fetch"]);
+			assert_eq!(
+				plist_strings(plist, "UIBackgroundModes"),
+				["fetch", "remote-notification"]
+			);
 		}
 	}
 

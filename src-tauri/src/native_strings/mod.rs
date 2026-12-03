@@ -38,6 +38,8 @@ pub enum NativeText {
 	LocationQuit,
 	GoogleSignInTitle,
 	FacebookSignInTitle,
+	#[cfg_attr(not(target_os = "ios"), allow(dead_code))]
+	PushPaused,
 }
 
 impl NativeText {
@@ -56,6 +58,7 @@ impl NativeText {
 			Self::LocationQuit => "location_quit",
 			Self::GoogleSignInTitle => "google_sign_in_title",
 			Self::FacebookSignInTitle => "facebook_sign_in_title",
+			Self::PushPaused => "push_paused",
 		}
 	}
 }
@@ -156,7 +159,7 @@ mod tests {
 
 	use super::*;
 
-	const ALL: [NativeText; 13] = [
+	const ALL: [NativeText; 14] = [
 		NativeText::WebViewWarningTitle,
 		NativeText::WebView2Description,
 		NativeText::WebView2Update,
@@ -170,6 +173,7 @@ mod tests {
 		NativeText::LocationQuit,
 		NativeText::GoogleSignInTitle,
 		NativeText::FacebookSignInTitle,
+		NativeText::PushPaused,
 	];
 
 	const MANIFEST: &str =

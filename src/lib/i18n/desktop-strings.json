@@ -11,5 +11,6 @@
 	"location_description": "updates.location.description",
 	"location_quit": "updates.location.quit",
 	"google_sign_in_title": "auth.signIn.google.title",
-	"facebook_sign_in_title": "auth.signIn.facebook.title"
+	"facebook_sign_in_title": "auth.signIn.facebook.title",
+	"push_paused": "updates.push.paused"
 }

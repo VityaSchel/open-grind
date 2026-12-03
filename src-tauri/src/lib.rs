@@ -628,6 +628,8 @@ pub fn run() {
             api::ws::spawn_ws_task(app.handle().clone());
             #[cfg(target_os = "ios")]
             api::push::helper::install(app.handle());
+            #[cfg(target_os = "ios")]
+            api::push::direct::install(app.handle());
 
             Ok(())
         })

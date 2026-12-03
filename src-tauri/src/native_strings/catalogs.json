@@ -177,6 +177,7 @@
 			"predecessor_description": "An older version of Open Grind is still open. Quit it, then open Open Grind again.",
 			"predecessor_quit": "Quit",
 			"predecessor_title": "Quit the older Open Grind",
+			"push_paused": "Notifications are paused until you open Open Grind.",
 			"webkitgtk_description": "Open Grind needs WebKitGTK {{minimumVersion}} or newer to display correctly (found {{version}}).",
 			"webkitgtk_update": "Update webkit2gtk / your distribution, then restart the app.",
 			"webview2_description": "Open Grind needs Microsoft Edge WebView2 {{minimumVersion}} or newer to display correctly (found {{version}}).",

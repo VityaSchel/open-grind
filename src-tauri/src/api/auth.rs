@@ -275,7 +275,7 @@ async fn release_and_forget<R: tauri::Runtime>(
 		.and_then(|account| account.profile_id)
 		.map(|profile_id| profile_id.to_string());
 	forgotten_once_released(
-		super::push::helper::release_account(app, ended.as_deref(), deadline),
+		super::push::release_account(app, ended.as_deref(), deadline),
 		forget_session(app, client, media),
 	)
 	.await

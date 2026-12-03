@@ -25,6 +25,8 @@ pub use os_settings::native_strings;
 pub use os_settings::native_strings_before_launch;
 #[cfg(desktop)]
 pub use os_settings::refresh_on_focus;
+#[cfg(target_os = "ios")]
+pub use os_settings::shown;
 #[cfg(any(desktop, target_os = "ios"))]
 use os_settings::{AppLanguages, LastRead, ShownLanguage};
 
