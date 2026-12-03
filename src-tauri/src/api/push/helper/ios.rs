@@ -7,9 +7,7 @@ use std::time::{Instant, SystemTime, UNIX_EPOCH};
 use block2::RcBlock;
 use objc2::runtime::{AnyObject, Bool};
 use objc2::MainThreadMarker;
-use objc2_foundation::{
-	NSBundle, NSDictionary, NSString, NSUserDefaults, NSURL,
-};
+use objc2_foundation::{NSDictionary, NSString, NSUserDefaults, NSURL};
 use objc2_ui_kit::{
 	UIApplication, UIApplicationState,
 	UIApplicationWillEnterForegroundNotification,
@@ -29,7 +27,7 @@ use super::relay::{
 	Device, HelperKillSwitch, HelperShutdown, Home, LoadFailure, Notice,
 	Releasing,
 };
-use super::rules::{is_helper_answer, is_self_signed, opening, Attempt};
+use super::rules::{is_helper_answer, opening, Attempt};
 use super::tokens::{
 	Account, GrindrCalls, GrindrRegistry, Spawner, TokenRequest,
 };
@@ -37,6 +35,7 @@ use super::{
 	HelperState, HelperStatePayload, DAMAGED_EVENT, MISSING_EVENT,
 	OUTDATED_EVENT, STATE_EVENT, STOPPED_EVENT,
 };
+use crate::api::push::delivery::{self, IosDelivery};
 use crate::background_task::{background_hold, BackgroundHold};
 use crate::error::AppError;
 use crate::push_server::PUSH_SERVER;
@@ -44,7 +43,7 @@ use crate::state::{self, AppState};
 use crate::storage;
 use crate::uikit::{observe, on_main_thread, Observer};
 
-mod refresh;
+pub(in crate::api::push) mod refresh;
 
 pub use refresh::register as register_refresh;
 
@@ -67,7 +66,7 @@ struct IosDevice {
 }
 
 #[derive(Clone, Copy)]
-struct TauriSpawner;
+pub(in crate::api::push) struct TauriSpawner;
 
 impl Spawner for TauriSpawner {
 	fn spawn(&self, task: impl Future<Output = ()> + Send + 'static) {
@@ -104,7 +103,7 @@ impl Vault for AppKeychain {
 }
 
 #[derive(Clone, Copy)]
-struct SharedGrindr;
+pub(in crate::api::push) struct SharedGrindr;
 
 impl GrindrCalls for SharedGrindr {
 	fn account(&self, profile_id: &str) -> Account {
@@ -166,7 +165,7 @@ impl Device for IosDevice {
 	}
 
 	fn applicable(&self) -> bool {
-		!cfg!(demo) && is_self_signed(bundle_identifier().as_deref())
+		delivery::this_build() == Some(IosDelivery::Helper)
 	}
 
 	fn open_store(&self) -> Option<Self::Store> {
@@ -425,15 +424,9 @@ pub async fn turn_off(app: &AppHandle) -> Result<HelperState, AppError> {
 	flow::turn_off(&IosDevice { app: app.clone() }).await
 }
 
-async fn refreshed() -> Option<bool> {
+pub(in crate::api::push) async fn refreshed() -> Option<bool> {
 	let app = APP.get()?.clone();
 	Some(flow::refreshed(&IosDevice { app }).await)
-}
-
-fn bundle_identifier() -> Option<String> {
-	NSBundle::mainBundle()
-		.bundleIdentifier()
-		.map(|identifier| identifier.to_string())
 }
 
 fn entry_name(profile_id: &str) -> String {

@@ -5,8 +5,9 @@ use std::pin::pin;
 use std::task::{Context, Poll, Waker};
 
 use push_client::{
-	Confirm, Confirmation, Credential, Destination, PushError, Record,
-	Registration, ServerKeys, Subscription, Transient, Update, VapidKey,
+	Answered, Confirm, Confirmation, Credential, Destination, PushError,
+	Record, Registration, ServerKeys, Subscription, Transient, Update,
+	VapidKey,
 };
 use relay_protocol::fixtures::REFERENCE_PUBLIC;
 use relay_protocol::{
@@ -190,6 +191,17 @@ impl PushServer for Server {
 		ready(Err(PushError::Transient(Transient::Network)))
 	}
 
+	fn lookup_answered(
+		&self,
+		_record: &Record,
+	) -> impl Future<Output = Answered<Registration>> + Send {
+		self.called("lookup");
+		ready(Answered {
+			outcome: Err(PushError::Transient(Transient::Network)),
+			keys: Some(server_keys()),
+		})
+	}
+
 	fn update(
 		&self,
 		_update: Update<'_>,
@@ -226,7 +238,7 @@ fn paired_ledger() -> Ledger<MemoryStore> {
 
 type Call = fn(&GatedServer<'_, Server, MemoryStore, Phone>) -> Option<Gated>;
 
-fn calls() -> [(&'static str, Call); 7] {
+fn calls() -> [(&'static str, Call); 8] {
 	[
 		("keys", |gated| ready_now(gated.keys()).err()),
 		("check", |gated| {
@@ -258,6 +270,15 @@ fn calls() -> [(&'static str, Call); 7] {
 				p256dh: P256DH.to_owned(),
 				credential: Credential::AppKey(
 					"q83vEjRWeJCrze8SNFZ4kA".to_owned(),
+				),
+			}))
+			.err()
+		}),
+		("lookup", |gated| {
+			ready_now(gated.lookup_answered(&Record {
+				p256dh: P256DH.to_owned(),
+				credential: Credential::Auth(
+					"BTBZMqHH6r4Tts7J_aSIgg".to_owned(),
 				),
 			}))
 			.err()
@@ -338,5 +359,26 @@ fn a_failed_call_hands_its_error_back() {
 	assert_eq!(
 		ready_now(gated.lookup(&record)).err(),
 		Some(Gated::Failed(PushError::Transient(Transient::Network)))
+	);
+}
+
+#[test]
+fn a_lookup_answered_names_the_keys_the_server_answered_under() {
+	let ledger = paired_ledger();
+	let open = Phone { stuck: false };
+	let kill_switch = KillSwitch::isolated(&ledger, &open);
+	let server = Server::default();
+	let gated = GatedServer::new(&server, &kill_switch);
+
+	let answered = ready_now(gated.lookup_answered(&Record {
+		p256dh: P256DH.to_owned(),
+		credential: Credential::Auth("BTBZMqHH6r4Tts7J_aSIgg".to_owned()),
+	}))
+	.unwrap();
+
+	assert_eq!(answered.keys, Some(server_keys()));
+	assert_eq!(
+		answered.outcome,
+		Err(PushError::Transient(Transient::Network))
 	);
 }

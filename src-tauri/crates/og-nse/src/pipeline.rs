@@ -1,12 +1,10 @@
-use base64::alphabet;
-use base64::engine::{DecodePaddingMode, GeneralPurpose, GeneralPurposeConfig};
-use base64::Engine;
 use push_store::{
-	GroupStore, KeySlot, Preferences, PushSettings, Unavailable, Vault,
+	Arrival, GroupStore, KeySlot, Opened, Preferences, Proof, PushSettings,
+	Unavailable, Unopened, Vault,
 };
 use relay_protocol::{
-	decide, is_fresh, open_aes128gcm, Decision, Ledger, Notify, PushKind,
-	RelayMessage, SignedEnvelope, Unwritten,
+	decide, is_fresh, Decision, Ledger, Notify, PushKind, RelayMessage,
+	Unwritten,
 };
 
 use crate::words::Words;
@@ -14,18 +12,11 @@ use crate::words::Words;
 const MILLISECONDS_PER_SECOND: i64 = 1000;
 const CHAT_THREAD_PREFIX: &str = "chat:";
 const TAPS_THREAD: &str = "taps";
-const LENIENT: GeneralPurposeConfig = GeneralPurposeConfig::new()
-	.with_decode_padding_mode(DecodePaddingMode::Indifferent);
-const STANDARD: GeneralPurpose =
-	GeneralPurpose::new(&alphabet::STANDARD, LENIENT);
-const URL_SAFE: GeneralPurpose =
-	GeneralPurpose::new(&alphabet::URL_SAFE, LENIENT);
 
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum Outcome {
 	Original,
 	Quiet(Quiet),
-	Proof { code: String },
 	Show(Shown),
 }
 
@@ -41,7 +32,7 @@ pub enum Quiet {
 	Broken,
 	Resync,
 	Stopping,
-	Reenroll,
+	Proof,
 	Disabled,
 	Ignored,
 	Dismissed(Dismissal),
@@ -151,37 +142,20 @@ fn verified<V: Vault, P: Preferences>(
 		now_seconds,
 	}: Verifying<'_, V, P>,
 ) -> Result<Outcome, Unavailable> {
-	let Some(record) = record.and_then(decoded) else {
-		return Ok(Outcome::Quiet(Quiet::NoRecord));
-	};
 	let store = ledger.store();
-	let committed = store.ua_keys(KeySlot::Committed)?;
-	let setup = store.ua_keys(KeySlot::Setup)?;
-	if committed.is_none() && setup.is_none() {
-		return Ok(Outcome::Quiet(Quiet::Unpaired));
-	}
-	let Some((slot, plaintext)) =
-		[(KeySlot::Committed, committed), (KeySlot::Setup, setup)]
-			.into_iter()
-			.find_map(|(slot, keys)| {
-				Some((slot, open_aes128gcm(&record, keys.as_ref()?).ok()?))
-			})
-	else {
-		return Ok(Outcome::Quiet(Quiet::Undecryptable));
+	let opened = store.open_record(Arrival {
+		record,
+		committed_relay_key: ledger.relay_key(),
+	})?;
+	let Opened {
+		slot,
+		p256dh,
+		message,
+		signature_hex,
+	} = match opened {
+		Ok(opened) => opened,
+		Err(unopened) => return Ok(Outcome::Quiet(quiet(unopened))),
 	};
-	let Some(envelope) = SignedEnvelope::split(&plaintext) else {
-		return Ok(Outcome::Quiet(Quiet::Malformed));
-	};
-	let Some(message) = envelope.message() else {
-		return Ok(Outcome::Quiet(Quiet::Malformed));
-	};
-	let relay_key = match slot {
-		KeySlot::Committed => ledger.relay_key(),
-		KeySlot::Setup => store.setup_relay_key(),
-	};
-	if !relay_key.is_some_and(|key| envelope.verify(&key)) {
-		return Ok(Outcome::Quiet(Quiet::Unverified));
-	}
 	if matches!(message, RelayMessage::Forgotten { .. }) {
 		return Ok(Outcome::Quiet(Quiet::Ignored));
 	}
@@ -192,19 +166,24 @@ fn verified<V: Vault, P: Preferences>(
 		return Ok(Outcome::Quiet(Quiet::Stopping));
 	}
 	if ledger
-		.seen_before(&envelope.signature_hex())
+		.seen_before(&signature_hex)
 		.map_err(|Unwritten| Unavailable)?
 	{
 		return Ok(Outcome::Quiet(Quiet::Repeated));
 	}
 	Ok(match message {
-		RelayMessage::Proof { code, .. } => Outcome::Proof { code },
-		RelayMessage::Resync { .. } => Outcome::Quiet(Quiet::Resync),
-		RelayMessage::Reenroll { .. } => {
-			store.set_reenroll_requested(true)?;
-			Outcome::Quiet(Quiet::Reenroll)
+		RelayMessage::Proof { code, .. } if slot == KeySlot::Setup => {
+			store.store_proof(Proof {
+				p256dh: &p256dh,
+				code: &code,
+			})?;
+			Outcome::Quiet(Quiet::Proof)
 		}
-		RelayMessage::Forgotten { .. } => Outcome::Quiet(Quiet::Ignored),
+		RelayMessage::Proof { .. } => Outcome::Quiet(Quiet::Ignored),
+		RelayMessage::Resync { .. } => Outcome::Quiet(Quiet::Resync),
+		RelayMessage::Reenroll { .. } | RelayMessage::Forgotten { .. } => {
+			Outcome::Quiet(Quiet::Ignored)
+		}
 		RelayMessage::Push { .. } if slot == KeySlot::Setup => {
 			Outcome::Quiet(Quiet::Unpaired)
 		}
@@ -233,12 +212,14 @@ fn is_timely(message: &RelayMessage, now_seconds: i64) -> bool {
 	}
 }
 
-fn decoded(record: &str) -> Option<Vec<u8>> {
-	STANDARD
-		.decode(record)
-		.or_else(|_| URL_SAFE.decode(record))
-		.ok()
-		.filter(|record| !record.is_empty())
+fn quiet(unopened: Unopened) -> Quiet {
+	match unopened {
+		Unopened::NoRecord => Quiet::NoRecord,
+		Unopened::Unpaired => Quiet::Unpaired,
+		Unopened::Undecryptable => Quiet::Undecryptable,
+		Unopened::Malformed => Quiet::Malformed,
+		Unopened::Unverified => Quiet::Unverified,
+	}
 }
 
 struct Deciding<'a> {

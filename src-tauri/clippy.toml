@@ -9,6 +9,7 @@ disallowed-methods = [
 	{ path = "push_gate::PushServer::enroll", reason = "call the push server through push_gate::GatedServer" },
 	{ path = "push_gate::PushServer::confirm", reason = "call the push server through push_gate::GatedServer" },
 	{ path = "push_gate::PushServer::lookup", reason = "call the push server through push_gate::GatedServer" },
+	{ path = "push_gate::PushServer::lookup_answered", reason = "call the push server through push_gate::GatedServer" },
 	{ path = "push_gate::PushServer::update", reason = "call the push server through push_gate::GatedServer" },
 	{ path = "push_gate::PushServer::unenroll", reason = "call the push server through push_gate::GatedServer" },
 ]

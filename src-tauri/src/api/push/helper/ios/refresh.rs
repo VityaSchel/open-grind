@@ -8,7 +8,7 @@ use objc2::rc::{Allocated, Retained};
 use objc2::runtime::{AnyClass, AnyObject, Bool};
 use objc2_foundation::{NSDate, NSString};
 
-use super::{refreshed, TauriSpawner};
+use super::TauriSpawner;
 use crate::api::push::helper::finish::{finish_when_done, Finisher};
 use crate::api::push::helper::rules::REFRESH_TASK;
 
@@ -78,11 +78,11 @@ fn run(task: Retained<AnyObject>) {
 	let () =
 		unsafe { msg_send![&*running.0, setExpirationHandler: &*expiration] };
 	finish_when_done(&TauriSpawner, finisher, async {
-		refreshed().await.unwrap_or(false)
+		crate::api::push::ios::refreshed().await
 	});
 }
 
-pub(super) fn submit(due_seconds: i64) {
+pub(in crate::api::push) fn submit(due_seconds: i64) {
 	let (Some(scheduler), Some(request_class)) =
 		(scheduler(), class(c"BGAppRefreshTaskRequest"))
 	else {

@@ -2768,3 +2768,46 @@ async fn effects_without_a_link_open_nothing_and_fail_nothing() {
 	);
 	assert_eq!(open_attempts(&device), 0);
 }
+
+#[tokio::test]
+async fn a_server_without_the_stable_label_pauses_deleting_the_grindr_token_and_a_passing_lookup_resumes(
+) {
+	let _lane = alone_in_the_grindr_lane().await;
+	let device = FakeDevice::new();
+	paired_and_registered(&device);
+	device.0.script.answer_lookup(Err(PushError::Paused));
+
+	foregrounded(&device).await;
+
+	let relay = device.relay();
+	assert!(relay.ledger.paused());
+	assert!(relay.ledger.paired());
+	assert!(!relay.kill_switch.unfinished());
+	assert_eq!(view(&device), HelperView::Paired);
+	assert!(device.notices().is_empty());
+	assert!(device.0.script.unenrolled().is_empty());
+	assert_eq!(
+		sent_paths(&device),
+		["DELETE /v3/push-tokens/fid%3AAPA91bX"]
+	);
+
+	device.0.now.fetch_add(
+		push_helper_link::LOOKUP_INTERVAL_SECONDS,
+		std::sync::atomic::Ordering::SeqCst,
+	);
+	device
+		.0
+		.script
+		.answer_lookup(Ok(Registration::Ready(FCM_TOKEN.to_owned())));
+	foregrounded(&device).await;
+
+	assert!(!relay.ledger.paused());
+	assert!(relay.ledger.registered().contains(FCM_TOKEN));
+	assert_eq!(
+		sent_paths(&device),
+		[
+			"DELETE /v3/push-tokens/fid%3AAPA91bX",
+			"POST /v3/gcm-push-tokens"
+		]
+	);
+}

@@ -26,7 +26,8 @@ const UA_KEY: &str = "ua_key";
 const SETUP_UA_KEY: &str = "setup_ua_key";
 const ORPHANED_RECORDS: &str = "orphaned_records";
 const SETUP_RELAY_KEY: &str = "setup_relay_key";
-const REENROLL: &str = "reenroll";
+const EXPECTED_PROOF: &str = "expected_proof";
+const PROOF: &str = "proof";
 pub(crate) const SECRETS: [&str; 5] =
 	[AUTH, APP_KEY, UA_KEY, SETUP_UA_KEY, ORPHANED_RECORDS];
 const SECRET_LISTS: [&str; 1] = [ORPHANED_RECORDS];
@@ -46,6 +47,17 @@ impl KeySlot {
 			KeySlot::Setup => SETUP_UA_KEY,
 		}
 	}
+}
+
+pub struct Setup<'a> {
+	pub keys: &'a UaKeys,
+	pub relay_key: &'a RelayKey,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct Proof<'a> {
+	pub p256dh: &'a str,
+	pub code: &'a str,
 }
 
 pub struct GroupStore<V, P, F = GroupFile> {
@@ -197,6 +209,24 @@ impl<V: Vault, P: Preferences, F: LedgerFile> GroupStore<V, P, F> {
 		})
 	}
 
+	pub fn promotion(&self) -> Result<Option<Vec<Edit>>, Unavailable> {
+		let Some(setup) = self.secret(SETUP_UA_KEY)? else {
+			return Ok(None);
+		};
+		let mut edits = vec![Edit::PutString {
+			key: UA_KEY.to_owned(),
+			value: setup.to_string(),
+		}];
+		edits.extend(
+			[SETUP_UA_KEY, SETUP_RELAY_KEY, EXPECTED_PROOF, PROOF]
+				.into_iter()
+				.map(|key| Edit::Remove {
+					key: key.to_owned(),
+				}),
+		);
+		Ok(Some(edits))
+	}
+
 	pub fn setup_relay_key(&self) -> Option<RelayKey> {
 		RelayKey::from_hex(&self.string(SETUP_RELAY_KEY)?)
 	}
@@ -244,25 +274,94 @@ impl<V: Vault, P: Preferences, F: LedgerFile> GroupStore<V, P, F> {
 		}
 	}
 
-	pub fn reenroll_requested(&self) -> bool {
-		self.value(REENROLL).is_some()
+	pub fn begin_setup(&self, setup: Setup<'_>) -> Result<(), Unavailable> {
+		let parts = Zeroizing::new(
+			[&setup.keys.private_key()[..], &setup.keys.auth_secret()[..]]
+				.concat(),
+		);
+		let encoded = Zeroizing::new(URL_SAFE_NO_PAD.encode(&*parts));
+		self.transact(vec![
+			Edit::PutString {
+				key: SETUP_UA_KEY.to_owned(),
+				value: encoded.to_string(),
+			},
+			Edit::PutString {
+				key: SETUP_RELAY_KEY.to_owned(),
+				value: setup.relay_key.hex(),
+			},
+			Edit::PutString {
+				key: EXPECTED_PROOF.to_owned(),
+				value: setup.keys.p256dh(),
+			},
+			Edit::Remove {
+				key: PROOF.to_owned(),
+			},
+		])
 	}
 
-	pub fn set_reenroll_requested(
-		&self,
-		requested: bool,
-	) -> Result<(), Unavailable> {
-		let edit = if requested {
-			Edit::PutLong {
-				key: REENROLL.to_owned(),
-				value: 1,
-			}
-		} else {
+	pub fn abandon_setup(&self) -> Result<(), Unavailable> {
+		self.transact(
+			[SETUP_UA_KEY, SETUP_RELAY_KEY, EXPECTED_PROOF, PROOF]
+				.into_iter()
+				.map(|key| Edit::Remove {
+					key: key.to_owned(),
+				})
+				.collect(),
+		)
+	}
+
+	pub fn expect_proof(&self, p256dh: &str) -> Result<(), Unavailable> {
+		self.transact(vec![
+			Edit::PutString {
+				key: EXPECTED_PROOF.to_owned(),
+				value: p256dh.to_owned(),
+			},
 			Edit::Remove {
-				key: REENROLL.to_owned(),
+				key: PROOF.to_owned(),
+			},
+		])
+	}
+
+	pub fn stop_expecting_proof(&self) -> Result<(), Unavailable> {
+		self.transact(vec![
+			Edit::Remove {
+				key: EXPECTED_PROOF.to_owned(),
+			},
+			Edit::Remove {
+				key: PROOF.to_owned(),
+			},
+		])
+	}
+
+	pub fn store_proof(&self, proof: Proof<'_>) -> Result<bool, Unavailable> {
+		self.transaction(|store| {
+			if store.string(EXPECTED_PROOF).as_deref() != Some(proof.p256dh) {
+				return Ok((Vec::new(), false));
 			}
-		};
-		self.transact(vec![edit])
+			let edit = Edit::PutString {
+				key: PROOF.to_owned(),
+				value: proof.code.to_owned(),
+			};
+			Ok((vec![edit], true))
+		})
+	}
+
+	pub fn take_proof(
+		&self,
+		p256dh: &str,
+	) -> Result<Option<String>, Unavailable> {
+		self.transaction(|store| {
+			let code = store.string(PROOF).filter(|_| {
+				store.string(EXPECTED_PROOF).as_deref() == Some(p256dh)
+			});
+			let edits = match code {
+				Some(_) => vec![Edit::Remove {
+					key: PROOF.to_owned(),
+				}],
+				None => Vec::new(),
+			};
+			Ok((edits, code))
+		})
 	}
 
 	pub fn erase(&self) -> Result<(), Unavailable> {

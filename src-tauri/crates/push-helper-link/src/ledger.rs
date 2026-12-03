@@ -33,7 +33,24 @@ pub enum LookupAnswer {
 	CredentialRejected,
 	Verification,
 	Outdated,
+	Paused,
 	Transient { retry_after_seconds: Option<i64> },
+}
+
+impl LookupAnswer {
+	fn passed_the_check(&self) -> bool {
+		match self {
+			LookupAnswer::Ready(_)
+			| LookupAnswer::Registering
+			| LookupAnswer::Rejected
+			| LookupAnswer::Gone
+			| LookupAnswer::CredentialRejected => true,
+			LookupAnswer::Verification
+			| LookupAnswer::Outdated
+			| LookupAnswer::Paused
+			| LookupAnswer::Transient { .. } => false,
+		}
+	}
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -309,7 +326,11 @@ impl HelperLedger {
 			return Ok(effects);
 		};
 		self.next_lookup = now + LOOKUP_INTERVAL_SECONDS;
+		if answer.passed_the_check() {
+			relay.resume()?;
+		}
 		match answer {
+			LookupAnswer::Paused => relay.pause()?,
 			LookupAnswer::Transient {
 				retry_after_seconds,
 			} => {

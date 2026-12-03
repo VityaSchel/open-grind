@@ -1,7 +1,8 @@
 use std::collections::{BTreeMap, BTreeSet};
 
 use super::{
-	Edit, Enrollment, RelayBreak, RelayCommitment, RelayRecord, RelayTarget,
+	Committing, Edit, Enrollment, RelayBreak, RelayCommitment, RelayRecord,
+	RelayTarget,
 };
 use crate::credential::Credential;
 use crate::relay_key::RelayKey;
@@ -1159,4 +1160,50 @@ fn a_paused_pairing_owes_grindr_only_the_deletes_of_its_tokens() {
 
 	bench.ledger.resume().unwrap();
 	assert!(bench.ledger.registration_due());
+}
+
+#[test]
+fn a_commit_writes_the_edits_it_is_handed_in_the_same_write() {
+	let bench = PairingBench::new();
+	let writes = bench.writes();
+
+	bench
+		.ledger
+		.commit_with(Committing {
+			commitment: &delegated_commitment(),
+			also: vec![
+				Edit::PutString {
+					key: "ua_key".to_owned(),
+					value: "promoted".to_owned(),
+				},
+				Edit::Remove {
+					key: "setup_ua_key".to_owned(),
+				},
+			],
+		})
+		.unwrap();
+
+	assert_eq!(bench.writes(), writes + 1);
+	assert_eq!(bench.values().get("ua_key"), Some(&text("promoted")));
+	assert!(!bench.keys().contains("setup_ua_key"));
+	assert!(bench.ledger.paired());
+	assert_eq!(bench.ledger.fcm_token().as_deref(), Some("id:t1"));
+}
+
+#[test]
+fn a_commit_the_store_refuses_writes_none_of_the_edits_it_was_handed() {
+	let bench = PairingBench::new();
+	bench.store().refuse("ua_key");
+
+	let committed = bench.ledger.commit_with(Committing {
+		commitment: &delegated_commitment(),
+		also: vec![Edit::PutString {
+			key: "ua_key".to_owned(),
+			value: "promoted".to_owned(),
+		}],
+	});
+
+	assert!(committed.is_err());
+	assert!(!bench.keys().contains("ua_key"));
+	assert!(!bench.ledger.paired());
 }

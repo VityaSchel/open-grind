@@ -230,8 +230,10 @@
 			"relayStoppedUnverified": "Fast Mode stopped because Open Grind’s server failed its security check.",
 			"relayStoppedOutdated": "Update Open Grind to keep Fast Mode notifications.",
 			"relayStoppedAction": "Set up",
-			"relayUpdateAction": "Update"
-		}
+			"relayUpdateAction": "Update",
+			"apnsRegistrationFailed": "Couldn’t register for notifications. Try again."
+		},
+		"paused": "Notifications are paused until you open Open Grind."
 	},
 	"transfers": {
 		"channel": "Transfers"

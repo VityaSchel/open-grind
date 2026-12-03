@@ -5,7 +5,7 @@ mod finish;
 #[cfg(any(target_os = "ios", test))]
 mod flow;
 #[cfg(target_os = "ios")]
-mod ios;
+pub(super) mod ios;
 #[cfg(any(
 	target_os = "android",
 	target_os = "linux",
@@ -20,7 +20,7 @@ mod rules;
 #[cfg(test)]
 mod test_support;
 #[cfg(any(target_os = "ios", test))]
-mod tokens;
+pub(super) mod tokens;
 
 #[cfg(target_os = "ios")]
 use ios as backend;

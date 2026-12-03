@@ -13,7 +13,7 @@
 	} from "#lib/push/categories.svelte.ts";
 	import {
 		notificationSettings,
-		offersDeliveryModes,
+		offersSlowMode,
 	} from "#lib/push/notification-state.svelte.ts";
 	import type { PushCategoryName } from "#lib/push/types.ts";
 
@@ -25,7 +25,7 @@
 	const saving = new SvelteSet<PushCategoryName>();
 
 	const inSlowMode = $derived(
-		offersDeliveryModes() && notificationSettings.mode === "slow",
+		offersSlowMode() && notificationSettings.mode === "slow",
 	);
 
 	$effect(() => {

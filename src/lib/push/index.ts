@@ -4,6 +4,7 @@ import { asAppError } from "#lib/api/methods.ts";
 import { currentPlatform } from "#lib/platform/os.ts";
 import { FCM_COMPONENT } from "#lib/updates/components.ts";
 import { getInstalledVersion } from "#lib/updates/index.ts";
+import { deliversDirectlyOnIos } from "./ios-delivery.svelte";
 import {
 	type Announcement,
 	type FastSource,
@@ -41,7 +42,7 @@ export function pushAvailableHere(): boolean {
 		case "windows":
 			return true;
 		case "ios":
-			return false;
+			return deliversDirectlyOnIos();
 	}
 }
 
@@ -124,7 +125,7 @@ export function fastModeOptions(): FastSource[] {
 		case "android":
 			return ["addon", "relay"];
 		case "ios":
-			return [];
+			return deliversDirectlyOnIos() ? ["relay"] : [];
 		case "linux":
 		case "macos":
 		case "windows":

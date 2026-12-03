@@ -10,8 +10,9 @@ import type * as Preferences from "#lib/app-data/preferences.svelte.ts";
 import type { DeliveryOption } from "#lib/push/types.ts";
 import NotificationModeSetting from "./NotificationModeSetting.svelte";
 
-const { selectDelivery } = vi.hoisted(() => ({
+const { selectDelivery, deliversDirectlyOnIos } = vi.hoisted(() => ({
 	selectDelivery: vi.fn<(option: DeliveryOption) => Promise<void>>(),
+	deliversDirectlyOnIos: vi.fn(() => false),
 }));
 
 vi.mock("#lib/push/delivery.svelte.ts", () => ({
@@ -20,6 +21,10 @@ vi.mock("#lib/push/delivery.svelte.ts", () => ({
 	dismissRelayConsent: vi.fn(),
 	continueToAddon: vi.fn(),
 	dismissAddonDialog: vi.fn(),
+}));
+vi.mock("#lib/push/ios-delivery.svelte.ts", () => ({
+	deliversDirectlyOnIos,
+	hydrateIosDelivery: vi.fn(),
 }));
 vi.mock("#lib/app-data/preferences.svelte.ts", async (importOriginal) => ({
 	...(await importOriginal<typeof Preferences>()),
@@ -53,6 +58,7 @@ beforeEach(() => {
 		relayConsentOpen: false,
 	});
 	selectDelivery.mockReset();
+	deliversDirectlyOnIos.mockReturnValue(false);
 });
 
 afterEach(() => {
@@ -182,5 +188,35 @@ describe("the delivery option list from the keyboard", () => {
 
 		expect(selectDelivery).not.toHaveBeenCalled();
 		expect(document.activeElement).toBe(relay());
+	});
+});
+
+describe("the delivery options of an iOS build that delivers directly", () => {
+	beforeEach(() => {
+		runningOn("ios");
+		deliversDirectlyOnIos.mockReturnValue(true);
+	});
+
+	it("lists only the push server by its host, without UnifiedPush or Slow Mode", () => {
+		render(NotificationModeSetting);
+
+		const server = option(/^push\.opengrind\.org/);
+		expect(screen.getAllByRole("option")).toEqual([server]);
+		expect(server.textContent).toContain(
+			"Free, secure, private service by Open Grind.",
+		);
+		expect(server.textContent).not.toContain("UnifiedPush");
+	});
+
+	it("asks for consent with the wording that names Apple in the US", async () => {
+		notificationState.relayConsentOpen = true;
+		render(NotificationModeSetting);
+		await tick();
+
+		expect(
+			await screen.findByText(
+				"Open Grind’s server securely processes your Grindr notifications, which can reveal your sexual orientation, and sends them through Apple in the US, where EU data protection may not apply. Turn notifications off anytime to withdraw consent.",
+			),
+		).toBeTruthy();
 	});
 });

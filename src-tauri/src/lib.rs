@@ -314,6 +314,7 @@ pub fn run() {
             api::push::push_set_fast_source,
             api::push::push_play_services,
             api::push::push_server,
+            api::push::push_ios_delivery,
             api::push::push_relay_enable,
             api::push::push_relay_register,
             api::push::push_relay_unregister,
@@ -628,6 +629,8 @@ pub fn run() {
             api::ws::spawn_ws_task(app.handle().clone());
             #[cfg(target_os = "ios")]
             api::push::helper::install(app.handle());
+            #[cfg(target_os = "ios")]
+            api::push::direct::install(app.handle());
 
             Ok(())
         })

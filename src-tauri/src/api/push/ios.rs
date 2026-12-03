@@ -9,6 +9,8 @@ use objc2_user_notifications::{
 	UNUserNotificationCenter, UNUserNotificationCenterDelegate,
 };
 
+use super::delivery::{self, IosDelivery};
+use super::{direct, helper};
 use crate::background_task::while_held;
 
 define_class!(
@@ -23,19 +25,29 @@ define_class!(
 		fn will_present(
 			&self,
 			_center: &UNUserNotificationCenter,
-			_notification: &UNNotification,
+			notification: &UNNotification,
 			completion: &DynBlock<dyn Fn(UNNotificationPresentationOptions)>,
 		) {
-			completion.call((UNNotificationPresentationOptions::empty(),));
+			let presented = match delivery::this_build() {
+				Some(IosDelivery::Direct) => direct::presentation(notification),
+				Some(IosDelivery::Helper) | None => {
+					UNNotificationPresentationOptions::empty()
+				}
+			};
+			completion.call((presented,));
 		}
 
 		#[unsafe(method(userNotificationCenter:didReceiveNotificationResponse:withCompletionHandler:))]
 		fn did_receive(
 			&self,
 			_center: &UNUserNotificationCenter,
-			_response: &UNNotificationResponse,
+			response: &UNNotificationResponse,
 			completion: &DynBlock<dyn Fn()>,
 		) {
+			match delivery::this_build() {
+				Some(IosDelivery::Direct) => direct::tapped(response),
+				Some(IosDelivery::Helper) | None => {}
+			}
 			completion.call(());
 		}
 	}
@@ -63,4 +75,13 @@ pub fn install() {
 		DELEGATE.get_or_init(|| unsafe { msg_send![Delegate::alloc(), init] });
 	UNUserNotificationCenter::currentNotificationCenter()
 		.setDelegate(Some(ProtocolObject::from_ref(&**delegate)));
+}
+
+pub async fn refreshed() -> bool {
+	let refreshed = match delivery::this_build() {
+		Some(IosDelivery::Direct) => direct::refreshed().await,
+		Some(IosDelivery::Helper) => helper::ios::refreshed().await,
+		None => Some(true),
+	};
+	refreshed.unwrap_or(false)
 }

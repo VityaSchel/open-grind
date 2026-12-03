@@ -102,6 +102,11 @@ pub fn set_native(app: &AppHandle, tag: Option<String>) {
 	*app.state::<ShownLanguage>().0.lock().unwrap() = tag;
 }
 
+#[cfg(target_os = "ios")]
+pub fn shown(app: &AppHandle) -> Option<String> {
+	app.state::<ShownLanguage>().0.lock().unwrap().clone()
+}
+
 pub fn current(app: &AppHandle) -> AppLanguages {
 	let languages = platform::read();
 	app.state::<LastRead>().replace(&languages);

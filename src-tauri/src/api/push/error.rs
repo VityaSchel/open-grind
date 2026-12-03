@@ -43,6 +43,7 @@ pub enum PushError {
 	RelayDestinationRejected,
 	RelayDestinationFull,
 	RelayEnrollmentExists,
+	ApnsRegistrationFailed,
 	Failed,
 }
 
@@ -292,6 +293,7 @@ mod tests {
 			PushError::RelayDestinationRejected,
 			PushError::RelayDestinationFull,
 			PushError::RelayEnrollmentExists,
+			PushError::ApnsRegistrationFailed,
 			PushError::Failed,
 		] {
 			assert!(!permanent.is_transient(), "{permanent:?}");

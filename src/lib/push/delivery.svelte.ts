@@ -82,6 +82,7 @@ const RELAY_HINTS: ReadonlyMap<PushErrorReason, PlainMessageKey> = new Map<
 	["relayDestinationRejected", pushFailures.relayDestinationRejected],
 	["relayDestinationFull", pushFailures.relayDestinationFull],
 	["relayEnrollmentExists", pushFailures.relayEnrollmentExists],
+	["apnsRegistrationFailed", pushFailures.apnsRegistrationFailed],
 ]);
 
 let addonAttempts = 0;

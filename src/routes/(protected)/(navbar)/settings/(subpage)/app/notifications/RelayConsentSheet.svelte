@@ -6,7 +6,8 @@
 	import Link from "#lib/components/ui/link/Link.svelte";
 	import * as ResponsiveDialog from "#lib/components/ui/responsive-dialog/index.ts";
 	import { Spinner } from "#lib/components/ui/spinner/index.ts";
-	import { t } from "#lib/i18n/index.ts";
+	import { type PlainMessageKey, t } from "#lib/i18n/index.ts";
+	import { currentPlatform } from "#lib/platform/os.ts";
 	import {
 		agreeToRelay,
 		dismissRelayConsent,
@@ -20,6 +21,18 @@
 	const TOAST_GAP_PX = 12;
 
 	const busy = $derived(notificationSettings.enabling === "relay");
+
+	const bodyKey = $derived.by((): PlainMessageKey => {
+		switch (currentPlatform()) {
+			case "ios":
+				return "settings.notifications.consent.apple.body";
+			case "android":
+			case "linux":
+			case "macos":
+			case "windows":
+				return "settings.notifications.consent.body";
+		}
+	});
 
 	const anchorToastsToDrawer: Attachment<HTMLElement> = (node) => {
 		const drawer = node.closest<HTMLElement>(
@@ -58,7 +71,7 @@
 				{t("settings.notifications.consent.title")}
 			</ResponsiveDialog.Title>
 			<ResponsiveDialog.Description class="text-wrap">
-				{t("settings.notifications.consent.body")}
+				{t(bodyKey)}
 			</ResponsiveDialog.Description>
 			<p
 				data-slot="relay-consent-links"

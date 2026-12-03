@@ -146,56 +146,124 @@ index 0000000..cd50da1
 +}
 diff --git b/src/platform_impl/ios/remote_notification.rs b/src/platform_impl/ios/remote_notification.rs
 new file mode 100644
-index 0000000..0d10b0a
+index 0000000..fccfe9f
 --- /dev/null
 +++ b/src/platform_impl/ios/remote_notification.rs
-@@ -0,0 +1,69 @@
-+use std::sync::{Arc, Mutex};
+@@ -0,0 +1,193 @@
++use std::{
++  cell::RefCell,
++  ptr,
++  sync::{Arc, Mutex},
++  time::{Duration, Instant},
++};
 +
 +use block2::{Block, RcBlock};
 +use objc2::{
 +  msg_send,
++  rc::Retained,
 +  runtime::{AnyObject, Sel},
++  MainThreadMarker,
 +};
 +use objc2_ui_kit::UIBackgroundFetchResult;
 +
-+use super::ffi::id;
++use super::ffi::{
++  id, kCFRunLoopCommonModes, CFAbsoluteTimeGetCurrent, CFRelease, CFRunLoopAddTimer,
++  CFRunLoopGetMain, CFRunLoopTimerCreate, CFRunLoopTimerRef,
++};
 +use crate::platform::ios::RemoteNotification;
 +
 +pub(crate) type RemoteNotificationHandler = Arc<dyn Fn(RemoteNotification<'_>) + Send + Sync>;
 +
++const HOLD_LIMIT: Duration = Duration::from_secs(25);
++
 +static HANDLER: Mutex<Option<RemoteNotificationHandler>> = Mutex::new(None);
 +
++enum Registration {
++  Registered(Vec<u8>),
++  Failed(Retained<AnyObject>),
++}
++
++struct HeldPush {
++  user_info: Retained<AnyObject>,
++  completion: RcBlock<dyn Fn(UIBackgroundFetchResult)>,
++  deadline: Instant,
++}
++
++#[derive(Default)]
++struct Waiting {
++  registration: Option<Registration>,
++  pushes: Vec<HeldPush>,
++  timer_armed: bool,
++}
++
++thread_local! {
++  static WAITING: RefCell<Waiting> = RefCell::new(Waiting::default());
++}
++
 +pub(crate) fn set_remote_notification_handler(handler: RemoteNotificationHandler) {
-+  *HANDLER.lock().unwrap() = Some(handler);
++  *HANDLER.lock().unwrap() = Some(handler.clone());
++  if MainThreadMarker::new().is_some() {
++    deliver_waiting(&handler);
++  }
 +}
 +
 +fn handler() -> Option<RemoteNotificationHandler> {
-+  HANDLER.lock().unwrap().clone()
++  let handler = HANDLER.lock().unwrap().clone()?;
++  deliver_waiting(&handler);
++  Some(handler)
++}
++
++fn deliver_waiting(handler: &RemoteNotificationHandler) {
++  let (registration, pushes) = WAITING.with_borrow_mut(|waiting| {
++    (
++      waiting.registration.take(),
++      std::mem::take(&mut waiting.pushes),
++    )
++  });
++  match registration {
++    Some(Registration::Registered(device_token)) => handler(RemoteNotification::Registered {
++      device_token: &device_token,
++    }),
++    Some(Registration::Failed(error)) => {
++      handler(RemoteNotification::RegistrationFailed { error: &error })
++    }
++    None => {}
++  }
++  for push in pushes {
++    handler(RemoteNotification::Received {
++      user_info: &push.user_info,
++      completion: push.completion,
++    });
++  }
 +}
 +
 +pub(super) extern "C" fn did_register(_: &AnyObject, _: Sel, _: id, device_token: id) {
-+  let Some(handler) = handler() else {
-+    return;
-+  };
-+  unsafe {
++  let device_token = unsafe {
 +    let bytes: *const u8 = msg_send![device_token, bytes];
 +    let length: usize = msg_send![device_token, length];
-+    let device_token = if bytes.is_null() {
++    if bytes.is_null() {
 +      &[][..]
 +    } else {
 +      std::slice::from_raw_parts(bytes, length)
-+    };
-+    handler(RemoteNotification::Registered { device_token });
++    }
++  };
++  match handler() {
++    Some(handler) => handler(RemoteNotification::Registered { device_token }),
++    None => WAITING.with_borrow_mut(|waiting| {
++      waiting.registration = Some(Registration::Registered(device_token.to_vec()));
++    }),
 +  }
 +}
 +
 +pub(super) extern "C" fn did_fail_to_register(_: &AnyObject, _: Sel, _: id, error: id) {
-+  let Some(handler) = handler() else {
++  let Some(error) = (unsafe { Retained::retain(error) }) else {
 +    return;
 +  };
-+  if let Some(error) = unsafe { error.as_ref() } {
-+    handler(RemoteNotification::RegistrationFailed { error });
++  match handler() {
++    Some(handler) => handler(RemoteNotification::RegistrationFailed { error: &error }),
++    None => WAITING.with_borrow_mut(|waiting| {
++      waiting.registration = Some(Registration::Failed(error));
++    }),
 +  }
 +}
 +
@@ -209,14 +277,70 @@ index 0000000..0d10b0a
 +  let Some(completion) = (unsafe { RcBlock::copy(completion) }) else {
 +    return;
 +  };
-+  match (handler(), unsafe { user_info.as_ref() }) {
-+    (Some(handler), Some(user_info)) => {
-+      handler(RemoteNotification::Received {
-+        user_info,
-+        completion,
-+      });
-+    }
-+    _ => completion.call((UIBackgroundFetchResult::NoData,)),
++  let Some(user_info) = (unsafe { Retained::retain(user_info) }) else {
++    completion.call((UIBackgroundFetchResult::NoData,));
++    return;
++  };
++  match handler() {
++    Some(handler) => handler(RemoteNotification::Received {
++      user_info: &user_info,
++      completion,
++    }),
++    None => hold(HeldPush {
++      user_info,
++      completion,
++      deadline: Instant::now() + HOLD_LIMIT,
++    }),
++  }
++}
++
++fn hold(push: HeldPush) {
++  let deadline = push.deadline;
++  let arm = WAITING.with_borrow_mut(|waiting| {
++    waiting.pushes.push(push);
++    !std::mem::replace(&mut waiting.timer_armed, true)
++  });
++  if arm {
++    arm_expiry(deadline);
++  }
++}
++
++fn arm_expiry(deadline: Instant) {
++  extern "C" fn expire(_: CFRunLoopTimerRef, _: *mut std::os::raw::c_void) {
++    finish_expired();
++  }
++  let delay = deadline.saturating_duration_since(Instant::now());
++  unsafe {
++    let timer = CFRunLoopTimerCreate(
++      ptr::null_mut(),
++      CFAbsoluteTimeGetCurrent() + delay.as_secs_f64(),
++      0.0,
++      0,
++      0,
++      expire,
++      ptr::null_mut(),
++    );
++    CFRunLoopAddTimer(CFRunLoopGetMain(), timer, kCFRunLoopCommonModes);
++    CFRelease(timer as _);
++  }
++}
++
++fn finish_expired() {
++  let now = Instant::now();
++  let (expired, next) = WAITING.with_borrow_mut(|waiting| {
++    let (expired, kept): (Vec<HeldPush>, Vec<HeldPush>) = std::mem::take(&mut waiting.pushes)
++      .into_iter()
++      .partition(|push| push.deadline <= now);
++    let next = kept.iter().map(|push| push.deadline).min();
++    waiting.pushes = kept;
++    waiting.timer_armed = next.is_some();
++    (expired, next)
++  });
++  for push in expired {
++    push.completion.call((UIBackgroundFetchResult::NoData,));
++  }
++  if let Some(next) = next {
++    arm_expiry(next);
 +  }
 +}
 diff --git a/src/platform_impl/ios/scene.rs b/src/platform_impl/ios/scene.rs
