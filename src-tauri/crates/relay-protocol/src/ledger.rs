@@ -3,6 +3,7 @@ use std::fmt;
 use std::sync::{Mutex, MutexGuard, PoisonError};
 
 use crate::credential::Credential;
+use crate::reenroll::{within_window, ReenrollRun};
 use crate::registrar::RelayOutcome;
 use crate::relay_key::RelayKey;
 use crate::resync_ts::clamped_resync_ts;
@@ -32,6 +33,9 @@ const STOP: &str = "stop";
 const UNFINISHED_STOP: &str = "unfinished_stop";
 const RETIRING: &str = "retiring";
 const PAUSED: &str = "paused";
+const REENROLL_NUMBER: &str = "reenroll_number";
+const REENROLL_SINCE: &str = "reenroll_since";
+const REENROLL_TRIES: &str = "reenroll_tries";
 const LAST_CHECK: &str = "last_check";
 const CHECK_PUT_OFF_UNTIL: &str = "check_put_off_until";
 const STOP_RETRY_DUE: &str = "stop_retry_due";
@@ -595,6 +599,8 @@ impl<S: Store> Ledger<S> {
 				Edit::remove(UNFINISHED_STOP),
 				Edit::remove(RETIRING),
 				Edit::remove(PAUSED),
+				Edit::remove(REENROLL_SINCE),
+				Edit::remove(REENROLL_TRIES),
 				Edit::remove(LAST_CHECK),
 				Edit::remove(CHECK_PUT_OFF_UNTIL),
 			];
@@ -897,6 +903,62 @@ impl<S: Store> Ledger<S> {
 	pub fn paused(&self) -> bool {
 		let _guard = self.guard();
 		self.store.contains(PAUSED)
+	}
+
+	pub fn reenroll_run(&self) -> Option<ReenrollRun> {
+		let _guard = self.guard();
+		reenroll_run_of(&self.store)
+	}
+
+	pub fn active_reenroll(&self) -> Option<ReenrollRun> {
+		self.reenroll_run()
+			.filter(|run| within_window(run, self.now()))
+	}
+
+	pub fn begin_reenroll(&self) -> Result<(), Unwritten> {
+		let _guard = self.guard();
+		let now = self.now();
+		self.store.update(|store| {
+			if !store.contains(INSTANCE) {
+				return (Vec::new(), ());
+			}
+			let number = store.long(REENROLL_NUMBER).unwrap_or(0);
+			let edits = vec![
+				Edit::put_long(REENROLL_NUMBER, number.saturating_add(1)),
+				Edit::put_long(REENROLL_SINCE, now),
+				Edit::put_long(REENROLL_TRIES, 0),
+			];
+			(edits, ())
+		})
+	}
+
+	pub fn reenroll_tried(&self, run: &ReenrollRun) -> Result<(), Unwritten> {
+		let _guard = self.guard();
+		self.store.update(|store| {
+			if reenroll_run_of(store).map(|current| current.number)
+				!= Some(run.number)
+			{
+				return (Vec::new(), ());
+			}
+			let tries = run.tries.saturating_add(1);
+			(vec![Edit::put_long(REENROLL_TRIES, tries)], ())
+		})
+	}
+
+	pub fn end_reenroll(&self, run: &ReenrollRun) -> Result<bool, Unwritten> {
+		let _guard = self.guard();
+		self.store.update(|store| {
+			if reenroll_run_of(store).map(|current| current.number)
+				!= Some(run.number)
+			{
+				return (Vec::new(), false);
+			}
+			let edits = vec![
+				Edit::remove(REENROLL_SINCE),
+				Edit::remove(REENROLL_TRIES),
+			];
+			(edits, true)
+		})
 	}
 
 	pub fn begin_stop(&self, stop: Stop) -> Result<(), Unwritten> {
@@ -1475,6 +1537,14 @@ fn replacing_token<S: Store>(store: &S, fcm_token: &str) -> Vec<Edit> {
 		Edit::put_strings(REGISTERED, registered),
 		Edit::put_strings(PENDING_DELETE, pending_delete),
 	]
+}
+
+fn reenroll_run_of<S: Store>(store: &S) -> Option<ReenrollRun> {
+	Some(ReenrollRun {
+		number: store.long(REENROLL_NUMBER).unwrap_or(0),
+		since: store.long(REENROLL_SINCE)?,
+		tries: store.long(REENROLL_TRIES).unwrap_or(0),
+	})
 }
 
 fn undeleted_tokens<S: Store>(store: &S) -> BTreeSet<String> {

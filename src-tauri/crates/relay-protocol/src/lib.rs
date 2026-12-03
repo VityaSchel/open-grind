@@ -10,6 +10,7 @@ mod maintenance;
 mod message;
 mod p256;
 mod payload;
+mod reenroll;
 mod registrar;
 mod relay_key;
 mod resync_ts;
@@ -38,6 +39,11 @@ pub use message::{
 pub use payload::{
 	conversation_posted_id, decide, tap_posted_id, Decision, Notify, PushKind,
 	PushText, Wording,
+};
+pub use reenroll::{
+	first_try_pending, ReenrollPlan, ReenrollRun, Retrying, BACKOFF_DOUBLINGS,
+	FIRST_BACKOFF_MS, FIRST_TRY_MS, FIRST_TRY_SPREAD_MS,
+	REENROLL_WINDOW_SECONDS,
 };
 pub use registrar::{
 	Registrar, RelayAnswer, RelayOutcome, Settling, TokenRegistry,
