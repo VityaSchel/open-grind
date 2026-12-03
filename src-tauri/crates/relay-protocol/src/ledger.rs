@@ -288,6 +288,11 @@ pub struct RelayCommitment {
 	pub resync_ts: i64,
 }
 
+pub struct Committing<'a> {
+	pub commitment: &'a RelayCommitment,
+	pub also: Vec<Edit>,
+}
+
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Enrollment {
 	pub to: Option<String>,
@@ -544,6 +549,16 @@ impl<S: Store> Ledger<S> {
 		&self,
 		commitment: &RelayCommitment,
 	) -> Result<Option<String>, Unwritten> {
+		self.commit_with(Committing {
+			commitment,
+			also: Vec::new(),
+		})
+	}
+
+	pub fn commit_with(
+		&self,
+		Committing { commitment, also }: Committing<'_>,
+	) -> Result<Option<String>, Unwritten> {
 		let _guard = self.guard();
 		let resync_ts = clamped_resync_ts(commitment.resync_ts, self.now());
 		self.store.update(|store| {
@@ -554,7 +569,7 @@ impl<S: Store> Ledger<S> {
 			}
 			let (secret_key, secret, other_secret_key) =
 				commitment.credential.stored();
-			let edits = vec![
+			let mut edits = vec![
 				Edit::put_string(INSTANCE, &commitment.instance),
 				Edit::put_string(RELAY_KEY, &commitment.relay_key_hex),
 				Edit::put_string(PROFILE_ID, &commitment.profile_id),
@@ -583,6 +598,7 @@ impl<S: Store> Ledger<S> {
 				Edit::remove(LAST_CHECK),
 				Edit::remove(CHECK_PUT_OFF_UNTIL),
 			];
+			edits.extend(also);
 			(
 				edits,
 				previous.filter(|previous| *previous != commitment.instance),

@@ -23,8 +23,8 @@ pub use countdown::Countdown;
 pub use credential::Credential;
 pub use envelope::SignedEnvelope;
 pub use ledger::{
-	damaged_ledger_edits, Edit, Enrollment, Ledger, OrphanedTokens, RelayBreak,
-	RelayCommitment, RelayRecord, RelayTarget, Store, Unwritten,
+	damaged_ledger_edits, Committing, Edit, Enrollment, Ledger, OrphanedTokens,
+	RelayBreak, RelayCommitment, RelayRecord, RelayTarget, Store, Unwritten,
 	LANDING_SECONDS, MAX_PUT_OFF_SECONDS,
 };
 pub use maintenance::{
