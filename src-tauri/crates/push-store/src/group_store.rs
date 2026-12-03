@@ -49,6 +49,11 @@ impl KeySlot {
 	}
 }
 
+pub struct Setup<'a> {
+	pub keys: &'a UaKeys,
+	pub relay_key: &'a RelayKey,
+}
+
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct Proof<'a> {
 	pub p256dh: &'a str,
@@ -249,6 +254,42 @@ impl<V: Vault, P: Preferences, F: LedgerFile> GroupStore<V, P, F> {
 				.put(LANGUAGE, Preference::Text(language.clone())),
 			None => self.preferences.remove(LANGUAGE),
 		}
+	}
+
+	pub fn begin_setup(&self, setup: Setup<'_>) -> Result<(), Unavailable> {
+		let parts = Zeroizing::new(
+			[&setup.keys.private_key()[..], &setup.keys.auth_secret()[..]]
+				.concat(),
+		);
+		let encoded = Zeroizing::new(URL_SAFE_NO_PAD.encode(&*parts));
+		self.transact(vec![
+			Edit::PutString {
+				key: SETUP_UA_KEY.to_owned(),
+				value: encoded.to_string(),
+			},
+			Edit::PutString {
+				key: SETUP_RELAY_KEY.to_owned(),
+				value: setup.relay_key.hex(),
+			},
+			Edit::PutString {
+				key: EXPECTED_PROOF.to_owned(),
+				value: setup.keys.p256dh(),
+			},
+			Edit::Remove {
+				key: PROOF.to_owned(),
+			},
+		])
+	}
+
+	pub fn abandon_setup(&self) -> Result<(), Unavailable> {
+		self.transact(
+			[SETUP_UA_KEY, SETUP_RELAY_KEY, EXPECTED_PROOF, PROOF]
+				.into_iter()
+				.map(|key| Edit::Remove {
+					key: key.to_owned(),
+				})
+				.collect(),
+		)
 	}
 
 	pub fn expect_proof(&self, p256dh: &str) -> Result<(), Unavailable> {

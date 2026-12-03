@@ -691,6 +691,36 @@ fn expecting_new_keys_or_nothing_drops_a_proof_not_yet_taken() {
 }
 
 #[test]
+fn a_setup_begins_with_its_keys_relay_key_and_expected_proof_in_one_write() {
+	let shared = Shared::new();
+	let keys = generate_keys().unwrap();
+	let relay_key = RelayKey::from_hex(RELAY_KEY).unwrap();
+	let store = shared.store();
+	store
+		.begin_setup(Setup {
+			keys: &keys,
+			relay_key: &relay_key,
+		})
+		.unwrap();
+
+	let setup = store.ua_keys(KeySlot::Setup).unwrap().unwrap();
+	assert_eq!(setup.p256dh(), keys.p256dh());
+	assert_eq!(setup.auth(), keys.auth());
+	assert!(store.setup_relay_key() == Some(relay_key));
+	let code = Proof {
+		p256dh: &keys.p256dh(),
+		code: APP_KEY_SECRET,
+	};
+	assert!(store.store_proof(code).unwrap());
+
+	store.abandon_setup().unwrap();
+	assert!(matches!(store.ua_keys(KeySlot::Setup), Ok(None)));
+	assert!(store.setup_relay_key().is_none());
+	assert_eq!(store.take_proof(&keys.p256dh()).unwrap(), None);
+	assert!(shared.vault.accounts().is_empty());
+}
+
+#[test]
 fn forgetting_the_pairing_drops_an_expected_proof() {
 	let shared = Shared::new();
 	let ledger = shared.ledger();
