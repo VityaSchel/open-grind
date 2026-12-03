@@ -73,6 +73,7 @@ let
     # With the default 16 units the rust_panic type descriptor lands either 
     # first or last in .data (50/50), which breaks Windows reproducibility.
     CARGO_PROFILE_RELEASE_CODEGEN_UNITS = "1";
+    STATIC_VCRUNTIME = "true";
   };
 in
 {
