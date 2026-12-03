@@ -74,8 +74,8 @@ impl Choices {
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub(super) struct Pause {
-	pub(super) noticed: bool,
+pub(super) struct WakeNotice {
+	pub(super) shown: bool,
 }
 
 pub(super) type DirectStore<D> =
@@ -137,13 +137,13 @@ pub(super) trait Device: Clone + Send + Sync + 'static {
 
 	fn save_choices(&self, choices: Choices);
 
-	fn pause(&self) -> Option<Pause>;
+	fn wake_notice(&self) -> Option<WakeNotice>;
 
-	fn save_pause(&self, pause: Option<Pause>);
+	fn save_wake_notice(&self, notice: Option<WakeNotice>);
 
-	fn show_paused_notice(&self);
+	fn show_wake_notice(&self);
 
-	fn withdraw_paused_notice(&self);
+	fn withdraw_wake_notice(&self);
 
 	fn clear_notifications(&self);
 
@@ -781,7 +781,7 @@ pub(super) async fn forget<D: Device>(device: &D) -> Result<(), PushError> {
 		.map_err(|Unwritten| PushError::Failed)?;
 	relay.ledger.store().abandon_setup().ok();
 	write_settings(relay);
-	resumed(device);
+	wake_resolved(device);
 	unenroll_queued(relay).await;
 	schedule_refresh(relay);
 	Ok(())
@@ -862,7 +862,8 @@ async fn check<D: Device>(relay: &'static Relay<D>, trigger: CheckTrigger) {
 	let Some(enrollment) = relay.ledger.enrollment() else {
 		return;
 	};
-	let due_after = match (device.pause(), relay.ledger.active_reenroll()) {
+	let due_after = match (device.wake_notice(), relay.ledger.active_reenroll())
+	{
 		(None, None) => trigger,
 		(Some(_), _) | (_, Some(_)) => CheckTrigger::Scheduled,
 	};
@@ -908,12 +909,12 @@ async fn check<D: Device>(relay: &'static Relay<D>, trigger: CheckTrigger) {
 	match maintenance.looked_up(&target, answer) {
 		Upkeep::Done if answered_ready => {
 			end_run(relay);
-			resumed(device);
+			wake_resolved(device);
 		}
 		Upkeep::Adopt(token) => {
 			relay.registrar.adopt(&target, &token).await;
 			end_run(relay);
-			resumed(device);
+			wake_resolved(device);
 		}
 		Upkeep::Gone => {
 			reenroll(
@@ -928,7 +929,7 @@ async fn check<D: Device>(relay: &'static Relay<D>, trigger: CheckTrigger) {
 		}
 		Upkeep::Retry => {
 			try_again(relay, asked_ms);
-			paused_later(device, trigger);
+			notice_failed_wake(device, trigger);
 		}
 		Upkeep::Paused => try_again(relay, None),
 		Upkeep::Done | Upkeep::Stop(_) => {}
@@ -1049,7 +1050,7 @@ async fn reenroll<D: Device>(
 	}
 	let Some(token) = device.device_token().await else {
 		try_again(relay, None);
-		paused_later(device, reenrolling.trigger);
+		notice_failed_wake(device, reenrolling.trigger);
 		return;
 	};
 	device.home().note_device_token(&token);
@@ -1072,7 +1073,7 @@ async fn reenroll<D: Device>(
 									.unwrap_or(i64::MAX)
 							});
 							try_again(relay, asked_ms);
-							paused_later(device, reenrolling.trigger);
+							notice_failed_wake(device, reenrolling.trigger);
 						}
 						Err(Failure::Paused) => {
 							paused_by_the_server(relay);
@@ -1101,15 +1102,15 @@ async fn reenroll<D: Device>(
 				relay.ledger.queue_unenroll(&enrollment.record()).ok();
 			}
 			device.home().set_run_due(None);
-			resumed(device);
+			wake_resolved(device);
 		}
 		Err(Failure::Later(asked_ms)) => {
 			try_again(relay, asked_ms);
-			paused_later(device, reenrolling.trigger);
+			notice_failed_wake(device, reenrolling.trigger);
 		}
 		Err(Failure::Refused(_)) => {
 			try_again(relay, None);
-			paused_later(device, reenrolling.trigger);
+			notice_failed_wake(device, reenrolling.trigger);
 		}
 		Err(Failure::Paused) => {
 			paused_by_the_server(relay);
@@ -1119,21 +1120,21 @@ async fn reenroll<D: Device>(
 	}
 }
 
-fn paused_later<D: Device>(device: &D, trigger: CheckTrigger) {
-	let Some(pause) = device.pause() else {
+fn notice_failed_wake<D: Device>(device: &D, trigger: CheckTrigger) {
+	let Some(pause) = device.wake_notice() else {
 		return;
 	};
-	if pause.noticed || trigger != CheckTrigger::Scheduled {
+	if pause.shown || trigger != CheckTrigger::Scheduled {
 		return;
 	}
-	device.show_paused_notice();
-	device.save_pause(Some(Pause { noticed: true }));
+	device.show_wake_notice();
+	device.save_wake_notice(Some(WakeNotice { shown: true }));
 }
 
-fn resumed<D: Device>(device: &D) {
-	if device.pause().is_some() {
-		device.save_pause(None);
-		device.withdraw_paused_notice();
+fn wake_resolved<D: Device>(device: &D) {
+	if device.wake_notice().is_some() {
+		device.save_wake_notice(None);
+		device.withdraw_wake_notice();
 	}
 }
 
@@ -1215,8 +1216,8 @@ async fn resynced<D: Device>(
 
 fn woken<D: Device>(relay: &Relay<D>) {
 	let device = &relay.device;
-	if device.pause().is_none() {
-		device.save_pause(Some(Pause { noticed: false }));
+	if device.wake_notice().is_none() {
+		device.save_wake_notice(Some(WakeNotice { shown: false }));
 	}
 	relay.ledger.begin_reenroll().ok();
 	let plan = ReenrollPlan::new(|| device.random_fraction());
@@ -1285,7 +1286,7 @@ pub(super) async fn released<D: Device>(
 	ledger.forget(None).ok();
 	ledger.store().abandon_setup().ok();
 	write_settings(relay);
-	resumed(device);
+	wake_resolved(device);
 	device.clear_notifications();
 	tokio::time::timeout_at(deadline, unenroll_queued(relay))
 		.await

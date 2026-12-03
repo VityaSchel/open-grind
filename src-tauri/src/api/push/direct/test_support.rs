@@ -27,7 +27,8 @@ use relay_protocol::{
 use serde_json::Value;
 
 use super::flow::{
-	Choices, Device, DirectKillSwitch, DirectShutdown, DirectStore, Home, Pause,
+	Choices, Device, DirectKillSwitch, DirectShutdown, DirectStore, Home,
+	WakeNotice,
 };
 use crate::api::push::helper::tokens::Spawner;
 
@@ -296,7 +297,7 @@ pub(super) struct Inner {
 	pub(super) signed_in: Mutex<Option<String>>,
 	pub(super) now: AtomicI64,
 	pub(super) choices: Mutex<Choices>,
-	pub(super) pause: Mutex<Option<Pause>>,
+	pub(super) wake_notice: Mutex<Option<WakeNotice>>,
 	pub(super) notices_shown: AtomicU64,
 	pub(super) notices_withdrawn: AtomicU64,
 	pub(super) cleared: AtomicU64,
@@ -354,7 +355,7 @@ impl FakeDevice {
 				fast_source: Some(crate::api::push::FastSource::Relay),
 				..Choices::default()
 			}),
-			pause: Mutex::new(None),
+			wake_notice: Mutex::new(None),
 			notices_shown: AtomicU64::new(0),
 			notices_withdrawn: AtomicU64::new(0),
 			cleared: AtomicU64::new(0),
@@ -480,19 +481,19 @@ impl Device for FakeDevice {
 		*locked(&self.0.choices) = choices;
 	}
 
-	fn pause(&self) -> Option<Pause> {
-		*locked(&self.0.pause)
+	fn wake_notice(&self) -> Option<WakeNotice> {
+		*locked(&self.0.wake_notice)
 	}
 
-	fn save_pause(&self, pause: Option<Pause>) {
-		*locked(&self.0.pause) = pause;
+	fn save_wake_notice(&self, notice: Option<WakeNotice>) {
+		*locked(&self.0.wake_notice) = notice;
 	}
 
-	fn show_paused_notice(&self) {
+	fn show_wake_notice(&self) {
 		self.0.notices_shown.fetch_add(1, Ordering::SeqCst);
 	}
 
-	fn withdraw_paused_notice(&self) {
+	fn withdraw_wake_notice(&self) {
 		self.0.notices_withdrawn.fetch_add(1, Ordering::SeqCst);
 	}
 

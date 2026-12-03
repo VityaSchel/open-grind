@@ -339,14 +339,15 @@ async fn a_new_apns_token_enrolls_fresh_keys_and_retires_the_old_record() {
 }
 
 #[tokio::test(start_paused = true)]
-async fn a_wake_signed_by_the_pinned_key_pauses_and_asks_for_a_later_check() {
+async fn a_wake_signed_by_the_pinned_key_starts_a_wake_notice_and_asks_for_a_later_check(
+) {
 	let _lane = alone_in_the_grindr_lane().await;
 	let device = paired().await;
 	let keys = device.store().ua_keys(KeySlot::Committed).unwrap().unwrap();
 	let wake = device.record(&keys, &json!({"type": "reenroll", "ts": NOW}));
 
 	assert!(received(&device, Some(&wake)).await);
-	assert!(device.pause().is_some());
+	assert!(device.wake_notice().is_some());
 	assert!(device.submitted().contains(&(NOW + 60 + 120)));
 	let run = reach_ledger(&device).reenroll_run().unwrap();
 	assert_eq!((run.since, run.tries), (NOW, 0));
@@ -366,15 +367,15 @@ async fn a_stale_or_unpinned_wake_changes_nothing() {
 	let unpinned =
 		device.record(&other, &json!({"type": "reenroll", "ts": NOW}));
 	assert!(!received(&device, Some(&unpinned)).await);
-	assert!(device.pause().is_none());
+	assert!(device.wake_notice().is_none());
 }
 
 #[tokio::test(start_paused = true)]
-async fn a_failed_reenrollment_after_a_wake_posts_one_notice_until_it_resumes()
-{
+async fn a_failed_reenrollment_after_a_wake_posts_one_notice_until_it_reenrolls(
+) {
 	let _lane = alone_in_the_grindr_lane().await;
 	let device = paired().await;
-	device.save_pause(Some(Pause { noticed: false }));
+	device.save_wake_notice(Some(WakeNotice { shown: false }));
 	device.script().enroll_down.store(true, Ordering::SeqCst);
 	for _ in 0..2 {
 		device.0.now.fetch_add(600, Ordering::SeqCst);
@@ -392,7 +393,7 @@ async fn a_failed_reenrollment_after_a_wake_posts_one_notice_until_it_resumes()
 	refreshed(&device).await;
 
 	assert!(pinned(&device) == Some(next.relay_key));
-	assert!(device.pause().is_none());
+	assert!(device.wake_notice().is_none());
 	assert_eq!(device.notices(), (1, 1));
 }
 
@@ -400,7 +401,7 @@ async fn a_failed_reenrollment_after_a_wake_posts_one_notice_until_it_resumes()
 async fn a_failed_reenrollment_in_front_posts_no_notice() {
 	let _lane = alone_in_the_grindr_lane().await;
 	let device = paired().await;
-	device.save_pause(Some(Pause { noticed: false }));
+	device.save_wake_notice(Some(WakeNotice { shown: false }));
 	locked(&device.script().lookups)
 		.push_back(answered(Err(ServerError::Gone), Some(other_boot())));
 	device.script().prove.store(false, Ordering::SeqCst);
@@ -722,7 +723,7 @@ async fn a_registering_token_polled_from_a_paused_server_pauses_without_the_wake
 ) {
 	let _lane = alone_in_the_grindr_lane().await;
 	let device = paired().await;
-	device.save_pause(Some(Pause { noticed: false }));
+	device.save_wake_notice(Some(WakeNotice { shown: false }));
 	locked(&device.script().lookups).extend([
 		answered(Err(ServerError::Gone), Some(other_boot())),
 		answered(Err(ServerError::Paused), None),

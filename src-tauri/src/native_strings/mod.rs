@@ -39,7 +39,7 @@ pub enum NativeText {
 	GoogleSignInTitle,
 	FacebookSignInTitle,
 	#[cfg_attr(not(target_os = "ios"), allow(dead_code))]
-	PushPaused,
+	PushWakeNotice,
 }
 
 impl NativeText {
@@ -58,7 +58,7 @@ impl NativeText {
 			Self::LocationQuit => "location_quit",
 			Self::GoogleSignInTitle => "google_sign_in_title",
 			Self::FacebookSignInTitle => "facebook_sign_in_title",
-			Self::PushPaused => "push_paused",
+			Self::PushWakeNotice => "push_paused",
 		}
 	}
 }
@@ -173,7 +173,7 @@ mod tests {
 		NativeText::LocationQuit,
 		NativeText::GoogleSignInTitle,
 		NativeText::FacebookSignInTitle,
-		NativeText::PushPaused,
+		NativeText::PushWakeNotice,
 	];
 
 	const MANIFEST: &str =

@@ -32,7 +32,7 @@ use tokio::sync::oneshot;
 
 use super::flow::{
 	self, Choices, Device, DirectKillSwitch, DirectShutdown, DirectStore, Home,
-	Pause,
+	WakeNotice,
 };
 use super::taps::{deeplink, Tapped};
 use crate::api::push::helper::ios::refresh;
@@ -53,13 +53,13 @@ const DEVICE_TOKEN_WAIT: Duration = Duration::from_secs(30);
 const BACKGROUND_PUSH_LIMIT: Duration = Duration::from_secs(25);
 const RECORD_KEY: &str = "c";
 const HOUSEKEEPING_THREAD: &str = "og.housekeeping";
-const PAUSED_NOTICE: &str = "og.paused";
+const WAKE_NOTICE_IDENTIFIER: &str = "og.paused";
 const NOTIFICATIONS_KEY: &str = "push-direct.notifications";
 const MODE_KEY: &str = "push-direct.mode";
 const FAST_SOURCE_KEY: &str = "push-direct.fast-source";
-const PAUSE_KEY: &str = "push-direct.pause";
-const PAUSE_WAITING: &str = "waiting";
-const PAUSE_NOTICED: &str = "noticed";
+const WAKE_NOTICE_KEY: &str = "push-direct.pause";
+const WAKE_NOTICE_WAITING: &str = "waiting";
+const WAKE_NOTICE_SHOWN: &str = "noticed";
 const FAST: &str = "fast";
 const SLOW: &str = "slow";
 const RELAY: &str = "relay";
@@ -222,36 +222,42 @@ impl Device for IosDevice {
 		put_text(&defaults, FAST_SOURCE_KEY, fast_source);
 	}
 
-	fn pause(&self) -> Option<Pause> {
+	fn wake_notice(&self) -> Option<WakeNotice> {
 		let stored = NSUserDefaults::standardUserDefaults()
-			.stringForKey(&NSString::from_str(PAUSE_KEY))?;
+			.stringForKey(&NSString::from_str(WAKE_NOTICE_KEY))?;
 		match stored.to_string().as_str() {
-			PAUSE_NOTICED => Some(Pause { noticed: true }),
-			_ => Some(Pause { noticed: false }),
+			WAKE_NOTICE_SHOWN => Some(WakeNotice { shown: true }),
+			_ => Some(WakeNotice { shown: false }),
 		}
 	}
 
-	fn save_pause(&self, pause: Option<Pause>) {
-		let stored = pause.map(|pause| match pause.noticed {
-			true => PAUSE_NOTICED,
-			false => PAUSE_WAITING,
+	fn save_wake_notice(&self, notice: Option<WakeNotice>) {
+		let stored = notice.map(|notice| match notice.shown {
+			true => WAKE_NOTICE_SHOWN,
+			false => WAKE_NOTICE_WAITING,
 		});
-		put_text(&NSUserDefaults::standardUserDefaults(), PAUSE_KEY, stored);
+		put_text(
+			&NSUserDefaults::standardUserDefaults(),
+			WAKE_NOTICE_KEY,
+			stored,
+		);
 	}
 
-	fn show_paused_notice(&self) {
+	fn show_wake_notice(&self) {
 		let body = crate::app_language::native_strings(&self.app)
-			.text(NativeText::PushPaused)
+			.text(NativeText::PushWakeNotice)
 			.to_owned();
 		on_main_thread(&self.app, MAIN_THREAD_TAG, move |_| {
 			let content = UNMutableNotificationContent::new();
 			content.setBody(&NSString::from_str(&body));
-			content.setThreadIdentifier(&NSString::from_str(PAUSED_NOTICE));
+			content.setThreadIdentifier(&NSString::from_str(
+				WAKE_NOTICE_IDENTIFIER,
+			));
 			content
 				.setInterruptionLevel(UNNotificationInterruptionLevel::Passive);
 			let request =
 				UNNotificationRequest::requestWithIdentifier_content_trigger(
-					&NSString::from_str(PAUSED_NOTICE),
+					&NSString::from_str(WAKE_NOTICE_IDENTIFIER),
 					&content,
 					None,
 				);
@@ -260,12 +266,12 @@ impl Device for IosDevice {
 		});
 	}
 
-	fn withdraw_paused_notice(&self) {
+	fn withdraw_wake_notice(&self) {
 		on_main_thread(&self.app, MAIN_THREAD_TAG, |_| {
 			let center = UNUserNotificationCenter::currentNotificationCenter();
 			let identifiers =
 				NSArray::from_retained_slice(&[NSString::from_str(
-					PAUSED_NOTICE,
+					WAKE_NOTICE_IDENTIFIER,
 				)]);
 			center
 				.removePendingNotificationRequestsWithIdentifiers(&identifiers);
