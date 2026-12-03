@@ -20,7 +20,7 @@ const PROFILE_ID = 100001;
 function renderBody(overrides: Partial<Profile>): HTMLElement {
 	const profile = { ...fullProfile({ profileId: PROFILE_ID }), ...overrides };
 	const profileState = new ProfileState({
-		profileId: PROFILE_ID,
+		profileId: profile.profileId,
 		ourProfileId: OUR_ID,
 		fetched: { profile, note: null },
 	});
@@ -80,5 +80,25 @@ describe("ProfileBody", () => {
 			"[data-slot=profile-status-row]",
 		);
 		expect(row && within(row).queryByTitle("Visiting")).not.toBeNull();
+	});
+
+	it("ends with the creation date estimated from the profile ID and a link to how it is estimated", () => {
+		const container = renderBody({ profileId: 937_355_213 });
+
+		const estimate = container.querySelector<HTMLElement>(
+			"[data-slot=profile-creation-estimate]",
+		);
+		expect(estimate?.parentElement?.lastElementChild).toBe(estimate);
+		expect(estimate?.textContent.trim()).toBe(
+			"Profile created around November 8, 2026",
+		);
+		expect(
+			estimate &&
+				within(estimate)
+					.getByRole("link", { name: "Learn more" })
+					.getAttribute("href"),
+		).toBe(
+			"https://opengrind.org/guides/features/approximate-account-creation-date",
+		);
 	});
 });

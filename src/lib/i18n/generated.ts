@@ -769,6 +769,7 @@ export interface Messages {
 	"profile.bodyType.stocky": undefined;
 	"profile.bodyType.toned": undefined;
 	"profile.bottomNav.a11y.navigation": undefined;
+	"profile.creationEstimate": { date: string };
 	"profile.ethnicity.asian": undefined;
 	"profile.ethnicity.black": undefined;
 	"profile.ethnicity.latino": undefined;
@@ -1515,6 +1516,7 @@ export interface RichMessages {
 	"media.sheet.tileMenu.a11y.trigger.photo": { position: "placeholder" };
 	"media.sheet.tileMenu.a11y.trigger.video": { position: "placeholder" };
 	"profile.blocked.bugHint": { reportIssueLink: "tag" };
+	"profile.creationEstimate": { date: "placeholder" };
 	"profile.imageCarousel.a11y.photo": { position: "placeholder"; total: "placeholder" };
 	"profile.item.a11y.profileLink": { name: "placeholder" };
 	"profile.miniCard.cappedUnreadCount": { cappedCount: "tag"; count: "count"; srOnly: "tag" };

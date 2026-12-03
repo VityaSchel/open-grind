@@ -237,6 +237,7 @@
 			"refreshFailed": "Couldn’t refresh profile"
 		}
 	},
+	"creationEstimate": "Profile created around {{date}}",
 	"visit": {
 		"errors": {
 			"recordFailed": "Couldn’t record your view of this profile"
