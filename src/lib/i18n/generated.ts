@@ -1065,6 +1065,7 @@ export interface Messages {
 	"settings.notifications.categories.taps": undefined;
 	"settings.notifications.categories.unavailableInSlowMode": undefined;
 	"settings.notifications.consent.agree": undefined;
+	"settings.notifications.consent.apple.body": undefined;
 	"settings.notifications.consent.body": undefined;
 	"settings.notifications.consent.privacyPolicy": undefined;
 	"settings.notifications.consent.title": undefined;
@@ -1084,6 +1085,7 @@ export interface Messages {
 	"settings.notifications.mode.addon.description": undefined;
 	"settings.notifications.mode.addon.title": undefined;
 	"settings.notifications.mode.recommended": undefined;
+	"settings.notifications.mode.relay.apple.description": undefined;
 	"settings.notifications.mode.relay.description": undefined;
 	"settings.notifications.mode.relay.title": { host: string };
 	"settings.notifications.mode.slow.description": undefined;
@@ -1378,6 +1380,7 @@ export interface Messages {
 	"updates.location.description": { folder: string };
 	"updates.location.quit": undefined;
 	"updates.location.title": undefined;
+	"updates.push.errors.apnsRegistrationFailed": undefined;
 	"updates.push.errors.disableFailed": undefined;
 	"updates.push.errors.enableFailed": undefined;
 	"updates.push.errors.enableFastModeFailed": undefined;

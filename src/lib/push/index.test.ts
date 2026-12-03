@@ -172,7 +172,7 @@ describe("the Fast Mode sources each platform offers", () => {
 		expect(module.fastModeOptions()).toEqual(["addon", "relay"]);
 	});
 
-	it.each(["ios", "linux", "macos", "windows"] as const)(
+	it.each(["linux", "macos", "windows"] as const)(
 		"offers none on %s for now",
 		async (platform) => {
 			runningOn(platform);
@@ -181,4 +181,36 @@ describe("the Fast Mode sources each platform offers", () => {
 			expect(module.fastModeOptions()).toEqual([]);
 		},
 	);
+
+	it("offers Open Grind's server on an iOS build that delivers directly", async () => {
+		runningOn("ios");
+		invoke.mockResolvedValue("direct");
+		const module = await freshModule();
+		await (await import("./ios-delivery.svelte")).hydrateIosDelivery();
+
+		expect(invoke).toHaveBeenCalledWith("push_ios_delivery");
+		expect(module.fastModeOptions()).toEqual(["relay"]);
+		expect(module.pushAvailableHere()).toBe(true);
+	});
+
+	it.each(["helper", null, "sideways"])(
+		"offers nothing on an iOS build whose delivery is %s",
+		async (answer) => {
+			runningOn("ios");
+			invoke.mockResolvedValue(answer);
+			const module = await freshModule();
+			await (await import("./ios-delivery.svelte")).hydrateIosDelivery();
+
+			expect(module.fastModeOptions()).toEqual([]);
+			expect(module.pushAvailableHere()).toBe(false);
+		},
+	);
+
+	it("never asks for an iOS delivery off iOS", async () => {
+		const module = await freshModule();
+		await (await import("./ios-delivery.svelte")).hydrateIosDelivery();
+
+		expect(invoke).not.toHaveBeenCalledWith("push_ios_delivery");
+		expect(module.fastModeOptions()).toEqual(["addon", "relay"]);
+	});
 });

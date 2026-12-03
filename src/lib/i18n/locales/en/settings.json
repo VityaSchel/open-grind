@@ -198,7 +198,10 @@
 			},
 			"relay": {
 				"title": "{{host}} + UnifiedPush",
-				"description": "Free, secure, private service by Open Grind. Needs a UnifiedPush app, such as ntfy."
+				"description": "Free, secure, private service by Open Grind. Needs a UnifiedPush app, such as ntfy.",
+				"apple": {
+					"description": "Free, secure, private service by Open Grind."
+				}
 			},
 			"slow": {
 				"title": "Slow Mode",
@@ -221,7 +224,10 @@
 			"title": "Turn on notifications?",
 			"body": "Open Grind’s server securely processes your Grindr notifications, which can reveal your sexual orientation. Turn notifications off anytime to withdraw consent.",
 			"privacyPolicy": "Privacy Policy",
-			"agree": "Agree and continue"
+			"agree": "Agree and continue",
+			"apple": {
+				"body": "Open Grind’s server securely processes your Grindr notifications, which can reveal your sexual orientation, and sends them through Apple in the US, where EU data protection may not apply. Turn notifications off anytime to withdraw consent."
+			}
 		},
 		"addon": {
 			"title": "Install push notifications add-on",

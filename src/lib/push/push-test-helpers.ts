@@ -110,6 +110,7 @@ export const failureLabels = {
 		"Too many setups already use this UnifiedPush address. Try another UnifiedPush app.",
 	relayEnrollmentExists:
 		"Open Grind’s server already has this setup. Try again.",
+	apnsRegistrationFailed: "Couldn’t register for notifications. Try again.",
 	relayStopped: "Fast Mode stopped working. Set it up again.",
 	relayStoppedAction: "Set up",
 	relayStoppedUnverified:

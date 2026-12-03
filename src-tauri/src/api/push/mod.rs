@@ -1,7 +1,6 @@
 #[cfg(target_os = "android")]
 mod android;
 mod announcement;
-#[cfg(any(target_os = "ios", test))]
 pub mod delivery;
 #[cfg(desktop)]
 mod desktop;
@@ -296,6 +295,14 @@ pub async fn push_set_fast_source(
 #[tauri::command]
 pub async fn push_play_services(app: AppHandle) -> Result<bool, AppError> {
 	Ok(backend::play_services(&app).await?)
+}
+
+#[tauri::command]
+pub fn push_ios_delivery() -> Option<delivery::IosDelivery> {
+	#[cfg(target_os = "ios")]
+	return delivery::this_build();
+	#[cfg(any(target_os = "android", desktop))]
+	return None;
 }
 
 #[tauri::command]

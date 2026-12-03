@@ -314,6 +314,7 @@ pub fn run() {
             api::push::push_set_fast_source,
             api::push::push_play_services,
             api::push::push_server,
+            api::push::push_ios_delivery,
             api::push::push_relay_enable,
             api::push::push_relay_register,
             api::push::push_relay_unregister,

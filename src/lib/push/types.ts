@@ -126,6 +126,7 @@ export const pushErrorSchema = z.object({
 		"relayDestinationRejected",
 		"relayDestinationFull",
 		"relayEnrollmentExists",
+		"apnsRegistrationFailed",
 		"failed",
 	]),
 	detail: z.string().nullish(),

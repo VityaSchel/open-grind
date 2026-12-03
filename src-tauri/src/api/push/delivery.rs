@@ -5,6 +5,7 @@ use std::sync::OnceLock;
 use objc2_foundation::NSBundle;
 use serde::Serialize;
 
+#[cfg_attr(not(any(target_os = "ios", test)), allow(dead_code))]
 pub const OFFICIAL_BUNDLE_IDENTIFIER: &str = "org.opengrind.app";
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize)]
@@ -14,6 +15,7 @@ pub enum IosDelivery {
 	Helper,
 }
 
+#[cfg_attr(not(any(target_os = "ios", test)), allow(dead_code))]
 pub fn ios_delivery(bundle_identifier: Option<&str>) -> Option<IosDelivery> {
 	match bundle_identifier? {
 		OFFICIAL_BUNDLE_IDENTIFIER => Some(IosDelivery::Direct),

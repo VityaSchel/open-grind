@@ -4,20 +4,51 @@
 	import * as Item from "#lib/components/ui/item/index.ts";
 	import { Spinner } from "#lib/components/ui/spinner/index.ts";
 	import { type PlainMessageKey, t } from "#lib/i18n/index.ts";
+	import { currentPlatform } from "#lib/platform/os.ts";
 	import { selectDelivery } from "#lib/push/delivery.svelte.ts";
 	import { fastModeOptions } from "#lib/push/index.ts";
-	import { notificationSettings } from "#lib/push/notification-state.svelte.ts";
+	import {
+		notificationSettings,
+		offersSlowMode,
+	} from "#lib/push/notification-state.svelte.ts";
 	import { RovingFocusState } from "#lib/util/roving-focus-state.svelte.ts";
 	import { cn } from "#lib/util/utils.ts";
 	import type { DeliveryOption } from "#lib/push/types.ts";
 	import PushAddonAlert from "./PushAddonAlert.svelte";
 	import RelayConsentSheet from "./RelayConsentSheet.svelte";
 
-	const descriptionKeys = {
+	const host = $derived(notificationSettings.pushServer?.host ?? "");
+
+	const platformCopy = $derived.by(
+		(): { relayTitle: string; relayDescription: PlainMessageKey } => {
+			switch (currentPlatform()) {
+				case "ios":
+					return {
+						relayTitle: host,
+						relayDescription:
+							"settings.notifications.mode.relay.apple.description",
+					};
+				case "android":
+				case "linux":
+				case "macos":
+				case "windows":
+					return {
+						relayTitle: t(
+							"settings.notifications.mode.relay.title",
+							{ host },
+						),
+						relayDescription:
+							"settings.notifications.mode.relay.description",
+					};
+			}
+		},
+	);
+
+	const descriptionKeys = $derived({
 		addon: "settings.notifications.mode.addon.description",
-		relay: "settings.notifications.mode.relay.description",
+		relay: platformCopy.relayDescription,
 		slow: "settings.notifications.mode.slow.description",
-	} as const satisfies Record<DeliveryOption, PlainMessageKey>;
+	} as const satisfies Record<DeliveryOption, PlainMessageKey>);
 
 	const options = $derived<DeliveryOption[]>([
 		...fastModeOptions().filter((source) =>
@@ -25,14 +56,12 @@
 				? notificationSettings.playServices !== false
 				: notificationSettings.pushServer !== null,
 		),
-		"slow",
+		...(offersSlowMode() ? (["slow"] as const) : []),
 	]);
 
 	const titles = $derived<Record<DeliveryOption, string>>({
 		addon: t("settings.notifications.mode.addon.title"),
-		relay: t("settings.notifications.mode.relay.title", {
-			host: notificationSettings.pushServer?.host ?? "",
-		}),
+		relay: platformCopy.relayTitle,
 		slow: t("settings.notifications.mode.slow.title"),
 	});
 

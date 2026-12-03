@@ -50,6 +50,9 @@ const reasons = (addon: string): Record<PushErrorReason, string | null> => ({
 	relayDestinationFull:
 		"Too many setups already use this UnifiedPush address.",
 	relayEnrollmentExists: "Open Grind’s server already has this setup.",
+	apnsRegistrationFailed: sourceText(
+		"updates.push.errors.apnsRegistrationFailed",
+	),
 	failed: null,
 });
 

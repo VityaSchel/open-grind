@@ -12,6 +12,7 @@ type PushFailure =
 	| "relayDestinationRejected"
 	| "relayDestinationFull"
 	| "relayEnrollmentExists"
+	| "apnsRegistrationFailed"
 	| "relayStopped"
 	| "relayStoppedUnverified"
 	| "relayStoppedOutdated"
@@ -30,6 +31,7 @@ export const pushFailures = {
 	relayDestinationRejected: "updates.push.errors.relayDestinationRejected",
 	relayDestinationFull: "updates.push.errors.relayDestinationFull",
 	relayEnrollmentExists: "updates.push.errors.relayEnrollmentExists",
+	apnsRegistrationFailed: "updates.push.errors.apnsRegistrationFailed",
 	relayStopped: "updates.push.errors.relayStopped",
 	relayStoppedUnverified: "updates.push.errors.relayStoppedUnverified",
 	relayStoppedOutdated: "updates.push.errors.relayStoppedOutdated",

@@ -1,5 +1,6 @@
 import { preferencesSnapshot } from "#lib/app-data/preferences.svelte.ts";
 import { currentPlatform } from "#lib/platform/os.ts";
+import { deliversDirectlyOnIos } from "./ios-delivery.svelte";
 import type {
 	DeliveryOption,
 	FastSource,
@@ -34,6 +35,19 @@ export const notificationState = $state<{
 });
 
 export function offersDeliveryModes(): boolean {
+	switch (currentPlatform()) {
+		case "android":
+			return true;
+		case "ios":
+			return deliversDirectlyOnIos();
+		case "linux":
+		case "macos":
+		case "windows":
+			return false;
+	}
+}
+
+export function offersSlowMode(): boolean {
 	switch (currentPlatform()) {
 		case "android":
 			return true;
