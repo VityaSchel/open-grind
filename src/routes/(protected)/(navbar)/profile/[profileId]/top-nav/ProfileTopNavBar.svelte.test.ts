@@ -1,6 +1,12 @@
 // @vitest-environment jsdom
 
-import { cleanup, render, screen, within } from "@testing-library/svelte";
+import {
+	cleanup,
+	fireEvent,
+	render,
+	screen,
+	within,
+} from "@testing-library/svelte";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 const { addFavoriteUserMock, removeFavoriteUserMock } = vi.hoisted(() => ({
@@ -44,6 +50,7 @@ function renderBar({ ourProfile = false }: { ourProfile?: boolean } = {}) {
 	const onFavorite = vi.fn();
 	render(ProfileTopNavBar, {
 		props: {
+			profileId: PROFILE_ID,
 			ourProfile,
 			profile: ourProfile ? null : fullProfile({ profileId: PROFILE_ID }),
 			changingViewability: false,
@@ -131,7 +138,7 @@ describe("the profile actions bar", () => {
 	);
 
 	it.each(["android", "ios"] as const)(
-		"keeps a pull on Edit profile from refreshing or moving our own profile on %s",
+		"keeps a pull on Edit profile or the profile menu from refreshing or moving our own profile on %s",
 		(platform) => {
 			runningOn(platform);
 			const { nav } = renderBar({ ourProfile: true });
@@ -141,8 +148,31 @@ describe("the profile actions bar", () => {
 					within(nav).getByRole("link", { name: "Edit profile" }),
 				),
 			).toBe(true);
+			expect(
+				heldPull(
+					within(nav).getByRole("button", { name: "Profile menu" }),
+				),
+			).toBe(true);
 		},
 	);
+
+	it("puts a profile menu with only Copy profile ID left of Edit profile on our own profile", async () => {
+		const { nav } = renderBar({ ourProfile: true });
+		const menu = within(nav).getByRole("button", { name: "Profile menu" });
+		const editProfile = within(nav).getByRole("link", {
+			name: "Edit profile",
+		});
+
+		expect([...nav.querySelectorAll("a, button")]).toEqual([
+			menu,
+			editProfile,
+		]);
+		await fireEvent.keyDown(menu, { key: "Enter" });
+		const items = await screen.findAllByRole("menuitem", { hidden: true });
+		expect(items.map((item) => item.textContent.trim())).toEqual([
+			"Copy profile ID",
+		]);
+	});
 
 	it.each(["linux", "macos", "windows"] as const)(
 		"lets a drag on it move the profile as usual on %s",

@@ -12,6 +12,7 @@ const {
 	blockUserMock,
 	unblockUserMock,
 	showErrorToastMock,
+	writeTextMock,
 } = vi.hoisted(() => ({
 	getProfileMock: vi.fn(),
 	dataRefreshControlMock: vi.fn(),
@@ -20,6 +21,7 @@ const {
 	blockUserMock: vi.fn(),
 	unblockUserMock: vi.fn(),
 	showErrorToastMock: vi.fn(),
+	writeTextMock: vi.fn(),
 }));
 
 vi.mock("#lib/api/browse/hides.ts", async (importOriginal) => ({
@@ -34,6 +36,9 @@ vi.mock("#lib/api/browse/blocks.ts", async (importOriginal) => ({
 }));
 vi.mock("#lib/api/error-toast.ts", () => ({
 	showErrorToast: showErrorToastMock,
+}));
+vi.mock("@tauri-apps/plugin-clipboard-manager", () => ({
+	writeText: writeTextMock,
 }));
 
 vi.mock("#lib/api/users/profiles.ts", async (importOriginal) => ({
@@ -322,6 +327,21 @@ describe("ProfilePane profile actions", () => {
 				.getByRole("link", { name: "Edit profile" })
 				.getAttribute("href"),
 		).toBe("/settings/profile");
+	});
+
+	it("copies our own profile ID from the profile menu while it loads", async () => {
+		getProfileMock.mockReturnValueOnce(new Promise(() => {}));
+		renderPane({ active: true, row: null, profileId: OUR_ID });
+		await tick();
+
+		await chooseFromProfileMenu("Copy profile ID");
+
+		await vi.waitFor(() => {
+			expect(writeTextMock).toHaveBeenCalledExactlyOnceWith(
+				String(OUR_ID),
+			);
+		});
+		expect(showErrorToastMock).not.toHaveBeenCalled();
 	});
 
 	it("keeps the same Edit profile link when our own profile loads", async () => {

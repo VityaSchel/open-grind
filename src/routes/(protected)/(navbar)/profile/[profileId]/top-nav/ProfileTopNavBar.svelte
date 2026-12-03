@@ -6,8 +6,10 @@
 	import EditProfileButton from "./EditProfileButton.svelte";
 	import FavoriteProfileToggle from "./FavoriteProfileToggle.svelte";
 	import ProfileActionsMenu from "./ProfileActionsMenu.svelte";
+	import ProfileMenu from "./ProfileMenu.svelte";
 
 	let {
+		profileId,
 		ourProfile,
 		profile,
 		changingViewability,
@@ -15,6 +17,7 @@
 		markHidden,
 		onFavorite,
 	}: {
+		profileId: number;
 		ourProfile: boolean;
 		profile: Profile | null;
 		changingViewability: boolean;
@@ -31,16 +34,17 @@
 		{@attach holdsStillOnPull}
 	>
 		{#if ourProfile}
+			<ProfileMenu {profileId} />
 			<EditProfileButton />
 		{:else if profile}
 			<ProfileActionsMenu
-				profileId={profile.profileId}
+				{profileId}
 				{changingViewability}
 				{markBlocked}
 				{markHidden}
 			/>
 			<FavoriteProfileToggle
-				profileId={profile.profileId}
+				{profileId}
 				isFavorite={profile.isFavorite}
 				{onFavorite}
 			/>
