@@ -209,6 +209,24 @@ impl<V: Vault, P: Preferences, F: LedgerFile> GroupStore<V, P, F> {
 		})
 	}
 
+	pub fn promotion(&self) -> Result<Option<Vec<Edit>>, Unavailable> {
+		let Some(setup) = self.secret(SETUP_UA_KEY)? else {
+			return Ok(None);
+		};
+		let mut edits = vec![Edit::PutString {
+			key: UA_KEY.to_owned(),
+			value: setup.to_string(),
+		}];
+		edits.extend(
+			[SETUP_UA_KEY, SETUP_RELAY_KEY, EXPECTED_PROOF, PROOF]
+				.into_iter()
+				.map(|key| Edit::Remove {
+					key: key.to_owned(),
+				}),
+		);
+		Ok(Some(edits))
+	}
+
 	pub fn setup_relay_key(&self) -> Option<RelayKey> {
 		RelayKey::from_hex(&self.string(SETUP_RELAY_KEY)?)
 	}

@@ -3,9 +3,9 @@ use std::collections::BTreeMap;
 use std::fs;
 
 use relay_protocol::{
-	generate_keys, Credential, Edit, Enrollment, KillSwitch, Ledger, PushKind,
-	RelayCommitment, RelayKey, RelayRecord, Shutdown, Stop, StopRetry, Store,
-	Unwritten,
+	generate_keys, Committing, Credential, Edit, Enrollment, KillSwitch,
+	Ledger, PushKind, RelayCommitment, RelayKey, RelayRecord, Shutdown, Stop,
+	StopRetry, Store, Unwritten,
 };
 
 use super::*;
@@ -718,6 +718,44 @@ fn a_setup_begins_with_its_keys_relay_key_and_expected_proof_in_one_write() {
 	assert!(store.setup_relay_key().is_none());
 	assert_eq!(store.take_proof(&keys.p256dh()).unwrap(), None);
 	assert!(shared.vault.accounts().is_empty());
+}
+
+#[test]
+fn a_commit_handed_the_promotion_moves_the_setup_keys_in_with_the_pairing() {
+	let shared = Shared::new();
+	let keys = generate_keys().unwrap();
+	let relay_key = RelayKey::from_hex(RELAY_KEY).unwrap();
+	let ledger = shared.ledger();
+	ledger
+		.store()
+		.begin_setup(Setup {
+			keys: &keys,
+			relay_key: &relay_key,
+		})
+		.unwrap();
+	let promotion = ledger.store().promotion().unwrap().unwrap();
+
+	ledger
+		.commit_with(Committing {
+			commitment: &commitment(),
+			also: promotion,
+		})
+		.unwrap();
+
+	let store = shared.store();
+	let committed = store.ua_keys(KeySlot::Committed).unwrap().unwrap();
+	assert_eq!(committed.p256dh(), keys.p256dh());
+	assert_eq!(committed.auth(), keys.auth());
+	assert!(matches!(store.ua_keys(KeySlot::Setup), Ok(None)));
+	assert!(store.setup_relay_key().is_none());
+	assert_eq!(store.take_proof(&keys.p256dh()).unwrap(), None);
+	assert!(shared.ledger().paired());
+}
+
+#[test]
+fn there_is_nothing_to_promote_without_setup_keys() {
+	let shared = Shared::new();
+	assert!(shared.store().promotion().unwrap().is_none());
 }
 
 #[test]

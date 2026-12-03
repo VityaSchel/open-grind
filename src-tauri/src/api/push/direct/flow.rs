@@ -14,8 +14,8 @@ use push_store::{
 	Setup, Vault,
 };
 use relay_protocol::{
-	generate_keys, is_fresh, CheckStart, CheckTrigger, KillSwitch, Ledger,
-	LookupAnswer, Maintenance, Registrar, RelayBreak as LedgerBreak,
+	generate_keys, is_fresh, CheckStart, CheckTrigger, Committing, KillSwitch,
+	Ledger, LookupAnswer, Maintenance, Registrar, RelayBreak as LedgerBreak,
 	RelayCommitment, RelayKey, RelayMessage, RelayOutcome, RelayRecord,
 	Shutdown, Stop, StopRetry, TokenRegistry, UnenrollAnswer, Unwritten,
 	Upkeep, CHECK_INTERVAL_SECONDS, CHECK_SPACING_SECONDS, PROMPT_LIMIT_MS,
@@ -593,22 +593,28 @@ async fn enrolled<D: Device>(
 			return Err(failure);
 		}
 	};
-	let committed = store.promote_setup_keys().is_ok_and(|promoted| promoted)
-		&& relay
+	let commitment = RelayCommitment {
+		instance: relay.ledger.next_setup_instance().to_owned(),
+		relay_key_hex: enrolling.candidate.relay_key.hex(),
+		profile_id: enrolling.profile_id.to_owned(),
+		fcm_token: Some(token),
+		to: Some(enrolling.device_token.to_owned()),
+		p256dh: keys.p256dh(),
+		credential: Credential::Auth(keys.auth()),
+		resync_ts: relay.device.now_seconds(),
+	};
+	let committed = match store.promotion() {
+		Ok(Some(promotion)) => relay
 			.ledger
-			.commit(&RelayCommitment {
-				instance: relay.ledger.next_setup_instance().to_owned(),
-				relay_key_hex: enrolling.candidate.relay_key.hex(),
-				profile_id: enrolling.profile_id.to_owned(),
-				fcm_token: Some(token),
-				to: Some(enrolling.device_token.to_owned()),
-				p256dh: keys.p256dh(),
-				credential: Credential::Auth(keys.auth()),
-				resync_ts: relay.device.now_seconds(),
+			.commit_with(Committing {
+				commitment: &commitment,
+				also: promotion,
 			})
-			.is_ok();
-	store.stop_expecting_proof().ok();
+			.is_ok(),
+		Ok(None) | Err(_) => false,
+	};
 	if !committed {
+		store.abandon_setup().ok();
 		relay.ledger.queue_unenroll(&record).ok();
 		return Err(Failure::Refused(PushError::Failed));
 	}
