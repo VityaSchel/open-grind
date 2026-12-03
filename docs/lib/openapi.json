@@ -2,7 +2,7 @@
 	"openapi": "3.0.3",
 	"info": {
 		"title": "Grindr API",
-		"version": "26.25.0.197500 (2026-11-18)"
+		"version": "26.26.0.198829 (2026-12-03)"
 	},
 	"servers": [
 		{
@@ -2043,7 +2043,7 @@
 						"schema": {
 							"type": "string"
 						},
-						"description": "string, `\"AI_CONSENT\"`; `\"PRIVACY_SETTINGS\"` is accepted but publishes no experience"
+						"description": "string, `\"AI_CONSENT\"` or `\"AI_GUYS\"` ([Roger](/grindr-api/messaging/roger)); `\"PRIVACY_SETTINGS\"` is accepted but publishes no experience"
 					},
 					{
 						"name": "variant",
@@ -2102,7 +2102,7 @@
 												"properties": {
 													"consentType": {
 														"type": "string",
-														"description": "string, `\"AI_USAGE_AND_FEATURES\"` or `\"AI_SENSITIVE_DATA_TRAINING\"`"
+														"description": "string, `\"AI_USAGE_AND_FEATURES\"`, `\"AI_SENSITIVE_DATA_TRAINING\"` or `\"AI_GUYS\"`"
 													},
 													"preselectedValue": {
 														"type": "boolean",
@@ -2171,7 +2171,7 @@
 											"additionalProperties": {
 												"type": "string"
 											},
-											"description": "object of strings keyed by text id. `ai-consent.agreement.1` has `aiConsent.agreement.` + `screenTitle`, `eyebrow`, `title`, `body`, `offLimitsBody`, `personalizationTitle`, `personalizationBody`, `trainingTitle`, `trainingBody`, `accept`, `decline`, `continue`, `confirm`, `incomplete`, `incompleteConfirm`; `ai-consent.notice.1` has `aiConsent.agreement.` + `screenTitle`, `eyebrow`, `title`, `nonEuBody`, `nonEuOffLimits`, `nonEuWithdrawal`, `gotIt`"
+											"description": "object of strings keyed by text id. `ai-consent.agreement.1` has `aiConsent.agreement.` + `screenTitle`, `eyebrow`, `title`, `body`, `offLimitsBody`, `personalizationTitle`, `personalizationBody`, `trainingTitle`, `trainingBody`, `accept`, `decline`, `continue`, `confirm`, `incomplete`, `incompleteConfirm`; `ai-consent.notice.1` has `aiConsent.agreement.` + `screenTitle`, `eyebrow`, `title`, `nonEuBody`, `nonEuOffLimits`, `nonEuWithdrawal`, `gotIt`; the `AI_GUYS` copy has `aiGuys.agreement.` + `title`, `intro`, `howItWorks`, `dataSharing`, `accept`, `decline`"
 										}
 									}
 								}
@@ -2216,7 +2216,7 @@
 									},
 									"surface": {
 										"type": "string",
-										"description": "string, `\"AI_CONSENT\"` or `\"PRIVACY_SETTINGS\"`"
+										"description": "string, `\"AI_CONSENT\"`, `\"AI_GUYS\"` or `\"PRIVACY_SETTINGS\"`"
 									},
 									"surfaceContext": {
 										"type": "string",
@@ -2237,7 +2237,7 @@
 											"properties": {
 												"consentType": {
 													"type": "string",
-													"description": "string, `\"AI_USAGE_AND_FEATURES\"` or `\"AI_SENSITIVE_DATA_TRAINING\"`"
+													"description": "string, `\"AI_USAGE_AND_FEATURES\"`, `\"AI_SENSITIVE_DATA_TRAINING\"` or `\"AI_GUYS\"`"
 												},
 												"consentValue": {
 													"type": "boolean",
@@ -12291,7 +12291,20 @@
 										"profiles": {
 											"type": "array",
 											"items": {
-												"$ref": "#/components/schemas/ProfileSummaryWithRightNow"
+												"allOf": [
+													{
+														"$ref": "#/components/schemas/ProfileSummaryWithRightNow"
+													},
+													{
+														"type": "object",
+														"properties": {
+															"profileType": {
+																"type": "string",
+																"description": "string, `\"FULL\"`, `\"PARTIAL\"` or `\"ERROR\"`; may be absent, which means `\"FULL\"`"
+															}
+														}
+													}
+												]
 											}
 										}
 									}
@@ -16116,7 +16129,8 @@
 						"required": false,
 						"schema": {
 							"type": "string"
-						}
+						},
+						"description": "string, `timestamp` of the last message of the previous page"
 					}
 				],
 				"responses": {
@@ -16760,6 +16774,11 @@
 					},
 					"viewed": {
 						"type": "boolean"
+					},
+					"playbackDuration": {
+						"type": "integer",
+						"nullable": true,
+						"description": "integer or `null`, seconds to show the story for"
 					}
 				}
 			},
@@ -16897,6 +16916,11 @@
 						"type": "integer",
 						"nullable": true,
 						"description": "integer or `null`, number of views"
+					},
+					"playbackDuration": {
+						"type": "integer",
+						"nullable": true,
+						"description": "integer or `null`, seconds to show the story for"
 					}
 				}
 			},
@@ -17016,6 +17040,11 @@
 					"triggerEvent": {
 						"type": "string",
 						"nullable": true
+					},
+					"analyticsPrivacy": {
+						"type": "string",
+						"nullable": true,
+						"description": "string or `null`, analytics privacy level of the step, e.g. `\"STANDARD\"`"
 					}
 				}
 			},
@@ -18953,6 +18982,10 @@
 									"$ref": "#/components/schemas/ChatPreference"
 								},
 								"description": "array of [chat preferences](/grindr-api/users/profiles#chat-preference) or `null`"
+							},
+							"profileType": {
+								"type": "string",
+								"description": "string, `\"FULL\"`, `\"PARTIAL\"` or `\"ERROR\"`; may be absent, which means `\"FULL\"`"
 							}
 						}
 					}
@@ -25094,13 +25127,15 @@
 			},
 			"SexualHealth": {
 				"type": "object",
-				"description": "Sexual health (also \"Health Practices\"). Not to be confused with [HIV status](/grindr-api/users/profiles#hiv-status). The app also defines Sober (`6`) and Drug free (`7`) via `UpdatedHealthStatus`, gated behind the `updated-sexual-health` feature flag; as of the latest app/API version neither is accepted by the `sexualHealth` filter nor rendered, so they are omitted here and may be added in the future.",
+				"description": "Sexual health (also \"Health Practices\"). Not to be confused with [HIV status](/grindr-api/users/profiles#hiv-status).",
 				"x-enum-labels": {
 					"1": "Condoms",
 					"2": "I'm on doxyPEP",
 					"3": "I'm on PrEP",
 					"4": "I'm HIV undetectable",
-					"5": "Prefer to discuss"
+					"5": "Prefer to discuss",
+					"6": "Sober",
+					"7": "Drug-Free"
 				},
 				"x-render-on-tag": "users/profiles",
 				"x-display-name": "Sexual health"
@@ -27391,6 +27426,23 @@
 						"format": "date-time",
 						"nullable": true,
 						"description": "string or `null`, ISO 8601 instant"
+					},
+					"handoff": {
+						"type": "object",
+						"nullable": true,
+						"description": "object or `null`, a hand-off of the request to Roger's website",
+						"properties": {
+							"url": {
+								"type": "string",
+								"nullable": true,
+								"description": "string or `null`, `https://chatroger.com/…` URL to continue on"
+							},
+							"reason": {
+								"type": "string",
+								"nullable": true,
+								"description": "string or `null`, e.g. `\"explicit_photo\"`"
+							}
+						}
 					}
 				},
 				"required": [

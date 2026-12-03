@@ -25,11 +25,17 @@ Same connection headers as the [main WebSocket](/grindr-api/websocket/). It carr
 - `mediaUrl` — string or `null`, URL for a `media` frame
 - `errorClass` — string or `null`, for an `error` frame
 - `retryable` — boolean
+- `reason` — string or `null`, e.g. `"explicit_photo"`, for a `roger_handoff` frame
+- `url` — string or `null`, `https://chatroger.com/…` URL to continue on, for a `roger_handoff` frame
+- `category` — string or `null`
+- `messageId` — string or `null`, ID of the message a `safety_notice` frame is about
 
 Frame types:
 
 - `chat` — a chunk of the reply text
 - `media` — a photo
+- `roger_handoff` — the request is handed off to Roger's website at `url`
+- `safety_notice` — a safety notice for the message `messageId`
 - `complete` — the reply is finished; ends the request
 - `retracted` — the reply was withdrawn; ends the request
 - `error` — the request failed; ends the request. `requestId` may be `null`.
