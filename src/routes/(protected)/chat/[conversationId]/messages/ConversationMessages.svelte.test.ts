@@ -81,7 +81,7 @@ async function mountConversation({
 	});
 	box.current = state;
 	const { container, rerender } = render(ConversationMessages, {
-		props: { composerHeight: 0 },
+		props: { composerHeight: 0, lockHintShowing: false },
 	});
 	const scroller = container.querySelector(
 		'[data-slot="messages-scroller"]',
@@ -114,6 +114,10 @@ async function mountConversation({
 		},
 		async resizeComposer(composerHeight: number) {
 			await rerender({ composerHeight });
+			await tick();
+		},
+		async showLockHint(lockHintShowing: boolean) {
+			await rerender({ lockHintShowing });
 			await tick();
 		},
 		scrollDownButton: () =>
@@ -251,6 +255,35 @@ describe("the new-messages badge", () => {
 	});
 });
 
+describe("the button that scrolls to the newest message", () => {
+	afterEach(cleanup);
+
+	it("steps aside for the lock hint of a voice message", async () => {
+		const screen = await mountConversation({
+			messages: [message({ timestamp: 1000 })],
+		});
+		await screen.scrollAwayFromFloor();
+		expect(screen.scrollDownButton()).not.toBeNull();
+
+		await screen.showLockHint(true);
+		await vi.waitFor(() => expect(screen.scrollDownButton()).toBeNull());
+		await screen.showLockHint(false);
+
+		expect(screen.scrollDownButton()).not.toBeNull();
+	});
+
+	it("stays away at the newest message while the hint comes and goes", async () => {
+		const screen = await mountConversation({
+			messages: [message({ timestamp: 1000 })],
+		});
+
+		await screen.showLockHint(true);
+		await screen.showLockHint(false);
+
+		expect(screen.scrollDownButton()).toBeNull();
+	});
+});
+
 describe("holding the floor through a composer resize", () => {
 	afterEach(() => {
 		cleanup();
@@ -317,7 +350,9 @@ describe("landing back on a conversation", () => {
 		});
 		box.current = state;
 		const landing = openScreenLanding();
-		render(ConversationMessages, { props: { composerHeight: 0 } });
+		render(ConversationMessages, {
+			props: { composerHeight: 0, lockHintShowing: false },
+		});
 		closeScreenLanding(landing);
 		const released = vi.fn();
 		void landing.released().then(released);
@@ -341,7 +376,9 @@ describe("landing back on a conversation", () => {
 		});
 		box.current = state;
 		const landing = openScreenLanding();
-		render(ConversationMessages, { props: { composerHeight: 0 } });
+		render(ConversationMessages, {
+			props: { composerHeight: 0, lockHintShowing: false },
+		});
 		closeScreenLanding(landing);
 
 		cleanup();

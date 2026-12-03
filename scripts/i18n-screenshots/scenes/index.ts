@@ -71,7 +71,6 @@ import {
 	replyPreview,
 	uploadFailure,
 	uploadRefusals,
-	voiceMessage,
 } from "./chat-composer";
 import {
 	conversationRefreshFailures,
@@ -114,6 +113,13 @@ import {
 	stickerLoadFailures,
 	stickers,
 } from "./chat-stickers";
+import {
+	voiceEndings,
+	voiceHolding,
+	voiceLocked,
+	voiceRefusals,
+	voiceSendFailure,
+} from "./chat-voice";
 import { commandCenter, locationCopy } from "./command-center";
 import {
 	autoLocation,
@@ -424,7 +430,11 @@ export const scenes: Scene[] = [
 	mediaReplies,
 	photoReplyOpenFailure,
 	replyPreview,
-	voiceMessage,
+	voiceLocked,
+	voiceHolding,
+	...voiceRefusals,
+	...voiceEndings,
+	voiceSendFailure,
 	attachmentTabs,
 	locationSharing,
 	emptyAttachments,

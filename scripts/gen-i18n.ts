@@ -33,6 +33,7 @@ import {
 } from "./i18n/ios-push-strings";
 import {
 	checkIosManifest,
+	heldStrings,
 	IOS_INFO_PLIST,
 	IOS_LOCALIZATIONS,
 	IOS_MANIFEST,
@@ -112,11 +113,6 @@ const readFiles = (pattern: string) =>
 			}),
 	);
 
-const infoPlist = withBundleLocalizations({
-	plist: await readText(INFO_PLIST),
-	shipped: shipped.languages,
-});
-
 const android = checkAndroidManifest({
 	text: await readText(ANDROID_MANIFEST),
 	messages,
@@ -141,7 +137,22 @@ const iosPush = checkIosPushManifest({
 
 const english = catalogTexts(source);
 
+const macPlist = await readText(INFO_PLIST);
+
+const macPlistStrings = withPlistStrings({
+	file: INFO_PLIST,
+	plist: macPlist,
+	manifest: heldStrings({ plist: macPlist, manifest: ios.manifest }),
+	english,
+});
+
+const infoPlist = withBundleLocalizations({
+	plist: macPlistStrings.plist,
+	shipped: shipped.languages,
+});
+
 const iosPlistStrings = withPlistStrings({
+	file: IOS_INFO_PLIST,
 	plist: await readText(IOS_INFO_PLIST),
 	manifest: ios.manifest,
 	english,
@@ -223,6 +234,7 @@ const problems = [
 	...android.errors,
 	...desktop.errors,
 	...ios.errors,
+	...macPlistStrings.errors,
 	...iosPush.errors,
 	...iosPlistStrings.errors,
 	...[englishStrings, ...translatedStrings, ...desktopTexts].flatMap(

@@ -24,7 +24,10 @@ const { conversations, composerSheets, conversationState } = vi.hoisted(() => ({
 }));
 const sonner = vi.hoisted(() => ({ toast: { error: vi.fn() } }));
 
-vi.mock("$app/navigation", () => ({ onNavigate: vi.fn() }));
+vi.mock("$app/navigation", () => ({
+	beforeNavigate: vi.fn(),
+	onNavigate: vi.fn(),
+}));
 vi.mock("svelte-sonner", () => sonner);
 vi.mock("#lib/chat/conversations-context.svelte.ts", () => ({
 	getConversations: () => conversations,
@@ -483,6 +486,7 @@ describe("MessageComposer sheet triggers", () => {
 		expect(sheets.composer?.context()).toEqual({
 			conversationId: A,
 			disabled: false,
+			recording: false,
 			sendMessages: onSend,
 		});
 

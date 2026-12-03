@@ -26,6 +26,10 @@
 	import ComposerSendMedia from "./send-media/ComposerSendMedia.svelte";
 	import ComposerStickersTrigger from "./stickers/ComposerStickersTrigger.svelte";
 	import ComposerVoiceMessage from "./voice-message/ComposerVoiceMessage.svelte";
+	import {
+		getVoiceRecordingKeeper,
+		hasVoiceRecordingKeeper,
+	} from "./voice-message/voice-recording-keeper.svelte";
 
 	let {
 		conversationId,
@@ -33,6 +37,7 @@
 		disabled,
 		replyTo,
 		onCancelReply,
+		leaving = false,
 		height = $bindable(0),
 	}: {
 		conversationId: string;
@@ -40,9 +45,11 @@
 		disabled: boolean;
 		replyTo?: ApiResponseMessage | null;
 		onCancelReply?: () => void;
+		leaving?: boolean;
 		height?: number;
 	} = $props();
 
+	const statusId = $props.id();
 	const { drafts } = getConversations();
 	const sheets = getComposerSheets();
 	const mobile = below("split");
@@ -52,6 +59,26 @@
 	let textInput: HTMLTextAreaElement | null = $state(null);
 	let stickersTrigger: HTMLElement | null = $state(null);
 	let attachmentsTrigger: HTMLElement | null = $state(null);
+	let voiceMessage: ReturnType<typeof ComposerVoiceMessage> | undefined =
+		$state();
+	const keptRecording = hasVoiceRecordingKeeper()
+		? getVoiceRecordingKeeper().recording
+		: null;
+	const recording = $derived(
+		voiceMessage?.showing() ?? keptRecording?.showing ?? false,
+	);
+	const recordingFull = $derived(
+		voiceMessage?.full() ?? keptRecording?.full ?? false,
+	);
+	const voiceUnderway = $derived(
+		voiceMessage?.underway() ??
+			(keptRecording !== null && keptRecording.phase !== "idle"),
+	);
+	let hasRecorded = $state(false);
+
+	export function lockHintShowing(): boolean {
+		return voiceMessage?.lockHintShowing() ?? false;
+	}
 
 	async function onSubmit() {
 		const text = textContent.trim();
@@ -101,15 +128,33 @@
 	// on touch is also what raises the keyboard.
 	$effect(() => {
 		if (!replyTo || !textInput) return;
-		if (untrack(() => sheets.hasOpenSheet({ conversationId }))) return;
+		if (
+			untrack(
+				() => voiceUnderway || sheets.hasOpenSheet({ conversationId }),
+			)
+		)
+			return;
 		textInput.focus();
 	});
 
 	dismissOnBackGesture({
-		active: () => replyTo !== null && replyTo !== undefined,
+		active: () => !voiceUnderway && !!replyTo,
 		dismiss: () => onCancelReply?.(),
 		layer: "screen",
 	});
+
+	const fadedWhileRecording = $derived([
+		"transition-opacity duration-150 ease-[cubic-bezier(0.16,1,0.3,1)]",
+		{ "pointer-events-none opacity-0": recording },
+	]);
+
+	$effect.pre(() => {
+		if (recording) hasRecorded = true;
+	});
+
+	function takeTypedText(text: string) {
+		if (!recording) textContent = text;
+	}
 
 	function focusTrigger({ sheet }: { sheet: ComposerSheet }) {
 		const trigger =
@@ -122,6 +167,7 @@
 	const composerContext = () => ({
 		conversationId,
 		disabled,
+		recording,
 		sendMessages: onSend,
 	});
 	setMessageComposerContext(composerContext);
@@ -149,38 +195,80 @@
 	{#if replyTo}
 		<ComposerReplyPreview message={replyTo} onCancel={onCancelReply} />
 	{/if}
-	<div class="relative h-full w-full rounded-composer bg-popover">
-		<ComposerStickersTrigger
-			bind:ref={stickersTrigger}
-			onClick={() =>
-				sheets.setOpen({
-					conversationId,
-					sheet: "stickers",
-					open: true,
-				})}
-		/>
-		<MessageTextInput
-			placeholder={t("common.chat.writeMessage")}
-			padding="pr-10 pl-10"
-			{disabled}
-			bind:value={textContent}
-			bind:ref={textInput}
-			onEscape={onCancelReply}
-		/>
-		{#if textContent === ""}
-			<ComposerAttachmentsTrigger
-				bind:ref={attachmentsTrigger}
+	<div
+		id={statusId}
+		role="status"
+		data-slot="message-composer-status"
+		class="sr-only"
+	>
+		{#if recording && !recordingFull}
+			{t("chat.composer.voiceMessage.a11y.recording")}
+		{:else if hasRecorded}
+			{t("chat.composer.voiceMessage.a11y.stopped")}
+		{/if}
+	</div>
+	<div
+		data-slot="message-composer-field"
+		class={[
+			"relative h-full w-full rounded-composer bg-popover bg-linear-to-r",
+			{
+				"from-input/50 to-input/50": !disabled,
+				"from-input/25 to-input/25": disabled,
+			},
+		]}
+	>
+		<div class={fadedWhileRecording} inert={recording}>
+			<ComposerStickersTrigger
+				bind:ref={stickersTrigger}
 				onClick={() =>
 					sheets.setOpen({
 						conversationId,
-						sheet: "attachments",
+						sheet: "stickers",
 						open: true,
 					})}
 			/>
-			<ComposerVoiceMessage />
-		{:else}
-			<ComposerSubmitButton />
-		{/if}
+		</div>
+		<div class={fadedWhileRecording}>
+			<MessageTextInput
+				placeholder={t("common.chat.writeMessage")}
+				padding="pr-10 pl-10"
+				filled={false}
+				tabindex={recording ? -1 : undefined}
+				aria-disabled={recording ? true : undefined}
+				aria-describedby={recording ? statusId : undefined}
+				{disabled}
+				bind:value={() => textContent, takeTypedText}
+				bind:ref={textInput}
+				onbeforeinput={(event: InputEvent) => {
+					if (recording) event.preventDefault();
+				}}
+				onEscape={voiceUnderway
+					? () => voiceMessage?.dismiss()
+					: onCancelReply}
+			/>
+		</div>
+		<div class={fadedWhileRecording} inert={recording}>
+			{#if textContent === ""}
+				<ComposerAttachmentsTrigger
+					bind:ref={attachmentsTrigger}
+					onClick={() =>
+						sheets.setOpen({
+							conversationId,
+							sheet: "attachments",
+							open: true,
+						})}
+				/>
+			{/if}
+		</div>
+		<ComposerVoiceMessage
+			bind:this={voiceMessage}
+			offered={textContent === ""}
+			{leaving}
+		>
+			{#snippet otherwise()}
+				<ComposerSubmitButton />
+			{/snippet}
+		</ComposerVoiceMessage>
 	</div>
 	{#key conversationId}
 		<ComposerSendMedia />

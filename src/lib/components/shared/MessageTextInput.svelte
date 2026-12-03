@@ -8,11 +8,13 @@
 		onEscape,
 		placeholder,
 		padding,
+		filled = true,
 		disabled,
 		onkeydown,
 		...props
 	}: import("svelte").ComponentProps<typeof Textarea> & {
 		padding: string;
+		filled?: boolean;
 		onEscape?: () => void;
 	} = $props();
 
@@ -25,6 +27,7 @@
 	class={[
 		"h-fit! max-h-33 min-h-11 shrink-0 rounded-composer py-2.75 leading-5 placeholder-shown:truncate",
 		padding,
+		{ "bg-transparent": !filled },
 	]}
 	enterkeyhint={isMobile ? "enter" : "send"}
 	onkeydown={(

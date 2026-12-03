@@ -2,6 +2,7 @@ import type PhotoSwipeLightbox from "photoswipe/lightbox";
 import type { ComponentProps } from "svelte";
 
 import { richParts, t } from "#lib/i18n/index.ts";
+import { CODECS_GUIDE } from "#lib/platform/codecs-guide.ts";
 import { openExternalLink } from "#lib/platform/link-opener.ts";
 import { currentPlatform } from "#lib/platform/os.ts";
 import { canDecodeH264 } from "#lib/platform/video-codecs.ts";
@@ -15,8 +16,6 @@ export type Failure = Parameters<
 >[0];
 
 export const failures = new WeakMap<object, Failure>();
-
-const CODECS_GUIDE = "https://opengrind.org/guides/codecs";
 
 function h264DecoderMissing(): boolean {
 	switch (currentPlatform()) {

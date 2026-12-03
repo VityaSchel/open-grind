@@ -6,7 +6,7 @@ import {
 } from "#lib/app-data/preferences.svelte.ts";
 import { currentPlatform } from "#lib/platform/os.ts";
 
-export type HapticKind = "longPress" | "threshold" | "dragStart";
+export type HapticKind = "longPress" | "threshold" | "dragStart" | "tap";
 
 export function hapticsAvailable(): boolean {
 	switch (currentPlatform()) {

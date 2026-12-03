@@ -173,6 +173,9 @@
 			"saveFailed": "Couldn’t save location"
 		}
 	},
+	"microphone": {
+		"permissionReason": "Open Grind uses your microphone to record voice messages you send in a chat."
+	},
 	"genders": {
 		"errors": {
 			"loadFailed": "Couldn’t load genders"

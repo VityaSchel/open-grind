@@ -15,7 +15,10 @@ const { conversations } = vi.hoisted(() => ({
 	conversations: { drafts: null as Drafts | null },
 }));
 
-vi.mock("$app/navigation", () => ({ onNavigate: vi.fn() }));
+vi.mock("$app/navigation", () => ({
+	beforeNavigate: vi.fn(),
+	onNavigate: vi.fn(),
+}));
 vi.mock("#lib/chat/conversations-context.svelte.ts", () => ({
 	getConversations: () => conversations,
 }));

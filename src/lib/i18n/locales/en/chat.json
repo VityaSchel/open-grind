@@ -119,6 +119,19 @@
 				"openFailed": "Couldn’t open expiring photo"
 			}
 		},
+		"voice": {
+			"a11y": {
+				"play": "Play voice message",
+				"pause": "Pause voice message",
+				"position": "Voice message position",
+				"positionValue": "{{position}} of {{length}}"
+			},
+			"errors": {
+				"playFailed": "Couldn’t play voice message",
+				"decoderMissing": "Playing voice messages needs an AAC decoder, which isn’t installed on this system",
+				"codecsGuide": "How to install"
+			}
+		},
 		"video": {
 			"a11y": {
 				"play": "Play expiring video"
@@ -318,9 +331,26 @@
 		},
 		"voiceMessage": {
 			"a11y": {
-				"record": "Record voice message"
+				"record": "Record voice message",
+				"recording": "Recording voice message",
+				"send": "Send voice message",
+				"stopped": "Recording stopped"
 			},
-			"unimplemented": "Voice messages aren’t implemented yet. Follow the progress in {{issueLink}}."
+			"slideToCancel": "Slide to cancel",
+			"errors": {
+				"permissionBlocked": "Microphone permission denied. Change this in your system settings to record voice messages.",
+				"openSettings": "Settings",
+				"noMicrophone": "No microphone found",
+				"muted": "The microphone is off or muted. Turn it on to record voice messages.",
+				"busy": "The microphone is in use by another app or a call",
+				"startFailed": "Couldn’t start recording",
+				"deviceLost": "Recording stopped because the microphone was disconnected",
+				"interrupted": "Recording was interrupted",
+				"silenced": "Recording stopped because the system silenced the microphone",
+				"hidden": "Recording stopped because Open Grind left the screen",
+				"failed": "Couldn’t continue recording",
+				"sendFailed": "Couldn’t send voice message"
+			}
 		},
 		"sendMedia": {
 			"a11y": {

@@ -59,9 +59,7 @@ impl Fallback {
 pub fn detail_of(error: &FetchError) -> String {
 	match error {
 		FetchError::Busy => "no client".to_owned(),
-		FetchError::Oversized => {
-			format!("media body exceeds {MAX_MEDIA_BYTES} bytes")
-		}
+		FetchError::Oversized => "media body exceeds its size limit".to_owned(),
 		FetchError::Upstream(error) => without_url(error.to_string()),
 	}
 }
@@ -95,12 +93,22 @@ pub async fn fetch<R: Runtime>(
 	fetcher: MediaFetcher,
 	range: Option<&str>,
 ) -> Result<MediaResponse, FetchError> {
+	fetch_at_most(app, url, fetcher, range, MAX_MEDIA_BYTES).await
+}
+
+pub async fn fetch_at_most<R: Runtime>(
+	app: &AppHandle<R>,
+	url: &str,
+	fetcher: MediaFetcher,
+	range: Option<&str>,
+	max_bytes: usize,
+) -> Result<MediaResponse, FetchError> {
 	let (_permit, client) = admit(app).await?;
 	client
 		.fetch_media(MediaRequest {
 			url,
 			range,
-			max_bytes: MAX_MEDIA_BYTES,
+			max_bytes,
 			fetcher,
 		})
 		.await

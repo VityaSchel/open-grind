@@ -270,6 +270,7 @@ mod tests {
 	use tauri::Listener;
 
 	use super::*;
+	use crate::voice::test_support::Rig;
 
 	fn app_with_a_disconnected_client(
 		session: Option<grindr::Session>,
@@ -286,6 +287,7 @@ mod tests {
 			.manage(state)
 			.manage(SessionRecovery::default())
 			.manage(MediaProxy::default())
+			.manage(Rig::new().recorder.clone())
 			.build(mock_context(noop_assets()))
 			.expect("mock app")
 	}

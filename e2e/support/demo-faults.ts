@@ -3,7 +3,7 @@ import type { Page } from "@playwright/test";
 const TRANSPORT_MODULE = /\/src\/lib\/api\/transport\.ts(\?.*)?$/;
 const DEMO_RESPONSE = "const { status, body } = demoRoute({";
 const FAULTY_DEMO_RESPONSE =
-	"const { status, body } = (await globalThis.__demoFault?.({ path, method })) ?? demoRoute({";
+	"const { status, body } = (await globalThis.__demoFault?.({ path, method, body: requestInfo.body })) ?? demoRoute({";
 
 export async function routeDemoThroughFaultHook(page: Page): Promise<void> {
 	await page.route(TRANSPORT_MODULE, async (route) => {
@@ -20,7 +20,7 @@ export async function routeDemoThroughFaultHook(page: Page): Promise<void> {
 	});
 }
 
-export type DemoRequest = { path: string; at: number };
+export type DemoRequest = { path: string; at: number; body: unknown };
 
 type RecordingWindow = Window & { __demoRequests: DemoRequest[] };
 
@@ -31,8 +31,8 @@ export async function recordDemoRequests(
 		const requests: DemoRequest[] = [];
 		Object.assign(window, {
 			__demoRequests: requests,
-			__demoFault: ({ path }: { path: string }) => {
-				requests.push({ path, at: performance.now() });
+			__demoFault: ({ path, body }: { path: string; body: unknown }) => {
+				requests.push({ path, at: performance.now(), body });
 				return undefined;
 			},
 		});

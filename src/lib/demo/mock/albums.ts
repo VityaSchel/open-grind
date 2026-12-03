@@ -1,4 +1,5 @@
 import type { AlbumStorageLimits } from "#lib/model/messaging/albums.ts";
+import type { AlbumReplyTarget } from "#lib/model/messaging/messages.ts";
 import type { MediaFileKind } from "#lib/platform/media-file.ts";
 import { DAY, demoMeProfileId, NOW } from "../config";
 import { picsum, unsplash } from "./avatars";
@@ -332,5 +333,39 @@ export function demoMyAlbums() {
 					isShareable,
 				};
 			}),
+	};
+}
+
+export function demoAlbumContentBody({
+	albumId,
+	albumContentId,
+	ownerProfileId,
+	expiresAt,
+	isViewable,
+}: {
+	albumId: number;
+	albumContentId: number;
+	ownerProfileId: number | null;
+	expiresAt: number | null;
+	isViewable: boolean;
+}): AlbumReplyTarget {
+	const content = demoAlbumContent(albumId).content.find(
+		(item) => item.contentId === albumContentId,
+	);
+	const viewable = Boolean(
+		isViewable &&
+		demoAlbumExists(albumId) &&
+		(expiresAt === null || expiresAt > Date.now()) &&
+		content?.url &&
+		!content.processing,
+	);
+	return {
+		albumId,
+		albumContentId,
+		ownerProfileId,
+		expiresAt,
+		viewable,
+		previewUrl: viewable ? (content?.thumbUrl ?? null) : null,
+		contentType: content?.contentType ?? null,
 	};
 }

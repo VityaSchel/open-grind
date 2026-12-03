@@ -22,7 +22,7 @@ import { type DrawerMedia, saveMediaToDrawer } from "./drawer";
 const VIDEO_CONTENT_TYPE = "video/mp4";
 const PHOTO_CONTENT_TYPE = "image/jpeg";
 
-const mediaUploadResponseSchema = z.object({
+export const mediaUploadResponseSchema = z.object({
 	mediaId: z.int(),
 	url: mediaUrlSchema,
 	mediaHash: z.string(),

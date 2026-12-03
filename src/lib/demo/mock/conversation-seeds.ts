@@ -23,6 +23,7 @@ export type DemoMessage = {
 	  }
 	| { kind: "unsent" }
 	| { kind: "gif" }
+	| { kind: "voice"; lengthMs: number }
 	| { kind: "wire"; type: string; body: unknown }
 );
 
@@ -136,6 +137,8 @@ export function demoConversationSeeds(): DemoConversation[] {
 			muted: true,
 			lastActivityAgo: 18,
 			messages: [
+				{ fromMe: false, kind: "voice", lengthMs: 7400 },
+				{ fromMe: true, kind: "voice", lengthMs: 21_000 },
 				{ fromMe: false, text: "Lorem ipsum" },
 				{ fromMe: false, kind: "album", albumId: 5003, expiring: "v2" },
 				{ fromMe: true, text: "ok 👍" },

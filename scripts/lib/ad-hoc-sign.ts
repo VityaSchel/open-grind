@@ -9,12 +9,19 @@ export async function signAdHoc({
 	bundle,
 	executable,
 	hardenedRuntime,
+	entitlements,
 }: {
 	bundle: string;
 	executable: string;
 	hardenedRuntime: boolean;
+	entitlements?: string;
 }): Promise<void> {
-	const flags = hardenedRuntime ? ["--code-signature-flags", "runtime"] : [];
+	const flags = [
+		...(hardenedRuntime ? ["--code-signature-flags", "runtime"] : []),
+		...(entitlements
+			? ["--entitlements-xml-file", `@main:${entitlements}`]
+			: []),
+	];
 	await removeSignature(`${bundle}/${executable}`);
 	await $`rcodesign sign -C /dev/null ${flags} ${bundle}`;
 }

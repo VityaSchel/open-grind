@@ -8,7 +8,11 @@ vi.mock("@tauri-apps/api/core", () => ({ invoke }));
 
 import { resetPlatform, runningOn } from "#lib/test/platform.ts";
 import type { SupportedPlatform } from "#lib/platform/os.ts";
-import { canOpenAppSettings, openAppSettings } from "./app-settings";
+import {
+	canOpenAppSettings,
+	microphoneSettings,
+	openAppSettings,
+} from "./app-settings";
 
 const opensAppSettings = {
 	android: true,
@@ -31,6 +35,29 @@ describe("canOpenAppSettings", () => {
 		(platform) => {
 			runningOn(platform);
 			expect(canOpenAppSettings()).toBe(opensAppSettings[platform]);
+		},
+	);
+});
+
+describe("microphoneSettings", () => {
+	it.each([
+		["android", "open_app_settings"],
+		["ios", "open_app_settings"],
+		["macos", "open_microphone_settings"],
+	] as const)("on %s opens %s", (platform, command) => {
+		runningOn(platform);
+		invoke.mockResolvedValue(null);
+		const open = microphoneSettings();
+		expect(invoke).not.toHaveBeenCalled();
+		open?.();
+		expect(invoke).toHaveBeenCalledExactlyOnceWith(command);
+	});
+
+	it.each(["linux", "windows"] as const)(
+		"on %s there are none to open",
+		(platform) => {
+			runningOn(platform);
+			expect(microphoneSettings()).toBeNull();
 		},
 	);
 });

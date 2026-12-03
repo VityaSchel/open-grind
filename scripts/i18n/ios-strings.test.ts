@@ -6,6 +6,7 @@ import { describe, expect, it } from "vitest";
 import { SOURCE_LOCALE } from "../../src/lib/i18n/syntax";
 import {
 	checkIosManifest,
+	heldStrings,
 	IOS_INFO_PLIST,
 	IOS_MANIFEST,
 	iosDrift,
@@ -14,11 +15,14 @@ import {
 	withPlistStrings,
 } from "./ios-strings";
 import { LOCALES, readLocaleFiles, sourceFile } from "./locale-files";
+import { INFO_PLIST } from "./native-languages";
 import { catalogTexts, collectMessages } from "./source-messages";
 
 const ROOT = path.join(import.meta.dirname, "../..");
 
 const LOCATION = "NSLocationWhenInUseUsageDescription";
+
+const MICROPHONE = "NSMicrophoneUsageDescription";
 
 const PLIST = [
 	"<dict>",
@@ -114,6 +118,7 @@ describe("withPlistStrings", () => {
 
 	it("puts the English message in the Info.plist string, escaped for XML", () => {
 		const { plist, errors } = withPlistStrings({
+			file: IOS_INFO_PLIST,
 			plist: PLIST,
 			manifest,
 			english: catalogTexts([
@@ -129,6 +134,7 @@ describe("withPlistStrings", () => {
 
 	it("reports a key the Info.plist lacks instead of inventing one", () => {
 		const { plist, errors } = withPlistStrings({
+			file: IOS_INFO_PLIST,
 			plist: "<dict>\n</dict>\n",
 			manifest,
 			english: new Map([["ns.reason", "Reason"]]),
@@ -138,6 +144,57 @@ describe("withPlistStrings", () => {
 		expect(errors).toEqual([
 			`${IOS_INFO_PLIST}: has no <key>${LOCATION}</key> with a <string>; add one, and gen:i18n fills it with ns.reason`,
 		]);
+	});
+
+	it("names the macOS Info.plist when its key has no text", () => {
+		const { errors } = withPlistStrings({
+			file: INFO_PLIST,
+			plist: `<dict>\n\t<key>${LOCATION}</key>\n\t<true/>\n</dict>\n`,
+			manifest,
+			english: new Map([["ns.reason", "Reason"]]),
+		});
+
+		expect(errors).toEqual([
+			`${INFO_PLIST}: has no <key>${LOCATION}</key> with a <string>; add one, and gen:i18n fills it with ns.reason`,
+		]);
+	});
+});
+
+describe("heldStrings", () => {
+	it("keeps the keys the Info.plist has, with or without a text", () => {
+		expect(
+			heldStrings({
+				plist: `<dict>\n\t<key>${MICROPHONE}</key>\n\t<string/>\n\t<key>${LOCATION}Other</key>\n</dict>\n`,
+				manifest: new Map([
+					[LOCATION, "ns.reason"],
+					[MICROPHONE, "ns.microphone"],
+				]),
+			}),
+		).toEqual(new Map([[MICROPHONE, "ns.microphone"]]));
+	});
+});
+
+describe("the shipped Info.plist files", () => {
+	const english = catalogTexts(
+		readLocaleFiles(LOCALES).get(SOURCE_LOCALE) ?? [],
+	);
+	const manifest = new Map(
+		Object.entries<string>(
+			JSON.parse(readFileSync(path.join(ROOT, IOS_MANIFEST), "utf8")),
+		),
+	);
+
+	it.each([
+		["macOS", INFO_PLIST, [MICROPHONE]],
+		["iOS", IOS_INFO_PLIST, [...manifest.keys()]],
+	])("give %s the English reasons", (_system, file, keys) => {
+		const plist = readFileSync(path.join(ROOT, file), "utf8");
+		const held = heldStrings({ plist, manifest });
+
+		expect([...held.keys()].sort()).toEqual([...keys].sort());
+		expect(
+			withPlistStrings({ file, plist, manifest: held, english }),
+		).toEqual({ plist, errors: [] });
 	});
 });
 

@@ -70,6 +70,8 @@
 	<false/>
 	<key>NSLocationWhenInUseUsageDescription</key>
 	<string>Open Grind uses your location to show nearby profiles on the Grid and, when you choose, to share it in a chat.</string>
+	<key>NSMicrophoneUsageDescription</key>
+	<string>Open Grind uses your microphone to record voice messages you send in a chat.</string>
 	<key>UIApplicationSceneManifest</key>
 	<dict>
 		<key>UIApplicationSupportsMultipleScenes</key>

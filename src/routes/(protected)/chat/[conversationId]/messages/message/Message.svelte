@@ -36,6 +36,7 @@
 	import UnsentMessage from "./UnsentMessage.svelte";
 	import UnsupportedMessage from "./UnsupportedMessage.svelte";
 	import VideoMessage from "./VideoMessage.svelte";
+	import VoiceMessage from "./voice-message/VoiceMessage.svelte";
 
 	let {
 		message,
@@ -107,7 +108,15 @@
 		lastInStack,
 		indexInStack,
 		isOut,
+		claimPointer,
 	}));
+
+	function claimPointer(
+		event: PointerEvent & { currentTarget: EventTarget & HTMLElement },
+	): void {
+		rowPress.onpointercancel?.(event);
+		swipe?.resetTouch();
+	}
 
 	const ACTIONS_GAP_PX = 4;
 
@@ -349,6 +358,12 @@
 				message={message.body}
 				conversationId={message.conversationId}
 				messageId={message.messageId}
+				delivered={status !== "pending" && status !== "error"}
+				{isOut}
+			/>
+		{:else if message.type === "Audio"}
+			<VoiceMessage
+				message={message.body}
 				delivered={status !== "pending" && status !== "error"}
 				{isOut}
 			/>

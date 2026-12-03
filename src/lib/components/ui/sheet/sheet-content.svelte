@@ -8,6 +8,7 @@
 	import type { Snippet } from "svelte";
 	import type { ComponentProps } from "svelte";
 
+	import ModalPresence from "#lib/components/shared/ModalPresence.svelte";
 	import { Button } from "#lib/components/ui/button/index.ts";
 	import { focusOnOpen } from "#lib/components/ui/dialog/open-auto-focus.ts";
 	import { t } from "#lib/i18n/index.ts";
@@ -56,6 +57,7 @@
 		{preventOverflowTextSelection}
 		{...restProps}
 	>
+		<ModalPresence />
 		{@render children?.()}
 		{#if showCloseButton}
 			<SheetPrimitive.Close data-slot="sheet-close">

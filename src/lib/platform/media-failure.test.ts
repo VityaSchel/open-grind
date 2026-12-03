@@ -8,6 +8,7 @@ vi.mock("@tauri-apps/api/core", async (importOriginal) => ({
 }));
 
 import {
+	asMediaFailure,
 	describeMediaError,
 	describeMediaFailure,
 	type MediaFailure,
@@ -41,6 +42,35 @@ describe("mediaFailure", () => {
 		invokeMock.mockResolvedValue({ kind: "somethingNew" });
 
 		await expect(mediaFailure(SRC)).resolves.toBeNull();
+	});
+});
+
+describe("asMediaFailure", () => {
+	const failure = {
+		kind: "timeout",
+		status: null,
+		phase: "receiving",
+		host: "cdns.grindr.com",
+		signatureExpired: false,
+	};
+
+	it("reads a failure the app reported", () => {
+		expect(asMediaFailure(failure)).toEqual(failure);
+		expect(
+			asMediaFailure({ ...failure, kind: "status", status: 403 }),
+		).toEqual({ ...failure, kind: "status", status: 403 });
+	});
+
+	it.each([
+		["an error", new Error("ipc")],
+		["a message", "offline"],
+		["nothing", null],
+		["undefined", undefined],
+		["an unknown kind", { ...failure, kind: "somethingNew" }],
+		["a missing host", { ...failure, host: undefined }],
+		["a fractional status", { ...failure, status: 403.5 }],
+	])("reads %s as no failure", (_what, value) => {
+		expect(asMediaFailure(value)).toBeNull();
 	});
 });
 

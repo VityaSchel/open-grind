@@ -5,6 +5,7 @@ import { $ } from "bun";
 import { signAdHoc } from "./lib/ad-hoc-sign";
 import { assetSuffix } from "./lib/asset-suffix";
 import { archive, sourceDateStamp } from "./lib/deterministic-zip";
+import { sameEntitlements } from "./lib/entitlements";
 import { MACOS_TARGET, macosBundle } from "./lib/macos-bundle";
 import { only } from "./lib/only";
 import { XCRUN } from "./lib/xcrun";
@@ -23,6 +24,7 @@ const bundles = macosBundle(root, profile);
 const out = `${root}/src-tauri/target/${profile}/artifacts`;
 const adHocOut = `${root}/src-tauri/target/${profile}/ad-hoc`;
 const EXECUTABLE = "Contents/MacOS/open-grind";
+const ENTITLEMENTS = `${root}/src-tauri/macos.entitlements.plist`;
 
 const identity = Bun.env.MACOS_SIGN_IDENTITY ?? "-";
 const adHoc = identity === "-";
@@ -121,6 +123,7 @@ async function resignAdHoc(zip: string, into: string): Promise<void> {
 		bundle: app,
 		executable: EXECUTABLE,
 		hardenedRuntime: true,
+		entitlements: ENTITLEMENTS,
 	});
 	await archive({ root: app, zip: into, stamp });
 	await $`rm -rf ${dirname(app)}`;
@@ -128,6 +131,17 @@ async function resignAdHoc(zip: string, into: string): Promise<void> {
 
 const MACH_O_MAGIC = ["cffaedfe", "cafebabe"];
 const APP_ICON = "AppIcon";
+
+async function machOs(app: string): Promise<string[]> {
+	const paths: string[] = [];
+	for await (const path of new Bun.Glob("**").scan({ cwd: app })) {
+		const head = await Bun.file(`${app}/${path}`).slice(0, 4).bytes();
+		if (MACH_O_MAGIC.includes(Buffer.from(head).toString("hex"))) {
+			paths.push(path);
+		}
+	}
+	return paths;
+}
 
 type Signature = "ad-hoc" | "Developer ID" | "notarized";
 
@@ -141,18 +155,34 @@ async function verifyShipped(zip: string, signature: Signature): Promise<void> {
 	if (iconName.stdout.toString().trim() !== APP_ICON) {
 		throw new Error(`${shipped} ships without its Liquid Glass icon`);
 	}
-	for await (const path of new Bun.Glob("**").scan({ cwd: shipped })) {
+	const allowed = await Bun.file(ENTITLEMENTS).text();
+	const binaries = await machOs(shipped);
+	if (!binaries.includes(EXECUTABLE)) {
+		throw new Error(`${shipped} ships without ${EXECUTABLE}`);
+	}
+	for (const path of binaries) {
 		const file = `${shipped}/${path}`;
-		const head = await Bun.file(file).slice(0, 4).bytes();
-		if (!MACH_O_MAGIC.includes(Buffer.from(head).toString("hex"))) continue;
-		const { stderr } = await $`codesign -dv ${file}`.quiet();
-		if (!/flags=0x[0-9a-f]+\([^)]*runtime/.test(stderr.toString())) {
-			throw new Error(`${path} is signed without the hardened runtime`);
-		}
-		const entitlements =
-			await $`codesign -d --entitlements - --xml ${file}`.quiet();
-		if (entitlements.stdout.length > 0) {
-			throw new Error(`${path} is signed with entitlements`);
+		const archs = (await $`lipo -archs ${file}`.text()).trim().split(" ");
+		for (const arch of archs) {
+			const { stderr } = await $`codesign -dv -a ${arch} ${file}`.quiet();
+			if (!/flags=0x[0-9a-f]+\([^)]*runtime/.test(stderr.toString())) {
+				throw new Error(
+					`${path} (${arch}) is signed without the hardened runtime`,
+				);
+			}
+			const entitlements =
+				await $`codesign -d -a ${arch} --entitlements - --xml ${file}`.quiet();
+			const signed = entitlements.stdout.toString();
+			if (
+				!sameEntitlements({
+					signed,
+					allowed: path === EXECUTABLE ? allowed : "",
+				})
+			) {
+				throw new Error(
+					`${path} (${arch}) is signed with unexpected entitlements:\n${signed || "none"}`,
+				);
+			}
 		}
 	}
 	if (signature !== "ad-hoc") {
@@ -226,6 +256,7 @@ async function build(): Promise<void> {
 			bundle: app,
 			executable: EXECUTABLE,
 			hardenedRuntime: true,
+			entitlements: ENTITLEMENTS,
 		});
 		await archive({ root: app, zip, stamp });
 		await verifyShipped(zip, "ad-hoc");
@@ -244,11 +275,12 @@ ${zip}
 		bundle: unsigned,
 		executable: EXECUTABLE,
 		hardenedRuntime: true,
+		entitlements: ENTITLEMENTS,
 	});
 	await archive({ root: unsigned, zip: reference, stamp });
 	await $`rm -rf ${unsigned}`;
 
-	await $`codesign --force --sign ${identity} --options runtime --timestamp ${app}`;
+	await $`codesign --force --sign ${identity} --options runtime --entitlements ${ENTITLEMENTS} --timestamp ${app}`;
 	if (notary) {
 		await archive({ root: app, zip, stamp });
 		await notarize(zip, notary);

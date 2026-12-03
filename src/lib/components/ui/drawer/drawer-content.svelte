@@ -2,6 +2,7 @@
 	import { Drawer as DrawerPrimitive } from "vaul-svelte";
 	import type { ComponentProps } from "svelte";
 
+	import ModalPresence from "#lib/components/shared/ModalPresence.svelte";
 	import { focusOnOpen } from "#lib/components/ui/dialog/open-auto-focus.ts";
 	import { stopOtherPointerOutWhilePressed } from "#lib/util/pressed-pointer.ts";
 	import { exemptToastsFromDismissal } from "#lib/util/toast-interaction.ts";
@@ -51,6 +52,7 @@
 		{preventOverflowTextSelection}
 		{...restProps}
 	>
+		<ModalPresence />
 		{#if handle === undefined}
 			<DrawerHandle />
 		{:else}

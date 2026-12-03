@@ -2,13 +2,14 @@ import { nearestScrollableAncestor } from "#lib/util/scroll.ts";
 
 type ObserveIntersectionOptions = {
 	handle?: () => unknown;
+	root?: Element | null;
 	rootMargin?: string;
 	once?: boolean;
 };
 
 export function observeIntersection(
 	node: HTMLElement,
-	{ handle, rootMargin, once = false }: ObserveIntersectionOptions,
+	{ handle, root, rootMargin, once = false }: ObserveIntersectionOptions,
 ): { destroy: () => void } {
 	if (handle === undefined) return { destroy: () => {} };
 	const observer = new IntersectionObserver(
@@ -19,7 +20,10 @@ export function observeIntersection(
 				console.error(error),
 			);
 		},
-		{ root: nearestScrollableAncestor(node), rootMargin },
+		{
+			root: root === undefined ? nearestScrollableAncestor(node) : root,
+			rootMargin,
+		},
 	);
 	observer.observe(node);
 	return {

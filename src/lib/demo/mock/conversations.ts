@@ -2,7 +2,6 @@ import { registerAccountCache } from "#lib/api/account-caches.ts";
 import { conversationIdFor } from "#lib/chat/conversation-id.ts";
 import { previewFromMessage } from "#lib/model/messaging/message-preview.ts";
 import {
-	type AlbumReplyTarget,
 	type ApiResponseMessage,
 	apiResponseMessageSchema,
 	outboundMessageSchema,
@@ -11,7 +10,11 @@ import type { InboxFilterRequest } from "#lib/api/messaging/conversations.ts";
 import type { AlbumExpirationType } from "#lib/model/messaging/albums.ts";
 import type { Conversation } from "#lib/model/messaging/conversations.ts";
 import { DAY, demoMeProfileId, MINUTE, NOW, SECOND } from "../config";
-import { albumCoverUrl, demoAlbumContent, demoAlbumExists } from "./albums";
+import {
+	albumCoverUrl,
+	demoAlbumContent,
+	demoAlbumContentBody,
+} from "./albums";
 import { hashFromSeed, picsum } from "./avatars";
 import { isTierGatedFilter, matchesInboxFilters } from "./conversation-filters";
 import type { DemoConversation, DemoMessage } from "./conversation-seeds";
@@ -26,6 +29,7 @@ import {
 	conversationSeeds,
 	sceneInbox,
 } from "./scene-conversations";
+import { demoVoiceMessage } from "./voice";
 
 const MESSAGE_GAP = 7 * MINUTE;
 const MESSAGES_PER_PAGE = 8;
@@ -107,6 +111,15 @@ function buildMessage({
 					)[0]!,
 					photoContentReply: neutralText(message.text),
 				},
+				...base,
+				unsent: false,
+			};
+		case "voice":
+			return {
+				...demoVoiceMessage({
+					mediaId: 960_000 + conv.withId + index,
+					lengthMs: message.lengthMs,
+				}),
 				...base,
 				unsent: false,
 			};
@@ -192,7 +205,7 @@ function buildMessage({
 				type: "AlbumContentReply",
 				body: {
 					albumContentReply: neutralText(message.text),
-					...albumContentBody({
+					...demoAlbumContentBody({
 						albumId: message.albumId,
 						albumContentId: message.albumContentId,
 						ownerProfileId: message.fromMe
@@ -448,40 +461,6 @@ export function demoMessagesById({
 
 let demoSentCounter = 0;
 
-function albumContentBody({
-	albumId,
-	albumContentId,
-	ownerProfileId,
-	expiresAt,
-	isViewable,
-}: {
-	albumId: number;
-	albumContentId: number;
-	ownerProfileId: number | null;
-	expiresAt: number | null;
-	isViewable: boolean;
-}): AlbumReplyTarget {
-	const content = demoAlbumContent(albumId).content.find(
-		(item) => item.contentId === albumContentId,
-	);
-	const viewable = Boolean(
-		isViewable &&
-		demoAlbumExists(albumId) &&
-		(expiresAt === null || expiresAt > Date.now()) &&
-		content?.url &&
-		!content.processing,
-	);
-	return {
-		albumId,
-		albumContentId,
-		ownerProfileId,
-		expiresAt,
-		viewable,
-		previewUrl: viewable ? (content?.thumbUrl ?? null) : null,
-		contentType: content?.contentType ?? null,
-	};
-}
-
 export function demoSentMessage(body: unknown): ApiResponseMessage {
 	const sent = body as {
 		type?: string;
@@ -535,7 +514,7 @@ export function demoSentMessage(body: unknown): ApiResponseMessage {
 			type: message.type,
 			body: {
 				...message.body,
-				...albumContentBody({
+				...demoAlbumContentBody({
 					...message.body,
 					ownerProfileId: album?.ownerProfileId ?? null,
 					expiresAt: album?.expiresAt ?? null,
@@ -544,10 +523,7 @@ export function demoSentMessage(body: unknown): ApiResponseMessage {
 			},
 		});
 	}
-	const mediaId =
-		sent.body && typeof sent.body === "object"
-			? (sent.body as { mediaId?: number }).mediaId
-			: undefined;
+	const { mediaId } = (sent.body ?? {}) as { mediaId?: number };
 	if (sent.type === "ProfilePhotoReply") {
 		const reply = apiResponseMessageSchema.parse({
 			...outboundMessageSchema.parse(sent),
@@ -594,6 +570,8 @@ export function demoSentMessage(body: unknown): ApiResponseMessage {
 			...overlay,
 		};
 	}
+	if (mediaId !== undefined && sent.type === "Audio")
+		return { ...demoVoiceMessage({ mediaId }), ...overlay };
 	const attachment = outboundMessageSchema.safeParse({
 		type: sent.type,
 		body: sent.body,

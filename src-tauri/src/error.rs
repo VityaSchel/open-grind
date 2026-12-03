@@ -56,6 +56,7 @@ pub enum MediaError {
 	PhotoUndecodable { detail: String },
 	OutsideReadableFolders,
 	PickerFailed { detail: String },
+	VoiceMessageGone,
 	Io { detail: String },
 }
 
@@ -92,6 +93,9 @@ impl fmt::Display for MediaError {
 			}
 			Self::PickerFailed { detail } => {
 				write!(f, "Could not open the photo picker: {detail}")
+			}
+			Self::VoiceMessageGone => {
+				write!(f, "That voice message is no longer available")
 			}
 			Self::Io { detail } => write!(f, "{detail}"),
 		}
@@ -317,6 +321,10 @@ mod tests {
 				json!({ "reason": "linkTooLarge" }),
 			),
 			(MediaError::NotAPhoto, json!({ "reason": "notAPhoto" })),
+			(
+				MediaError::VoiceMessageGone,
+				json!({ "reason": "voiceMessageGone" }),
+			),
 			(
 				MediaError::PhotoTooLarge {
 					max_bytes: 64 * 1024 * 1024,

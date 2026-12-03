@@ -69,6 +69,7 @@
 	setConversationState(() => conversationState);
 
 	let composerHeight = $state(0);
+	let composer = $state<ReturnType<typeof MessageComposer>>();
 </script>
 
 {#if !leaving}
@@ -82,13 +83,18 @@
 	class="relative flex min-h-0 flex-1 flex-col p-0"
 	{@attach followSoftKeyboard}
 >
-	<ConversationMessages {composerHeight} />
+	<ConversationMessages
+		{composerHeight}
+		lockHintShowing={composer?.lockHintShowing() ?? false}
+	/>
 	<MessageComposer
+		bind:this={composer}
 		conversationId={conversationState.conversationId}
 		onSend={(drafts: MessageDraft[]) => conversationState.send(drafts)}
 		disabled={conversationState.loading || conversationState.error !== null}
 		replyTo={conversationState.replyTo}
 		onCancelReply={() => conversationState.clearReplyTo()}
+		{leaving}
 		bind:height={composerHeight}
 	/>
 </Card.Content>

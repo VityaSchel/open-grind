@@ -88,6 +88,7 @@ pub struct SignInWait<'a, P: OauthProvider> {
 pub async fn await_sign_in<P: OauthProvider>(
 	wait: SignInWait<'_, P>,
 ) -> Result<String, String> {
+	crate::voice::page_microphone::deny(wait.window);
 	let bridge_for_close = wait.bridge.clone();
 	wait.window.on_window_event(move |event| {
 		if matches!(

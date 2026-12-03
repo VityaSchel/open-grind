@@ -23,6 +23,11 @@ export type MediaFailure = z.infer<typeof mediaFailureSchema>;
 
 export type MediaRemedy = "retry" | "renew" | "none";
 
+export function asMediaFailure(value: unknown): MediaFailure | null {
+	const failure = mediaFailureSchema.safeParse(value);
+	return failure.success ? failure.data : null;
+}
+
 export async function mediaFailure(src: string): Promise<MediaFailure | null> {
 	try {
 		return mediaFailureSchema

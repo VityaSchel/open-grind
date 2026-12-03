@@ -24,6 +24,7 @@ import org.opengrind.disguise.Disguise
 import org.opengrind.language.NativeLanguage
 import org.opengrind.push.AppForeground
 import org.opengrind.push.PushNotifier
+import org.opengrind.voice.VoiceScreen
 
 class AppActivity : TauriActivity() {
 	private data class WebInsets(
@@ -115,6 +116,7 @@ class AppActivity : TauriActivity() {
 		).takeIf { it.disposition == WebViewSupport.Disposition.WARNING }
 		if (isRelaunch(savedInstanceState)) intent.removeExtra(PushNotifier.EXTRA_DEEPLINK)
 		super.onCreate(savedInstanceState)
+		VoiceScreen.onCreate(this)
 		Disguise.ensureLauncherEntry(this)
 		AppForeground.catchUpPollingOnLeave(this)
 
@@ -162,6 +164,16 @@ class AppActivity : TauriActivity() {
 		}
 	}
 	
+	override fun onStart() {
+		super.onStart()
+		VoiceScreen.onStart(this)
+	}
+
+	override fun onStop() {
+		VoiceScreen.onStop(this)
+		super.onStop()
+	}
+
 	override fun onNewIntent(intent: Intent) {
 		setIntent(intent)
 		super.onNewIntent(intent)

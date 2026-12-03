@@ -6,6 +6,7 @@ pub enum HapticKind {
 	LongPress,
 	Threshold,
 	DragStart,
+	Tap,
 }
 
 #[tauri::command]
@@ -31,6 +32,7 @@ mod android_feedback {
 	use super::HapticKind;
 
 	const LONG_PRESS: i32 = 0;
+	const KEYBOARD_TAP: i32 = 3;
 	const CONTEXT_CLICK: i32 = 6;
 	const GESTURE_THRESHOLD_ACTIVATE: i32 = 23;
 	const DRAG_START: i32 = 25;
@@ -46,6 +48,7 @@ mod android_feedback {
 			HapticKind::Threshold => CONTEXT_CLICK,
 			HapticKind::DragStart if has_gesture_constants => DRAG_START,
 			HapticKind::DragStart => LONG_PRESS,
+			HapticKind::Tap => KEYBOARD_TAP,
 		}
 	}
 }
@@ -109,7 +112,7 @@ mod ios_feedback {
 
 	pub fn impact_style(kind: HapticKind) -> ImpactStyle {
 		match kind {
-			HapticKind::Threshold => ImpactStyle::Light,
+			HapticKind::Threshold | HapticKind::Tap => ImpactStyle::Light,
 			HapticKind::LongPress | HapticKind::DragStart => {
 				ImpactStyle::Medium
 			}
@@ -177,7 +180,9 @@ mod macos {
 	pub fn play(kind: HapticKind) {
 		let pattern = match kind {
 			HapticKind::LongPress => return,
-			HapticKind::Threshold => NSHapticFeedbackPattern::Alignment,
+			HapticKind::Threshold | HapticKind::Tap => {
+				NSHapticFeedbackPattern::Alignment
+			}
 			HapticKind::DragStart => NSHapticFeedbackPattern::Generic,
 		};
 		NSHapticFeedbackManager::defaultPerformer()
@@ -195,8 +200,9 @@ mod tests {
 	use super::HapticKind;
 
 	#[test]
-	fn a_threshold_plays_a_light_impact_on_ios() {
+	fn a_threshold_and_a_tap_play_a_light_impact_on_ios() {
 		assert_eq!(impact_style(HapticKind::Threshold), ImpactStyle::Light);
+		assert_eq!(impact_style(HapticKind::Tap), ImpactStyle::Light);
 	}
 
 	#[test]
@@ -235,16 +241,24 @@ mod tests {
 	}
 
 	#[test]
+	fn a_tap_plays_the_keyboard_tap_constant_on_every_version() {
+		assert_eq!(android_constant(HapticKind::Tap, 28), 3);
+		assert_eq!(android_constant(HapticKind::Tap, 36), 3);
+	}
+
+	#[test]
 	fn kinds_arrive_in_camel_case_from_the_frontend() {
-		let kinds: Vec<HapticKind> =
-			serde_json::from_str(r#"["longPress", "threshold", "dragStart"]"#)
-				.unwrap();
+		let kinds: Vec<HapticKind> = serde_json::from_str(
+			r#"["longPress", "threshold", "dragStart", "tap"]"#,
+		)
+		.unwrap();
 		assert_eq!(
 			kinds,
 			[
 				HapticKind::LongPress,
 				HapticKind::Threshold,
-				HapticKind::DragStart
+				HapticKind::DragStart,
+				HapticKind::Tap
 			]
 		);
 	}

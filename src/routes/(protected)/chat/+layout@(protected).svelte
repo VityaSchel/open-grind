@@ -24,6 +24,10 @@
 	import ComposerSheets from "./[conversationId]/message-composer/ComposerSheets.svelte";
 	import { provideSendMediaOffer } from "./[conversationId]/message-composer/send-media/send-media-offer.svelte";
 	import SendMediaDialog from "./[conversationId]/message-composer/send-media/SendMediaDialog.svelte";
+	import {
+		setVoiceRecordingKeeper,
+		VoiceRecordingKeeper,
+	} from "./[conversationId]/message-composer/voice-message/voice-recording-keeper.svelte";
 	import ConversationsList from "./ConversationsList.svelte";
 	import LiveStack from "./live-stack/LiveStack.svelte";
 
@@ -34,7 +38,11 @@
 	);
 	setConversations(conversations);
 	setComposerSheets(new ComposerSheetsState());
-	onDestroy(() => conversations.setFilters(defaultConversationFilters));
+	const voiceRecordings = setVoiceRecordingKeeper(new VoiceRecordingKeeper());
+	onDestroy(() => {
+		conversations.setFilters(defaultConversationFilters);
+		voiceRecordings.destroy();
+	});
 
 	const CONVERSATIONS_LIST_MIN_WIDTH_PX = 200;
 	const PAGE_CONTENT_MIN_WIDTH_PX = 280;

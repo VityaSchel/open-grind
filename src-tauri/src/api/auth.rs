@@ -2,6 +2,7 @@ use std::future::Future;
 
 use base64::{engine::general_purpose::URL_SAFE_NO_PAD, Engine as _};
 use serde::{Deserialize, Serialize};
+use tauri::Manager;
 use tokio::time::Instant;
 
 use crate::api::session_recovery::another_account_signed_in;
@@ -11,6 +12,7 @@ use crate::state::AppState;
 use crate::storage::{
 	remember_sign_out, AuthStorage, DeviceStorage, SigningKeyStorage,
 };
+use crate::voice::{EndReason, VoiceRecorder};
 
 pub mod hidden_account;
 
@@ -292,7 +294,7 @@ async fn forget_session<R: tauri::Runtime>(
 	client: &grindr::GrindrClient,
 	media: &MediaProxy,
 ) -> Result<(), AppError> {
-	forget_account(client, media).await?;
+	forget_account(client, media, &app.state::<VoiceRecorder>()).await?;
 	super::facebook_oauth::forget_sign_in_profile(app).await;
 	crate::upload::staged::discard_all(app);
 	Ok(())
@@ -301,7 +303,9 @@ async fn forget_session<R: tauri::Runtime>(
 pub(crate) async fn forget_account(
 	client: &grindr::GrindrClient,
 	media: &MediaProxy,
+	voice: &VoiceRecorder,
 ) -> Result<(), AppError> {
+	voice.end_all(EndReason::SignedOut);
 	remember_sign_out();
 	client.sign_out().await;
 	AuthStorage::delete_credentials();
@@ -386,6 +390,11 @@ mod tests {
 	use std::sync::atomic::{AtomicBool, Ordering};
 
 	use super::*;
+	#[cfg(any(
+		target_os = "linux",
+		all(target_os = "macos", not(feature = "keychain"))
+	))]
+	use crate::voice::test_support::Rig;
 
 	#[cfg(any(
 		target_os = "linux",
@@ -423,7 +432,18 @@ mod tests {
 
 			let runtime = tokio::runtime::Runtime::new().unwrap();
 			runtime
-				.block_on(forget_account(&client, &MediaProxy::default()))
+				.block_on(async {
+					let voice = Rig::new();
+					voice.record("attempt").await;
+
+					forget_account(
+						&client,
+						&MediaProxy::default(),
+						&voice.recorder,
+					)
+					.await
+					.map(|()| assert!(!voice.say() && voice.wiped() == 1))
+				})
 				.unwrap();
 
 			assert!(client.session_receiver().borrow().is_none());
@@ -545,6 +565,7 @@ mod tests {
 			.manage(MediaProxy::default())
 			.manage(hidden_account::HiddenAccountRequests::default())
 			.manage(crate::api::push::helper::Releases::default())
+			.manage(Rig::new().recorder.clone())
 			.build(tauri::test::mock_context(tauri::test::noop_assets()))
 			.expect("mock app")
 	}

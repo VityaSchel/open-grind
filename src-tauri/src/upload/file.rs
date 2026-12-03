@@ -217,26 +217,26 @@ pub(super) async fn open_photo<R: Runtime>(
 	.await?
 }
 
-pub(super) fn profile_of(session: &Option<Session>) -> Option<&str> {
+pub(crate) fn profile_of(session: &Option<Session>) -> Option<&str> {
 	session
 		.as_ref()
 		.and_then(|session| session.credentials.profile_id.as_deref())
 }
 
-pub(super) fn signed_in_as(
+pub(crate) fn signed_in_as(
 	session: &Option<Session>,
 	profile_id: &str,
 ) -> bool {
 	profile_of(session) == Some(profile_id)
 }
 
-pub(super) struct Race<'a, F> {
+pub(crate) struct Race<'a, F> {
 	pub sessions: &'a mut tokio::sync::watch::Receiver<Option<Session>>,
 	pub profile_id: &'a str,
 	pub send: F,
 }
 
-pub(super) async fn unless_session_changes<T>(
+pub(crate) async fn unless_session_changes<T>(
 	race: Race<'_, impl Future<Output = T>>,
 ) -> Result<T, AppError> {
 	let Race {
