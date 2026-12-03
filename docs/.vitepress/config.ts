@@ -114,6 +114,10 @@ const guidesSidebar: DefaultTheme.SidebarItem[] = [
 				],
 			},
 			{
+				text: "Account creation date",
+				link: "/guides/features/approximate-account-creation-date",
+			},
+			{
 				text: "Blocking and hiding",
 				link: "/guides/blocking-and-hiding-profiles",
 			},
