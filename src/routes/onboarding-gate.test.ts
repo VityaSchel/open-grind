@@ -33,12 +33,15 @@ describe("the onboarding gate on iOS", () => {
 		runningOn("ios");
 	});
 
-	it("opens onboarding on a first launch asking the backend only how pushes are delivered", async () => {
+	it("opens onboarding on a first launch asking the backend only for the app icon and how pushes are delivered", async () => {
 		await expect(loadAt("/")).rejects.toMatchObject({
 			status: 303,
 			location: "/onboarding",
 		});
-		expect(invokeMock.mock.calls).toEqual([["push_ios_delivery"]]);
+		expect(invokeMock.mock.calls).toEqual([
+			["disguise_state"],
+			["push_ios_delivery"],
+		]);
 	});
 
 	it("leaves onboarding once it is complete", async () => {
