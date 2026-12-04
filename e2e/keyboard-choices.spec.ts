@@ -1,7 +1,11 @@
 import { expect, type Locator, type Page, test } from "@playwright/test";
 
 import { DEV_SERVER_URL } from "../playwright.config";
-import { FIRST_ROUTE_COMPILE_MS, installTauriShim } from "./support/app";
+import {
+	FIRST_ROUTE_COMPILE_MS,
+	installTauriShim,
+	offerDisguises,
+} from "./support/app";
 import {
 	installPersistentAppData,
 	storedPreferences,
@@ -42,28 +46,6 @@ async function expectOneTabStop({
 	expect(await isFocused(stop)).toBe(true);
 	await page.keyboard.press("Shift+Tab");
 	expect(await focusInside(composite)).toBe(false);
-}
-
-async function offerDisguises(page: Page): Promise<void> {
-	await page.addInitScript((presets) => {
-		const internals = (
-			window as unknown as {
-				__TAURI_INTERNALS__: {
-					invoke: (cmd: string, args?: unknown) => Promise<unknown>;
-				};
-			}
-		).__TAURI_INTERNALS__;
-		const shimmed = internals.invoke;
-		internals.invoke = (cmd, args) =>
-			cmd === "disguise_state"
-				? Promise.resolve({
-						available: true,
-						current: "original",
-						presets,
-						renameNeedsAdmin: false,
-					})
-				: shimmed(cmd, args);
-	}, DISGUISE_PRESETS);
 }
 
 test.describe("Language", () => {
@@ -192,7 +174,7 @@ test.describe("Discreet app icon", () => {
 
 	test.beforeEach(async ({ page }) => {
 		await installTauriShim(page, { platform: "macos" });
-		await offerDisguises(page);
+		await offerDisguises(page, { presets: DISGUISE_PRESETS });
 		await page.goto(`${APP_SETTINGS}/discreet-icon`);
 		await icon(page, "Papizza").waitFor({
 			timeout: FIRST_ROUTE_COMPILE_MS,

@@ -17,6 +17,8 @@ pub(crate) mod desktop;
 mod icons {
 	include!(concat!(env!("OUT_DIR"), "/disguise_icons.rs"));
 }
+#[cfg(target_os = "ios")]
+mod ios;
 #[cfg(target_os = "linux")]
 pub(crate) mod linux;
 #[cfg(target_os = "macos")]
@@ -128,10 +130,10 @@ pub async fn disguise_state(
 	#[cfg(desktop)]
 	let (available, current) = (true, desktop::current(&app));
 	#[cfg(target_os = "ios")]
-	let (available, current) = {
-		let _ = &app;
-		(false, ORIGINAL.to_owned())
-	};
+	let ios::Icons {
+		supported: available,
+		current,
+	} = ios::current(&app).await?;
 	#[cfg(target_os = "macos")]
 	let rename_needs_admin = macos::rename_needs_admin();
 	#[cfg(any(
@@ -221,8 +223,7 @@ pub async fn disguise_select(
 	#[cfg(desktop)]
 	let selected = desktop::select(&app, &id);
 	#[cfg(target_os = "ios")]
-	let selected =
-		Err(DisguiseError::new("disguises are not available on iOS yet"));
+	let selected = ios::select(&app, &id).await;
 	if selected.is_err() {
 		forget_resume(&app);
 	}
@@ -256,6 +257,35 @@ mod tests {
 		assert_eq!(icons::ICONS.len(), PRESETS.len());
 		for preset in PRESETS.iter() {
 			assert!(!icon(preset).is_empty(), "{}", preset.id);
+		}
+	}
+
+	#[test]
+	fn every_preset_is_an_alternate_icon_of_the_ios_bundle() {
+		let info = include_str!("../../Info.ios.plist");
+		let alternates = info
+			.split_once("<key>CFBundleAlternateIcons</key>")
+			.map(|(_, rest)| rest)
+			.expect("Info.ios.plist lists alternate icons");
+		let icons = std::path::Path::new(env!("CARGO_MANIFEST_DIR"))
+			.join("gen/apple/DisguiseIcons");
+		for preset in PRESETS.iter() {
+			let file = format!("disguise-{}", preset.id);
+			assert!(
+				alternates.contains(&format!("<key>{}</key>", preset.id)),
+				"{}",
+				preset.id
+			);
+			assert!(
+				alternates.contains(&format!("<string>{file}</string>")),
+				"{file}"
+			);
+			for scale in [2, 3] {
+				assert!(
+					icons.join(format!("{file}@{scale}x.png")).is_file(),
+					"{file}@{scale}x.png"
+				);
+			}
 		}
 	}
 

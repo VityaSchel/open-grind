@@ -32,12 +32,11 @@ let hydrated = false;
 function offersDisguises(): boolean {
 	switch (currentPlatform()) {
 		case "android":
+		case "ios":
 		case "linux":
 		case "macos":
 		case "windows":
 			return true;
-		case "ios":
-			return false;
 	}
 }
 

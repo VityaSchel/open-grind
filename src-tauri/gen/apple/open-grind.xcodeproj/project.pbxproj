@@ -7,26 +7,74 @@
 	objects = {
 
 /* Begin PBXBuildFile section */
+		02308F022F7EF189DEABF32A /* disguise-papizza@3x.png in Resources */ = {isa = PBXBuildFile; fileRef = 455965703B32CBD7F34AC38C /* disguise-papizza@3x.png */; };
+		03F5E560CAAD5B9E535E4882 /* disguise-papizza@2x.png in Resources */ = {isa = PBXBuildFile; fileRef = 0AAA67D1D41A01231D04EDAD /* disguise-papizza@2x.png */; };
+		074BDF0422ED19F9F110DF51 /* disguise-hook-app@2x.png in Resources */ = {isa = PBXBuildFile; fileRef = 7041DEBE10EFA45B9D3135E1 /* disguise-hook-app@2x.png */; };
+		0DCC91D65E15DAB1D0545A37 /* disguise-hayman@2x.png in Resources */ = {isa = PBXBuildFile; fileRef = 6DCAE0AA169E5BE5D5CB7AC8 /* disguise-hayman@2x.png */; };
+		16DA68F397C309B89DC7F7EF /* disguise-picdictionary@3x.png in Resources */ = {isa = PBXBuildFile; fileRef = FC99E44060F29F99859FAE5B /* disguise-picdictionary@3x.png */; };
 		17D95F88E1DBFEE8FDA643EA /* Metal.framework in Frameworks */ = {isa = PBXBuildFile; fileRef = 111884E929AAAB5FCEAF142B /* Metal.framework */; };
+		1F9F6557D3AC0C0E2B7621EA /* disguise-peaches-online@3x.png in Resources */ = {isa = PBXBuildFile; fileRef = 4BC3F878AD8342A45D82F5AF /* disguise-peaches-online@3x.png */; };
 		20D03BFC35657CE0525D4475 /* Assets.car in Resources */ = {isa = PBXBuildFile; fileRef = 73A96495117E12D738FA7432 /* Assets.car */; };
+		2229FF124221191F8DFBBA01 /* disguise-peaches-online@2x.png in Resources */ = {isa = PBXBuildFile; fileRef = 5E3875258D4E8A4DB3CB1569 /* disguise-peaches-online@2x.png */; };
 		263006267A68CC4624675FC5 /* QuartzCore.framework in Frameworks */ = {isa = PBXBuildFile; fileRef = EEC93743796E4ECF80423973 /* QuartzCore.framework */; };
 		27C8E291BFA2066E12E9ADF8 /* AVFAudio.framework in Frameworks */ = {isa = PBXBuildFile; fileRef = 8BCBD267C6AE706FE0F8EC2C /* AVFAudio.framework */; };
+		2C1821EAB808937BA08883E4 /* disguise-taps24@2x.png in Resources */ = {isa = PBXBuildFile; fileRef = A24ED79E9F267DEC84CA9DAF /* disguise-taps24@2x.png */; };
 		2EAAC111944592109168E19D /* libapp.a in Frameworks */ = {isa = PBXBuildFile; fileRef = 1B783D6A49BB78418922B11B /* libapp.a */; };
 		316038B91A3AC14CCA01EAD4 /* NotificationService.appex in Embed Foundation Extensions */ = {isa = PBXBuildFile; fileRef = 9997BDE60AFA057B47C6A8B1 /* NotificationService.appex */; settings = {ATTRIBUTES = (RemoveHeadersOnCopy, ); }; };
 		35728B2BDB32585945B88172 /* MetalKit.framework in Frameworks */ = {isa = PBXBuildFile; fileRef = 470B8D1ABF84FE4B2C3E5179 /* MetalKit.framework */; };
+		37D17E07F70C5441BC26D36F /* disguise-greener@2x.png in Resources */ = {isa = PBXBuildFile; fileRef = 792A75DD9ACCB7C609CA8898 /* disguise-greener@2x.png */; };
+		4264088BDBB027B7DC179469 /* disguise-food-amarelo@3x.png in Resources */ = {isa = PBXBuildFile; fileRef = 2EDA524FF8FC64500A4A3F32 /* disguise-food-amarelo@3x.png */; };
+		4737D37FF8A20D222BD8CD26 /* disguise-bible@2x.png in Resources */ = {isa = PBXBuildFile; fileRef = 5CA3ADB474A4CDC6543AFF12 /* disguise-bible@2x.png */; };
 		477958747936332C1C0EF88A /* Security.framework in Frameworks */ = {isa = PBXBuildFile; fileRef = 47BE5BC480CEE626C983CE29 /* Security.framework */; };
+		503810297C76497362351016 /* disguise-food-amarelo@2x.png in Resources */ = {isa = PBXBuildFile; fileRef = 9D59035AC1FB3C2371E5730A /* disguise-food-amarelo@2x.png */; };
+		52117CF84EA77B1D19BDD1B2 /* disguise-cogsoccer@2x.png in Resources */ = {isa = PBXBuildFile; fileRef = 748213F24C5B96C1308113F8 /* disguise-cogsoccer@2x.png */; };
+		540EA3A21D52FDFD8FDE2F51 /* disguise-bible@3x.png in Resources */ = {isa = PBXBuildFile; fileRef = 63FCBBE1A79A92E6A309C136 /* disguise-bible@3x.png */; };
+		5BBB19E91E3EC19C149F1552 /* disguise-twinkies@3x.png in Resources */ = {isa = PBXBuildFile; fileRef = 352C6264E561D0ACBC326F79 /* disguise-twinkies@3x.png */; };
+		5CAE32BDD945D7FB095CB00E /* disguise-hayman@3x.png in Resources */ = {isa = PBXBuildFile; fileRef = 856307801C300CC55EA25B52 /* disguise-hayman@3x.png */; };
+		61A98EDE05FCBA824C497588 /* disguise-ultra-calculator@3x.png in Resources */ = {isa = PBXBuildFile; fileRef = 6E7B51CDFB8FF9EB669143EF /* disguise-ultra-calculator@3x.png */; };
 		636AFAAFE20E055493D74D28 /* UserNotifications.framework in Frameworks */ = {isa = PBXBuildFile; fileRef = 3012C03D8DD9F2E116FB6CDB /* UserNotifications.framework */; };
 		64AC157AC5FB1A2C84B56834 /* CoreGraphics.framework in Frameworks */ = {isa = PBXBuildFile; fileRef = FDC1C337938A7C29DC568A1A /* CoreGraphics.framework */; };
+		66035D1C3B82D4F00C858BCF /* disguise-catfishers@3x.png in Resources */ = {isa = PBXBuildFile; fileRef = 52046EF772AE84128BB56CFB /* disguise-catfishers@3x.png */; };
+		661900E5260F422D141A7464 /* disguise-sosim-settings@2x.png in Resources */ = {isa = PBXBuildFile; fileRef = E8D3A9C0C9DD6E8D01EC5320 /* disguise-sosim-settings@2x.png */; };
+		6755A7412231D613E0A6792C /* disguise-navigaitor@2x.png in Resources */ = {isa = PBXBuildFile; fileRef = 0F0D364DD8F31B16FBDEC95B /* disguise-navigaitor@2x.png */; };
+		6CA89DFEF6038C4B1ADF3C9E /* disguise-taps24@3x.png in Resources */ = {isa = PBXBuildFile; fileRef = 88CC2374664A00CDF3DC2715 /* disguise-taps24@3x.png */; };
+		6E48AFF7AE9302D294FB756F /* disguise-cornball@2x.png in Resources */ = {isa = PBXBuildFile; fileRef = 7A2594EC8A3AE4F6285E12DC /* disguise-cornball@2x.png */; };
+		6E8004DA7B647DB4BCA5671D /* disguise-bus-sy@2x.png in Resources */ = {isa = PBXBuildFile; fileRef = A2040FCC68655A25168938C5 /* disguise-bus-sy@2x.png */; };
+		6EDDFF0FFFBBCD1EAD6A5EF0 /* disguise-hook-app@3x.png in Resources */ = {isa = PBXBuildFile; fileRef = 917F19A543C7861E51154935 /* disguise-hook-app@3x.png */; };
 		716800B9BBC0097DC423E9A7 /* NotificationService.m in Sources */ = {isa = PBXBuildFile; fileRef = 27FDEA9FF995069B9625A4ED /* NotificationService.m */; };
+		7460F362763BEF3D7B906A72 /* disguise-kvirchat@2x.png in Resources */ = {isa = PBXBuildFile; fileRef = 3D173C48697F42ECD831AFEA /* disguise-kvirchat@2x.png */; };
+		770D3BB603C3CCD62FDCF210 /* disguise-ultra-calculator@2x.png in Resources */ = {isa = PBXBuildFile; fileRef = 5532BC052AC4D9F5A3F3013F /* disguise-ultra-calculator@2x.png */; };
+		77A91516290F48E4B3E37553 /* disguise-cornball@3x.png in Resources */ = {isa = PBXBuildFile; fileRef = 1B6E95AF8154016A9EA99825 /* disguise-cornball@3x.png */; };
+		79160EF1AB971BE131C80CBA /* disguise-sosim-settings@3x.png in Resources */ = {isa = PBXBuildFile; fileRef = 38DF2D659EFADE688D94D21D /* disguise-sosim-settings@3x.png */; };
+		7AA65B11A04DF6759C062806 /* disguise-catfishers@2x.png in Resources */ = {isa = PBXBuildFile; fileRef = 8571DF080858CB47FCF2974C /* disguise-catfishers@2x.png */; };
+		8E7B6461CBA5184360F4C21D /* disguise-open-back-door@3x.png in Resources */ = {isa = PBXBuildFile; fileRef = 4CEEA9F6C0F528F8C9167433 /* disguise-open-back-door@3x.png */; };
+		926F42597C503E2BE1E63317 /* disguise-grindle@3x.png in Resources */ = {isa = PBXBuildFile; fileRef = DD89875DF30B7F84B8FD271B /* disguise-grindle@3x.png */; };
+		932C328EBAA24610C39A40BC /* disguise-vibrogym@2x.png in Resources */ = {isa = PBXBuildFile; fileRef = C753FA24E054C7F717748CD4 /* disguise-vibrogym@2x.png */; };
 		958AEB08DC253BDEBCDAD1DD /* main.mm in Sources */ = {isa = PBXBuildFile; fileRef = 24921155B146EBBBD04774DF /* main.mm */; };
 		95C694549A00500B4A288836 /* AudioToolbox.framework in Frameworks */ = {isa = PBXBuildFile; fileRef = B3D362E42A83CB6816964A53 /* AudioToolbox.framework */; };
+		A3E0DD8C7B4C90520A201E8D /* disguise-blow-today@3x.png in Resources */ = {isa = PBXBuildFile; fileRef = 8D24EA1ED28DA5C74C4F9AD7 /* disguise-blow-today@3x.png */; };
+		A558C9D80EE5BB586FB0AB59 /* disguise-myeggplants@3x.png in Resources */ = {isa = PBXBuildFile; fileRef = 5A778D6A9375420E983FEB93 /* disguise-myeggplants@3x.png */; };
+		A9CA2791E6DC3138E48A1F50 /* disguise-vibrogym@3x.png in Resources */ = {isa = PBXBuildFile; fileRef = 8376FBD862B9D295C062DC9F /* disguise-vibrogym@3x.png */; };
+		ADB8C9F42187C5DD9308A96F /* disguise-grindle@2x.png in Resources */ = {isa = PBXBuildFile; fileRef = E20B404D2865DCA4BA8DCC2E /* disguise-grindle@2x.png */; };
+		AF74BDFA898FBBFC2C1FCD21 /* disguise-navigaitor@3x.png in Resources */ = {isa = PBXBuildFile; fileRef = 2B58849315CA073799109097 /* disguise-navigaitor@3x.png */; };
+		B2B10A730DEA3A48EC54AC22 /* disguise-kvirchat@3x.png in Resources */ = {isa = PBXBuildFile; fileRef = F5B39440CA19FB46059CAC1C /* disguise-kvirchat@3x.png */; };
+		B8D2266E9250005B3BBF3751 /* disguise-pasact@3x.png in Resources */ = {isa = PBXBuildFile; fileRef = 01A1250E4B14039D39F6E079 /* disguise-pasact@3x.png */; };
+		BE62DA8BAEDC505D18AA5263 /* disguise-bus-sy@3x.png in Resources */ = {isa = PBXBuildFile; fileRef = 9357DC0FEAF8BA5C43C809DB /* disguise-bus-sy@3x.png */; };
+		C011D899CEB7CFFBA30E9870 /* disguise-cogsoccer@3x.png in Resources */ = {isa = PBXBuildFile; fileRef = 94C42E8970F715888C89E959 /* disguise-cogsoccer@3x.png */; };
 		CC009F7CD2502D7359D5A12F /* LaunchScreen.storyboard in Resources */ = {isa = PBXBuildFile; fileRef = 945C140FF298948FFB951EB6 /* LaunchScreen.storyboard */; };
 		CC4D74F2B527F040A25EF420 /* AppIcon60x60@2x.png in Resources */ = {isa = PBXBuildFile; fileRef = BF759DB2FAE7F79210473AA0 /* AppIcon60x60@2x.png */; };
+		D26C6868CC811EF788CB3CE6 /* disguise-greener@3x.png in Resources */ = {isa = PBXBuildFile; fileRef = 08E9DDDFB8717272A931AB81 /* disguise-greener@3x.png */; };
 		D9EEDCAA8AE9636C944DAFA0 /* PrivacyInfo.xcprivacy in Resources */ = {isa = PBXBuildFile; fileRef = EAB7DD3E89C9208FC22E4E58 /* PrivacyInfo.xcprivacy */; };
 		E8A5D61B0A5A10B6890873A3 /* assets in Resources */ = {isa = PBXBuildFile; fileRef = 7BC715B4E517EFC458993030 /* assets */; };
 		EB645A3EA734CFE8328A812E /* PrivacyInfo.xcprivacy in Resources */ = {isa = PBXBuildFile; fileRef = 131A9B2FAD0DF1F67EA76C5F /* PrivacyInfo.xcprivacy */; };
+		F1EE87C54CC72A8945F1B68E /* disguise-blow-today@2x.png in Resources */ = {isa = PBXBuildFile; fileRef = 8E2ABC80EC83FA1AB9ADCDE9 /* disguise-blow-today@2x.png */; };
+		F2F463F00B7A9FC668A29567 /* disguise-pasact@2x.png in Resources */ = {isa = PBXBuildFile; fileRef = C5A0232B99BDE08D6BE1BED0 /* disguise-pasact@2x.png */; };
 		F6B3441FE45B1E54BA09CFB9 /* WebKit.framework in Frameworks */ = {isa = PBXBuildFile; fileRef = 04C410E122DCFD78C7B7D5CD /* WebKit.framework */; };
 		F8B006C1A6DA759FAEC25D16 /* UIKit.framework in Frameworks */ = {isa = PBXBuildFile; fileRef = 8E9207576D4E967417A5DBBB /* UIKit.framework */; };
+		FA5F59AC5F994AE17BB296C1 /* disguise-picdictionary@2x.png in Resources */ = {isa = PBXBuildFile; fileRef = 0153669A278614B903D43502 /* disguise-picdictionary@2x.png */; };
+		FAE5C5CB87D035B614707620 /* disguise-twinkies@2x.png in Resources */ = {isa = PBXBuildFile; fileRef = 001AC837BB2E913FB9C38781 /* disguise-twinkies@2x.png */; };
+		FD2620B6639BF9E9895E029E /* disguise-myeggplants@2x.png in Resources */ = {isa = PBXBuildFile; fileRef = 516145E65B7B3B5C3A90E090 /* disguise-myeggplants@2x.png */; };
+		FD84C91AC3B7BC56C5252B22 /* disguise-open-back-door@2x.png in Resources */ = {isa = PBXBuildFile; fileRef = E8C7754B7566507AE8E8C24F /* disguise-open-back-door@2x.png */; };
 /* End PBXBuildFile section */
 
 /* Begin PBXContainerItemProxy section */
@@ -54,31 +102,79 @@
 /* End PBXCopyFilesBuildPhase section */
 
 /* Begin PBXFileReference section */
+		001AC837BB2E913FB9C38781 /* disguise-twinkies@2x.png */ = {isa = PBXFileReference; lastKnownFileType = image.png; path = "disguise-twinkies@2x.png"; sourceTree = "<group>"; };
+		0153669A278614B903D43502 /* disguise-picdictionary@2x.png */ = {isa = PBXFileReference; lastKnownFileType = image.png; path = "disguise-picdictionary@2x.png"; sourceTree = "<group>"; };
+		01A1250E4B14039D39F6E079 /* disguise-pasact@3x.png */ = {isa = PBXFileReference; lastKnownFileType = image.png; path = "disguise-pasact@3x.png"; sourceTree = "<group>"; };
 		04C410E122DCFD78C7B7D5CD /* WebKit.framework */ = {isa = PBXFileReference; lastKnownFileType = wrapper.framework; name = WebKit.framework; path = System/Library/Frameworks/WebKit.framework; sourceTree = SDKROOT; };
+		08E9DDDFB8717272A931AB81 /* disguise-greener@3x.png */ = {isa = PBXFileReference; lastKnownFileType = image.png; path = "disguise-greener@3x.png"; sourceTree = "<group>"; };
+		0AAA67D1D41A01231D04EDAD /* disguise-papizza@2x.png */ = {isa = PBXFileReference; lastKnownFileType = image.png; path = "disguise-papizza@2x.png"; sourceTree = "<group>"; };
 		0F019EAEFE8385158A1004F8 /* Info.plist */ = {isa = PBXFileReference; lastKnownFileType = text.plist; path = Info.plist; sourceTree = "<group>"; };
+		0F0D364DD8F31B16FBDEC95B /* disguise-navigaitor@2x.png */ = {isa = PBXFileReference; lastKnownFileType = image.png; path = "disguise-navigaitor@2x.png"; sourceTree = "<group>"; };
 		111884E929AAAB5FCEAF142B /* Metal.framework */ = {isa = PBXFileReference; lastKnownFileType = wrapper.framework; name = Metal.framework; path = System/Library/Frameworks/Metal.framework; sourceTree = SDKROOT; };
 		131A9B2FAD0DF1F67EA76C5F /* PrivacyInfo.xcprivacy */ = {isa = PBXFileReference; path = PrivacyInfo.xcprivacy; sourceTree = "<group>"; };
+		1B6E95AF8154016A9EA99825 /* disguise-cornball@3x.png */ = {isa = PBXFileReference; lastKnownFileType = image.png; path = "disguise-cornball@3x.png"; sourceTree = "<group>"; };
 		1B783D6A49BB78418922B11B /* libapp.a */ = {isa = PBXFileReference; lastKnownFileType = archive.ar; path = libapp.a; sourceTree = "<group>"; };
 		24921155B146EBBBD04774DF /* main.mm */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.cpp.objcpp; path = main.mm; sourceTree = "<group>"; };
 		27FDEA9FF995069B9625A4ED /* NotificationService.m */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.objc; path = NotificationService.m; sourceTree = "<group>"; };
+		2B58849315CA073799109097 /* disguise-navigaitor@3x.png */ = {isa = PBXFileReference; lastKnownFileType = image.png; path = "disguise-navigaitor@3x.png"; sourceTree = "<group>"; };
+		2EDA524FF8FC64500A4A3F32 /* disguise-food-amarelo@3x.png */ = {isa = PBXFileReference; lastKnownFileType = image.png; path = "disguise-food-amarelo@3x.png"; sourceTree = "<group>"; };
 		3012C03D8DD9F2E116FB6CDB /* UserNotifications.framework */ = {isa = PBXFileReference; lastKnownFileType = wrapper.framework; name = UserNotifications.framework; path = System/Library/Frameworks/UserNotifications.framework; sourceTree = SDKROOT; };
+		352C6264E561D0ACBC326F79 /* disguise-twinkies@3x.png */ = {isa = PBXFileReference; lastKnownFileType = image.png; path = "disguise-twinkies@3x.png"; sourceTree = "<group>"; };
+		38DF2D659EFADE688D94D21D /* disguise-sosim-settings@3x.png */ = {isa = PBXFileReference; lastKnownFileType = image.png; path = "disguise-sosim-settings@3x.png"; sourceTree = "<group>"; };
+		3D173C48697F42ECD831AFEA /* disguise-kvirchat@2x.png */ = {isa = PBXFileReference; lastKnownFileType = image.png; path = "disguise-kvirchat@2x.png"; sourceTree = "<group>"; };
+		455965703B32CBD7F34AC38C /* disguise-papizza@3x.png */ = {isa = PBXFileReference; lastKnownFileType = image.png; path = "disguise-papizza@3x.png"; sourceTree = "<group>"; };
 		470B8D1ABF84FE4B2C3E5179 /* MetalKit.framework */ = {isa = PBXFileReference; lastKnownFileType = wrapper.framework; name = MetalKit.framework; path = System/Library/Frameworks/MetalKit.framework; sourceTree = SDKROOT; };
 		47BE5BC480CEE626C983CE29 /* Security.framework */ = {isa = PBXFileReference; lastKnownFileType = wrapper.framework; name = Security.framework; path = System/Library/Frameworks/Security.framework; sourceTree = SDKROOT; };
 		47BF5141BBB8A4072FFF3ED6 /* bindings.h */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.h; path = bindings.h; sourceTree = "<group>"; };
+		4BC3F878AD8342A45D82F5AF /* disguise-peaches-online@3x.png */ = {isa = PBXFileReference; lastKnownFileType = image.png; path = "disguise-peaches-online@3x.png"; sourceTree = "<group>"; };
+		4CEEA9F6C0F528F8C9167433 /* disguise-open-back-door@3x.png */ = {isa = PBXFileReference; lastKnownFileType = image.png; path = "disguise-open-back-door@3x.png"; sourceTree = "<group>"; };
 		512207667F33AE9C4B670065 /* Info.plist */ = {isa = PBXFileReference; lastKnownFileType = text.plist; path = Info.plist; sourceTree = "<group>"; };
+		516145E65B7B3B5C3A90E090 /* disguise-myeggplants@2x.png */ = {isa = PBXFileReference; lastKnownFileType = image.png; path = "disguise-myeggplants@2x.png"; sourceTree = "<group>"; };
+		52046EF772AE84128BB56CFB /* disguise-catfishers@3x.png */ = {isa = PBXFileReference; lastKnownFileType = image.png; path = "disguise-catfishers@3x.png"; sourceTree = "<group>"; };
+		5532BC052AC4D9F5A3F3013F /* disguise-ultra-calculator@2x.png */ = {isa = PBXFileReference; lastKnownFileType = image.png; path = "disguise-ultra-calculator@2x.png"; sourceTree = "<group>"; };
 		57F0696292833742E23BEBDE /* open-grind_iOS.app */ = {isa = PBXFileReference; includeInIndex = 0; lastKnownFileType = wrapper.application; path = "open-grind_iOS.app"; sourceTree = BUILT_PRODUCTS_DIR; };
+		5A778D6A9375420E983FEB93 /* disguise-myeggplants@3x.png */ = {isa = PBXFileReference; lastKnownFileType = image.png; path = "disguise-myeggplants@3x.png"; sourceTree = "<group>"; };
+		5CA3ADB474A4CDC6543AFF12 /* disguise-bible@2x.png */ = {isa = PBXFileReference; lastKnownFileType = image.png; path = "disguise-bible@2x.png"; sourceTree = "<group>"; };
+		5E3875258D4E8A4DB3CB1569 /* disguise-peaches-online@2x.png */ = {isa = PBXFileReference; lastKnownFileType = image.png; path = "disguise-peaches-online@2x.png"; sourceTree = "<group>"; };
+		63FCBBE1A79A92E6A309C136 /* disguise-bible@3x.png */ = {isa = PBXFileReference; lastKnownFileType = image.png; path = "disguise-bible@3x.png"; sourceTree = "<group>"; };
+		6DCAE0AA169E5BE5D5CB7AC8 /* disguise-hayman@2x.png */ = {isa = PBXFileReference; lastKnownFileType = image.png; path = "disguise-hayman@2x.png"; sourceTree = "<group>"; };
+		6E7B51CDFB8FF9EB669143EF /* disguise-ultra-calculator@3x.png */ = {isa = PBXFileReference; lastKnownFileType = image.png; path = "disguise-ultra-calculator@3x.png"; sourceTree = "<group>"; };
+		7041DEBE10EFA45B9D3135E1 /* disguise-hook-app@2x.png */ = {isa = PBXFileReference; lastKnownFileType = image.png; path = "disguise-hook-app@2x.png"; sourceTree = "<group>"; };
 		73A96495117E12D738FA7432 /* Assets.car */ = {isa = PBXFileReference; path = Assets.car; sourceTree = "<group>"; };
+		748213F24C5B96C1308113F8 /* disguise-cogsoccer@2x.png */ = {isa = PBXFileReference; lastKnownFileType = image.png; path = "disguise-cogsoccer@2x.png"; sourceTree = "<group>"; };
+		792A75DD9ACCB7C609CA8898 /* disguise-greener@2x.png */ = {isa = PBXFileReference; lastKnownFileType = image.png; path = "disguise-greener@2x.png"; sourceTree = "<group>"; };
+		7A2594EC8A3AE4F6285E12DC /* disguise-cornball@2x.png */ = {isa = PBXFileReference; lastKnownFileType = image.png; path = "disguise-cornball@2x.png"; sourceTree = "<group>"; };
 		7BC715B4E517EFC458993030 /* assets */ = {isa = PBXFileReference; lastKnownFileType = folder; path = assets; sourceTree = SOURCE_ROOT; };
+		8376FBD862B9D295C062DC9F /* disguise-vibrogym@3x.png */ = {isa = PBXFileReference; lastKnownFileType = image.png; path = "disguise-vibrogym@3x.png"; sourceTree = "<group>"; };
+		856307801C300CC55EA25B52 /* disguise-hayman@3x.png */ = {isa = PBXFileReference; lastKnownFileType = image.png; path = "disguise-hayman@3x.png"; sourceTree = "<group>"; };
+		8571DF080858CB47FCF2974C /* disguise-catfishers@2x.png */ = {isa = PBXFileReference; lastKnownFileType = image.png; path = "disguise-catfishers@2x.png"; sourceTree = "<group>"; };
+		88CC2374664A00CDF3DC2715 /* disguise-taps24@3x.png */ = {isa = PBXFileReference; lastKnownFileType = image.png; path = "disguise-taps24@3x.png"; sourceTree = "<group>"; };
 		8BCBD267C6AE706FE0F8EC2C /* AVFAudio.framework */ = {isa = PBXFileReference; lastKnownFileType = wrapper.framework; name = AVFAudio.framework; path = System/Library/Frameworks/AVFAudio.framework; sourceTree = SDKROOT; };
+		8D24EA1ED28DA5C74C4F9AD7 /* disguise-blow-today@3x.png */ = {isa = PBXFileReference; lastKnownFileType = image.png; path = "disguise-blow-today@3x.png"; sourceTree = "<group>"; };
+		8E2ABC80EC83FA1AB9ADCDE9 /* disguise-blow-today@2x.png */ = {isa = PBXFileReference; lastKnownFileType = image.png; path = "disguise-blow-today@2x.png"; sourceTree = "<group>"; };
 		8E9207576D4E967417A5DBBB /* UIKit.framework */ = {isa = PBXFileReference; lastKnownFileType = wrapper.framework; name = UIKit.framework; path = System/Library/Frameworks/UIKit.framework; sourceTree = SDKROOT; };
+		917F19A543C7861E51154935 /* disguise-hook-app@3x.png */ = {isa = PBXFileReference; lastKnownFileType = image.png; path = "disguise-hook-app@3x.png"; sourceTree = "<group>"; };
+		9357DC0FEAF8BA5C43C809DB /* disguise-bus-sy@3x.png */ = {isa = PBXFileReference; lastKnownFileType = image.png; path = "disguise-bus-sy@3x.png"; sourceTree = "<group>"; };
 		945C140FF298948FFB951EB6 /* LaunchScreen.storyboard */ = {isa = PBXFileReference; lastKnownFileType = file.storyboard; path = LaunchScreen.storyboard; sourceTree = "<group>"; };
+		94C42E8970F715888C89E959 /* disguise-cogsoccer@3x.png */ = {isa = PBXFileReference; lastKnownFileType = image.png; path = "disguise-cogsoccer@3x.png"; sourceTree = "<group>"; };
 		9597A0605F855A9B9E94A23A /* NotificationService.entitlements */ = {isa = PBXFileReference; lastKnownFileType = text.plist.entitlements; path = NotificationService.entitlements; sourceTree = "<group>"; };
 		9997BDE60AFA057B47C6A8B1 /* NotificationService.appex */ = {isa = PBXFileReference; includeInIndex = 0; lastKnownFileType = "wrapper.app-extension"; path = NotificationService.appex; sourceTree = BUILT_PRODUCTS_DIR; };
+		9D59035AC1FB3C2371E5730A /* disguise-food-amarelo@2x.png */ = {isa = PBXFileReference; lastKnownFileType = image.png; path = "disguise-food-amarelo@2x.png"; sourceTree = "<group>"; };
+		A2040FCC68655A25168938C5 /* disguise-bus-sy@2x.png */ = {isa = PBXFileReference; lastKnownFileType = image.png; path = "disguise-bus-sy@2x.png"; sourceTree = "<group>"; };
+		A24ED79E9F267DEC84CA9DAF /* disguise-taps24@2x.png */ = {isa = PBXFileReference; lastKnownFileType = image.png; path = "disguise-taps24@2x.png"; sourceTree = "<group>"; };
 		A91A089C261322DFE2F0A2D5 /* open-grind_iOS.entitlements */ = {isa = PBXFileReference; lastKnownFileType = text.plist.entitlements; path = "open-grind_iOS.entitlements"; sourceTree = "<group>"; };
 		B3D362E42A83CB6816964A53 /* AudioToolbox.framework */ = {isa = PBXFileReference; lastKnownFileType = wrapper.framework; name = AudioToolbox.framework; path = System/Library/Frameworks/AudioToolbox.framework; sourceTree = SDKROOT; };
 		BF759DB2FAE7F79210473AA0 /* AppIcon60x60@2x.png */ = {isa = PBXFileReference; lastKnownFileType = image.png; path = "AppIcon60x60@2x.png"; sourceTree = "<group>"; };
+		C5A0232B99BDE08D6BE1BED0 /* disguise-pasact@2x.png */ = {isa = PBXFileReference; lastKnownFileType = image.png; path = "disguise-pasact@2x.png"; sourceTree = "<group>"; };
+		C753FA24E054C7F717748CD4 /* disguise-vibrogym@2x.png */ = {isa = PBXFileReference; lastKnownFileType = image.png; path = "disguise-vibrogym@2x.png"; sourceTree = "<group>"; };
+		DD89875DF30B7F84B8FD271B /* disguise-grindle@3x.png */ = {isa = PBXFileReference; lastKnownFileType = image.png; path = "disguise-grindle@3x.png"; sourceTree = "<group>"; };
+		E20B404D2865DCA4BA8DCC2E /* disguise-grindle@2x.png */ = {isa = PBXFileReference; lastKnownFileType = image.png; path = "disguise-grindle@2x.png"; sourceTree = "<group>"; };
+		E8C7754B7566507AE8E8C24F /* disguise-open-back-door@2x.png */ = {isa = PBXFileReference; lastKnownFileType = image.png; path = "disguise-open-back-door@2x.png"; sourceTree = "<group>"; };
+		E8D3A9C0C9DD6E8D01EC5320 /* disguise-sosim-settings@2x.png */ = {isa = PBXFileReference; lastKnownFileType = image.png; path = "disguise-sosim-settings@2x.png"; sourceTree = "<group>"; };
 		EAB7DD3E89C9208FC22E4E58 /* PrivacyInfo.xcprivacy */ = {isa = PBXFileReference; path = PrivacyInfo.xcprivacy; sourceTree = "<group>"; };
 		EEC93743796E4ECF80423973 /* QuartzCore.framework */ = {isa = PBXFileReference; lastKnownFileType = wrapper.framework; name = QuartzCore.framework; path = System/Library/Frameworks/QuartzCore.framework; sourceTree = SDKROOT; };
+		F5B39440CA19FB46059CAC1C /* disguise-kvirchat@3x.png */ = {isa = PBXFileReference; lastKnownFileType = image.png; path = "disguise-kvirchat@3x.png"; sourceTree = "<group>"; };
+		FC99E44060F29F99859FAE5B /* disguise-picdictionary@3x.png */ = {isa = PBXFileReference; lastKnownFileType = image.png; path = "disguise-picdictionary@3x.png"; sourceTree = "<group>"; };
 		FDC1C337938A7C29DC568A1A /* CoreGraphics.framework */ = {isa = PBXFileReference; lastKnownFileType = wrapper.framework; name = CoreGraphics.framework; path = System/Library/Frameworks/CoreGraphics.framework; sourceTree = SDKROOT; };
 /* End PBXFileReference section */
 
@@ -125,6 +221,7 @@
 				945C140FF298948FFB951EB6 /* LaunchScreen.storyboard */,
 				EAB7DD3E89C9208FC22E4E58 /* PrivacyInfo.xcprivacy */,
 				D342FAE361D61A84F4513E36 /* AppIcon */,
+				CFA46F716FE25CAB5E2BF73E /* DisguiseIcons */,
 				1E242929559516AAB0A9C939 /* Externals */,
 				28BED8C10F8F3622E4D35E32 /* NotificationService */,
 				672E0F9CCAF84A32846F46CA /* open-grind_iOS */,
@@ -177,6 +274,61 @@
 				8DE7CFF9B84691435B68979F /* open-grind */,
 			);
 			path = Sources;
+			sourceTree = "<group>";
+		};
+		CFA46F716FE25CAB5E2BF73E /* DisguiseIcons */ = {
+			isa = PBXGroup;
+			children = (
+				5CA3ADB474A4CDC6543AFF12 /* disguise-bible@2x.png */,
+				63FCBBE1A79A92E6A309C136 /* disguise-bible@3x.png */,
+				8E2ABC80EC83FA1AB9ADCDE9 /* disguise-blow-today@2x.png */,
+				8D24EA1ED28DA5C74C4F9AD7 /* disguise-blow-today@3x.png */,
+				A2040FCC68655A25168938C5 /* disguise-bus-sy@2x.png */,
+				9357DC0FEAF8BA5C43C809DB /* disguise-bus-sy@3x.png */,
+				8571DF080858CB47FCF2974C /* disguise-catfishers@2x.png */,
+				52046EF772AE84128BB56CFB /* disguise-catfishers@3x.png */,
+				748213F24C5B96C1308113F8 /* disguise-cogsoccer@2x.png */,
+				94C42E8970F715888C89E959 /* disguise-cogsoccer@3x.png */,
+				7A2594EC8A3AE4F6285E12DC /* disguise-cornball@2x.png */,
+				1B6E95AF8154016A9EA99825 /* disguise-cornball@3x.png */,
+				9D59035AC1FB3C2371E5730A /* disguise-food-amarelo@2x.png */,
+				2EDA524FF8FC64500A4A3F32 /* disguise-food-amarelo@3x.png */,
+				792A75DD9ACCB7C609CA8898 /* disguise-greener@2x.png */,
+				08E9DDDFB8717272A931AB81 /* disguise-greener@3x.png */,
+				E20B404D2865DCA4BA8DCC2E /* disguise-grindle@2x.png */,
+				DD89875DF30B7F84B8FD271B /* disguise-grindle@3x.png */,
+				6DCAE0AA169E5BE5D5CB7AC8 /* disguise-hayman@2x.png */,
+				856307801C300CC55EA25B52 /* disguise-hayman@3x.png */,
+				7041DEBE10EFA45B9D3135E1 /* disguise-hook-app@2x.png */,
+				917F19A543C7861E51154935 /* disguise-hook-app@3x.png */,
+				3D173C48697F42ECD831AFEA /* disguise-kvirchat@2x.png */,
+				F5B39440CA19FB46059CAC1C /* disguise-kvirchat@3x.png */,
+				516145E65B7B3B5C3A90E090 /* disguise-myeggplants@2x.png */,
+				5A778D6A9375420E983FEB93 /* disguise-myeggplants@3x.png */,
+				0F0D364DD8F31B16FBDEC95B /* disguise-navigaitor@2x.png */,
+				2B58849315CA073799109097 /* disguise-navigaitor@3x.png */,
+				E8C7754B7566507AE8E8C24F /* disguise-open-back-door@2x.png */,
+				4CEEA9F6C0F528F8C9167433 /* disguise-open-back-door@3x.png */,
+				0AAA67D1D41A01231D04EDAD /* disguise-papizza@2x.png */,
+				455965703B32CBD7F34AC38C /* disguise-papizza@3x.png */,
+				C5A0232B99BDE08D6BE1BED0 /* disguise-pasact@2x.png */,
+				01A1250E4B14039D39F6E079 /* disguise-pasact@3x.png */,
+				5E3875258D4E8A4DB3CB1569 /* disguise-peaches-online@2x.png */,
+				4BC3F878AD8342A45D82F5AF /* disguise-peaches-online@3x.png */,
+				0153669A278614B903D43502 /* disguise-picdictionary@2x.png */,
+				FC99E44060F29F99859FAE5B /* disguise-picdictionary@3x.png */,
+				E8D3A9C0C9DD6E8D01EC5320 /* disguise-sosim-settings@2x.png */,
+				38DF2D659EFADE688D94D21D /* disguise-sosim-settings@3x.png */,
+				A24ED79E9F267DEC84CA9DAF /* disguise-taps24@2x.png */,
+				88CC2374664A00CDF3DC2715 /* disguise-taps24@3x.png */,
+				001AC837BB2E913FB9C38781 /* disguise-twinkies@2x.png */,
+				352C6264E561D0ACBC326F79 /* disguise-twinkies@3x.png */,
+				5532BC052AC4D9F5A3F3013F /* disguise-ultra-calculator@2x.png */,
+				6E7B51CDFB8FF9EB669143EF /* disguise-ultra-calculator@3x.png */,
+				C753FA24E054C7F717748CD4 /* disguise-vibrogym@2x.png */,
+				8376FBD862B9D295C062DC9F /* disguise-vibrogym@3x.png */,
+			);
+			path = DisguiseIcons;
 			sourceTree = "<group>";
 		};
 		D342FAE361D61A84F4513E36 /* AppIcon */ = {
@@ -316,6 +468,54 @@
 				CC009F7CD2502D7359D5A12F /* LaunchScreen.storyboard in Resources */,
 				D9EEDCAA8AE9636C944DAFA0 /* PrivacyInfo.xcprivacy in Resources */,
 				E8A5D61B0A5A10B6890873A3 /* assets in Resources */,
+				4737D37FF8A20D222BD8CD26 /* disguise-bible@2x.png in Resources */,
+				540EA3A21D52FDFD8FDE2F51 /* disguise-bible@3x.png in Resources */,
+				F1EE87C54CC72A8945F1B68E /* disguise-blow-today@2x.png in Resources */,
+				A3E0DD8C7B4C90520A201E8D /* disguise-blow-today@3x.png in Resources */,
+				6E8004DA7B647DB4BCA5671D /* disguise-bus-sy@2x.png in Resources */,
+				BE62DA8BAEDC505D18AA5263 /* disguise-bus-sy@3x.png in Resources */,
+				7AA65B11A04DF6759C062806 /* disguise-catfishers@2x.png in Resources */,
+				66035D1C3B82D4F00C858BCF /* disguise-catfishers@3x.png in Resources */,
+				52117CF84EA77B1D19BDD1B2 /* disguise-cogsoccer@2x.png in Resources */,
+				C011D899CEB7CFFBA30E9870 /* disguise-cogsoccer@3x.png in Resources */,
+				6E48AFF7AE9302D294FB756F /* disguise-cornball@2x.png in Resources */,
+				77A91516290F48E4B3E37553 /* disguise-cornball@3x.png in Resources */,
+				503810297C76497362351016 /* disguise-food-amarelo@2x.png in Resources */,
+				4264088BDBB027B7DC179469 /* disguise-food-amarelo@3x.png in Resources */,
+				37D17E07F70C5441BC26D36F /* disguise-greener@2x.png in Resources */,
+				D26C6868CC811EF788CB3CE6 /* disguise-greener@3x.png in Resources */,
+				ADB8C9F42187C5DD9308A96F /* disguise-grindle@2x.png in Resources */,
+				926F42597C503E2BE1E63317 /* disguise-grindle@3x.png in Resources */,
+				0DCC91D65E15DAB1D0545A37 /* disguise-hayman@2x.png in Resources */,
+				5CAE32BDD945D7FB095CB00E /* disguise-hayman@3x.png in Resources */,
+				074BDF0422ED19F9F110DF51 /* disguise-hook-app@2x.png in Resources */,
+				6EDDFF0FFFBBCD1EAD6A5EF0 /* disguise-hook-app@3x.png in Resources */,
+				7460F362763BEF3D7B906A72 /* disguise-kvirchat@2x.png in Resources */,
+				B2B10A730DEA3A48EC54AC22 /* disguise-kvirchat@3x.png in Resources */,
+				FD2620B6639BF9E9895E029E /* disguise-myeggplants@2x.png in Resources */,
+				A558C9D80EE5BB586FB0AB59 /* disguise-myeggplants@3x.png in Resources */,
+				6755A7412231D613E0A6792C /* disguise-navigaitor@2x.png in Resources */,
+				AF74BDFA898FBBFC2C1FCD21 /* disguise-navigaitor@3x.png in Resources */,
+				FD84C91AC3B7BC56C5252B22 /* disguise-open-back-door@2x.png in Resources */,
+				8E7B6461CBA5184360F4C21D /* disguise-open-back-door@3x.png in Resources */,
+				03F5E560CAAD5B9E535E4882 /* disguise-papizza@2x.png in Resources */,
+				02308F022F7EF189DEABF32A /* disguise-papizza@3x.png in Resources */,
+				F2F463F00B7A9FC668A29567 /* disguise-pasact@2x.png in Resources */,
+				B8D2266E9250005B3BBF3751 /* disguise-pasact@3x.png in Resources */,
+				2229FF124221191F8DFBBA01 /* disguise-peaches-online@2x.png in Resources */,
+				1F9F6557D3AC0C0E2B7621EA /* disguise-peaches-online@3x.png in Resources */,
+				FA5F59AC5F994AE17BB296C1 /* disguise-picdictionary@2x.png in Resources */,
+				16DA68F397C309B89DC7F7EF /* disguise-picdictionary@3x.png in Resources */,
+				661900E5260F422D141A7464 /* disguise-sosim-settings@2x.png in Resources */,
+				79160EF1AB971BE131C80CBA /* disguise-sosim-settings@3x.png in Resources */,
+				2C1821EAB808937BA08883E4 /* disguise-taps24@2x.png in Resources */,
+				6CA89DFEF6038C4B1ADF3C9E /* disguise-taps24@3x.png in Resources */,
+				FAE5C5CB87D035B614707620 /* disguise-twinkies@2x.png in Resources */,
+				5BBB19E91E3EC19C149F1552 /* disguise-twinkies@3x.png in Resources */,
+				770D3BB603C3CCD62FDCF210 /* disguise-ultra-calculator@2x.png in Resources */,
+				61A98EDE05FCBA824C497588 /* disguise-ultra-calculator@3x.png in Resources */,
+				932C328EBAA24610C39A40BC /* disguise-vibrogym@2x.png in Resources */,
+				A9CA2791E6DC3138E48A1F50 /* disguise-vibrogym@3x.png in Resources */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};

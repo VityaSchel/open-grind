@@ -261,6 +261,27 @@ export async function captureOpenedUrls(page: Page) {
 		(await opened()).map((args) => (args as { url: string }).url);
 }
 
+export async function offerDisguises(
+	page: Page,
+	{ presets }: { presets: { id: string; name: string }[] },
+): Promise<void> {
+	await page.addInitScript((offered) => {
+		const internals = (
+			window as unknown as { __TAURI_INTERNALS__: TauriInternals }
+		).__TAURI_INTERNALS__;
+		const passThrough = internals.invoke;
+		internals.invoke = (cmd, args, opts) =>
+			cmd === "disguise_state"
+				? Promise.resolve({
+						available: true,
+						current: "original",
+						presets: offered,
+						renameNeedsAdmin: false,
+					})
+				: passThrough(cmd, args, opts);
+	}, presets);
+}
+
 export function flownIn(page: Page, button: string): Promise<unknown> {
 	return page.evaluate(
 		(selector) =>

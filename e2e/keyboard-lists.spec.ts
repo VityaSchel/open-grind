@@ -3,6 +3,7 @@ import { expect, type Locator, type Page, test } from "@playwright/test";
 import {
 	FIRST_ROUTE_COMPILE_MS,
 	installTauriShim,
+	offerDisguises,
 	pathname,
 } from "./support/app";
 import { arrowThrough, focusedProblems, focusProblems } from "./support/focus";
@@ -98,6 +99,7 @@ test.describe.configure({ timeout: 240_000 });
 
 test.beforeEach(async ({ page }) => {
 	await installTauriShim(page, { platform: "macos" });
+	await offerDisguises(page, { presets: [] });
 });
 
 for (const { name, path, opens } of SETTINGS_LISTS) {

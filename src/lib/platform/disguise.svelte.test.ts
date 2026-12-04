@@ -110,15 +110,17 @@ describe("the disguise state", () => {
 		expect(tauri.invoke).toHaveBeenCalledTimes(1);
 	});
 
-	it("does not reach for the backend on iOS, which offers no disguises", async () => {
+	it("reads the alternate icon iOS shows", async () => {
 		runningOn("ios");
-		const { hydrateDisguiseState, disguiseAvailable } =
+		backendReports("papizza");
+		const { hydrateDisguiseState, disguiseAvailable, currentDisguise } =
 			await import("./disguise.svelte");
 
 		await hydrateDisguiseState();
 
-		expect(tauri.invoke).not.toHaveBeenCalled();
-		expect(disguiseAvailable()).toBe(false);
+		expect(tauri.invoke).toHaveBeenCalledWith("disguise_state");
+		expect(disguiseAvailable()).toBe(true);
+		expect(currentDisguise()).toBe("papizza");
 	});
 
 	it("selects a disguise and re-reads, so the picker shows what applied", async () => {
@@ -238,16 +240,5 @@ describe("reopening after a disguise restart", () => {
 
 			expect(goto).not.toHaveBeenCalled();
 		}
-	});
-
-	it("does not reach for the backend on iOS, which offers no disguises", async () => {
-		runningOn("ios");
-		const { reopenAfterDisguiseRestart } =
-			await import("./disguise.svelte");
-
-		await reopenAfterDisguiseRestart({ trail: SETTINGS_TRAIL });
-
-		expect(tauri.invoke).not.toHaveBeenCalled();
-		expect(goto).not.toHaveBeenCalled();
 	});
 });

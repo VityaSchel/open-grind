@@ -165,7 +165,14 @@
 				"android": "The app’s name still shows in notifications and system settings.",
 				"macos": "The app’s name still shows in the menu bar, notifications and system settings. If the Dock keeps the old icon or name, Command-click it there.",
 				"windows": "The app’s name still shows in Task Manager.",
-				"linux": "The app’s name still shows in task managers."
+				"linux": "The app’s name still shows in task managers.",
+				"ios": "The app’s name still shows under the icon, in notifications and in the App Library."
+			},
+			"hideName": {
+				"title": "To hide the name:",
+				"dock": "Move the app to the Dock, which shows no names.",
+				"largeIcons": "On iOS 18 or later, turn on large app icons, which show no names: touch and hold the Home Screen, then tap Edit and Customize.",
+				"hideApp": "On iOS 18 or later, hide the app: touch and hold its icon, tap Require Face ID, then Hide and Require Face ID."
 			},
 			"renameNeedsAdmin": "Renaming the app needs an administrator account.",
 			"restart": {

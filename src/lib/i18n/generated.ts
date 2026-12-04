@@ -980,10 +980,15 @@ export interface Messages {
 	"settings.app.discreetAppIcon.errors.changeFailed": undefined;
 	"settings.app.discreetAppIcon.errors.nameTaken": { appName: string };
 	"settings.app.discreetAppIcon.errors.renameNeedsAdmin": undefined;
+	"settings.app.discreetAppIcon.hideName.dock": undefined;
+	"settings.app.discreetAppIcon.hideName.hideApp": undefined;
+	"settings.app.discreetAppIcon.hideName.largeIcons": undefined;
+	"settings.app.discreetAppIcon.hideName.title": undefined;
 	"settings.app.discreetAppIcon.renameNeedsAdmin": undefined;
 	"settings.app.discreetAppIcon.restart.android": { appName: string };
 	"settings.app.discreetAppIcon.restart.macos": { appName: string };
 	"settings.app.discreetAppIcon.stillShown.android": undefined;
+	"settings.app.discreetAppIcon.stillShown.ios": undefined;
 	"settings.app.discreetAppIcon.stillShown.linux": undefined;
 	"settings.app.discreetAppIcon.stillShown.macos": undefined;
 	"settings.app.discreetAppIcon.stillShown.windows": undefined;

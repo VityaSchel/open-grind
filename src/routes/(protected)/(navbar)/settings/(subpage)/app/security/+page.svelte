@@ -10,10 +10,8 @@
 	import { RovingFocusState } from "#lib/util/roving-focus-state.svelte.ts";
 	import type { UnimplementedMessageKey } from "#lib/components/feedback/unimplemented.ts";
 
-	const ROW_KEYS = ["discreetIcon", "pin"];
-
 	const rows = new RovingFocusState({
-		keys: () => ROW_KEYS,
+		keys: () => (disguiseAvailable() ? ["discreetIcon", "pin"] : ["pin"]),
 		orientation: "both",
 		openerScope: page.url.pathname,
 	});
@@ -71,15 +69,6 @@
 				</a>
 			{/snippet}
 		</Item.Root>
-	{:else}
-		{@render item({
-			key: "discreetIcon",
-			title: t("settings.app.discreetAppIcon.title"),
-			unimplemented: {
-				message: "settings.app.discreetAppIcon.unimplemented",
-				issue: 97,
-			},
-		})}
 	{/if}
 	{@render item({
 		key: "pin",

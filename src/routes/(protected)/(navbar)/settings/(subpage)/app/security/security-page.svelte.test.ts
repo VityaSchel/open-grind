@@ -22,6 +22,7 @@ afterEach(() => {
 
 describe("the Security settings", () => {
 	it("list the discreet app icon and the PIN under no headings", () => {
+		disguise.available = true;
 		render(SecurityPage);
 
 		expect(
@@ -30,28 +31,29 @@ describe("the Security settings", () => {
 		expect(screen.queryAllByRole("heading")).toEqual([]);
 	});
 
-	it.each([
-		{
-			name: "Discreet App Icon",
-			message: "settings.app.discreetAppIcon.unimplemented",
-			issue: 97,
-		},
-		{ name: "PIN", message: "settings.app.pin.unimplemented", issue: 50 },
-	])(
-		"says $name isn’t built yet and links issue $issue without navigating",
-		async ({ name, message, issue }) => {
-			render(SecurityPage);
+	it("leave out the discreet app icon where the system can’t change the icon", () => {
+		render(SecurityPage);
 
-			const followed = await fireEvent.click(
-				screen.getByRole("link", { name }),
-			);
+		expect(
+			screen.getAllByRole("link").map((link) => link.textContent.trim()),
+		).toEqual(["PIN"]);
+	});
 
-			expect(followed).toBe(false);
-			expect(toast).toHaveBeenCalledExactlyOnceWith(ToastUnimplemented, {
-				componentProps: { message, issue },
-			});
-		},
-	);
+	it("say the PIN isn’t built yet and link issue 50 without navigating", async () => {
+		render(SecurityPage);
+
+		const followed = await fireEvent.click(
+			screen.getByRole("link", { name: "PIN" }),
+		);
+
+		expect(followed).toBe(false);
+		expect(toast).toHaveBeenCalledExactlyOnceWith(ToastUnimplemented, {
+			componentProps: {
+				message: "settings.app.pin.unimplemented",
+				issue: 50,
+			},
+		});
+	});
 
 	it("open the discreet app icon choices where the system can change the icon", () => {
 		disguise.available = true;

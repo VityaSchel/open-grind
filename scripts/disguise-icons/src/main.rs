@@ -1,4 +1,5 @@
 mod android;
+mod ios;
 mod raster;
 mod vector;
 
@@ -27,6 +28,10 @@ const GENERATED_DIRS: [&str; 4] = [
 
 fn repo() -> PathBuf {
 	Path::new(env!("CARGO_MANIFEST_DIR")).join("../..")
+}
+
+fn art() -> PathBuf {
+	repo().join("src-tauri/disguise")
 }
 
 fn parse(path: &Path) -> Result<Tree, String> {
@@ -82,19 +87,21 @@ fn write_layer(
 	}
 }
 
-fn run() -> Result<(), String> {
-	let repo = repo();
-	let presets: Vec<Preset> = serde_json::from_str(
-		&fs::read_to_string(repo.join("src-tauri/src/disguise/presets.json"))
+fn read_presets() -> Result<Vec<Preset>, String> {
+	serde_json::from_str(
+		&fs::read_to_string(repo().join("src-tauri/src/disguise/presets.json"))
 			.map_err(|error| error.to_string())?,
 	)
-	.map_err(|error| error.to_string())?;
-	let art = repo.join("src-tauri/disguise");
-	let main = repo.join("src-tauri/gen/android/app/src/main");
+	.map_err(|error| error.to_string())
+}
+
+fn android_resources(presets: &[Preset]) -> Result<(), String> {
+	let art = art();
+	let main = repo().join("src-tauri/gen/android/app/src/main");
 	let res = main.join("res");
 	clear(&res)?;
 	let mut rasters = Vec::new();
-	for preset in &presets {
+	for preset in presets {
 		let color =
 			parse(&art.join("color").join(format!("{}.svg", preset.id)))?;
 		let mono = parse(&art.join("mono").join(format!("{}.svg", preset.id)))?;
@@ -125,10 +132,10 @@ fn run() -> Result<(), String> {
 			android::adaptive_icon(preset),
 		)?;
 	}
-	write(res.join("values/disguise.xml"), android::strings(&presets))?;
+	write(res.join("values/disguise.xml"), android::strings(presets))?;
 	android::write_manifest_aliases(
 		&main.join("AndroidManifest.xml"),
-		&presets,
+		presets,
 	)?;
 	println!(
 		"{} presets, {} raster layers:\n{}",
@@ -137,6 +144,12 @@ fn run() -> Result<(), String> {
 		rasters.join("\n")
 	);
 	Ok(())
+}
+
+fn run() -> Result<(), String> {
+	let presets = read_presets()?;
+	android_resources(&presets)?;
+	ios::alternate_icons(&presets)
 }
 
 fn main() -> ExitCode {

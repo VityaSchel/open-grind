@@ -20,6 +20,8 @@ targets:
       - path: Sources
       - path: AppIcon
         buildPhase: resources
+      - path: DisguiseIcons
+        buildPhase: resources
       - path: Externals
       - path: open-grind_iOS
       - path: assets

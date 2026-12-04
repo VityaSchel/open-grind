@@ -7,12 +7,15 @@ const { showErrorToast, select } = vi.hoisted(() => ({
 	showErrorToast: vi.fn(),
 	select: vi.fn(),
 }));
+const host = vi.hoisted(() => ({ platform: "linux" }));
 
 vi.mock("$app/state", () => ({
 	page: { url: new URL("https://app.test/settings/app/discreet-icon") },
 }));
 vi.mock("#lib/api/error-toast.ts", () => ({ showErrorToast }));
-vi.mock("#lib/platform/os.ts", () => ({ currentPlatform: () => "linux" }));
+vi.mock("#lib/platform/os.ts", () => ({
+	currentPlatform: () => host.platform,
+}));
 vi.mock("#lib/platform/disguise.svelte.ts", async (importOriginal) => ({
 	...(await importOriginal<
 		typeof import("#lib/platform/disguise.svelte.ts")
@@ -29,13 +32,18 @@ afterEach(() => {
 	cleanup();
 	showErrorToast.mockReset();
 	select.mockReset();
+	host.platform = "linux";
 });
 
-async function chooseAndFailWith(error: unknown): Promise<string> {
-	select.mockRejectedValue(error);
+function renderPage() {
 	render(DiscreetIconPage, {
 		props: { data: { ourProfileId: 1, previews: {} }, params: {} },
 	});
+}
+
+async function chooseAndFailWith(error: unknown): Promise<string> {
+	select.mockRejectedValue(error);
+	renderPage();
 
 	await fireEvent.click(screen.getByRole("button", { name: "Papizza" }));
 
@@ -74,9 +82,7 @@ describe("choosing an icon from the keyboard", () => {
 	it("keeps focus on the chosen icon while it applies", async () => {
 		const applying = Promise.withResolvers<void>();
 		select.mockReturnValue(applying.promise);
-		render(DiscreetIconPage, {
-			props: { data: { ourProfileId: 1, previews: {} }, params: {} },
-		});
+		renderPage();
 		const papizza = screen.getByRole("button", { name: "Papizza" });
 		papizza.focus();
 
@@ -94,4 +100,52 @@ describe("choosing an icon from the keyboard", () => {
 			expect(papizza.getAttribute("aria-disabled")).toBe("false"),
 		);
 	});
+});
+
+describe("the discreet app icon page on iOS", () => {
+	it("says where iOS keeps the name and how to hide it", () => {
+		host.platform = "ios";
+		renderPage();
+
+		expect(
+			screen.getByText(
+				"The app’s name still shows under the icon, in notifications and in the App Library.",
+				{ exact: false },
+			),
+		).toBeTruthy();
+		expect(
+			screen
+				.getAllByRole("listitem")
+				.map((tip) => tip.textContent.trim()),
+		).toEqual([
+			"Move the app to the Dock, which shows no names.",
+			"On iOS 18 or later, turn on large app icons, which show no names: touch and hold the Home Screen, then tap Edit and Customize.",
+			"On iOS 18 or later, hide the app: touch and hold its icon, tap Require Face ID, then Hide and Require Face ID.",
+		]);
+	});
+
+	it("leaves the confirmation to the system alert", async () => {
+		host.platform = "ios";
+		select.mockResolvedValue(undefined);
+		renderPage();
+
+		await fireEvent.click(screen.getByRole("button", { name: "Papizza" }));
+
+		expect(select).toHaveBeenCalledExactlyOnceWith("papizza", {
+			resume: null,
+		});
+		expect(screen.queryByRole("alertdialog")).toBeNull();
+	});
+});
+
+describe("the discreet app icon page elsewhere", () => {
+	it.each(["android", "linux", "macos", "windows"])(
+		"offers no tips for hiding the name on %s",
+		(platform) => {
+			host.platform = platform;
+			renderPage();
+
+			expect(screen.queryByRole("list")).toBeNull();
+		},
+	);
 });

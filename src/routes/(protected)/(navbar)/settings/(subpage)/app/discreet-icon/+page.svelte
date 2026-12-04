@@ -44,6 +44,22 @@
 
 	const escapeKeydownBehavior = $derived(applying ? "ignore" : "close");
 
+	const hideNameTips = $derived.by((): string[] => {
+		switch (currentPlatform()) {
+			case "ios":
+				return [
+					t("settings.app.discreetAppIcon.hideName.dock"),
+					t("settings.app.discreetAppIcon.hideName.largeIcons"),
+					t("settings.app.discreetAppIcon.hideName.hideApp"),
+				];
+			case "android":
+			case "linux":
+			case "macos":
+			case "windows":
+				return [];
+		}
+	});
+
 	dismissOnBackGesture({
 		active: () => alertOpen,
 		dismiss: () => {
@@ -62,7 +78,7 @@
 			case "linux":
 				return t("settings.app.discreetAppIcon.stillShown.linux");
 			case "ios":
-				return "";
+				return t("settings.app.discreetAppIcon.stillShown.ios");
 		}
 	}
 
@@ -176,6 +192,16 @@
 		{t("settings.app.discreetAppIcon.renameNeedsAdmin")}
 	{/if}
 </p>
+{#if hideNameTips.length > 0}
+	<div class="mt-2 px-4 text-sm text-muted-foreground">
+		<p>{t("settings.app.discreetAppIcon.hideName.title")}</p>
+		<ul class="list-disc ps-5">
+			{#each hideNameTips as tip (tip)}
+				<li>{tip}</li>
+			{/each}
+		</ul>
+	</div>
+{/if}
 <div
 	class="@container/disguise-choices mt-4 flex flex-col items-center gap-2"
 	data-slot="disguise-choices"
