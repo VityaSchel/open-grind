@@ -1797,14 +1797,52 @@ async fn canceling_a_finished_recording_wipes_it() {
 }
 
 #[tokio::test(start_paused = true)]
-async fn a_recording_is_uploaded_once() {
+async fn a_recording_is_uploaded_one_at_a_time() {
 	let rig = finished_rig().await;
 
 	let claim = rig.recorder.claim(A);
 
 	assert!(claim.is_some());
 	assert!(rig.recorder.claim(A).is_none());
-	assert!(rig.recorder.finish(A).await.is_none());
+	drop(claim);
+	assert!(rig.recorder.claim(A).is_some());
+}
+
+#[tokio::test(start_paused = true)]
+async fn a_delivered_recording_is_wiped() {
+	let rig = finished_rig().await;
+	let claim = rig.recorder.claim(A).expect("claim");
+
+	rig.recorder.delivered(A);
+
+	assert!(rig.recorder.0.desk().recordings.is_empty());
+	assert_eq!(Arc::strong_count(&claim.recording.bytes), 1);
+	drop(claim);
+	assert!(rig.recorder.claim(A).is_none());
+}
+
+#[tokio::test(start_paused = true)]
+async fn a_recording_whose_upload_failed_is_kept_for_a_retry() {
+	let rig = finished_rig().await;
+	drop(rig.recorder.claim(A));
+
+	sleep(UNSENT_LIFETIME + Duration::from_secs(1)).await;
+
+	assert!(rig.recorder.claim(A).is_some());
+}
+
+#[tokio::test(start_paused = true)]
+async fn a_recording_kept_for_a_retry_is_wiped_when_its_author_is_signed_out() {
+	for session in [None, signed_in("7")] {
+		let rig = finished_rig().await;
+		drop(rig.recorder.claim(A));
+		sleep(UNSENT_LIFETIME + Duration::from_secs(1)).await;
+
+		rig.sessions.send_replace(session);
+		rig.settle().await;
+
+		assert!(rig.recorder.0.desk().recordings.is_empty());
+	}
 }
 
 #[tokio::test(start_paused = true)]

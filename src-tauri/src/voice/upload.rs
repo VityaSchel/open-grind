@@ -1,7 +1,9 @@
 use std::future::Future;
+use std::sync::Arc;
 
 use grindr::Bytes;
 use tokio::sync::watch;
+use zeroize::Zeroizing;
 
 use super::recorder::{Claim, VoiceRecorder};
 use crate::error::{AppError, MediaError};
@@ -16,6 +18,14 @@ fn upload_path(duration_ms: u64) -> String {
 pub(super) struct Outgoing {
 	pub path: String,
 	pub body: Bytes,
+}
+
+struct Lent(Arc<Zeroizing<Vec<u8>>>);
+
+impl AsRef<[u8]> for Lent {
+	fn as_ref(&self) -> &[u8] {
+		self.0.as_slice()
+	}
 }
 
 pub(super) fn claim(
@@ -38,7 +48,7 @@ pub(super) async fn upload<T, Send: Future<Output = T>>(
 	}
 	let sending = send(Outgoing {
 		path: upload_path(recording.duration_ms),
-		body: Bytes::from_owner(recording.bytes),
+		body: Bytes::from_owner(Lent(recording.bytes)),
 	});
 	tokio::select! {
 		biased;

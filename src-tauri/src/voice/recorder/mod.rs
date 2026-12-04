@@ -32,11 +32,13 @@ pub(super) struct StartRequest {
 	pub events: Events,
 }
 
+#[derive(Clone)]
 pub(super) struct Recording {
 	pub attempt: String,
 	pub profile_id: String,
 	pub duration_ms: u64,
-	pub bytes: Zeroizing<Vec<u8>>,
+	pub bytes: Arc<Zeroizing<Vec<u8>>>,
+	tried: bool,
 }
 
 struct Attempt {
@@ -154,6 +156,16 @@ impl Desk {
 			.iter()
 			.position(|recording| recording.attempt == attempt)?;
 		Some(self.recordings.swap_remove(at))
+	}
+
+	fn was_tried(&self, attempt: &str) -> bool {
+		self.recordings
+			.iter()
+			.any(|recording| recording.attempt == attempt && recording.tried)
+	}
+
+	fn is_uploading(&self, attempt: &str) -> bool {
+		self.uploads.iter().any(|upload| upload.attempt == attempt)
 	}
 
 	fn abort_uploads(&mut self, aborts: impl Fn(&Upload) -> bool) {
@@ -461,6 +473,10 @@ impl VoiceRecorder {
 		}
 	}
 
+	pub(super) fn delivered(&self, attempt: &str) {
+		drop(self.0.desk().take_recording(attempt));
+	}
+
 	pub(super) fn cancel_everything(&self) {
 		let mut desk = self.0.desk();
 		desk.expected.clear();
@@ -511,7 +527,8 @@ impl VoiceRecorder {
 			attempt: attempt.clone(),
 			profile_id: session.profile_id().to_owned(),
 			duration_ms: sealed.duration_ms,
-			bytes: sealed.bytes,
+			bytes: Arc::new(sealed.bytes),
+			tried: false,
 		});
 		drop(desk);
 
@@ -519,11 +536,16 @@ impl VoiceRecorder {
 		let session = session.clone();
 		self.0.surroundings.runtime.spawn(async move {
 			let mut sessions = session.sessions();
-			tokio::select! {
-				() = tokio::time::sleep(UNSENT_LIFETIME) => {}
-				_ = sessions.wait_for(|current| {
-					!signed_in_as(current, session.profile_id())
-				}) => {}
+			let signed_out = sessions.wait_for(|current| {
+				!signed_in_as(current, session.profile_id())
+			});
+			tokio::pin!(signed_out);
+			let expired = tokio::select! {
+				() = tokio::time::sleep(UNSENT_LIFETIME) => true,
+				_ = &mut signed_out => false,
+			};
+			if expired && shared.desk().was_tried(&attempt) {
+				let _ = signed_out.await;
 			}
 			drop(shared.desk().take_recording(&attempt));
 		});
@@ -534,7 +556,15 @@ impl VoiceRecorder {
 
 	pub(super) fn claim(&self, attempt: &str) -> Option<Claim> {
 		let mut desk = self.0.desk();
-		let recording = desk.take_recording(attempt)?;
+		if desk.is_uploading(attempt) {
+			return None;
+		}
+		let kept = desk
+			.recordings
+			.iter_mut()
+			.find(|recording| recording.attempt == attempt)?;
+		kept.tried = true;
+		let recording = kept.clone();
 		let aborted = Arc::new(Notify::new());
 		desk.uploads.push(Upload {
 			attempt: attempt.to_owned(),

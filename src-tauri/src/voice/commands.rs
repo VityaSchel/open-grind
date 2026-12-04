@@ -108,6 +108,9 @@ pub async fn voice_upload<R: Runtime>(
 	})
 	.await?
 	.map_err(|error| AppError::from_client_error(error, client))?;
+	if (200..300).contains(&raw.status) {
+		voice.delivered(&attempt);
+	}
 
 	encode_response(&RawResponse {
 		status: raw.status,
@@ -391,6 +394,7 @@ mod tests {
 		state.client().expect("client").sign_out().await;
 
 		assert!(matches!(page.upload().await, Err(AppError::SessionCleared)));
+		page.rig.settle().await;
 		assert!(page.rig.recorder.claim(A).is_none());
 	}
 }
