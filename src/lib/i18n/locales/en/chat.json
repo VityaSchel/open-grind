@@ -348,7 +348,7 @@
 				"interrupted": "Recording was interrupted",
 				"silenced": "Recording stopped because the system silenced the microphone",
 				"hidden": "Recording stopped because Open Grind left the screen",
-				"failed": "Couldn’t continue recording",
+				"failed": "Recording stopped because of an error",
 				"sendFailed": "Couldn’t send voice message"
 			}
 		},
