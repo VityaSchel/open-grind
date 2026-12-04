@@ -81,25 +81,51 @@ export function mediaMessageDraft({
 	};
 }
 
+function uploadOnce({
+	upload,
+	singleUse,
+}: {
+	upload: () => Promise<number>;
+	singleUse: boolean;
+}): { mediaId: () => Promise<number>; retryable: () => boolean } {
+	let uploaded: Promise<number> | null = null;
+	let spent = false;
+	return {
+		mediaId: () => {
+			uploaded ??= upload().catch((error: unknown) => {
+				uploaded = null;
+				spent = singleUse;
+				throw error;
+			});
+			return uploaded;
+		},
+		retryable: () => !spent,
+	};
+}
+
 export function sendNowDraft({
 	inspection,
 	preview,
 	upload,
+	singleUse,
 }: {
 	inspection: MediaFileInspection & { kind: "photo" | "video" };
 	preview: MediaPreview | null;
 	upload: () => Promise<number>;
+	singleUse: boolean;
 }): MessageDraft {
+	const { mediaId, retryable } = uploadOnce({ upload, singleUse });
 	if (inspection.kind === "video") {
 		return {
 			outbound: async () => ({
 				type: "Video",
 				body: {
-					mediaId: await upload(),
+					mediaId: await mediaId(),
 					looping: false,
 					maxViews: REPLAYABLE_MAX_VIEWS,
 				},
 			}),
+			retryable,
 			optimistic: {
 				type: "Video",
 				body: {
@@ -117,8 +143,9 @@ export function sendNowDraft({
 	return {
 		outbound: async () => ({
 			type: "Image",
-			body: { mediaId: await upload() },
+			body: { mediaId: await mediaId() },
 		}),
+		retryable,
 		optimistic: {
 			type: "Image",
 			body: {

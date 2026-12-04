@@ -461,12 +461,11 @@ export const outboundMessageSchema = z.discriminatedUnion("type", [
 
 export type OutboundMessage = z.infer<typeof outboundMessageSchema>;
 
-export type SendFailure = { error: unknown; visible: boolean };
-
 export type MessageDraft = {
 	outbound: OutboundMessage | (() => Promise<OutboundMessage>);
 	optimistic: Message;
-	onFailed?: (failure: SendFailure) => void;
+	retryable?: () => boolean;
+	onDiscarded?: () => void;
 };
 
 export type SharedShapeMessage = Extract<

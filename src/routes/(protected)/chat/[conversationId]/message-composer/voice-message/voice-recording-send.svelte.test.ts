@@ -106,7 +106,8 @@ describe.each(waysToSend)("$way", ({ mode, send }) => {
 				[
 					{
 						outbound: expect.any(Function),
-						onFailed: expect.any(Function),
+						retryable: expect.any(Function),
+						onDiscarded: expect.any(Function),
 						optimistic: {
 							type: "Audio",
 							body: {
@@ -337,22 +338,55 @@ describe("sending", () => {
 		expect(recorder.calls.upload).toHaveLength(1);
 	});
 
-	it("reports a failed upload once and fails the message", async () => {
+	it("fails the message quietly and keeps the recording for another try", async () => {
 		const error = new Error("offline");
 		await sendLongEnough();
 		const outbound = outboundOf(recorder);
 		last(recorder.calls.upload).answer.reject(error);
 		await expect(outbound).rejects.toBe(error);
-		expect(recorder.toasts.showSendFailure.mock.calls).toEqual([[error]]);
+		expect(recorder.toasts.showSendFailure).not.toHaveBeenCalled();
+		expect(recorder.bridge.cancelVoice).not.toHaveBeenCalled();
+		expect(draftOf(recorder).retryable?.()).toBe(true);
 	});
 
-	it("reports a failed upload after the composer is gone", async () => {
-		const error = new Error("offline");
+	it("stays quiet about a failed upload after the composer is gone", async () => {
 		await sendLongEnough();
 		recorder.recording.destroy();
-		last(recorder.calls.upload).answer.reject(error);
+		last(recorder.calls.upload).answer.reject(new Error("offline"));
 		await settle();
-		expect(recorder.toasts.showSendFailure.mock.calls).toEqual([[error]]);
+		expect(recorder.toasts.showSendFailure).not.toHaveBeenCalled();
+	});
+
+	it("uploads again when the failed message is tried again", async () => {
+		await sendLongEnough();
+		const failed = outboundOf(recorder);
+		last(recorder.calls.upload).answer.reject(new Error("offline"));
+		await expect(failed).rejects.toThrow();
+
+		const retried = outboundOf(recorder);
+		await settle();
+		last(recorder.calls.upload).answer.resolve(UPLOADED);
+
+		expect(await retried).toEqual({
+			type: "Audio",
+			body: { mediaId: UPLOADED.mediaId },
+		});
+		expect(recorder.calls.upload).toHaveLength(2);
+		expect(recorder.calls.finish).toHaveLength(1);
+	});
+
+	it("wipes the recording once its failed message is discarded", async () => {
+		await sendLongEnough();
+		const failed = outboundOf(recorder);
+		last(recorder.calls.upload).answer.reject(new Error("offline"));
+		await expect(failed).rejects.toThrow();
+
+		draftOf(recorder).onDiscarded?.();
+
+		expect(recorder.bridge.cancelVoice.mock.calls).toEqual([
+			[attemptOf(recorder)],
+		]);
+		expect(draftOf(recorder).retryable?.()).toBe(false);
 	});
 
 	it.each([

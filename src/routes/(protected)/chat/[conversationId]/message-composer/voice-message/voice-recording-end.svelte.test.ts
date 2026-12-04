@@ -290,21 +290,22 @@ describe("signing out", () => {
 		last(recorder.calls.upload).answer.resolve(UPLOADED);
 		await settle();
 		await signOut();
-		const { onFailed } = draftOf(recorder);
-		onFailed?.({ error: new Error("gone"), visible: false });
 		expect(recorder.bridge.cancelVoice).not.toHaveBeenCalled();
 		expect(recorder.toasts.showSendFailure).not.toHaveBeenCalled();
 	});
 
-	it("leaves a message alone that already failed", async () => {
+	it("wipes the recording kept for a message that failed", async () => {
 		await recordLongEnough({ recorder, mode: "locked" });
 		recorder.recording.send();
 		await answerFinish({ recorder, finished: LONG_ENOUGH });
 		last(recorder.calls.upload).answer.reject(new Error("offline"));
 		await settle();
-		recorder.bridge.cancelVoice.mockClear();
-		await signOut();
 		expect(recorder.bridge.cancelVoice).not.toHaveBeenCalled();
+		await signOut();
+		expect(recorder.bridge.cancelVoice.mock.calls).toEqual([
+			[attemptOf(recorder)],
+		]);
+		expect(draftOf(recorder).retryable?.()).toBe(false);
 	});
 
 	it("reaches a message whose composer is long gone", async () => {

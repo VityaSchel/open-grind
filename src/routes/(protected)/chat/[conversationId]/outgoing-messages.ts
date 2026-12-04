@@ -1,5 +1,10 @@
 import { appLifecycle } from "#lib/api/app-lifecycle.svelte.ts";
+import { errorUrn } from "#lib/api/error-urn.ts";
 import { sendMessage } from "#lib/api/messaging/messages.ts";
+import {
+	offerEntitlementBypass,
+	reportRefusedDespiteBypass,
+} from "#lib/entitlements/bypass.svelte.ts";
 import type { ConversationsState } from "#lib/chat/conversations-state.svelte.ts";
 import type {
 	ApiResponseMessage,
@@ -58,4 +63,68 @@ export function inboxPreviews({
 			data.conversationId === conversationId &&
 			data.lastActivityTimestamp === timestamp,
 	);
+}
+
+export async function deliver({
+	delivery,
+	attempt,
+	stillOpen,
+}: {
+	delivery: MessageDelivery;
+	attempt: (delivery: MessageDelivery) => Promise<void>;
+	stillOpen: () => boolean;
+}): Promise<void> {
+	try {
+		await attempt(delivery);
+	} catch (error) {
+		const urn = errorUrn(error);
+		console.error(
+			`Failed to send message${urn === null ? "" : ` (${urn})`}`,
+			error,
+		);
+		if (
+			stillOpen() &&
+			typeof delivery.draft.outbound !== "function" &&
+			delivery.draft.outbound.type === "ExpiringImage" &&
+			urn === "urn:gr:err:entitlement_limit"
+		) {
+			const lease = await offerEntitlementBypass({
+				reason: "chat.conversation.bypassReason.expiringPhotoLimit",
+			});
+			if (lease === null) return;
+			await attempt(delivery)
+				.catch(reportRefusedDespiteBypass)
+				.finally(lease.release);
+		}
+	}
+}
+
+export class Deliveries {
+	readonly #byTempId = new Map<string, MessageDelivery>();
+
+	track(delivery: MessageDelivery): MessageDelivery {
+		this.#byTempId.set(delivery.tempId, delivery);
+		return delivery;
+	}
+
+	retryable(tempId: string): MessageDelivery | undefined {
+		const delivery = this.#byTempId.get(tempId);
+		return delivery?.draft.retryable?.() === false ? undefined : delivery;
+	}
+
+	delivered(tempId: string): void {
+		this.#byTempId.delete(tempId);
+	}
+
+	discard(tempId: string): void {
+		const delivery = this.#byTempId.get(tempId);
+		this.#byTempId.delete(tempId);
+		delivery?.draft.onDiscarded?.();
+	}
+
+	discardFailed(messages: readonly OptimisticMessage[]): void {
+		for (const message of messages) {
+			if (message.status === "error") this.discard(message.messageId);
+		}
+	}
 }

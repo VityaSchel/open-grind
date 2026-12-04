@@ -81,6 +81,7 @@ const OLDEST_DAY_START = new Date(OLDEST_TIMESTAMP).setHours(0, 0, 0, 0);
 const revert = vi.fn();
 const renewMediaMock = vi.fn(() => Promise.resolve());
 const remove = vi.fn(() => ({ revert: vi.fn() }));
+const resendable = vi.fn<(messageId: string) => (() => void) | undefined>();
 
 const paywall = () =>
 	new ApiError({
@@ -125,6 +126,7 @@ function conversationWith(messages: OptimisticMessage[]) {
 		messages,
 		markMessageAsUnsent: vi.fn(() => ({ revert })),
 		remove,
+		resendable,
 		reactTo: vi.fn(),
 		reportRead: vi.fn(),
 		setReplyTo: vi.fn(),
@@ -437,6 +439,16 @@ describe("MessagesList actions", () => {
 
 	it("offers no unsend for a message that failed to send", () => {
 		expect(renderOwnMessage({ status: "error" }).onUnsend).toBeUndefined();
+	});
+
+	it("hands a message the conversation's way to send it again", () => {
+		const retry = vi.fn();
+		resendable.mockReturnValueOnce(retry);
+
+		const { onRetry } = renderOwnMessage({ status: "error" });
+
+		expect(resendable).toHaveBeenCalledWith(MESSAGE_ID);
+		expect(onRetry).toBe(retry);
 	});
 });
 

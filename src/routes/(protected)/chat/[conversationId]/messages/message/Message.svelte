@@ -51,6 +51,7 @@
 		onDelete,
 		onVisible,
 		onUnsend,
+		onRetry,
 		onCopyError,
 		onReply,
 		onReport,
@@ -67,6 +68,7 @@
 		onDelete?: (handoff: { fromKeyboard: boolean }) => void;
 		onVisible?: () => void;
 		onUnsend?: () => void;
+		onRetry?: () => void;
 		onCopyError?: () => void;
 		onReply?: () => void;
 		onReport?: () => void;
@@ -95,7 +97,7 @@
 	});
 	const hasMenuActions = $derived(
 		textContent !== undefined ||
-			[onReply, onDelete, onUnsend, onCopyError, onReport].some(
+			[onReply, onDelete, onUnsend, onRetry, onCopyError, onReport].some(
 				(action) => action !== undefined,
 			),
 	);
@@ -522,6 +524,7 @@
 		onDelete={onDelete &&
 			(() => onDelete({ fromKeyboard: openedByKeyboard }))}
 		{onUnsend}
+		{onRetry}
 		{onCopyError}
 		{onReply}
 		{onReport}

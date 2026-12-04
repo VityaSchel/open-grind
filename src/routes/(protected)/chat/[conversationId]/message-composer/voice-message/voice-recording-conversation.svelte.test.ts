@@ -59,6 +59,7 @@ import { ConversationState } from "../../conversation-state.svelte";
 import { HANDOVER_PATIENCE_MS } from "./voice-recording-delivery";
 import {
 	answerFinish,
+	attemptOf,
 	last,
 	LONG_ENOUGH,
 	openRecorder,
@@ -117,6 +118,7 @@ async function openConversation() {
 			updatePreview,
 			markRead: () => {},
 			ensureLoaded: () => {},
+			remove: () => ({ revert: () => {} }),
 			drafts: new Drafts(),
 		} as never,
 	});
@@ -230,7 +232,7 @@ describe("a voice message that fails after its upload", () => {
 		expect(recorder.toasts.showSendFailure).not.toHaveBeenCalled();
 	});
 
-	it("is reported in a toast once its conversation was left", async () => {
+	it("is let go quietly once its conversation was left", async () => {
 		const { conversation, recorder } = await openConversation();
 		await releaseInto(recorder);
 		recorder.recording.destroy();
@@ -238,8 +240,83 @@ describe("a voice message that fails after its upload", () => {
 
 		await uploadFrom(recorder);
 
-		expect(recorder.toasts.showSendFailure.mock.calls).toEqual([[offline]]);
+		expect(recorder.toasts.showSendFailure).not.toHaveBeenCalled();
+		expect(recorder.bridge.cancelVoice.mock.calls).toEqual([
+			[attemptOf(recorder)],
+		]);
+	});
+
+	it("is sent again without another upload when tried again", async () => {
+		const { conversation, recorder } = await openConversation();
+		await releaseInto(recorder);
+		await uploadFrom(recorder);
+		const messageId = conversation.messages[0]!.messageId;
+
+		conversation.resendable(messageId)?.();
+		await settle();
+
+		const send = [
+			"/v4/chat/message/send",
+			{ method: "POST", body: voiceMessage },
+		];
+		expect(recorder.calls.upload).toHaveLength(1);
+		expect(sentMessages()).toEqual([send, send]);
+	});
+});
+
+describe("a voice message that cannot be uploaded", () => {
+	async function failToUpload() {
+		const { conversation, recorder } = await openConversation();
+		await releaseInto(recorder);
+		await answerFinish({ recorder, finished: LONG_ENOUGH });
+		last(recorder.calls.upload).answer.reject(offline);
+		await settle();
+		const messageId = conversation.messages[0]!.messageId;
+		return { conversation, recorder, messageId };
+	}
+
+	it("keeps its recording for another try while it shows", async () => {
+		const { conversation, recorder, messageId } = await failToUpload();
+
+		expect(conversation.messages).toMatchObject([{ status: "error" }]);
+		expect(conversation.resendable(messageId)).toBeDefined();
 		expect(recorder.bridge.cancelVoice).not.toHaveBeenCalled();
+		expect(recorder.toasts.showSendFailure).not.toHaveBeenCalled();
+	});
+
+	it("is uploaded and sent when tried again", async () => {
+		const { conversation, recorder, messageId } = await failToUpload();
+
+		conversation.resendable(messageId)?.();
+		await settle();
+		last(recorder.calls.upload).answer.resolve(UPLOADED);
+		await settle();
+
+		expect(recorder.calls.upload).toHaveLength(2);
+		expect(sentMessages()).toEqual([
+			["/v4/chat/message/send", { method: "POST", body: voiceMessage }],
+		]);
+		expect(conversation.messages).toMatchObject([{ status: "pending" }]);
+	});
+
+	it.each([
+		[
+			"deleted",
+			(conversation: ConversationState, messageId: string) =>
+				conversation.remove(messageId),
+		],
+		[
+			"left behind",
+			(conversation: ConversationState) => conversation.destroy(),
+		],
+	])("wipes its recording once it is %s", async (_what, drop) => {
+		const { conversation, recorder, messageId } = await failToUpload();
+
+		drop(conversation, messageId);
+
+		expect(recorder.bridge.cancelVoice.mock.calls).toEqual([
+			[attemptOf(recorder)],
+		]);
 	});
 });
 
@@ -249,7 +326,7 @@ describe.each([
 ])(
 	"a voice message whose conversation %s",
 	(_what, happen: (conversation: ConversationState) => void) => {
-		it("is reported once when it cannot be uploaded", async () => {
+		it("fails quietly when it cannot be uploaded", async () => {
 			const { conversation, recorder } = await openConversation();
 			await releaseInto(recorder);
 			happen(conversation);
@@ -258,9 +335,7 @@ describe.each([
 			last(recorder.calls.upload).answer.reject(offline);
 			await settle();
 
-			expect(recorder.toasts.showSendFailure.mock.calls).toEqual([
-				[offline],
-			]);
+			expect(recorder.toasts.showSendFailure).not.toHaveBeenCalled();
 			expect(recorder.toasts.showProblem).not.toHaveBeenCalled();
 		});
 

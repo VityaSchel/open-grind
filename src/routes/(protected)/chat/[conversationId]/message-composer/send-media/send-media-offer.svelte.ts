@@ -127,6 +127,7 @@ export class SendMediaOffer {
 					inspection,
 					preview,
 					upload: () => inTurn(() => upload({ media, inspection })),
+					singleUse: media.source === "staged",
 				}),
 			),
 		);

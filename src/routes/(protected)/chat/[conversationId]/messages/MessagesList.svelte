@@ -208,6 +208,7 @@
 			onUnsend={isOut && delivered && !message.unsent
 				? () => void requestUnsend(message.messageId)
 				: undefined}
+			onRetry={conversationState.resendable(message.messageId)}
 			onCopyError={message.status === "error"
 				? () => void promptCopyError(message.sendError).catch(() => {})
 				: undefined}

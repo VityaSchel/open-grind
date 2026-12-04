@@ -30,10 +30,7 @@ vi.mock("#lib/ws.svelte.ts", async (importOriginal) => ({
 
 import { Drafts } from "#lib/chat/drafts.svelte.ts";
 import { runningOn } from "#lib/test/platform.ts";
-import type {
-	MessageDraft,
-	SendFailure,
-} from "#lib/model/messaging/messages.ts";
+import type { MessageDraft } from "#lib/model/messaging/messages.ts";
 import { ConversationState } from "./conversation-state.svelte";
 
 const CONVERSATION_ID = "1:2";
@@ -98,29 +95,91 @@ afterEach(() => {
 	vi.restoreAllMocks();
 });
 
-describe("a draft that asks to hear of its failure", () => {
+describe("a message that could not be sent", () => {
 	async function sendFailing({
 		before = () => {},
-	}: { before?: (state: ConversationState) => void } = {}) {
+		retryable,
+	}: {
+		before?: (state: ConversationState) => void;
+		retryable?: () => boolean;
+	} = {}) {
 		const send = Promise.withResolvers<unknown>();
-		sendMessageMock.mockReturnValue(send.promise);
-		const onFailed = vi.fn<(failure: SendFailure) => void>();
+		sendMessageMock.mockReturnValueOnce(send.promise);
+		const onDiscarded = vi.fn();
 		const state = create();
 		await flush();
-		state.send([{ ...text("a"), onFailed }]);
+		state.send([{ ...text("a"), onDiscarded, retryable }]);
+		const messageId = state.messages[0]!.messageId;
 		before(state);
-		return { state, send, onFailed };
+		return { state, send, onDiscarded, messageId };
 	}
 
-	it("hears that it shows in the conversation", async () => {
-		const { send, onFailed } = await sendFailing();
-
-		send.reject(offline);
+	async function failed(options?: Parameters<typeof sendFailing>[0]) {
+		const sending = await sendFailing(options);
+		sending.send.reject(offline);
 		await flush();
+		return sending;
+	}
 
-		expect(onFailed.mock.calls).toEqual([
-			[{ error: offline, visible: true }],
-		]);
+	it("stays in the conversation for another try", async () => {
+		const { state, onDiscarded, messageId } = await failed();
+
+		expect(state.messages[0]).toMatchObject({ messageId, status: "error" });
+		expect(state.resendable(messageId)).toBeDefined();
+		expect(onDiscarded).not.toHaveBeenCalled();
+	});
+
+	it("is sent again as it was when tried again", async () => {
+		const { state, messageId } = await failed();
+		sendMessageMock.mockResolvedValueOnce(delivered("server-2", 1234));
+
+		state.resendable(messageId)?.();
+
+		expect(state.messages[0]?.status).toBe("pending");
+		expect(state.resendable(messageId)).toBeUndefined();
+		await flush();
+		expect(sendMessageMock.mock.calls).toHaveLength(2);
+		expect(sendMessageMock.mock.calls[1]).toEqual(
+			sendMessageMock.mock.calls[0],
+		);
+		expect(state.messages[0]).toMatchObject({
+			messageId: "server-2",
+			status: "sent",
+		});
+	});
+
+	it("is not tried again when its draft cannot be", async () => {
+		const { state, messageId } = await failed({ retryable: () => false });
+
+		state.resendable(messageId)?.();
+
+		expect(state.resendable(messageId)).toBeUndefined();
+		expect(sendMessageMock.mock.calls).toHaveLength(1);
+		expect(state.messages[0]?.status).toBe("error");
+	});
+
+	it.each([
+		[
+			"deleted",
+			(state: ConversationState, messageId: string) =>
+				state.remove(messageId),
+		],
+		["left behind", (state: ConversationState) => state.destroy()],
+	])("lets its draft go once it is %s", async (_what, drop) => {
+		const { state, onDiscarded, messageId } = await failed();
+
+		drop(state, messageId);
+
+		expect(onDiscarded).toHaveBeenCalledOnce();
+		expect(state.resendable(messageId)).toBeUndefined();
+	});
+
+	it("keeps a draft that is still being sent when the conversation is left", async () => {
+		const { state, onDiscarded } = await sendFailing();
+
+		state.destroy();
+
+		expect(onDiscarded).not.toHaveBeenCalled();
 	});
 
 	it.each([
@@ -143,30 +202,29 @@ describe("a draft that asks to hear of its failure", () => {
 			},
 		],
 	])(
-		"hears that nothing shows in a conversation that %s",
+		"lets its draft go when nothing shows it in a conversation that %s",
 		async (_what, before) => {
-			const { send, onFailed } = await sendFailing({ before });
+			const { send, onDiscarded } = await sendFailing({ before });
 
 			send.reject(offline);
 			await flush();
 
-			expect(onFailed.mock.calls).toEqual([
-				[{ error: offline, visible: false }],
-			]);
+			expect(onDiscarded).toHaveBeenCalledOnce();
 		},
 	);
 
-	it("hears nothing when it was sent", async () => {
-		const { send, onFailed } = await sendFailing();
+	it("keeps nothing to try again once it was sent", async () => {
+		const { state, send, onDiscarded } = await sendFailing();
 
 		send.resolve(delivered("server-1", 1234));
 		await flush();
 
-		expect(onFailed).not.toHaveBeenCalled();
+		expect(onDiscarded).not.toHaveBeenCalled();
+		expect(state.resendable("server-1")).toBeUndefined();
 	});
 
-	it("hears nothing when the server's copy arrived before the request failed", async () => {
-		const { state, send, onFailed } = await sendFailing();
+	it("stays sent when the server's copy arrived before the request failed", async () => {
+		const { state, send } = await sendFailing();
 		Object.assign(state.messages[0]!, {
 			...delivered("server-2", 1234),
 			status: "sent",
@@ -175,7 +233,7 @@ describe("a draft that asks to hear of its failure", () => {
 		send.reject(offline);
 		await flush();
 
-		expect(onFailed).not.toHaveBeenCalled();
+		expect(state.resendable("server-2")).toBeUndefined();
 		expect(state.messages[0]?.status).toBe("sent");
 	});
 });

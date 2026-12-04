@@ -3,17 +3,12 @@
 import { createContext } from "svelte";
 
 import { showErrorToast } from "#lib/api/error-toast.ts";
-import { errorUrn } from "#lib/api/error-urn.ts";
 import { markConversationAsRead } from "#lib/api/messaging/conversations.ts";
 import {
 	ConversationUnavailableError,
 	reactToMessage,
 } from "#lib/api/messaging/messages.ts";
 import { getPreferences } from "#lib/app-data/preferences.svelte.ts";
-import {
-	offerEntitlementBypass,
-	reportRefusedDespiteBypass,
-} from "#lib/entitlements/bypass.svelte.ts";
 import { t } from "#lib/i18n/index.ts";
 import { previewFromMessage } from "#lib/model/messaging/message-preview.ts";
 import { reconciler } from "#lib/util/reconcile.ts";
@@ -40,6 +35,8 @@ import {
 } from "./merge-messages";
 import { getConversation } from "./messages";
 import {
+	deliver,
+	Deliveries,
 	inboxPreviews,
 	type MessageDelivery,
 	pendingMessage,
@@ -200,6 +197,7 @@ export class ConversationState {
 	}
 
 	#wsPromises: Promise<() => void>[] = [];
+	#deliveries = new Deliveries();
 
 	#destroyed = false;
 	#refreshRequestedSinceFetchStart = false;
@@ -215,6 +213,7 @@ export class ConversationState {
 		this.#unsubscribeReconcile();
 		this.#readReceipts.destroy();
 		this.dynamicRefresh.destroy();
+		this.#deliveries.discardFailed(this.messages);
 	}
 
 	async #reconcileMessages(): Promise<void> {
@@ -402,44 +401,40 @@ export class ConversationState {
 				...this.messages,
 			]);
 			this.#updatePreview(optimistic);
-			void this.#deliverMessage({
-				tempId: optimistic.messageId,
-				draft,
-				replyToMessageId: replyToMessage?.messageId,
-			});
+			void this.#deliverMessage(
+				this.#deliveries.track({
+					tempId: optimistic.messageId,
+					draft,
+					replyToMessageId: replyToMessage?.messageId,
+				}),
+			);
 		}
 		if (replyToMessage) this.clearReplyTo();
 	}
 
-	async #deliverMessage(delivery: MessageDelivery): Promise<void> {
-		try {
-			await this.#attemptSend(delivery);
-		} catch (error) {
-			const urn = errorUrn(error);
-			console.error(
-				`Failed to send message${urn === null ? "" : ` (${urn})`}`,
-				error,
-			);
-			if (
-				!this.#destroyed &&
-				typeof delivery.draft.outbound !== "function" &&
-				delivery.draft.outbound.type === "ExpiringImage" &&
-				urn === "urn:gr:err:entitlement_limit"
-			) {
-				const lease = await offerEntitlementBypass({
-					reason: "chat.conversation.bypassReason.expiringPhotoLimit",
-				});
-				if (lease === null) return;
-				await this.#attemptSend(delivery)
-					.catch(reportRefusedDespiteBypass)
-					.finally(lease.release);
-			}
-		}
+	resendable(messageId: string): (() => void) | undefined {
+		const failed = this.messages.find(
+			(m) => m.messageId === messageId && m.status === "error",
+		);
+		if (!failed || !this.#deliveries.retryable(messageId)) return undefined;
+		return () => {
+			const delivery = this.#deliveries.retryable(messageId);
+			if (delivery && failed.status === "error")
+				void this.#deliverMessage(delivery);
+		};
+	}
+
+	#deliverMessage(delivery: MessageDelivery): Promise<void> {
+		return deliver({
+			delivery,
+			attempt: (again) => this.#attemptSend(again),
+			stillOpen: () => !this.#destroyed,
+		});
 	}
 
 	async #attemptSend({
 		tempId,
-		draft: { outbound, onFailed },
+		draft: { outbound },
 		replyToMessageId,
 	}: MessageDelivery): Promise<void> {
 		if (this.#destroyed) return;
@@ -455,6 +450,7 @@ export class ConversationState {
 				message: outbound,
 				replyToMessageId,
 			});
+			this.#deliveries.delivered(tempId);
 			if (this.#destroyed) return;
 			const msg = findOptimistic();
 			if (msg) {
@@ -478,7 +474,7 @@ export class ConversationState {
 				})
 			)
 				this.#updatePreview();
-			if (sending.messageId === tempId) onFailed?.({ error, visible });
+			if (!visible) this.#deliveries.discard(tempId);
 			throw error;
 		}
 	}
@@ -544,6 +540,7 @@ export class ConversationState {
 		const index = this.messages.findIndex((m) => m.messageId === messageId);
 		const removed = this.messages[index];
 		if (removed) {
+			this.#deliveries.discard(messageId);
 			this.messages.splice(index, 1);
 			if (previewed) this.#updatePreview();
 			this.#syncCache();

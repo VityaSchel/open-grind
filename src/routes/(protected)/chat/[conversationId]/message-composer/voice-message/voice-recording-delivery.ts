@@ -1,8 +1,6 @@
-import { Generation } from "#lib/util/generation.ts";
 import type {
 	MessageDraft,
 	OutboundMessage,
-	SendFailure,
 } from "#lib/model/messaging/messages.ts";
 import type { FinishedVoice } from "#lib/platform/voice-recorder.ts";
 import type { VoiceMessageToasts } from "./voice-message-toasts";
@@ -14,10 +12,8 @@ export const HANDOVER_PATIENCE_MS = 1000;
 export type SendMessages = (drafts: MessageDraft[]) => void | Promise<void>;
 
 const underway = new Set<VoiceDelivery>();
-const sessions = new Generation();
 
 export function abandonDeliveries(): void {
-	sessions.next();
 	for (const delivery of underway) delivery.abandon();
 }
 
@@ -27,7 +23,6 @@ export class VoiceDelivery {
 	readonly #bridge: VoiceBridge;
 	readonly #toasts: VoiceMessageToasts;
 	readonly #schedule: Schedule;
-	readonly #session = sessions.current;
 	#finished: Promise<FinishedVoice | null> = Promise.resolve(null);
 	#message: Promise<OutboundMessage> | null = null;
 	#abandoned = false;
@@ -76,7 +71,8 @@ export class VoiceDelivery {
 			await sendMessages([
 				{
 					outbound: () => this.#take(),
-					onFailed: (failure) => this.#undelivered(failure),
+					retryable: () => !this.#abandoned,
+					onDiscarded: () => this.abandon(),
 					optimistic: {
 						type: "Audio",
 						body: {
@@ -134,7 +130,7 @@ export class VoiceDelivery {
 			return { type: "Audio", body: { mediaId } };
 		} catch (error) {
 			console.error("Failed to upload a voice message", error);
-			this.#fail(error);
+			this.#message = null;
 			throw error;
 		}
 	}
@@ -144,12 +140,6 @@ export class VoiceDelivery {
 		if (this.#abandoned) return;
 		if (problem !== null) this.#toasts.showProblem(problem);
 		this.abandon();
-	}
-
-	#undelivered({ error, visible }: SendFailure): void {
-		if (visible || this.#abandoned || sessions.isStale(this.#session))
-			return;
-		this.#toasts.showSendFailure(error);
 	}
 
 	#fail(error: unknown): void {
