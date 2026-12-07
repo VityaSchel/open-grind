@@ -25,6 +25,10 @@ const FOREIGN_SIGNER = {
 	detail: { reason: "foreignSigner" },
 } satisfies Capability;
 const FDROID_BUILD = installedBy("org.fdroid.fdroid");
+const UNDETERMINED = {
+	state: "unsupported",
+	detail: { reason: "undetermined" },
+} satisfies Capability;
 
 const fake = updateApiFake();
 const toasts = toastsFake();
@@ -95,6 +99,25 @@ describe("the Updates settings on Android", () => {
 			screen.getByRole("button", { name: "Check for updates" }),
 		).toBeTruthy();
 		expect(screen.queryAllByRole("heading")).toEqual([]);
+	}, 60_000);
+
+	it("says why Open Grind can’t update itself apart from the add-on switch", async () => {
+		const screen = await opened(UNDETERMINED);
+
+		const note = screen.getByText(
+			"Open Grind can’t tell whether it may update itself",
+		);
+		const description = screen.getByText(
+			/^Periodically ask git\.opengrind\.org/,
+		);
+		const field = screen
+			.getByRole("switch", {
+				name: /^Check add-on updates automatically/,
+			})
+			.closest("label");
+
+		expect(field?.contains(description)).toBe(true);
+		expect(field?.contains(note)).toBe(false);
 	}, 60_000);
 
 	it("shows the saved automatic checks value on the first frame when opened again", async () => {

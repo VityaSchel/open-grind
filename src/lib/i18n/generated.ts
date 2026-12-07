@@ -1406,7 +1406,6 @@ export interface Messages {
 	"updates.push.paused": undefined;
 	"updates.settings.automaticChecks.addonsTitle": undefined;
 	"updates.settings.automaticChecks.description.addonsOnly": undefined;
-	"updates.settings.automaticChecks.description.addonsOnlyWithReason": { reason: string };
 	"updates.settings.automaticChecks.description.app": undefined;
 	"updates.settings.automaticChecks.description.appAndAddons": undefined;
 	"updates.settings.checkNow": undefined;
@@ -1576,6 +1575,5 @@ export interface RichMessages {
 	"updates.addons.recaptcha.installedVersion": { tag: "placeholder" };
 	"updates.addons.recaptcha.updatedVersion": { tag: "placeholder" };
 	"updates.location.description": { folder: "placeholder" };
-	"updates.settings.automaticChecks.description.addonsOnlyWithReason": { reason: "placeholder" };
 	"updates.toasts.updatedTo": { tag: "placeholder" };
 }

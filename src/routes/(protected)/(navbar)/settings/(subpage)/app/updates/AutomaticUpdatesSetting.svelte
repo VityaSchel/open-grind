@@ -45,6 +45,9 @@
 	});
 </script>
 
+{#if setting.note !== null}
+	<p class="px-4 text-sm text-muted-foreground">{setting.note}</p>
+{/if}
 <SwitchField
 	title={setting.title}
 	description={setting.description}

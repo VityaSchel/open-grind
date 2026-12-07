@@ -21,25 +21,14 @@ function describeChecks({
 	unsupportedReason,
 	addonAvailable,
 }: UpdatesScope): string {
-	const reason =
-		unsupportedReason === null
-			? null
-			: unsupportedText({ reason: unsupportedReason });
 	if (selfManaged || !addonAvailable) {
-		return (
-			reason ??
-			t(
-				addonAvailable
-					? "updates.settings.automaticChecks.description.appAndAddons"
-					: "updates.settings.automaticChecks.description.app",
-			)
-		);
-	}
-	if (reason !== null) {
-		return t(
-			"updates.settings.automaticChecks.description.addonsOnlyWithReason",
-			{ reason },
-		);
+		return unsupportedReason === null
+			? t(
+					addonAvailable
+						? "updates.settings.automaticChecks.description.appAndAddons"
+						: "updates.settings.automaticChecks.description.app",
+				)
+			: unsupportedText({ reason: unsupportedReason });
 	}
 	return t("updates.settings.automaticChecks.description.addonsOnly");
 }
@@ -47,6 +36,7 @@ function describeChecks({
 export function automaticChecksSetting(scope: UpdatesScope): {
 	title: string;
 	description: string;
+	note: string | null;
 	blocked: boolean;
 } {
 	const addonsOnly = scope.addonAvailable && !scope.selfManaged;
@@ -57,6 +47,10 @@ export function automaticChecksSetting(scope: UpdatesScope): {
 				: "common.updates.checkAutomatically",
 		),
 		description: describeChecks(scope),
+		note:
+			addonsOnly && scope.unsupportedReason !== null
+				? unsupportedText({ reason: scope.unsupportedReason })
+				: null,
 		blocked: scope.unsupportedReason !== null && !scope.addonAvailable,
 	};
 }
