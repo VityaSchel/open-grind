@@ -1,6 +1,6 @@
 # Open Grind
 
-[![Matrix space](https://img.shields.io/matrix/opengrind:opengrind.org?server_fqdn=matrix.opengrind.org&fetchMode=summary&label=matrix%20space)](https://matrix.to/#/#opengrind:opengrind.org) [![chat](https://img.shields.io/matrix/general:opengrind.org?server_fqdn=matrix.opengrind.org&fetchMode=summary&label=chat)](https://matrix.to/#/#general:opengrind.org) [![Announcements](https://img.shields.io/matrix/announcements:opengrind.org?server_fqdn=matrix.opengrind.org&fetchMode=summary&label=announcements)](https://matrix.to/#/#announcements:opengrind.org)
+[![Matrix space](https://img.shields.io/matrix/opengrind:opengrind.org?server_fqdn=matrix.opengrind.org&fetchMode=summary&label=matrix%20space)](https://matrix.to/#/#opengrind:opengrind.org) [![chat](https://img.shields.io/matrix/general:opengrind.org?server_fqdn=matrix.opengrind.org&fetchMode=summary&label=chat)](https://matrix.to/#/#general:opengrind.org) [![Announcements](https://img.shields.io/matrix/announcements:opengrind.org?server_fqdn=matrix.opengrind.org&fetchMode=summary&label=announcements)](https://matrix.to/#/#announcements:opengrind.org) [![Translation status](https://i18n.opengrind.org/widget/open-grind/svg-badge.svg)](https://i18n.opengrind.org/engage/open-grind/)
 
 **Unofficial Grindr client. Cross-platform, free, libre, ad-free, tracker-free, privacy-centered and community-driven.**
 
@@ -24,34 +24,34 @@ Interested in contributing to the project? Head to [CONTRIBUTING.md](./CONTRIBUT
 
 Help translate Open Grind into your language on [Weblate](https://i18n.opengrind.org/engage/open-grind/). Sign in with a git.opengrind.org account.
 
-<a href="https://i18n.opengrind.org/engage/open-grind/ar"><img src="https://i18n.opengrind.org/widget/open-grind/-/ar/multi-auto.svg" alt="Translation status"></a> \
-<a href="https://i18n.opengrind.org/engage/open-grind/zh_Hans"><img src="https://i18n.opengrind.org/widget/open-grind/-/zh_Hans/multi-auto.svg" alt="Translation status"></a> \
-<a href="https://i18n.opengrind.org/engage/open-grind/zh_Hant"><img src="https://i18n.opengrind.org/widget/open-grind/-/zh_Hant/multi-auto.svg" alt="Translation status"></a> \
-<a href="https://i18n.opengrind.org/engage/open-grind/cs"><img src="https://i18n.opengrind.org/widget/open-grind/-/cs/multi-auto.svg" alt="Translation status"></a> \
-<a href="https://i18n.opengrind.org/engage/open-grind/da"><img src="https://i18n.opengrind.org/widget/open-grind/-/da/multi-auto.svg" alt="Translation status"></a> \
-<a href="https://i18n.opengrind.org/engage/open-grind/nl"><img src="https://i18n.opengrind.org/widget/open-grind/-/nl/multi-auto.svg" alt="Translation status"></a> \
-<a href="https://i18n.opengrind.org/engage/open-grind/en_GB"><img src="https://i18n.opengrind.org/widget/open-grind/-/en_GB/multi-auto.svg" alt="Translation status"></a> \
-<a href="https://i18n.opengrind.org/engage/open-grind/en_US"><img src="https://i18n.opengrind.org/widget/open-grind/-/en_US/multi-auto.svg" alt="Translation status"></a> \
-<a href="https://i18n.opengrind.org/engage/open-grind/fil"><img src="https://i18n.opengrind.org/widget/open-grind/-/fil/multi-auto.svg" alt="Translation status"></a> \
-<a href="https://i18n.opengrind.org/engage/open-grind/fr"><img src="https://i18n.opengrind.org/widget/open-grind/-/fr/multi-auto.svg" alt="Translation status"></a> \
-<a href="https://i18n.opengrind.org/engage/open-grind/de"><img src="https://i18n.opengrind.org/widget/open-grind/-/de/multi-auto.svg" alt="Translation status"></a> \
-<a href="https://i18n.opengrind.org/engage/open-grind/hi"><img src="https://i18n.opengrind.org/widget/open-grind/-/hi/multi-auto.svg" alt="Translation status"></a> \
-<a href="https://i18n.opengrind.org/engage/open-grind/id"><img src="https://i18n.opengrind.org/widget/open-grind/-/id/multi-auto.svg" alt="Translation status"></a> \
-<a href="https://i18n.opengrind.org/engage/open-grind/it"><img src="https://i18n.opengrind.org/widget/open-grind/-/it/multi-auto.svg" alt="Translation status"></a> \
-<a href="https://i18n.opengrind.org/engage/open-grind/ja"><img src="https://i18n.opengrind.org/widget/open-grind/-/ja/multi-auto.svg" alt="Translation status"></a> \
-<a href="https://i18n.opengrind.org/engage/open-grind/ko"><img src="https://i18n.opengrind.org/widget/open-grind/-/ko/multi-auto.svg" alt="Translation status"></a> \
-<a href="https://i18n.opengrind.org/engage/open-grind/ms"><img src="https://i18n.opengrind.org/widget/open-grind/-/ms/multi-auto.svg" alt="Translation status"></a> \
-<a href="https://i18n.opengrind.org/engage/open-grind/nb"><img src="https://i18n.opengrind.org/widget/open-grind/-/nb/multi-auto.svg" alt="Translation status"></a> \
-<a href="https://i18n.opengrind.org/engage/open-grind/pl"><img src="https://i18n.opengrind.org/widget/open-grind/-/pl/multi-auto.svg" alt="Translation status"></a> \
-<a href="https://i18n.opengrind.org/engage/open-grind/pt_BR"><img src="https://i18n.opengrind.org/widget/open-grind/-/pt_BR/multi-auto.svg" alt="Translation status"></a> \
-<a href="https://i18n.opengrind.org/engage/open-grind/pt_PT"><img src="https://i18n.opengrind.org/widget/open-grind/-/pt_PT/multi-auto.svg" alt="Translation status"></a> \
-<a href="https://i18n.opengrind.org/engage/open-grind/ru"><img src="https://i18n.opengrind.org/widget/open-grind/-/ru/multi-auto.svg" alt="Translation status"></a> \
-<a href="https://i18n.opengrind.org/engage/open-grind/es"><img src="https://i18n.opengrind.org/widget/open-grind/-/es/multi-auto.svg" alt="Translation status"></a> \
-<a href="https://i18n.opengrind.org/engage/open-grind/es_419"><img src="https://i18n.opengrind.org/widget/open-grind/-/es_419/multi-auto.svg" alt="Translation status"></a> \
-<a href="https://i18n.opengrind.org/engage/open-grind/sv"><img src="https://i18n.opengrind.org/widget/open-grind/-/sv/multi-auto.svg" alt="Translation status"></a> \
-<a href="https://i18n.opengrind.org/engage/open-grind/th"><img src="https://i18n.opengrind.org/widget/open-grind/-/th/multi-auto.svg" alt="Translation status"></a> \
-<a href="https://i18n.opengrind.org/engage/open-grind/uk"><img src="https://i18n.opengrind.org/widget/open-grind/-/uk/multi-auto.svg" alt="Translation status"></a> \
-<a href="https://i18n.opengrind.org/engage/open-grind/vi"><img src="https://i18n.opengrind.org/widget/open-grind/-/vi/multi-auto.svg" alt="Translation status"></a>
+[![](https://i18n.opengrind.org/widget/open-grind/-/ar/multi-auto.svg)](https://i18n.opengrind.org/engage/open-grind/ar) \
+[![](https://i18n.opengrind.org/widget/open-grind/-/zh_Hans/multi-auto.svg)](https://i18n.opengrind.org/engage/open-grind/zh_Hans) \
+[![](https://i18n.opengrind.org/widget/open-grind/-/zh_Hant/multi-auto.svg)](https://i18n.opengrind.org/engage/open-grind/zh_Hant) \
+[![](https://i18n.opengrind.org/widget/open-grind/-/cs/multi-auto.svg)](https://i18n.opengrind.org/engage/open-grind/cs) \
+[![](https://i18n.opengrind.org/widget/open-grind/-/da/multi-auto.svg)](https://i18n.opengrind.org/engage/open-grind/da) \
+[![](https://i18n.opengrind.org/widget/open-grind/-/nl/multi-auto.svg)](https://i18n.opengrind.org/engage/open-grind/nl) \
+[![](https://i18n.opengrind.org/widget/open-grind/-/en_GB/multi-auto.svg)](https://i18n.opengrind.org/engage/open-grind/en_GB) \
+[![](https://i18n.opengrind.org/widget/open-grind/-/en_US/multi-auto.svg)](https://i18n.opengrind.org/engage/open-grind/en_US) \
+[![](https://i18n.opengrind.org/widget/open-grind/-/fil/multi-auto.svg)](https://i18n.opengrind.org/engage/open-grind/fil) \
+[![](https://i18n.opengrind.org/widget/open-grind/-/fr/multi-auto.svg)](https://i18n.opengrind.org/engage/open-grind/fr) \
+[![](https://i18n.opengrind.org/widget/open-grind/-/de/multi-auto.svg)](https://i18n.opengrind.org/engage/open-grind/de) \
+[![](https://i18n.opengrind.org/widget/open-grind/-/hi/multi-auto.svg)](https://i18n.opengrind.org/engage/open-grind/hi) \
+[![](https://i18n.opengrind.org/widget/open-grind/-/id/multi-auto.svg)](https://i18n.opengrind.org/engage/open-grind/id) \
+[![](https://i18n.opengrind.org/widget/open-grind/-/it/multi-auto.svg)](https://i18n.opengrind.org/engage/open-grind/it) \
+[![](https://i18n.opengrind.org/widget/open-grind/-/ja/multi-auto.svg)](https://i18n.opengrind.org/engage/open-grind/ja) \
+[![](https://i18n.opengrind.org/widget/open-grind/-/ko/multi-auto.svg)](https://i18n.opengrind.org/engage/open-grind/ko) \
+[![](https://i18n.opengrind.org/widget/open-grind/-/ms/multi-auto.svg)](https://i18n.opengrind.org/engage/open-grind/ms) \
+[![](https://i18n.opengrind.org/widget/open-grind/-/nb/multi-auto.svg)](https://i18n.opengrind.org/engage/open-grind/nb) \
+[![](https://i18n.opengrind.org/widget/open-grind/-/pl/multi-auto.svg)](https://i18n.opengrind.org/engage/open-grind/pl) \
+[![](https://i18n.opengrind.org/widget/open-grind/-/pt_BR/multi-auto.svg)](https://i18n.opengrind.org/engage/open-grind/pt_BR) \
+[![](https://i18n.opengrind.org/widget/open-grind/-/pt_PT/multi-auto.svg)](https://i18n.opengrind.org/engage/open-grind/pt_PT) \
+[![](https://i18n.opengrind.org/widget/open-grind/-/ru/multi-auto.svg)](https://i18n.opengrind.org/engage/open-grind/ru) \
+[![](https://i18n.opengrind.org/widget/open-grind/-/es/multi-auto.svg)](https://i18n.opengrind.org/engage/open-grind/es) \
+[![](https://i18n.opengrind.org/widget/open-grind/-/es_419/multi-auto.svg)](https://i18n.opengrind.org/engage/open-grind/es_419) \
+[![](https://i18n.opengrind.org/widget/open-grind/-/sv/multi-auto.svg)](https://i18n.opengrind.org/engage/open-grind/sv) \
+[![](https://i18n.opengrind.org/widget/open-grind/-/th/multi-auto.svg)](https://i18n.opengrind.org/engage/open-grind/th) \
+[![](https://i18n.opengrind.org/widget/open-grind/-/uk/multi-auto.svg)](https://i18n.opengrind.org/engage/open-grind/uk) \
+[![](https://i18n.opengrind.org/widget/open-grind/-/vi/multi-auto.svg)](https://i18n.opengrind.org/engage/open-grind/vi)
 
 ## License
 
