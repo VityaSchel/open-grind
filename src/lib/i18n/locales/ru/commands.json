@@ -1,1 +1,56 @@
-{}
+{
+	"commandCenter": {
+		"placeholder": "Введите комманду…",
+		"empty": "Неизвестная команда",
+		"a11y": {
+			"list": "Предложения…"
+		},
+		"suggestions": {
+			"heading": "Предложения",
+			"openProfileById": "Начните с {{prefix}}, чтобы открыть профиль по ID",
+			"filterGrid": "Начните с {{prefix}}, чтобы отфильтровать сетку",
+			"quickGoTo": "Начните с {{prefix}}, чтобы быстро перейти",
+			"setLocationByGeohash": "Начните с {{prefix}}, чтобы установить местоположение по geohash"
+		}
+	},
+	"trigger": {
+		"controlKey": "Ctrl"
+	},
+	"filterGrid": {
+		"heading": "Фильтровать сетку…",
+		"hint": "Введите запрос для сети, например {{example}}",
+		"applyHint_one": "Нажмите Enter, чтобы применить {{count}} фильтр",
+		"applyHint_few": "Нажмите Enter, чтобы применить {{count}} фильтра",
+		"applyHint_many": "Нажмите Enter, чтобы применить {{count}} фильтров",
+		"fixHint": "Исправьте выделенные фильтры, чтобы применить",
+		"yes": "Да",
+		"no": "Нет",
+		"errors": {
+			"unknownFilter": "Неизвестный фильтр",
+			"expectedBoolean": "Ожидалось {{trueValue}} или {{falseValue}}",
+			"notANumber": "Не число",
+			"outOfRange": "Должно быть между {{min}} и {{max}}",
+			"rangeSyntax": "Используйте мин-макс, как в {{example}}",
+			"noValues": "Нет значений",
+			"unknownValue": "Неизвестное значение «{{value}}»",
+			"invalidGenderId": "Неизвестный ID гендера «{{value}}»",
+			"applyFailed": "Не удалось применить фильтры"
+		}
+	},
+	"openProfileById": {
+		"heading": "Открыть профиль по ID…",
+		"hint": "Введите ID профиля для поиска"
+	},
+	"quickGoTo": {
+		"heading": "Быстро перейти…"
+	},
+	"setLocationByGeohash": {
+		"heading": "Установить местоположение по geohash…",
+		"copyCurrent": "Скопировать текущее местоположение: {{geohash}}",
+		"copied": "Местоположение скопировано в буфер обмена",
+		"hint": "Введите {{length}}-значный geohash, чтобы установить ваше местоположение",
+		"errors": {
+			"copyFailed": "Не удалось применить местоположение"
+		}
+	}
+}

@@ -1,5 +1,133 @@
 {
 	"error": {
-		"pageNotFound": "Страница не найдена"
+		"pageNotFound": "Страница не найдена",
+		"title": "Неожиданная ошибка",
+		"description": "Во время загрузки страницы что-то пошло не так.",
+		"reportIssue": "Сообщить об ошибке",
+		"goHome": "Назад в сетку"
+	},
+	"backLink": {
+		"a11y": {
+			"label": "Назад"
+		}
+	},
+	"saveChangesBar": {
+		"save": "Сохранить изменения"
+	},
+	"dataRefreshControl": {
+		"refreshButton": "Обновить",
+		"pullHint": "Потяните, чтобы обновить",
+		"releaseHint": "Отпустите, чтобы обновить",
+		"a11y": {
+			"refreshing": "Обновление",
+			"refreshed": "Обновлено"
+		}
+	},
+	"toaster": {
+		"a11y": {
+			"region": "Уведомления",
+			"close": "Закрыть уведомление"
+		}
+	},
+	"navBar": {
+		"a11y": {
+			"me": "Я",
+			"navigation": "Главная",
+			"sections": "Секции"
+		},
+		"tabs": {
+			"browse": "Сетка",
+			"inbox": "Сообщения"
+		}
+	},
+	"notFound": {
+		"description": "Страница, которую вы ищете, не существует.",
+		"clippy": {
+			"lost": "Похоже, вы немного запутались.",
+			"offer": "Вам нужна помощь?",
+			"promise": "Не волнуйтесь, Скрепыш никогда",
+			"never": {
+				"sellData": "Не продаст ваши данные",
+				"ageVerification": "Не добавит ИИ верификацию возраста",
+				"exploitation": "Не воспользуется квирами в тяжелой ситуации"
+			},
+			"a11y": {
+				"image": "Скрепыш"
+			}
+		}
+	},
+	"onboarding": {
+		"tagline": "Неофициальный клиент Grindr",
+		"addToAppsMenu": "Добавить Open Grind в меню приложений",
+		"title": "Добро пожаловать",
+		"description": "Кроссплатформенный, бесплатный, свободный, без рекламы, без слежки, с заботой о конфиденциальности и развиваемый сообществом",
+		"start": "Начать",
+		"errors": {
+			"finishSetupFailed": "Не удалось завершить настройку"
+		}
+	},
+	"scrollToTopButton": {
+		"a11y": {
+			"labelWithText": "{{text}}, прокрутить до верха",
+			"label": "Прокрутить до верха"
+		}
+	},
+	"webViewWarning": {
+		"title": "WebView Android может быть слишком старым",
+		"description": "Open Grind может отображаться некорректно на старых версиях WebView системы Android. Для этой сборки требуется WebView версии {{minimumVersion}} или новее.",
+		"detected": "Обнаруженный провайдер: {{provider}} ({{version}})",
+		"unknownProvider": "Неизвестный провайдер",
+		"unknownVersion": "Неизвестная версия",
+		"update": "Обновить WebView",
+		"continue": "Все равно продолжить",
+		"desktop": {
+			"title": "WebView может быть слишком старым",
+			"webView2": {
+				"description": "Для Open Grind требуется Microsoft Edge WebView2 версии {{minimumVersion}} или новее, чтобы отображаться корректно (обнаружена {{version}}).",
+				"update": "Обновите среду WebView2, затем перезапустите приложение."
+			},
+			"webKitGtk": {
+				"description": "Для Open Grind требуется WebKitGTK версии {{minimumVersion}} или выше, чтобы отображаться правильно (обнаружена версия {{version}}).",
+				"update": "Обновите webkit2gtk / ваш дистрибутив, затем перезапустите приложение."
+			}
+		}
+	},
+	"menuBar": {
+		"window": "Окно",
+		"about": "О приложении Open Grind",
+		"services": "Службы",
+		"hide": "Скрыть Open Grind",
+		"hideOthers": "Скрыть остальные",
+		"quit": "Завершить Open Grind",
+		"file": "Файл",
+		"closeWindow": "Закрыть окно",
+		"edit": "Правка",
+		"undo": "Отменить",
+		"redo": "Повторить",
+		"cut": "Вырезать",
+		"copy": "Скопировать",
+		"paste": "Вставить",
+		"selectAll": "Выбрать все",
+		"view": "Вид",
+		"minimize": "Убрать в Dock",
+		"zoom": "Изменить масштаб",
+		"help": "Справка"
+	},
+	"documentTitle": "{{page}} — Open Grind",
+	"subpageScreen": {
+		"a11y": {
+			"navigation": "Страница"
+		}
+	},
+	"discardChangesDialog": {
+		"title": "Отменить изменения?",
+		"description": "У вас есть несохраненные изменения.",
+		"keepEditing": "Продолжить редактирование",
+		"discard": "Не сохранять"
+	},
+	"predecessor": {
+		"title": "Завершите старый Open Grind",
+		"description": "Старая версия Open Grind все еще открыта. Завершите её, затем откройте Open Grind заново.",
+		"quit": "Завершить"
 	}
 }

@@ -1,1 +1,245 @@
-{}
+{
+	"addons": {
+		"googleOauth": {
+			"stage": {
+				"update": {
+					"installing": "Обновление приложения Open Grind Google OAuth…",
+					"ready": "Обновление приложения Open Grind Google OAuth скачано",
+					"available": "Доступно обновление приложения Open Grind Google OAuth",
+					"downloading": "Скачивание обновления приложения Open Grind Google OAuth…",
+					"verifying": "Проверка обновления приложения Open Grind Google OAuth…",
+					"paused": "Доступно обновление приложения Open Grind Google OAuth"
+				},
+				"install": {
+					"available": "Доступно приложение Open Grind Google OAuth",
+					"downloading": "Скачивание приложения Open Grind Google OAuth…",
+					"verifying": "Проверка приложения Open Grind Google OAuth…",
+					"paused": "Приложение Open Grind Google OAuth готово к скачиванию",
+					"ready": "Приложение Open Grind Google OAuth скачано",
+					"installing": "Установка приложения Open Grind Google OAuth…"
+				}
+			},
+			"installed": "Приложение Open Grind Google OAuth установлено",
+			"installedVersion": "Приложение Open Grind Google OAuth установлено: {{tag}}",
+			"updated": "Приложение Open Grind Google OAuth обновлено",
+			"updatedVersion": "Приложение Open Grind Google OAuth обновлено: {{tag}}",
+			"upToDate": "Приложение Open Grind Google OAuth уже на последней версии",
+			"errors": {
+				"externallyManaged": "Обновлениями приложения Open Grind Google OAuth управляет магазин приложений, установивший его",
+				"foreignSigner": "Эта сборка не подписана Open Grind, поэтому она не может установить приложение Open Grind Google OAuth",
+				"foreignTarget": "Установленное приложение Open Grind Google OAuth не подписано Open Grind. Удалите его, чтобы установить официальное.",
+				"noReleaseArtifacts": "Для этого устройства нет опубликованных версий приложения Open Grind Google OAuth",
+				"undetermined": "Open Grind не может определить, можно ли установить приложение Open Grind Google OAuth",
+				"downloadFailed": "Не удалось скачать приложение Open Grind Google OAuth",
+				"verifyFailed": "Не удалось проверить приложение Open Grind Google OAuth",
+				"saveDownloadFailed": "Не удалось сохранить скачанное приложение Open Grind Google OAuth",
+				"installFailed": "Не удалось установить приложение Open Grind Google OAuth",
+				"updateFailed": "Не удалось обновить приложение Open Grind Google OAuth",
+				"noStorageToInstall": "Недостаточно места для установки приложения Open Grind Google OAuth",
+				"noStorageToUpdate": "Недостаточно места для обновления приложения Open Grind Google OAuth",
+				"busy": "Подождите, пока завершится скачивание приложения Open Grind Google OAuth",
+				"noRelease": "Еще нет опубликованных версий приложения Open Grind Google OAuth"
+			},
+			"name": "Приложение Open Grind Google OAuth"
+		},
+		"recaptcha": {
+			"name": "Open Grind reCAPTCHA helper",
+			"stage": {
+				"install": {
+					"available": "Доступен Open Grind reCAPTCHA helper",
+					"downloading": "Скачивание Open Grind reCAPTCHA helper…",
+					"verifying": "Проверка Open Grind reCAPTCHA helper…",
+					"paused": "Open Grind reCAPTCHA helper готов к скачиванию",
+					"ready": "Open Grind reCAPTCHA helper скачан",
+					"installing": "Установка Open Grind reCAPTCHA helper…"
+				},
+				"update": {
+					"available": "Доступно обновление для Open Grind reCAPTCHA helper",
+					"downloading": "Скачивание обновления Open Grind reCAPTCHA helper…",
+					"verifying": "Проверка обновления Open Grind reCAPTCHA helper…",
+					"paused": "Доступно обновление для Open Grind reCAPTCHA helper",
+					"ready": "Обновление Open Grind reCAPTCHA helper скачано",
+					"installing": "Обновление Open Grind reCAPTCHA helper…"
+				}
+			},
+			"installed": "Open Grind reCAPTCHA helper установлен",
+			"installedVersion": "Open Grind reCAPTCHA helper установлен: {{tag}}",
+			"updated": "Open Grind reCAPTCHA helper обновлен",
+			"updatedVersion": "Open Grind reCAPTCHA helper обновлен: {{tag}}",
+			"upToDate": "Open Grind reCAPTCHA helper уже на последней версии",
+			"errors": {
+				"externallyManaged": "Обновлениями Open Grind reCAPTCHA helper управляет магазин приложений, установивший его",
+				"foreignSigner": "Эта сборка не подписана Open Grind, поэтому она не может установить Open Grind reCAPTCHA helper",
+				"foreignTarget": "Установленный Open Grind reCAPTCHA helper не подписан Open Grind. Удалите его, чтобы установить официальный.",
+				"noReleaseArtifacts": "Для этого устройства нет опубликованных версий Open Grind reCAPTCHA helper",
+				"undetermined": "Open Grind не может определить, можно ли установить Open Grind reCAPTCHA helper",
+				"downloadFailed": "Не удалось скачать Open Grind reCAPTCHA helper",
+				"verifyFailed": "Не удалось проверить Open Grind reCAPTCHA helper",
+				"saveDownloadFailed": "Не удалось сохранить скачанный Open Grind reCAPTCHA helper",
+				"installFailed": "Не удалось установить Open Grind reCAPTCHA helper",
+				"updateFailed": "Не удалось обновить Open Grind reCAPTCHA helper",
+				"noStorageToInstall": "Недостаточно места для установки Open Grind reCAPTCHA helper",
+				"noStorageToUpdate": "Недостаточно места для обновления Open Grind reCAPTCHA helper",
+				"busy": "Подождите, пока закончится скачивание Open Grind reCAPTCHA helper",
+				"noRelease": "Еще нет опубликованных версий Open Grind reCAPTCHA helper"
+			}
+		},
+		"fcm": {
+			"name": "Open Grind FCM service",
+			"stage": {
+				"install": {
+					"available": "Доступен Open Grind FCM service",
+					"downloading": "Скачивание Open Grind FCM service…",
+					"verifying": "Проверка Open Grind FCM service…",
+					"paused": "Open Grind FCM service готов к скачиванию",
+					"ready": "Open Grind FCM service скачан",
+					"installing": "Установка Open Grind FCM service…"
+				},
+				"update": {
+					"available": "Доступно обновление для Open Grind FCM service",
+					"downloading": "Скачивание обновления Open Grind FCM service…",
+					"verifying": "Проверка обновления Open Grind FCM service…",
+					"paused": "Доступно обновление для Open Grind FCM service",
+					"ready": "Обновление Open Grind FCM service скачано",
+					"installing": "Обновление Open Grind FCM service…"
+				}
+			},
+			"installed": "Open Grind FCM service установлен",
+			"installedVersion": "Open Grind FCM service установлен: {{tag}}",
+			"updated": "Open Grind FCM service обновлен",
+			"updatedVersion": "Open Grind FCM service обновлен: {{tag}}",
+			"upToDate": "Open Grind FCM service уже на последней версии",
+			"errors": {
+				"externallyManaged": "Обновлениями Open Grind FCM service управляет магазин приложений, установивший его",
+				"foreignSigner": "Эта сборка не подписана Open Grind, поэтому она не может установить Open Grind FCM service",
+				"foreignTarget": "Установленный Open Grind FCM service не подписан Open Grind. Удалите его, чтобы установить официальный.",
+				"noReleaseArtifacts": "Для этого устройства нет опубликованных версий Open Grind FCM service",
+				"undetermined": "Open Grind не может определить, можно ли установить Open Grind FCM service",
+				"downloadFailed": "Не удалось скачать Open Grind FCM service",
+				"verifyFailed": "Не удалось проверить Open Grind FCM service",
+				"saveDownloadFailed": "Не удалось сохранить скачанный Open Grind FCM service",
+				"installFailed": "Не удалось установить Open Grind FCM service",
+				"updateFailed": "Не удалось обновить Open Grind FCM service",
+				"noStorageToInstall": "Недостаточно места для установки Open Grind FCM service",
+				"noStorageToUpdate": "Недостаточно места для обновления Open Grind FCM service",
+				"busy": "Подождите, пока закончится скачивание Open Grind FCM service",
+				"noRelease": "Еще нет опубликованных версий Open Grind FCM service"
+			}
+		}
+	},
+	"push": {
+		"errors": {
+			"relayDestinationRejected": "Сервер Open Grind не может доставлять в ваше приложение UnifiedPush. Попробуйте другое приложение UnifiedPush.",
+			"relayDestinationFull": "Слишком много установок уже используют этот адрес UnifiedPush. Попробуйте другое приложение UnifiedPush.",
+			"relayStopped": "Быстрый режим перестал работать. Произведите настройку снова.",
+			"relayStoppedUnverified": "Быстрый режим перестал работать, потому что сервер Open Grind не прошел проверку безопасности.",
+			"relayStoppedOutdated": "Обновите Open Grind, чтобы использовать быстрый режим уведомлений.",
+			"relayStoppedAction": "Настроить",
+			"relayUpdateAction": "Обновить",
+			"apnsRegistrationFailed": "Не удалось зарегистрироваться для уведомлений. Попробуйте еще раз.",
+			"enableFailed": "Не удалось включить уведомления",
+			"disableFailed": "Не удалось выключить уведомления",
+			"enableFastModeFailed": "Не удалось включить быстрый режим для пуш-уведомлений",
+			"switchToSlowModeFailed": "Не удалось переключить пуш-уведомления на медленный режим",
+			"relayNoDistributor": "Установите приложение, совместимое с UnifiedPush, например ntfy, затем попробуйте снова.",
+			"relayActionRequired": "Завершите настройку приложения, совместимого с UnifiedPush, затем попробуйте снова.",
+			"relayServerUnavailable": "Сервер Open Grind не отвечает. Попробуйте снова позднее.",
+			"relayServerUnverified": "Сервер Open Grind не прошел проверку безопасности, поэтому Open Grind ничего ему не отправил.",
+			"relayEnrollmentExists": "На сервере Open Grind уже существует эта привязка. Попробуйте снова."
+		},
+		"paused": "Уведомления приостановлены, пока вы не откроете Open Grind."
+	},
+	"location": {
+		"title": "Переместите Open Grind в папку «Программы»",
+		"description": "Open Grind обновляется автоматически, поэтому приложение необходимо запускать из {{folder}}.",
+		"quit": "Завершить"
+	},
+	"stage": {
+		"available": "Доступно новое обновление",
+		"downloading": "Скачивание обновления…",
+		"verifying": "Проверка обновления…",
+		"paused": "Доступно обновление",
+		"ready": "Обновление скачано",
+		"installing": "Установка…",
+		"hints": {
+			"installOrDismiss": "Нажмите, чтобы установить, смахните, чтобы закрыть",
+			"download": "Нажмите, чтобы скачать",
+			"install": "Нажмите, чтобы установить",
+			"updateOrDismiss": "Нажмите, чтобы обновить, смахните, чтобы закрыть",
+			"update": "Нажмите, чтобы обновить"
+		}
+	},
+	"toasts": {
+		"a11y": {
+			"stopDownload": "Остановить скачивание"
+		},
+		"manualInstall": "Обновление подготовлено в Finder",
+		"updatedTo": "Обновлено до {{tag}}",
+		"changelog": "Нажмите, чтобы прочитать список изменений",
+		"upToDate": "Open Grind уже на последней версии"
+	},
+	"errors": {
+		"network": "Не удалось подключиться к серверу с обновлениями",
+		"serverRefused": "Сервер с обновлениями отклонил запрос",
+		"malformedIndex": "Сервер с обновлениями отправил нечитаемый ответ",
+		"noArtifact": "Нет файлов обновления для этой платформы",
+		"verifyFailed": "Не удалось проверить обновление",
+		"foreignUrl": "Обновление указывает на загрузки вне сервера обновлений",
+		"writeFailed": "Не удалось записать файлы обновления в хранилище",
+		"oversize": "Обновление оказалось больше, чем ожидалось",
+		"assetReplaced": "Файлы обновления изменились во время загрузки. Попробуйте еще раз.",
+		"canceled": "Обновление отменено",
+		"nothingStaged": "Нет обновлений, готовых к установке",
+		"needsUnknownSources": "Требуется разрешение на установку обновлений для Open Grind",
+		"needsManualInstall": "Завершите Open Grind, затем перетащите его в папку «Программы»",
+		"installFailed": "Не удалось установить обновление",
+		"checkTooSoon": "Обновления уже проверялись недавно",
+		"autoChecksDisabled": "Автоматическая проверка обновлений выключена",
+		"unknownComponent": "Этот компонент не распознан Open Grind",
+		"busy": "Уже производится скачивание других файлов",
+		"busyApp": "Подождите, пока завершится скачивание обновления Open Grind",
+		"noStorage": "Недостаточно места для установки обновления",
+		"noRelease": "Еще нет опубликованных версий Open Grind",
+		"checkFailed": "Не удалось проверить обновления",
+		"unsupported": {
+			"externallyManaged": "Обновлениями Open Grind управляет магазин приложений, установивший его",
+			"foreignSigner": "Эта сборка не подписана Open Grind",
+			"foreignTarget": "Установленное приложение не подписано Open Grind",
+			"undetermined": "Open Grind не может определить, можно ли ему обновляться самостоятельно",
+			"noReleaseArtifacts": "Для этой платформы нет опубликованных обновлений",
+			"sandboxed": "Обновлениями Open Grind управляет песочница, в которой работает приложение",
+			"locationNotWritable": "Open Grind не может установить обновление в свою папку"
+		}
+	},
+	"flow": {
+		"finishOtherInstall": "Сначала завершите другую установку",
+		"errors": {
+			"startDownloadFailed": "Не удалось начать скачивание",
+			"openPermissionScreenFailed": "Не удалось открыть окно для запроса разрешения на установку",
+			"stopDownloadFailed": "Не удалось остановить скачивание",
+			"downloadFailed": "Не удалось скачать обновление"
+		}
+	},
+	"checks": {
+		"noUpdates": "Нет доступных обновлений",
+		"noAddons": "Нет установленных дополнений"
+	},
+	"settings": {
+		"checkNow": "Проверить обновления",
+		"automaticChecks": {
+			"addonsTitle": "Проверять обновления дополнений автоматически",
+			"description": {
+				"app": "Периодически запрашивать обновления Open Grind с git.opengrind.org. Никакие персональные данные не отправляются, запросы не записываются и не анализируются.",
+				"appAndAddons": "Периодически запрашивать обновления Open Grind и дополнений с git.opengrind.org. Никакие персональные данные не отправляются, запросы не записываются и не анализируются.",
+				"addonsOnly": "Периодически запрашивать обновления установленных дополнений с git.opengrind.org. Сам Open Grind здесь не обновляется. Никакие персональные данные не отправляются, запросы не записываются и не анализируются."
+			}
+		},
+		"errors": {
+			"loadFailed": "Не удалось загрузить настройки обновлений",
+			"saveFailed": "Не удалось сохранить настройки обновлений"
+		}
+	},
+	"transfers": {
+		"channel": "Загрузки"
+	}
+}

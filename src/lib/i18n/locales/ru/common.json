@@ -1,1 +1,212 @@
-{}
+{
+	"filters": {
+		"noResults": "Нет результатов",
+		"notSpecified": "Не указано",
+		"online": "Онлайн",
+		"position": {
+			"label": "Роль",
+			"a11y": {
+				"toggle": "Фильтр по роли"
+			}
+		},
+		"distance": {
+			"label": "Расстояние",
+			"a11y": {
+				"toggle": "Фильтр по расстоянию"
+			}
+		},
+		"favorites": "Избранные",
+		"fresh": "Недавние",
+		"haventChattedToday": "Не переписывались сегодня",
+		"age": {
+			"label": "Возраст"
+		},
+		"height": {
+			"label": "Рост"
+		},
+		"weight": {
+			"label": "Вес"
+		},
+		"genders": {
+			"label": "Гендер"
+		},
+		"tags": {
+			"label": "Теги"
+		},
+		"photos": {
+			"label": "Фото",
+			"hasPhotos": "С фото",
+			"hasFacePics": "С фото лица",
+			"hasAlbums": "С альбомами"
+		},
+		"options": {
+			"tribes": "Типаж",
+			"tribesImInto": "Его типаж",
+			"bodyType": "Телосложение",
+			"relationshipStatus": "Статус отношений",
+			"acceptNsfwPics": "Принимает NSFW изображения",
+			"lookingFor": "Ищет",
+			"meetAt": "Встретимся"
+		},
+		"a11y": {
+			"applied": "Применено"
+		}
+	},
+	"actions": {
+		"close": "Закрыть",
+		"cancel": "Отменить",
+		"continue": "Продолжить",
+		"delete": "Удалить",
+		"retry": "Повторить попытку",
+		"copyError": "Скопировать ошибку",
+		"learnMore": "Узнать больше",
+		"save": "Сохранить",
+		"signOut": "Выйти"
+	},
+	"time": {
+		"justNow": "Только что",
+		"minutes_one": "{{count}} мин",
+		"minutes_few": "{{count}} мин",
+		"minutes_many": "{{count}} мин",
+		"hours_one": "{{count}} ч",
+		"hours_few": "{{count}} ч",
+		"hours_many": "{{count}} ч",
+		"yesterday": "Вчера",
+		"today": "Сегодня"
+	},
+	"format": {
+		"range": "{{min}}–{{max}}"
+	},
+	"units": {
+		"feetInches": "{{feet}}′{{inches}}″"
+	},
+	"unimplemented": {
+		"title": "В разработке"
+	},
+	"someone": "Некто",
+	"carousel": {
+		"a11y": {
+			"carouselRole": "carousel",
+			"slideRole": "slide"
+		}
+	},
+	"commandDialog": {
+		"a11y": {
+			"title": "Командный центр",
+			"description": "Поиск по командам для выполнения."
+		}
+	},
+	"spinner": {
+		"a11y": {
+			"loading": "Загрузка"
+		}
+	},
+	"updates": {
+		"checkAutomatically": "Проверять обновления автоматически"
+	},
+	"desktopEntry": {
+		"errors": {
+			"addFailed": "Не удалось добавить Open Grind в ваше меню приложений",
+			"removeFailed": "Не удалось удалить Open Grind из вашего меню приложений"
+		}
+	},
+	"sections": {
+		"interest": "Интерес"
+	},
+	"media": {
+		"errors": {
+			"unsupportedFile": "Этот файл не фото и не видео",
+			"linkNotMedia": "Эта ссылка не фото и не видео",
+			"linkTooLarge": "Этот файл слишком большой для отправки",
+			"readFailed": "Не удалось считать этот файл",
+			"linkFailed": "Не удалось скачать это изображение",
+			"videosNotAllowed": "Здесь нельзя добавить видео",
+			"videoUnreadable": "Этот формат видео не считывается",
+			"photoTooLarge": "Фото больше {{megabytes}} МБ не могут быть загружены",
+			"notAPhoto": "Здесь могут быть отправлены только фото",
+			"photoSizeUnreadable": "Размер этого фото не может быть считан",
+			"photoUnloadable": "Это фото не может быть загружено",
+			"photoDamaged": "Несчитываемое или поврежденное фото",
+			"heicUnsupported": "Фото формата HEIC пока не поддерживаются на этой платформе",
+			"photoUndecodable": "Несчитываемое фото",
+			"outsideReadableFolders": "Этот файл находится вне директорий, которые может считать приложение",
+			"pickedItemsLoadFailed_one": "Не удалось загрузить {{count}} из выбранных файлов",
+			"pickedItemsLoadFailed_few": "Не удалось загрузить {{count}} из выбранных файлов",
+			"pickedItemsLoadFailed_many": "Не удалось загрузить {{count}} из выбранных файлов"
+		},
+		"uploadPhotosOrVideos": "Загрузить фото или видео",
+		"drop": {
+			"onlyPhotosAndVideos": "Сюда можно перетащить только фото или видео",
+			"onlyPhotos": "Сюда можно перетащить только фото"
+		},
+		"slots": {
+			"a11y": {
+				"removed": "{{label}}, помечено для удаления",
+				"reorderHint": "Чтобы переместить, нажмите пробел, используйте стрелочки, затем снова нажмите пробел",
+				"lifted": "Взято в слоте {{position}} из {{total}}",
+				"moved": "Перемещено в слот {{position}} из {{total}}",
+				"dropped": "Помещено в слот {{position}} из {{total}}",
+				"cancelled": "Перемещение отменено"
+			}
+		}
+	},
+	"albumShare": {
+		"errors": {
+			"shareFailed": "Не удалось поделиться альбомом",
+			"unshareFailed": "Не удалось закрыть доступ к альбому"
+		}
+	},
+	"profileList": {
+		"unavailable": "Недоступный профиль",
+		"profileId": "ID: {{id}}",
+		"errors": {
+			"loadFailed": "Не удалось загрузить профили"
+		},
+		"a11y": {
+			"profileId": "ID {{id}}",
+			"loadingProfile": "Загрузка профиля",
+			"toggle": "{{label}}: {{name}}"
+		}
+	},
+	"location": {
+		"permissionReason": "Open Grind использует ваше местоположение, чтобы показывать профили рядом в сетке и, при вашем желании, делиться им в диалоге.",
+		"errors": {
+			"saveFailed": "Не удалось сохранить местоположение"
+		}
+	},
+	"genders": {
+		"errors": {
+			"loadFailed": "Не удалось загрузить гендеры"
+		}
+	},
+	"tags": {
+		"searchPlaceholder": "Поиск по тегам…"
+	},
+	"profileSections": {
+		"stats": "Обзор",
+		"expectations": "Ожидания",
+		"health": "Здоровье",
+		"socials": "Соц. сети"
+	},
+	"chat": {
+		"writeMessage": "Написать сообщение…"
+	},
+	"addons": {
+		"fdroidNotice": "Устанавливая его, вы обходите проверку F-Droid."
+	},
+	"viewability": {
+		"errors": {
+			"blockFailed": "Не удалось заблокировать",
+			"unblockFailed": "Не удалось разблокировать",
+			"hideFailed": "Не удалось скрыть",
+			"unhideFailed": "Не удалось показать"
+		}
+	},
+	"newNotification": "Новое уведомление",
+	"microphone": {
+		"permissionReason": "Open Grind использует ваш микрофон для записи голосовых сообщений, которые вы отправляете в диалоге."
+	},
+	"profileFields": {
+		"healthPractices": "Уход за здоровьем"
+	}
+}
