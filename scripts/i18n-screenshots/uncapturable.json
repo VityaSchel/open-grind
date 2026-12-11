@@ -31,21 +31,33 @@
 		"reason": "Only the iOS photo picker reports picked items that never loaded, and demo builds pick from a file input instead, so no page screenshot shows it.",
 		"explanation": "Error toast that the iOS app shows after you pick photos or videos when some of them couldn’t be loaded from the photo library; screenshots come from a build without the iOS photo picker, so none shows it."
 	},
+	"common.media.slots.a11y.cancelMove": {
+		"reason": "Only on the button that covers each tile of MediaSlotGrid while TalkBack or VoiceOver runs, and captures run without a screen reader, so no screenshot shows it.",
+		"explanation": "Name of the button over the picked-up photo or video tile that puts it back where it was; it is only read aloud by TalkBack or VoiceOver."
+	},
 	"common.media.slots.a11y.cancelled": {
-		"reason": "Only announced in the visually hidden status region of MediaSlotGrid when Escape cancels a keyboard move, so no screenshot shows it.",
-		"explanation": "Screen reader announcement when Escape cancels moving a photo or video tile with the keyboard and puts it back where it was; it is only read aloud, so no screenshot shows it."
+		"reason": "Only announced in the visually hidden status region of MediaSlotGrid when a move is cancelled, so no screenshot shows it.",
+		"explanation": "Screen reader announcement when moving a photo or video tile is cancelled and the tile goes back where it was; it is only read aloud, so no screenshot shows it."
 	},
 	"common.media.slots.a11y.dropped": {
-		"reason": "Only announced in the visually hidden status region of MediaSlotGrid when Space puts a held tile down, so no screenshot shows it.",
-		"explanation": "Screen reader announcement when Space puts a photo or video tile down after moving it with the keyboard; {{position}} is the place it now has and {{total}} is the number of tiles, and it is only read aloud."
+		"reason": "Only announced in the visually hidden status region of MediaSlotGrid when a held tile is put down, so no screenshot shows it.",
+		"explanation": "Screen reader announcement when a photo or video tile is put down after moving it with the keyboard, TalkBack or VoiceOver; {{position}} is the place it now has and {{total}} is the number of tiles, and it is only read aloud."
 	},
 	"common.media.slots.a11y.lifted": {
-		"reason": "Only announced in the visually hidden status region of MediaSlotGrid when Space picks a tile up, so no screenshot shows it.",
-		"explanation": "Screen reader announcement when Space picks up a photo or video tile to move it with the keyboard; {{position}} is the place it has and {{total}} is the number of tiles, and it is only read aloud."
+		"reason": "Only announced in the visually hidden status region of MediaSlotGrid when a tile is picked up, so no screenshot shows it.",
+		"explanation": "Screen reader announcement when a photo or video tile is picked up to move it with the keyboard, TalkBack or VoiceOver; {{position}} is the place it has and {{total}} is the number of tiles, and it is only read aloud."
+	},
+	"common.media.slots.a11y.move": {
+		"reason": "Only on the button that covers each tile of MediaSlotGrid while TalkBack or VoiceOver runs, and captures run without a screen reader, so no screenshot shows it.",
+		"explanation": "Name of the button over each photo or video tile in Edit Profile and the album editor that picks the tile up to move it; {{label}} is the tile’s name, such as “Profile photo in slot 2”, and it is only read aloud by TalkBack or VoiceOver."
 	},
 	"common.media.slots.a11y.moved": {
 		"reason": "Only announced in the visually hidden status region of MediaSlotGrid while the arrow keys move a held tile, so no screenshot shows it.",
 		"explanation": "Screen reader announcement each time an arrow key moves a picked-up photo or video tile one place; {{position}} is its new place and {{total}} is the number of tiles, and it is only read aloud."
+	},
+	"common.media.slots.a11y.place": {
+		"reason": "Only on the button that covers each tile of MediaSlotGrid while TalkBack or VoiceOver runs, and captures run without a screen reader, so no screenshot shows it.",
+		"explanation": "Name of the button over every other tile after a photo or video tile was picked up, which puts the picked-up one there; {{position}} is the place and {{total}} is the number of tiles, and it is only read aloud by TalkBack or VoiceOver."
 	},
 	"common.media.slots.a11y.reorderHint": {
 		"reason": "Only in the hidden element that aria-describedby points each reorderable tile to, so no screenshot shows it.",

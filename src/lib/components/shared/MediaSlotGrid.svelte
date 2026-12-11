@@ -6,6 +6,7 @@
 	import { formatInteger } from "#lib/i18n/format.ts";
 	import { t } from "#lib/i18n/index.ts";
 	import { currentPlatform } from "#lib/platform/os.ts";
+	import { screenReaderRunning } from "#lib/platform/screen-reader.svelte.ts";
 	import {
 		gridColumns,
 		RovingFocusState,
@@ -68,6 +69,10 @@
 
 	const reorderable = $derived(!disabled && slots.length > 1);
 
+	const moveButtons = $derived(reorderable && screenReaderRunning());
+	const choosingPlace = $derived(moveButtons && reorder.heldByKeyboard);
+	const draggable = $derived(reorderable && !choosingPlace);
+
 	$effect(() => {
 		if (!reorderable) reorder.cancel();
 	});
@@ -92,6 +97,39 @@
 		void announce(t("common.media.slots.a11y.dropped", positionOf(to)));
 		const key = slots[to]?.key;
 		if (key !== undefined) void tiles.focus({ key });
+	}
+
+	function liftSlot(index: number): void {
+		reorder.lift(index);
+		void announce(t("common.media.slots.a11y.lifted", positionOf(index)));
+	}
+
+	function moveButtonFor({
+		index,
+		slot,
+	}: {
+		index: number;
+		slot: MediaSlotItem;
+	}): { label: string; onclick: () => void } {
+		if (!choosingPlace) {
+			return {
+				label: t("common.media.slots.a11y.move", { label: slot.alt }),
+				onclick: () => liftSlot(index),
+			};
+		}
+		if (reorder.from === index) {
+			return {
+				label: t("common.media.slots.a11y.cancelMove"),
+				onclick: cancelHeldSlot,
+			};
+		}
+		return {
+			label: t("common.media.slots.a11y.place", positionOf(index)),
+			onclick: () => {
+				reorder.aim(index);
+				dropHeldSlot();
+			},
+		};
 	}
 
 	function cancelHeldSlot(): void {
@@ -154,10 +192,7 @@
 		if (event.key === " ") {
 			event.preventDefault();
 			if (!reorderable || repeat) return;
-			reorder.lift(index);
-			void announce(
-				t("common.media.slots.a11y.lifted", positionOf(index)),
-			);
+			liftSlot(index);
 			return;
 		}
 		if (disabled || repeat) return;
@@ -168,6 +203,7 @@
 	}
 
 	function onSlotFocusOut(): void {
+		if (choosingPlace) return;
 		if (reorder.heldByKeyboard && document.hasFocus()) cancelHeldSlot();
 	}
 
@@ -204,7 +240,9 @@
 			aria-label={isRemoved
 				? t("common.media.slots.a11y.removed", { label: slot.alt })
 				: slot.alt}
-			aria-describedby={reorderable ? reorderHintId : undefined}
+			aria-describedby={reorderable && !moveButtons
+				? reorderHintId
+				: undefined}
 			aria-keyshortcuts={slot.onDelete === undefined
 				? undefined
 				: [...REMOVE_KEYS].join(" ")}
@@ -226,14 +264,14 @@
 					onSlotKeydown({ event, index, slot }),
 				)}
 			onfocusout={onSlotFocusOut}
-			onpointerdown={reorderable
+			onpointerdown={draggable
 				? (event) => reorder.press({ event, index })
 				: undefined}
-			onpointermove={reorderable
+			onpointermove={draggable
 				? (event) => reorder.move(event)
 				: undefined}
-			onpointerup={reorderable ? () => reorder.release() : undefined}
-			onpointercancel={reorderable ? () => reorder.cancel() : undefined}
+			onpointerup={draggable ? () => reorder.release() : undefined}
+			onpointercancel={draggable ? () => reorder.cancel() : undefined}
 		>
 			<MediaSlot
 				src={slot.src}
@@ -244,8 +282,9 @@
 				video={slot.video}
 				pending={slot.pending}
 				{held}
+				cover={moveButtons ? moveButtonFor({ index, slot }) : undefined}
 				deleteFocusable={false}
-				onDelete={slot.onDelete}
+				onDelete={choosingPlace ? undefined : slot.onDelete}
 			/>
 		</div>
 	{/each}

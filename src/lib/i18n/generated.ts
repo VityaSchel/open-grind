@@ -504,10 +504,13 @@ export interface Messages {
 	"common.media.errors.unsupportedFile": undefined;
 	"common.media.errors.videoUnreadable": undefined;
 	"common.media.errors.videosNotAllowed": undefined;
+	"common.media.slots.a11y.cancelMove": undefined;
 	"common.media.slots.a11y.cancelled": undefined;
 	"common.media.slots.a11y.dropped": { position: string; total: string };
 	"common.media.slots.a11y.lifted": { position: string; total: string };
+	"common.media.slots.a11y.move": { label: string };
 	"common.media.slots.a11y.moved": { position: string; total: string };
+	"common.media.slots.a11y.place": { position: string; total: string };
 	"common.media.slots.a11y.removed": { label: string };
 	"common.media.slots.a11y.reorderHint": undefined;
 	"common.media.uploadPhotosOrVideos": undefined;
@@ -1492,7 +1495,9 @@ export interface RichMessages {
 	"common.media.errors.photoTooLarge": { megabytes: "placeholder" };
 	"common.media.slots.a11y.dropped": { position: "placeholder"; total: "placeholder" };
 	"common.media.slots.a11y.lifted": { position: "placeholder"; total: "placeholder" };
+	"common.media.slots.a11y.move": { label: "placeholder" };
 	"common.media.slots.a11y.moved": { position: "placeholder"; total: "placeholder" };
+	"common.media.slots.a11y.place": { position: "placeholder"; total: "placeholder" };
 	"common.media.slots.a11y.removed": { label: "placeholder" };
 	"common.profileList.a11y.profileId": { id: "placeholder" };
 	"common.profileList.a11y.toggle": { label: "placeholder"; name: "placeholder" };
