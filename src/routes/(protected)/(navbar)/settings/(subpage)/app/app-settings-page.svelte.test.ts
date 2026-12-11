@@ -57,11 +57,16 @@ const ABOUT = [
 ];
 
 const fake = updateApiFake();
-const { capabilityApi, linkOpener, helperApi } = vi.hoisted(() => ({
-	capabilityApi: { getUpdateCapability: vi.fn<() => Promise<Capability>>() },
-	linkOpener: { openExternalLink: vi.fn() },
-	helperApi: { helperState: vi.fn<() => Promise<string>>() },
-}));
+const { capabilityApi, linkOpener, helperApi, iosDelivery } = vi.hoisted(
+	() => ({
+		capabilityApi: {
+			getUpdateCapability: vi.fn<() => Promise<Capability>>(),
+		},
+		linkOpener: { openExternalLink: vi.fn() },
+		helperApi: { helperState: vi.fn<() => Promise<string>>() },
+		iosDelivery: { deliversDirectlyOnIos: vi.fn<() => boolean>() },
+	}),
+);
 
 vi.mock("#lib/updates/index.ts", async () => ({
 	...(await import("#lib/updates/types.ts")),
@@ -73,6 +78,12 @@ vi.mock("#lib/platform/link-opener.ts", () => linkOpener);
 vi.mock("#lib/push/helper.ts", async (importOriginal) => ({
 	...(await importOriginal<typeof import("#lib/push/helper.ts")>()),
 	...helperApi,
+}));
+vi.mock("#lib/push/ios-delivery.svelte.ts", async (importOriginal) => ({
+	...(await importOriginal<
+		typeof import("#lib/push/ios-delivery.svelte.ts")
+	>()),
+	...iosDelivery,
 }));
 
 let testing: typeof import("@testing-library/svelte");
@@ -146,6 +157,7 @@ beforeEach(() => {
 	vi.clearAllMocks();
 	fake.reset();
 	helperApi.helperState.mockResolvedValue("notApplicable");
+	iosDelivery.deliversDirectlyOnIos.mockReturnValue(false);
 });
 
 afterEach(() => {
@@ -325,6 +337,16 @@ describe("the app settings menu", () => {
 			expect(rows()).toEqual([...SUBSCREENS, ...ABOUT]);
 		});
 		expect(descriptions()).toMatchObject({ Notifications: "Fast Mode" });
+	}, 60_000);
+
+	it("shows the Notifications row on an iOS build that receives pushes itself", async () => {
+		iosDelivery.deliversDirectlyOnIos.mockReturnValue(true);
+		await opened({ capability: FOREIGN_SIGNER, platform: "ios" });
+
+		expect(rows()).toEqual([...SUBSCREENS, ...ABOUT]);
+		expect(descriptions()).toMatchObject({
+			Notifications: "Push notifications, categories",
+		});
 	}, 60_000);
 
 	it("follows the active locale", async () => {
