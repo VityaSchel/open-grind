@@ -23,10 +23,16 @@ const FALSE_INFO_PLIST_KEYS = [
 ];
 const SHARED_VERSION_KEYS = ["CFBundleShortVersionString", "CFBundleVersion"];
 const PUSH_ENVIRONMENT = "production";
+const APP_GROUP = "group.org.opengrind.app";
 
 export type IpaDistribution = "testflight" | "sideload";
 
 type Bundle = { path: string; executable: string };
+
+type Entitlements = {
+	"aps-environment"?: string;
+	"com.apple.security.application-groups"?: string[];
+};
 
 const lines = (output: string) => output.split("\n").filter(Boolean);
 
@@ -91,19 +97,46 @@ async function requireSharedVersions(unpacked: string): Promise<void> {
 	}
 }
 
-async function requireProductionPush(unpacked: string): Promise<void> {
+async function signedEntitlements({
+	unpacked,
+	bundle,
+}: {
+	unpacked: string;
+	bundle: Bundle;
+}): Promise<Entitlements> {
 	const signed =
-		await $`codesign -d --entitlements - --xml ${`${unpacked}/${APP.path}`} | plutil -convert json -o - -`
+		await $`codesign -d --entitlements - --xml ${`${unpacked}/${bundle.path}`} | plutil -convert json -o - -`
 			.nothrow()
 			.quiet();
 	if (signed.exitCode !== 0) {
-		throw new Error(`${APP.path} is not signed with entitlements`);
+		throw new Error(`${bundle.path} is not signed with entitlements`);
 	}
-	const environment = JSON.parse(signed.stdout.toString())["aps-environment"];
+	return JSON.parse(signed.stdout.toString());
+}
+
+async function requireProductionPush(unpacked: string): Promise<void> {
+	const { "aps-environment": environment } = await signedEntitlements({
+		unpacked,
+		bundle: APP,
+	});
 	if (environment !== PUSH_ENVIRONMENT) {
 		throw new Error(
 			`${APP.path} is signed with aps-environment ${environment}, expected ${PUSH_ENVIRONMENT}`,
 		);
+	}
+}
+
+async function requireAppGroup({
+	unpacked,
+	bundle,
+}: {
+	unpacked: string;
+	bundle: Bundle;
+}): Promise<void> {
+	const { "com.apple.security.application-groups": groups = [] } =
+		await signedEntitlements({ unpacked, bundle });
+	if (!groups.includes(APP_GROUP)) {
+		throw new Error(`${bundle.path} is signed without ${APP_GROUP}`);
 	}
 }
 
@@ -114,6 +147,8 @@ async function requireNotificationService(unpacked: string): Promise<void> {
 	await requireSharedVersions(unpacked);
 	await requireDeclaredReasons({ unpacked, bundle: NOTIFICATION_SERVICE });
 	await requireProductionPush(unpacked);
+	await requireAppGroup({ unpacked, bundle: APP });
+	await requireAppGroup({ unpacked, bundle: NOTIFICATION_SERVICE });
 }
 
 async function requireDistribution({

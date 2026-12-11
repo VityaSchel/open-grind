@@ -8,8 +8,22 @@ const root = Bun.fileURLToPath(new URL("..", import.meta.url)).replace(
 	"",
 );
 const usage = "usage: bun run package:ios [-- --testflight [--upload]]";
-const IPA = `${root}/src-tauri/gen/apple/build/arm64/Open Grind.ipa`;
-const EXPORT_OPTIONS = `${root}/src-tauri/gen/apple/ExportOptions.plist`;
+const PROJECT = `${root}/src-tauri/gen/apple`;
+const ARCHIVE = `${PROJECT}/build/open-grind_iOS.xcarchive`;
+const APP = `${ARCHIVE}/Products/Applications/Open Grind.app`;
+const EXPORTED = `${PROJECT}/build/arm64`;
+const IPA = `${EXPORTED}/Open Grind.ipa`;
+const EXPORT_OPTIONS = `${PROJECT}/ExportOptions.testflight.plist`;
+const SIGNED_INSIDE_OUT = [
+	{
+		bundle: `${APP}/PlugIns/NotificationService.appex`,
+		entitlements: `${PROJECT}/NotificationService/NotificationService.entitlements`,
+	},
+	{
+		bundle: APP,
+		entitlements: `${PROJECT}/open-grind_iOS/open-grind_iOS.entitlements`,
+	},
+];
 const BUILD_ENVIRONMENT_LEAKS = [
 	"DEVELOPER_DIR",
 	"SDKROOT",
@@ -38,18 +52,31 @@ async function appStoreConnectKey(): Promise<AppStoreConnectKey> {
 	return { id, issuer, path };
 }
 
-function buildEnvironment(key: AppStoreConnectKey): Record<string, string> {
-	const inherited = Object.entries(Bun.env).filter(
-		(entry): entry is [string, string] =>
-			entry[1] !== undefined &&
-			!BUILD_ENVIRONMENT_LEAKS.includes(entry[0]),
+function buildEnvironment(): Record<string, string> {
+	return Object.fromEntries(
+		Object.entries(Bun.env).filter(
+			(entry): entry is [string, string] =>
+				entry[1] !== undefined &&
+				!BUILD_ENVIRONMENT_LEAKS.includes(entry[0]),
+		),
 	);
-	return {
-		...Object.fromEntries(inherited),
-		APPLE_API_KEY: key.id,
-		APPLE_API_ISSUER: key.issuer,
-		APPLE_API_KEY_PATH: key.path,
-	};
+}
+
+async function archiveWithEntitlements(): Promise<void> {
+	await $`rm -rf ${ARCHIVE}`;
+	await $`bun tauri ios build --no-sign --archive-only --ci`
+		.cwd(root)
+		.env(buildEnvironment());
+	for (const { bundle, entitlements } of SIGNED_INSIDE_OUT) {
+		await $`codesign --force --sign - --generate-entitlement-der --entitlements ${entitlements} ${bundle}`;
+	}
+}
+
+async function exportForAppStoreConnect(
+	key: AppStoreConnectKey,
+): Promise<void> {
+	await $`rm -rf ${EXPORTED}`;
+	await $`${XCRUN} xcodebuild -exportArchive -archivePath ${ARCHIVE} -exportPath ${EXPORTED} -exportOptionsPlist ${EXPORT_OPTIONS} -allowProvisioningUpdates -authenticationKeyPath ${key.path} -authenticationKeyID ${key.id} -authenticationKeyIssuerID ${key.issuer}`;
 }
 
 if (!Bun.argv.includes("--testflight")) {
@@ -67,16 +94,8 @@ const { bundle } = await Bun.file(
 ).json();
 const bundleVersion: string = bundle.iOS.bundleVersion;
 
-const exportOptions = Bun.file(EXPORT_OPTIONS);
-const committedExportOptions = await exportOptions.text();
-await $`rm -f ${IPA}`;
-try {
-	await $`bun tauri ios build --export-method app-store-connect --ci`
-		.cwd(root)
-		.env(buildEnvironment(key));
-} finally {
-	await Bun.write(exportOptions, committedExportOptions);
-}
+await archiveWithEntitlements();
+await exportForAppStoreConnect(key);
 await verifyIpa({ ipa: IPA, bundleVersion, distribution: "testflight" });
 console.log(`built ${IPA} (CFBundleVersion ${bundleVersion})`);
 
