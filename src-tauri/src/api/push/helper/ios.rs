@@ -36,6 +36,7 @@ use super::{
 	OUTDATED_EVENT, STATE_EVENT, STOPPED_EVENT,
 };
 use crate::api::push::delivery::{self, IosDelivery};
+use crate::api::push::taps;
 use crate::background_task::{background_hold, BackgroundHold};
 use crate::error::AppError;
 use crate::push_server::PUSH_SERVER;
@@ -352,14 +353,16 @@ pub fn install(app: &AppHandle) {
 	APP.set(app.clone()).ok();
 	let opened = app.clone();
 	tao::platform::ios::set_open_url_handler(move |url| {
+		let device = IosDevice {
+			app: opened.clone(),
+		};
 		if is_helper_answer(url) {
-			let device = IosDevice {
-				app: opened.clone(),
-			};
 			let url = url.to_owned();
 			tauri::async_runtime::spawn(async move {
 				flow::receive(&device, &url).await;
 			});
+		} else if let Some(deeplink) = flow::tapped(&device, url) {
+			taps::leave(deeplink);
 		}
 	});
 	let foregrounded = app.clone();

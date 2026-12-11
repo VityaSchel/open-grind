@@ -54,6 +54,10 @@ const push = vi.hoisted(() => ({
 	watchPush: vi.fn<(watcher: PushWatcher) => Promise<void>>(),
 }));
 
+const iosDelivery = vi.hoisted(() => ({
+	deliversThroughHelperOnIos: vi.fn(() => false),
+}));
+
 vi.mock("$app/navigation", () => ({ goto }));
 vi.mock("#lib/api/sign-out.ts", () => signOut);
 vi.mock("#lib/api/settings/account.ts", () => account);
@@ -64,6 +68,7 @@ vi.mock("./categories.svelte", () => categories);
 vi.mock("./chat-withdrawals", () => chatWithdrawals);
 vi.mock("./read-sync", () => readSync);
 vi.mock("./index", () => push);
+vi.mock("./ios-delivery.svelte", () => iosDelivery);
 vi.mock("@tauri-apps/api/window", () => ({
 	getCurrentWindow: () => ({
 		onFocusChanged: (listener: (event: { payload: boolean }) => void) => {
@@ -98,6 +103,7 @@ beforeEach(() => {
 	focusListeners.length = 0;
 	goto.mockResolvedValue(undefined);
 	push.pushAvailableHere.mockReturnValue(true);
+	iosDelivery.deliversThroughHelperOnIos.mockReturnValue(false);
 	push.inFastMode.mockResolvedValue(true);
 	push.currentFastSource.mockResolvedValue("addon");
 	push.fastModeOptions.mockReturnValue(["addon", "relay"]);
@@ -131,6 +137,31 @@ describe("watching push", () => {
 		expect(signOut.onSignOut).not.toHaveBeenCalled();
 		expect(categories.loadNotificationCategories).not.toHaveBeenCalled();
 		expect(chatWithdrawals.watchChatWithdrawals).not.toHaveBeenCalled();
+	});
+
+	it("opens the chat of a notification tapped in Open Grind Notifications, and nothing more", async () => {
+		runningOn("ios");
+		push.pushAvailableHere.mockReturnValue(false);
+		iosDelivery.deliversThroughHelperOnIos.mockReturnValue(true);
+		push.takePushDeeplink
+			.mockResolvedValueOnce("grindr://conversation?id=1:2")
+			.mockResolvedValueOnce("grindr://taps-inbox");
+		const module = await freshModule();
+
+		await module.startPushWatch();
+
+		expect(goto).toHaveBeenCalledExactlyOnceWith("/chat/1%3A2");
+
+		const [watcher] = push.watchPush.mock.calls[0] ?? [];
+		watcher?.({ deeplinkPending: true, tokenChanged: false });
+		await vi.waitFor(() => {
+			expect(goto).toHaveBeenLastCalledWith("/interest/taps");
+		});
+		expect(signOut.onSignOut).not.toHaveBeenCalled();
+		expect(chatWithdrawals.watchChatWithdrawals).not.toHaveBeenCalled();
+		expect(notifications.reconcileNotifications).not.toHaveBeenCalled();
+		expect(categories.loadNotificationCategories).not.toHaveBeenCalled();
+		expect(account.registerPushToken).not.toHaveBeenCalled();
 	});
 
 	it("rechecks notifications each time a desktop window regains focus", async () => {

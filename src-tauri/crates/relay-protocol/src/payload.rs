@@ -144,7 +144,7 @@ pub fn decide(data: &BTreeMap<String, String>, fallback_ts: i64) -> Decision {
 	if !has_deeplink_prefix(action) {
 		return Decision::Ignore;
 	}
-	let target = before(action, '?').trim_end_matches('/').to_lowercase();
+	let target = deeplink_target(action);
 
 	if target == CLEAR_DEEPLINK {
 		return match query_parameter(action, "conversationId") {
@@ -264,7 +264,11 @@ fn after(text: &str, delimiter: char) -> &str {
 	text.split_once(delimiter).map_or("", |(_, tail)| tail)
 }
 
-fn query_parameter(action: &str, name: &str) -> Option<String> {
+pub fn deeplink_target(action: &str) -> String {
+	before(action, '?').trim_end_matches('/').to_lowercase()
+}
+
+pub fn query_parameter(action: &str, name: &str) -> Option<String> {
 	let pair = after(action, '?')
 		.split('&')
 		.find(|pair| before(pair, '=') == name)?;

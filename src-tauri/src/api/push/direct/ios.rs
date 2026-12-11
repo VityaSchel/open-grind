@@ -26,7 +26,6 @@ use push_client::PushClient;
 use push_store::{Keychain, Suite};
 use relay_protocol::{CheckTrigger, KillSwitch, Ledger};
 use tao::platform::ios::{set_remote_notification_handler, RemoteNotification};
-use tauri::ipc::Channel;
 use tauri::{AppHandle, Manager};
 use tokio::sync::oneshot;
 
@@ -34,13 +33,13 @@ use super::flow::{
 	self, Choices, Device, DirectKillSwitch, DirectShutdown, DirectStore, Home,
 	WakeNotice,
 };
-use super::taps::{deeplink, Tapped};
 use crate::api::push::helper::ios::refresh;
 use crate::api::push::helper::ios::{SharedGrindr, TauriSpawner};
 use crate::api::push::helper::tokens::GrindrRegistry;
+use crate::api::push::taps::{self, Tapped};
 use crate::api::push::{
 	FastSource, NotificationPermission, NotificationPermissionState,
-	PushCategory, PushError, PushMode, PushSignal, RelayStatus,
+	PushCategory, PushError, PushMode, RelayStatus,
 };
 use crate::background_task::{background_hold, BackgroundHold};
 use crate::native_strings::NativeText;
@@ -68,8 +67,6 @@ static HOME: Home<IosDevice> = Home::new();
 static APP: OnceLock<AppHandle> = OnceLock::new();
 static DEVICE_TOKEN_WAITERS: Mutex<Vec<oneshot::Sender<Option<String>>>> =
 	Mutex::new(Vec::new());
-static DEEPLINK: Mutex<Option<String>> = Mutex::new(None);
-static WATCHER: Mutex<Option<Channel<PushSignal>>> = Mutex::new(None);
 
 thread_local! {
 	static FOREGROUND: OnceCell<Observer> = const { OnceCell::new() };
@@ -486,20 +483,11 @@ pub fn tapped(response: &UNNotificationResponse) {
 		return;
 	};
 	let signed_in = device.signed_in_profile();
-	let Some(link) = deeplink(Tapped {
+	if let Some(deeplink) = taps::tapped_deeplink(Tapped {
 		thread: &thread,
 		signed_in_profile: signed_in.as_deref(),
-	}) else {
-		return;
-	};
-	*locked(&DEEPLINK) = Some(link);
-	if let Some(watcher) = locked(&WATCHER).as_ref() {
-		watcher
-			.send(PushSignal {
-				deeplink_pending: true,
-				token_changed: false,
-			})
-			.ok();
+	}) {
+		taps::leave(deeplink);
 	}
 }
 
@@ -613,18 +601,6 @@ pub fn set_category(
 	enabled: bool,
 ) -> Result<(), PushError> {
 	flow::set_category(&of(app), category, enabled)
-}
-
-pub fn take_deeplink() -> Option<String> {
-	locked(&DEEPLINK).take()
-}
-
-pub fn deeplink_pending() -> bool {
-	locked(&DEEPLINK).is_some()
-}
-
-pub fn watch(on_event: Channel<PushSignal>) {
-	*locked(&WATCHER) = Some(on_event);
 }
 
 fn permission_of(status: UNAuthorizationStatus) -> NotificationPermission {
