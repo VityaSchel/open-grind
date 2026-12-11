@@ -299,6 +299,8 @@ export interface Messages {
 	"chat.conversations.errors.unmuteFailed": { count: number };
 	"chat.conversations.errors.unpinFailed": { count: number };
 	"chat.conversations.row.a11y.actions": undefined;
+	"chat.conversations.row.a11y.muted": undefined;
+	"chat.conversations.row.a11y.pinned": undefined;
 	"chat.conversations.row.actions.mute": undefined;
 	"chat.conversations.row.actions.pin": undefined;
 	"chat.conversations.row.actions.unmute": undefined;
@@ -1212,7 +1214,9 @@ export interface Messages {
 	"shell.menuBar.zoom": undefined;
 	"shell.navBar.a11y.me": undefined;
 	"shell.navBar.a11y.navigation": undefined;
+	"shell.navBar.a11y.newTaps": undefined;
 	"shell.navBar.a11y.sections": undefined;
+	"shell.navBar.a11y.unreadMessages": undefined;
 	"shell.navBar.tabs.browse": undefined;
 	"shell.navBar.tabs.inbox": undefined;
 	"shell.navBar.tabs.rightNow": undefined;

@@ -117,6 +117,12 @@
 	</span>
 {/snippet}
 
+{#snippet dot(meaning: string)}
+	<Badge class="absolute inset-e-2 top-1 size-2.5 rounded-full p-0">
+		<span class="sr-only">{meaning}</span>
+	</Badge>
+{/snippet}
+
 <ProgressiveBlur
 	{...attachments}
 	data-slot="navbar"
@@ -177,9 +183,7 @@
 				<FireIcon weight="fill" />
 				{@render label(t("common.sections.interest"))}
 				{#if hasUnseenTaps}
-					<Badge
-						class="absolute inset-e-2 top-1 size-2.5 rounded-full p-0"
-					/>
+					{@render dot(t("shell.navBar.a11y.newTaps"))}
 				{/if}
 			</a>
 			<a
@@ -192,9 +196,7 @@
 				<ChatCircleIcon weight="fill" />
 				{@render label(t("shell.navBar.tabs.inbox"))}
 				{#if hasUnread}
-					<Badge
-						class="absolute inset-e-2 top-1 size-2.5 rounded-full p-0"
-					/>
+					{@render dot(t("shell.navBar.a11y.unreadMessages"))}
 				{/if}
 			</a>
 		</div>

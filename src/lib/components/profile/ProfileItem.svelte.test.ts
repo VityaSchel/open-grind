@@ -41,6 +41,7 @@ describe("ProfileItem", () => {
 	it.each([
 		{ title: { value: "Sam" }, label: "Sam’s profile" },
 		{ title: { value: null }, label: "Someone’s profile" },
+		{ title: { value: "" }, label: "Someone’s profile" },
 		{
 			title: { value: null, fallback: "Unnamed" },
 			label: "Unnamed’s profile",

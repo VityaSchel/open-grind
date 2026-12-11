@@ -1,6 +1,6 @@
 // @vitest-environment jsdom
 
-import { cleanup, render } from "@testing-library/svelte";
+import { cleanup, render, screen } from "@testing-library/svelte";
 import { tick } from "svelte";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
@@ -250,14 +250,45 @@ describe("Conversation unread badge", () => {
 		restoreCountFormatter();
 	});
 
-	it("prints the unread count with the count formatter", () => {
+	it("says what the count counts, in the count formatter’s digits", () => {
 		const bracketed = (value: number) => `[${value}]`;
 		setCountFormatter(({ count }) => bracketed(count));
 		const { container } = renderRow(textPreview("hello there"), 12);
 
 		expect(container.querySelector(UNREAD_BADGE)?.textContent?.trim()).toBe(
-			bracketed(12),
+			`${bracketed(12)} unread messages`,
 		);
+	});
+});
+
+describe("Conversation states for screen readers", () => {
+	beforeEach(() => {
+		conversations.drafts = new Drafts();
+	});
+
+	afterEach(cleanup);
+
+	function rowLink(states: Partial<ConversationType["data"]>) {
+		const base = conversation(textPreview("hi"), 1);
+		render(Conversation, {
+			props: {
+				conversation: { ...base, data: { ...base.data, ...states } },
+				onEnterSelection: () => {},
+			},
+		});
+		return screen.getByRole("link", { name: /hi/ });
+	}
+
+	it("names a muted and pinned conversation", () => {
+		const { textContent } = rowLink({ muted: true, pinned: true });
+
+		expect(textContent).toContain("Muted");
+		expect(textContent).toContain("Pinned");
+		expect(textContent).toContain("1 unread message");
+	});
+
+	it("names neither on a plain conversation", () => {
+		expect(rowLink({}).textContent).not.toMatch(/Muted|Pinned/);
 	});
 });
 

@@ -54,7 +54,7 @@ export async function openInboxFromHome(
 	await installTauriShim(page, { platform });
 	await page.goto("/");
 	await page
-		.getByRole("link", { name: "Inbox", exact: true })
+		.getByRole("link", { name: /^Inbox/ })
 		.click({ timeout: FIRST_ROUTE_COMPILE_MS });
 	await expect(page).toHaveURL(/\/chat$/);
 	await rows(page).nth(3).waitFor({ timeout: FIRST_ROUTE_COMPILE_MS });

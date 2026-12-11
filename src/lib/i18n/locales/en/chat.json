@@ -186,7 +186,9 @@
 				"unmute": "Unmute"
 			},
 			"a11y": {
-				"actions": "Conversation actions"
+				"actions": "Conversation actions",
+				"muted": "Muted",
+				"pinned": "Pinned"
 			}
 		},
 		"selectionBar": {

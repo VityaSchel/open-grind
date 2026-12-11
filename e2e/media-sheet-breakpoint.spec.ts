@@ -573,7 +573,7 @@ test.describe("the open conversation across the split breakpoint", () => {
 			incomingText({ peer: OTHER_CHAT_PEER, text: OTHER_CHAT_TEXT }),
 		);
 		await expect(unreadBadge(page, { peer: OTHER_CHAT_PEER })).toHaveText(
-			"1",
+			"1 unread message",
 		);
 		expect(await unreadBadge(page, { peer: OPEN_CHAT_PEER }).count()).toBe(
 			0,
@@ -596,7 +596,7 @@ test.describe("the open conversation across the split breakpoint", () => {
 			incomingToast(page, { text: OTHER_CHAT_TEXT }),
 		).toBeVisible();
 		await expect(unreadBadge(page, { peer: OTHER_CHAT_PEER })).toHaveText(
-			"1",
+			"1 unread message",
 		);
 		expect(
 			await incomingToast(page, { text: OPEN_CHAT_TEXT }).count(),
