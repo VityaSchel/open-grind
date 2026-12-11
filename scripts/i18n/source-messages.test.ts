@@ -510,6 +510,20 @@ describe("checkTranslation", () => {
 		).toMatchObject({ translated: 3, total: 6 });
 	});
 
+	it("counts a message allowed to stay in English unless half translated", () => {
+		const count = (json: unknown) =>
+			checkTranslation({
+				locale: "ru",
+				files: [sourceFile(json)],
+				source,
+				offered: [SOURCE_LOCALE, "ru"],
+				englishAllowed: new Set(["ns.plain", "ns.photos"]),
+			}).translated;
+		expect(count({})).toBe(2);
+		expect(count({ plain: "Архив" })).toBe(2);
+		expect(count({ photos_one: "{{count}} фото" })).toBe(1);
+	});
+
 	it.each([
 		[
 			"pt_BR",

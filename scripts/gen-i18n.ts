@@ -22,6 +22,7 @@ import {
 	renderDesktopTexts,
 	renderMatcherCases,
 } from "./i18n/desktop-strings";
+import { readEnglishAllowed } from "./i18n/english-allowed";
 import {
 	checkIosPushManifest,
 	IOS_PUSH_MANIFEST,
@@ -42,7 +43,12 @@ import {
 	renderPlistStrings,
 	withPlistStrings,
 } from "./i18n/ios-strings";
-import { LOCALES, readLocaleFiles, SHIPPED } from "./i18n/locale-files";
+import {
+	ENGLISH_ALLOWED,
+	LOCALES,
+	readLocaleFiles,
+	SHIPPED,
+} from "./i18n/locale-files";
 import {
 	GRADLE_PROPERTIES,
 	INFO_PLIST,
@@ -73,11 +79,21 @@ const catalogs = readLocaleFiles(LOCALES);
 const source = catalogs.get(SOURCE_LOCALE) ?? [];
 const offered = [...catalogs.keys()];
 const { messages, errors } = collectMessages(source);
+const englishAllowed = readEnglishAllowed({
+	text: await Bun.file(ENGLISH_ALLOWED).text(),
+	messages: new Set(messages.map(({ key }) => key)),
+});
 const reports = [...catalogs]
 	.filter(([locale]) => locale !== SOURCE_LOCALE)
 	.map(([locale, files]) => ({
 		locale,
-		...checkTranslation({ locale, files, source, offered }),
+		...checkTranslation({
+			locale,
+			files,
+			source,
+			offered,
+			englishAllowed: englishAllowed.keys,
+		}),
 	}));
 
 for (const { locale, warnings, translated, total } of reports) {
@@ -230,6 +246,7 @@ const problems = [
 		allowed: ALLOWED_PLURAL_PLACEHOLDERS,
 	}),
 	...reports.flatMap((report) => report.errors),
+	...englishAllowed.errors,
 	...shipped.errors,
 	...android.errors,
 	...desktop.errors,

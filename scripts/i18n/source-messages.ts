@@ -331,10 +331,12 @@ function completeness({
 	index,
 	texts,
 	plurals,
+	englishAllowed,
 }: {
 	index: SourceIndex;
 	texts: ReadonlyMap<string, string>;
 	plurals: PluralForms;
+	englishAllowed: ReadonlySet<string>;
 }): { translated: number; partial: Map<string, string[]> } {
 	let translated = 0;
 	const partial = new Map<string, string[]>();
@@ -347,6 +349,7 @@ function completeness({
 		);
 		if (missing.length === 0) translated += 1;
 		else if (missing.length < suffixes.length) partial.set(key, missing);
+		else if (englishAllowed.has(key)) translated += 1;
 	}
 	return { translated, partial };
 }
@@ -470,11 +473,13 @@ export function checkTranslation({
 	files,
 	source,
 	offered,
+	englishAllowed = new Set(),
 }: {
 	locale: string;
 	files: SourceFile[];
 	source: SourceFile[];
 	offered: readonly string[];
+	englishAllowed?: ReadonlySet<string>;
 }): TranslationReport {
 	const index = indexSource(source);
 	const total = index.messages.size;
@@ -509,7 +514,12 @@ export function checkTranslation({
 		}
 	}
 	const plurals = weblatePluralForms(locale);
-	const { translated, partial } = completeness({ index, texts, plurals });
+	const { translated, partial } = completeness({
+		index,
+		texts,
+		plurals,
+		englishAllowed,
+	});
 	const fallbacks = shownIn({ locale, offered });
 	for (const [base, missing] of partial) {
 		findings.warnings.push(
