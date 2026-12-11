@@ -30,6 +30,11 @@ function ringElapsed(): number {
 	);
 }
 
+const lines = (button: HTMLElement) =>
+	["join-button-label", "join-button-allowance"].map((slot) =>
+		button.querySelector(`[data-slot="${slot}"]`)?.textContent.trim(),
+	);
+
 afterEach(cleanup);
 
 describe("the Right Now join pill", () => {
@@ -59,7 +64,7 @@ describe("the Right Now join pill", () => {
 			name: "Join · 0 left. No free posts left in this area",
 		});
 
-		expect(button.textContent.trim()).toBe("Join · 0 left");
+		expect(lines(button)).toEqual(["Join", "0 left"]);
 		expect(button.matches(":disabled")).toBe(true);
 	});
 
@@ -136,7 +141,13 @@ describe("the Right Now join pill", () => {
 		const button = screen.getByRole("button", {
 			name: "Your Right Now post, off, 42m left",
 		});
-		expect(button.textContent.trim()).toBe("Off · 42m");
+		expect(
+			[
+				...button.querySelectorAll(
+					'[data-slot="join-button-time"] > span',
+				),
+			].map((line) => line.textContent.trim()),
+		).toEqual(["Off", "42m"]);
 		expect(
 			button
 				.querySelector("[data-slot=join-button-ring-progress]")

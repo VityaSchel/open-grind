@@ -60,10 +60,11 @@
 			? t("browse.rightNow.join.running.a11y.off", { time: timeLeft })
 			: t("browse.rightNow.join.running.a11y.active", { time: timeLeft }),
 	);
-	const runningText = $derived(
-		off
+	const [runningHeadline, runningDetail] = $derived(
+		(off
 			? t("browse.rightNow.join.running.off", { time: timeLeft })
-			: t("browse.rightNow.join.running.active", { time: timeLeft }),
+			: t("browse.rightNow.join.running.active", { time: timeLeft })
+		).split(" · "),
 	);
 </script>
 
@@ -121,11 +122,24 @@
 				<span
 					data-slot="join-button-time"
 					class={[
-						"truncate tabular-nums",
+						"flex min-w-0 flex-col items-center leading-tight tabular-nums",
 						{ "max-sm:hidden": compact },
 					]}
 				>
-					{runningText}
+					{#if runningDetail === undefined}
+						<span class="line-clamp-2 whitespace-normal">
+							{runningHeadline}
+						</span>
+					{:else}
+						<span class="max-w-full truncate">
+							{runningHeadline}
+						</span>
+						<span
+							class="max-w-full truncate text-xs/tight font-normal"
+						>
+							{runningDetail}
+						</span>
+					{/if}
 				</span>
 			</Button>
 		{:else}
@@ -143,13 +157,25 @@
 					: joinLabel}
 				onclick={onjoin}
 			>
-				<span class="truncate"
-					>{t("browse.rightNow.join.label")}<span
-						data-slot="join-button-allowance"
-						class={{ "max-sm:hidden": compact }}
-						>{allowance === null ? "" : ` · ${allowance}`}</span
-					></span
-				>
+				<span class="flex min-w-0 flex-col items-center leading-tight">
+					<span
+						data-slot="join-button-label"
+						class="max-w-full truncate"
+					>
+						{t("browse.rightNow.join.label")}
+					</span>
+					{#if allowance !== null}
+						<span
+							data-slot="join-button-allowance"
+							class={[
+								"max-w-full truncate text-xs/tight font-normal",
+								{ "max-sm:hidden": compact },
+							]}
+						>
+							{allowance}
+						</span>
+					{/if}
+				</span>
 			</Button>
 		{/if}
 	</div>

@@ -179,6 +179,6 @@ test.describe("an area with no free posts left", () => {
 			name: "Join · 0 left. No free posts left in this area",
 		});
 		await expect(join).toBeDisabled({ timeout: RIGHT_NOW_FEED_TIMEOUT });
-		await expect(join).toHaveText("Join · 0 left");
+		await expect(join).toHaveText("Join 0 left");
 	});
 });
