@@ -146,7 +146,7 @@
 			<Button
 				bind:ref
 				size="lg"
-				class="max-w-full shadow-sm"
+				class="max-w-full shadow-sm max-narrow-phone:px-2.5"
 				disabled={exhausted || ownPost.joining}
 				aria-label={exhausted
 					? t("browse.rightNow.join.a11y.exhausted", {

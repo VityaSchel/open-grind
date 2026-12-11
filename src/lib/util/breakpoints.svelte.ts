@@ -4,7 +4,7 @@ export const breakpoints = {
 	md: "48rem",
 	split: "560px",
 	"settings-dialog": "424px",
-	"navbar-compact": "380px",
+	"narrow-phone": "400px",
 	"selection-bar-compact": "350px",
 	"selection-bar-collapse": "300px",
 	cramped: "250px",

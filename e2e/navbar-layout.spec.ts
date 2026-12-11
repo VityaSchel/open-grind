@@ -147,17 +147,21 @@ test.describe("in the languages a release offers", () => {
 	test.use({ baseURL: DEV_SERVER_URL });
 
 	for (const language of shipped) {
-		test(`the bottom navbar cuts no ${language} label on a 360 px wide screen`, async ({
+		test(`the bottom navbar cuts no ${language} label on phones from 360 to 440 px wide`, async ({
 			page,
 		}) => {
 			const navbar = await openNavbar({
 				page,
 				query: `?locale=${language}`,
 			});
-			const layout = await measure(navbar);
 
-			expectEveryItemOnScreen(layout);
-			expect(cutLabels(layout)).toEqual([]);
+			for (let width = 360; width <= 440; width += 4) {
+				await page.setViewportSize({ width, height: 800 });
+				const layout = await measure(navbar);
+
+				expectEveryItemOnScreen(layout);
+				expect(cutLabels(layout), `${width} px`).toEqual([]);
+			}
 		});
 	}
 });
