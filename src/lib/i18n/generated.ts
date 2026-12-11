@@ -723,6 +723,7 @@ export interface Messages {
 	"media.albums.uploads.errors.videoLimit": { count: number };
 	"media.albums.uploads.errors.videosFull": { count: number };
 	"media.grid.a11y.maxSelected": { count: number };
+	"media.lightbox.a11y.label": undefined;
 	"media.lightbox.errors.loadFailed": undefined;
 	"media.lightbox.errors.playFailed": undefined;
 	"media.lightbox.next": undefined;

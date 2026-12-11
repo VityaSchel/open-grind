@@ -21,6 +21,10 @@
 			onerror={() => (failed = true)}
 		/>
 	{/if}
-	<LockIcon weight="fill" class="relative aspect-square h-auto w-1/6" />
+	<LockIcon
+		weight="fill"
+		class="relative aspect-square h-auto w-1/6"
+		aria-hidden="true"
+	/>
 	<span class="relative">{t("media.album.noPlaysLeft")}</span>
 </div>

@@ -31,7 +31,7 @@
 		class="flex media-disc w-auto items-center gap-1.5 px-4 text-sm font-medium"
 		onclick={onedit}
 	>
-		<PencilIcon weight="fill" class="size-5" />
+		<PencilIcon weight="fill" class="size-5" aria-hidden="true" />
 		{t("profile.rightNow.viewer.edit")}
 	</button>
 {:else}
@@ -45,7 +45,7 @@
 		{#if checking}
 			<Spinner aria-hidden="true" class="size-6" />
 		{:else}
-			<FlagIcon weight="bold" class="size-6" />
+			<FlagIcon weight="bold" class="size-6" aria-hidden="true" />
 		{/if}
 	</button>
 {/if}

@@ -173,9 +173,10 @@
 							size={22}
 							weight="fill"
 							class="-translate-x-1/20"
+							aria-hidden="true"
 						/>
 					{:else}
-						<PauseIcon size={22} weight="fill" />
+						<PauseIcon size={22} weight="fill" aria-hidden="true" />
 					{/if}
 				</Button>
 				<span class="shrink-0 text-[13px] tracking-tight tabular-nums">
@@ -200,9 +201,17 @@
 					onclick={() => (muted = !muted)}
 				>
 					{#if muted}
-						<SpeakerSimpleSlashIcon size={22} weight="fill" />
+						<SpeakerSimpleSlashIcon
+							size={22}
+							weight="fill"
+							aria-hidden="true"
+						/>
 					{:else}
-						<SpeakerSimpleHighIcon size={22} weight="fill" />
+						<SpeakerSimpleHighIcon
+							size={22}
+							weight="fill"
+							aria-hidden="true"
+						/>
 					{/if}
 				</Button>
 			</div>

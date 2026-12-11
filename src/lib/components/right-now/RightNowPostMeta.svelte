@@ -20,7 +20,7 @@
 >
 	{#if posted !== null}
 		<span class="flex items-center gap-1">
-			<ClockIcon weight="fill" class="size-4" />
+			<ClockIcon weight="fill" class="size-4" aria-hidden="true" />
 			<time datetime={new Date(posted).toISOString()}>
 				<RelativeTimeDynamic date={posted} />
 			</time>
@@ -33,7 +33,7 @@
 	{/if}
 	{#if hosting}
 		<span class="flex items-center">
-			<HouseIcon weight="fill" class="size-4" />
+			<HouseIcon weight="fill" class="size-4" aria-hidden="true" />
 			<span class="sr-only">{t("browse.rightNow.post.hosting")}</span>
 		</span>
 	{/if}

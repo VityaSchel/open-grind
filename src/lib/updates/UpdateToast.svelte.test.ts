@@ -46,6 +46,14 @@ describe("the update stage toast", () => {
 		expect(screen.getByText(READY_HINT)).toBeTruthy();
 	});
 
+	it("names the progress bar after the download", () => {
+		mountToast("downloading");
+
+		expect(
+			screen.getByRole("progressbar", { name: DOWNLOADING_TITLE }),
+		).toBeTruthy();
+	});
+
 	it("names the button that stops the download", () => {
 		mountToast("downloading");
 

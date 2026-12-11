@@ -79,6 +79,23 @@ describe("applyPhotoSwipeLabels", () => {
 			.querySelector(".pswp__error-msg[role=img]")
 			?.getAttribute("aria-label");
 
+	const dialog = () => document.querySelector(".pswp");
+
+	it("opens as a named modal dialog and renames it with the locale", async () => {
+		await openLabeled();
+
+		expect(dialog()?.getAttribute("aria-modal")).toBe("true");
+		expect(dialog()?.getAttribute("aria-label")).toBe("Media Viewer");
+
+		await setLocale({ locale: "en-XA" });
+		flushSync();
+
+		expect(dialog()?.getAttribute("aria-label")).toBe(
+			t("media.lightbox.a11y.label"),
+		);
+		expect(dialog()?.getAttribute("aria-label")).not.toBe("Media Viewer");
+	});
+
 	it("titles the buttons in the locale the lightbox opens in", async () => {
 		await setLocale({ locale: "en-XA" });
 		await openLabeled();

@@ -27,9 +27,11 @@ function labelButton({
 	element.setAttribute("aria-label", title);
 }
 
-function describeCarouselRoles(lightbox: PhotoSwipeLightbox): void {
+function describeLightbox(lightbox: PhotoSwipeLightbox): void {
 	const pswp = lightbox.pswp;
 	if (pswp === undefined) return;
+	pswp.element?.setAttribute("aria-modal", "true");
+	pswp.element?.setAttribute("aria-label", t("media.lightbox.a11y.label"));
 	pswp.scrollWrap?.setAttribute(
 		"aria-roledescription",
 		t("common.carousel.a11y.carouselRole"),
@@ -48,14 +50,14 @@ export function applyPhotoSwipeLabels(lightbox: PhotoSwipeLightbox): void {
 		return element;
 	});
 	lightbox.on("firstUpdate", () => {
-		describeCarouselRoles(lightbox);
+		describeLightbox(lightbox);
 	});
 	followLocaleWhileOpen({
 		lightbox,
 		apply: () => {
 			for (const [element, name] of titled)
 				labelButton({ element, title: t(buttonTitleKeys[name]) });
-			describeCarouselRoles(lightbox);
+			describeLightbox(lightbox);
 		},
 	});
 	lightbox.on("destroy", () => {

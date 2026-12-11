@@ -25,5 +25,9 @@
 	]}
 	{...props}
 >
-	{@render icon({ color: "var(--muted-foreground)", class: "size-5" })}
+	{@render icon({
+		color: "var(--muted-foreground)",
+		class: "size-5",
+		"aria-hidden": true,
+	})}
 </Button>

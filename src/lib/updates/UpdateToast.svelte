@@ -62,6 +62,7 @@
 >
 	<Progress
 		value={percent}
+		aria-label={title}
 		class={["mt-2", { "animate-pulse": indeterminate }]}
 	/>
 </ToastCard>

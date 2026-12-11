@@ -1,5 +1,8 @@
 {
 	"lightbox": {
+		"a11y": {
+			"label": "Media Viewer"
+		},
 		"zoom": "Zoom",
 		"previous": "Previous",
 		"next": "Next",
