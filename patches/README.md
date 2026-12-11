@@ -16,6 +16,8 @@ See [sveltejs/kit#15313](https://github.com/sveltejs/kit/issues/15313). Kit 3 so
 
 Drawers bounced back into view during the close animation. A `pointerout` that ended a drag while the pointer was still captured and a `swipeAmount` of `0` read as absent.
 
+After the on-screen keyboard closed on Android, a drawer kept the height it had while the keyboard was open. The keyboard shrinks the page there, so the drawer was measured after it had already shrunk, and that height was set inline for good. The patch clears the inline height once no keyboard covers the drawer.
+
 See [huntabyte/vaul-svelte#139](https://github.com/huntabyte/vaul-svelte/issues/139). [#140](https://github.com/huntabyte/vaul-svelte/pull/140) fixes only the `animation-fill-mode` part.
 
 ## `svelte-sonner`

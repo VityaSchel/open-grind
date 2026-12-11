@@ -1,23 +1,13 @@
-diff --git a/node_modules/vaul-svelte/.bun-tag-104b909328cdfe56 b/.bun-tag-104b909328cdfe56
-new file mode 100644
-index 0000000000000000000000000000000000000000..e69de29bb2d1d6434b8b29ae775ad8c2e48c5391
-diff --git a/node_modules/vaul-svelte/.bun-tag-1c40d6c2ed2f7f0e b/.bun-tag-1c40d6c2ed2f7f0e
-new file mode 100644
-index 0000000000000000000000000000000000000000..e69de29bb2d1d6434b8b29ae775ad8c2e48c5391
-diff --git a/node_modules/vaul-svelte/.bun-tag-69437ae7b37af656 b/.bun-tag-69437ae7b37af656
-new file mode 100644
-index 0000000000000000000000000000000000000000..e69de29bb2d1d6434b8b29ae775ad8c2e48c5391
-diff --git a/node_modules/vaul-svelte/.bun-tag-b90901c023fffc08 b/.bun-tag-b90901c023fffc08
-new file mode 100644
-index 0000000000000000000000000000000000000000..e69de29bb2d1d6434b8b29ae775ad8c2e48c5391
 diff --git a/dist/components/drawer/drawer.svelte b/dist/components/drawer/drawer.svelte
 index 740a6e5ee8fb48ac3a0dabb2eb7f8d1a09be75a2..ca8eb1684d92a166b3853f6119909a58e0b65bf5 100644
 --- a/dist/components/drawer/drawer.svelte
 +++ b/dist/components/drawer/drawer.svelte
-@@ -197,6 +197,16 @@
- 		animation: none !important;
- 	}
+@@ -195,6 +195,16 @@
  
+ 	:global([data-vaul-animate="false"]) {
+ 		animation: none !important;
++	}
++
 +	/* Keep the exit keyframes' end state applied after the animation finishes.
 +	   bits-ui unmounts asynchronously (animation.finished -> tick -> flush), so
 +	   without fill-mode the transform reverts to the open position and the
@@ -26,16 +16,14 @@ index 740a6e5ee8fb48ac3a0dabb2eb7f8d1a09be75a2..ca8eb1684d92a166b3853f6119909a58
 +	:global([data-vaul-drawer][data-state="closed"]),
 +	:global([data-vaul-overlay][data-state="closed"]) {
 +		animation-fill-mode: forwards;
-+	}
-+
+ 	}
+ 
  	:global([data-vaul-overlay][data-vaul-snap-points="true"]) {
- 		opacity: 0;
- 		transition: opacity 0.5s cubic-bezier(0.32, 0.72, 0, 1);
 diff --git a/dist/use-drawer-content.svelte.js b/dist/use-drawer-content.svelte.js
 index 854a49f0ee696573fc6a89d673c274a1da79f5f0..f32d1ee93463e3c6300511a21730f3fc608617f7 100644
 --- a/dist/use-drawer-content.svelte.js
 +++ b/dist/use-drawer-content.svelte.js
-@@ -120,6 +120,10 @@ export function useDrawerContent(opts) {
+@@ -120,6 +120,10 @@
      }
      function onpointerout(e) {
          opts.onpointerout.current?.(e);
@@ -47,10 +35,37 @@ index 854a49f0ee696573fc6a89d673c274a1da79f5f0..f32d1ee93463e3c6300511a21730f3fc
      }
      function oncontextmenu(e) {
 diff --git a/dist/use-drawer-root.svelte.js b/dist/use-drawer-root.svelte.js
-index dffcf102fa23b5ab751407901513910d06980e09..cffc9e06dd157d9b6fbcad636125f49bdf710780 100644
+index dffcf102fa23b5ab751407901513910d06980e09..242f9cfa1866781c0aaf4784bb9f946c056005e9 100644
 --- a/dist/use-drawer-root.svelte.js
 +++ b/dist/use-drawer-root.svelte.js
-@@ -315,10 +315,46 @@ export function useDrawerRoot(opts) {
+@@ -26,7 +26,6 @@
+     let previousDiffFromInitial = 0;
+     let drawerHeight = 0;
+     let drawerWidth = 0;
+-    let initialDrawerHeight = 0;
+     let isReleasing = false;
+     const snapPointsState = useSnapPoints({
+         snapPoints: opts.snapPoints,
+@@ -248,9 +247,6 @@
+             const drawerHeight = drawerNode.getBoundingClientRect().height || 0;
+             // Adjust drawer height only if it's tall enough
+             const isTallEnough = drawerHeight > totalHeight * 0.8;
+-            if (!initialDrawerHeight) {
+-                initialDrawerHeight = drawerHeight;
+-            }
+             const offsetFromTop = drawerNode.getBoundingClientRect().top;
+             // visualViewport height may change due to some subtle changes to the keyboard. Checking if the height changed by 60 or more will make sure that they keyboard really changed its open state.
+             if (Math.abs(previousDiffFromInitial - diffFromInitial) > 60) {
+@@ -281,7 +277,7 @@
+                 }
+             }
+             else if (!isMobileFirefox()) {
+-                drawerNode.style.height = `${initialDrawerHeight}px`;
++                drawerNode.style.height = "";
+             }
+             if (opts.snapPoints.current &&
+                 opts.snapPoints.current.length > 0 &&
+@@ -315,10 +311,46 @@
      function closeDrawer(fromWithin) {
          cancelDrag();
          opts.onClose?.current();
@@ -97,7 +112,7 @@ index dffcf102fa23b5ab751407901513910d06980e09..cffc9e06dd157d9b6fbcad636125f49b
          window.setTimeout(() => {
              if (opts.snapPoints.current && opts.snapPoints.current.length > 0) {
                  opts.activeSnapPoint.current = opts.snapPoints.current[0];
-@@ -380,7 +416,7 @@ export function useDrawerRoot(opts) {
+@@ -380,7 +412,7 @@
          const swipeAmount = getTranslate(drawerNode, opts.direction.current);
          if (!event ||
              (event.target && !shouldDrag(event.target, false)) ||
@@ -110,7 +125,7 @@ diff --git a/dist/use-snap-points.svelte.js b/dist/use-snap-points.svelte.js
 index 643d6e686c0b38a4ff82670e586795fe25278219..1dd5d0fc32e28b95fa0c277381456bfd6fc05fb7 100644
 --- a/dist/use-snap-points.svelte.js
 +++ b/dist/use-snap-points.svelte.js
-@@ -112,7 +112,11 @@ export function useSnapPoints({ snapPoints, drawerNode: drawerNode, overlayNode:
+@@ -112,7 +112,11 @@
          // where the drawer snaps to the previous point and then closes,
          // rather than continuing to close from the current point
          const releasing = isReleasing();
@@ -123,7 +138,7 @@ index 643d6e686c0b38a4ff82670e586795fe25278219..1dd5d0fc32e28b95fa0c277381456bfd
              return;
          const newIndex = snapPoints.current?.findIndex((snapPoint) => snapPoint === activeSnapPoint.current) ??
              -1;
-@@ -172,6 +176,11 @@ export function useSnapPoints({ snapPoints, drawerNode: drawerNode, overlayNode:
+@@ -172,6 +176,11 @@
              }
              if (isFirst && dragDirection < 0 && dismissible) {
                  closeDrawer();
