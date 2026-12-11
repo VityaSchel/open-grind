@@ -1,1 +1,56 @@
-{}
+{
+	"commandCenter": {
+		"placeholder": "Taper une commande…",
+		"empty": "Commande inconnue",
+		"a11y": {
+			"list": "Suggestions…"
+		},
+		"suggestions": {
+			"heading": "Suggestions",
+			"openProfileById": "Commencer par {{prefix}} pour ouvrir un profil avec son ID",
+			"filterGrid": "Commencer par {{prefix}} pour filtrer la grille",
+			"quickGoTo": "Commencer par {{prefix}} pour un accès rapide",
+			"setLocationByGeohash": "Commencer par {{prefix}} pour définir une position par geohash"
+		}
+	},
+	"trigger": {
+		"controlKey": "Ctrl"
+	},
+	"filterGrid": {
+		"heading": "Filtrer la grille…",
+		"hint": "Taper une requête, par ex. {{example}}",
+		"applyHint_one": "Appuyer sur Entrée pour appliquer {{count}} filtre",
+		"applyHint_many": "Appuyer sur Entrée pour appliquer {{count}} filtres",
+		"applyHint_other": "Appuyer sur Entrée pour appliquer {{count}} filtres",
+		"fixHint": "Corriger les filtres en surbrillance pour appliquer",
+		"yes": "Oui",
+		"no": "Non",
+		"errors": {
+			"unknownFilter": "Filtre inconnu",
+			"expectedBoolean": "Valeur attendue {{trueValue}} ou {{falseValue}}",
+			"notANumber": "N’est pas un nombre",
+			"outOfRange": "Doit être compris entre {{min}} et {{max}}",
+			"rangeSyntax": "Utilisez min-max, par ex. {{example}}",
+			"noValues": "Pas de valeur",
+			"unknownValue": "Valeur inconnue « {{value}} »",
+			"invalidGenderId": "ID de genre invalide « {{value}} »",
+			"applyFailed": "Impossible d’appliquer les filtres"
+		}
+	},
+	"openProfileById": {
+		"heading": "Ouvrir le profil par ID…",
+		"hint": "Saisir l’ID du profil à rechercher"
+	},
+	"quickGoTo": {
+		"heading": "Accès rapide à…"
+	},
+	"setLocationByGeohash": {
+		"heading": "Définir la position par geohash…",
+		"copyCurrent": "Copier la position actuellement sélectionnée : {{geohash}}",
+		"copied": "Position copiée dans le presse-papiers",
+		"hint": "Saisir le geohash de {{length}} caractères pour définir votre position",
+		"errors": {
+			"copyFailed": "Impossible de copier la position"
+		}
+	}
+}

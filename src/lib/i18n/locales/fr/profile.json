@@ -1,1 +1,359 @@
-{}
+{
+	"fields": {
+		"lastTested": "Dernier test",
+		"imInto": "J’aime",
+		"lookingFor": "Je recherche",
+		"meetAt": "Point de rencontre",
+		"acceptNsfwPics": "Photos NSFW ?",
+		"hivStatus": "Statut VIH",
+		"vaccinatedFor": "Vaccinations",
+		"pronouns": {
+			"errors": {
+				"loadFailed": "Impossible de charger les pronoms"
+			}
+		}
+	},
+	"sexualPosition": {
+		"top": "Actif",
+		"bottom": "Passif",
+		"versatile": "Polyvalent",
+		"versBottom": "Passif polyvalent",
+		"versTop": "Actif polyvalent",
+		"side": "Aucune pénétration"
+	},
+	"lookingFor": {
+		"chat": "Discussion",
+		"dates": "Rendez-vous",
+		"friends": "Amis",
+		"networking": "Réseau",
+		"relationship": "Relation amoureuse",
+		"hookups": "Coups d’un soir",
+		"afterLabel": {
+			"chat": "Discussion",
+			"dates": "Rendez-vous",
+			"friends": "Amis",
+			"networking": "Réseau",
+			"relationship": "Relation",
+			"hookups": "Coups d’un soir"
+		}
+	},
+	"acceptNsfwPics": {
+		"never": "Jamais",
+		"notAtFirst": "Pas au début",
+		"yesPlease": "Oui merci"
+	},
+	"relationshipStatus": {
+		"single": "Célibataire",
+		"dating": "Fréquente quelqu’un",
+		"exclusive": "Relation exclusive",
+		"committed": "En relation",
+		"partnered": "En couple",
+		"engaged": "Fiancé",
+		"married": "Marié",
+		"openRelationship": "Relation ouverte"
+	},
+	"bodyType": {
+		"toned": "Tonifié",
+		"average": "Moyen",
+		"large": "Costaud",
+		"muscular": "Musclé",
+		"slim": "Mince",
+		"stocky": "Trapu"
+	},
+	"tribe": {
+		"bear": "Ours",
+		"cleanCut": "Soigné",
+		"daddy": "Daddy",
+		"discreet": "Discret",
+		"geek": "Intello",
+		"leather": "Fétichiste du cuir",
+		"otter": "Loutre",
+		"poz": "Séropo",
+		"rugged": "Viril",
+		"trans": "Trans",
+		"twink": "Minet",
+		"sober": "Sobre",
+		"afterLabel": {
+			"bear": "Ours",
+			"cleanCut": "Soigné",
+			"daddy": "Daddy",
+			"discreet": "Discret",
+			"geek": "Intello",
+			"jock": "Sportif",
+			"leather": "Fétichiste du cuir",
+			"otter": "Loutre",
+			"poz": "Séropo",
+			"rugged": "Viril",
+			"trans": "Trans",
+			"twink": "Minet",
+			"sober": "Sobre"
+		},
+		"jock": "Sportif"
+	},
+	"meetAt": {
+		"myPlace": "Chez moi",
+		"yourPlace": "Chez toi",
+		"bar": "Bar",
+		"coffeeShop": "Café",
+		"restaurant": "Restaurant"
+	},
+	"ethnicity": {
+		"asian": "Asiatique",
+		"black": "Noir",
+		"latino": "Latino",
+		"middleEastern": "Moyen-Oriental",
+		"mixed": "Mixte",
+		"nativeAmerican": "Amérindien",
+		"white": "Blanc",
+		"other": "Autre",
+		"southAsian": "Asiatique du Sud"
+	},
+	"hivStatus": {
+		"negative": "Négatif",
+		"negativeOnPrep": "Négatif, sous PrEP",
+		"positive": "Positif",
+		"positiveUndetectable": "Positif, indétectable",
+		"preferToDiscuss": "Préfère en discuter"
+	},
+	"healthPractice": {
+		"condoms": "Préservatifs",
+		"doxyPep": "Je suis sous DoxyPEP",
+		"prep": "Je suis sous PrEP",
+		"hivUndetectable": "Je suis indétectable au VIH",
+		"preferToDiscuss": "Préfère en discuter",
+		"sober": "Sobre",
+		"drugFree": "Pas de drogues"
+	},
+	"vaccine": {
+		"covid19": "COVID-19",
+		"monkeypox": "Mpox",
+		"meningitis": "Méningite"
+	},
+	"tap": {
+		"a11y": {
+			"icon": {
+				"friendly": "Tap Cookie",
+				"hot": "Tap Flamme",
+				"looking": "Tap Démon"
+			},
+			"send": {
+				"friendly": "Envoyer un tap Cookie",
+				"hot": "Envoyer un tap Flamme",
+				"looking": "Envoyer un tap Démon"
+			},
+			"sent": {
+				"friendly": "Tap Cookie envoyé",
+				"hot": "Tap Flamme envoyé",
+				"looking": "Tap Démon envoyé"
+			},
+			"chooseTap": "Sélectionner un tap",
+			"otherTapsHint": "Maj + F10 ou le bouton suivant affiche les autres taps"
+		},
+		"errors": {
+			"sendFailed": "Impossible d’envoyer le tap"
+		}
+	},
+	"onlineStatus": {
+		"onlineNow": "En ligne maintenant",
+		"onlineNowVisiting": "En ligne maintenant. En visite",
+		"visiting": "En visite",
+		"lastOnline": "En ligne {{ago}}",
+		"offline": "Hors ligne"
+	},
+	"newBadge": {
+		"label": "Nouveau",
+		"title": "A rejoint récemment"
+	},
+	"favoriteStar": {
+		"a11y": {
+			"label": "Favori"
+		}
+	},
+	"miniCard": {
+		"a11y": {
+			"chattedRecently": "Vous avez discuté récemment",
+			"anonymous": "Profil"
+		},
+		"unreadCount_one": "{{count}} <srOnly>message non lu</srOnly>",
+		"unreadCount_many": "{{count}} <srOnly>messages non lus</srOnly>",
+		"unreadCount_other": "{{count}} <srOnly>messages non lus</srOnly>",
+		"cappedUnreadCount_one": "<cappedCount>{{count}}+</cappedCount> <srOnly>message non lu</srOnly>",
+		"cappedUnreadCount_many": "<cappedCount>{{count}}+</cappedCount> <srOnly>messages non lus</srOnly>",
+		"cappedUnreadCount_other": "<cappedCount>{{count}}+</cappedCount> <srOnly>messages non lus</srOnly>"
+	},
+	"item": {
+		"a11y": {
+			"profileLink": "Profil de {{name}}"
+		}
+	},
+	"imageCarousel": {
+		"a11y": {
+			"photo": "Photo de profil {{position}} sur {{total}}"
+		},
+		"reply": {
+			"sent": "Message envoyé"
+		}
+	},
+	"backButton": {
+		"a11y": {
+			"navigation": "Retour"
+		}
+	},
+	"bottomNav": {
+		"a11y": {
+			"navigation": "Discuter ou envoyer un tap"
+		}
+	},
+	"topNav": {
+		"a11y": {
+			"navigation": "Actions du profil"
+		},
+		"editProfile": "Modifier le profil",
+		"favorite": {
+			"a11y": {
+				"add": "Ajouter aux favoris",
+				"remove": "Retirer des favoris"
+			},
+			"errors": {
+				"addFailed": "Impossible d’ajouter aux favoris",
+				"removeFailed": "Impossible de retirer des favoris"
+			}
+		},
+		"actionsMenu": {
+			"a11y": {
+				"trigger": "Menu du profil"
+			},
+			"copyId": "Copier l’ID du profil",
+			"report": "Signaler l’utilisateur",
+			"hide": "Masquer l’utilisateur",
+			"block": "Bloquer l’utilisateur",
+			"errors": {
+				"copyIdFailed": "Impossible de copier l’ID du profil"
+			},
+			"idCopied": "ID du profil {{id}} copié dans le presse-papiers"
+		}
+	},
+	"page": {
+		"title": "Profil",
+		"errors": {
+			"refreshFailed": "Impossible d’actualiser le profil"
+		}
+	},
+	"visit": {
+		"errors": {
+			"recordFailed": "Impossible d’enregistrer votre vue de ce profil"
+		}
+	},
+	"viewability": {
+		"errors": {
+			"blockIgnored": "Impossible de bloquer cet utilisateur. Essayez plutôt de le masquer."
+		}
+	},
+	"blocked": {
+		"byUs": "Vous avez bloqué cet utilisateur",
+		"byThem": "Cet utilisateur vous a bloqué",
+		"unblock": "Débloquer",
+		"bugHint": "Si vous pensez que c’est un bug de l’application, <reportIssueLink>signalez un problème</reportIssueLink>."
+	},
+	"hidden": {
+		"title": "Vous avez masqué cet utilisateur",
+		"unhide": "Afficher"
+	},
+	"favoriteNote": {
+		"add": "Ajouter une note",
+		"title": "Note",
+		"a11y": {
+			"description": "Une note privée à propos de ce profil. Elle n’est visible que par vous."
+		},
+		"placeholder": "Quelque chose à propos de ce profil…",
+		"phoneNumber": {
+			"label": "Numéro de téléphone",
+			"placeholder": "Facultatif"
+		},
+		"saved": "Note enregistrée",
+		"deleted": "Note supprimée",
+		"errors": {
+			"saveFailed": "Impossible d’enregistrer la note"
+		}
+	},
+	"report": {
+		"reason": {
+			"spam": "Spam",
+			"harassmentBullying": "Harcèlement ou intimidation",
+			"hateDiscrimination": "Propos haineux / Discrimination",
+			"nudityPornography": "Nudité ou pornographie",
+			"underage": "Mineur",
+			"impersonation": "Usurpation d’identité",
+			"illegalActivity": "Activité illégale",
+			"sexualSolicitation": "Sollicitation sexuelle",
+			"seriousInPersonIncident": "Incident grave lors d’une rencontre"
+		},
+		"location": {
+			"profilePhoto": "Photo de profil",
+			"profileInformation": "Informations du profil",
+			"chatMessage": "Messages de discussion",
+			"album": "Album",
+			"rightNowPhoto": "Photo dans Right Now",
+			"rightNowText": "Texte dans Right Now"
+		},
+		"profile": {
+			"title": "Signaler l’utilisateur",
+			"a11y": {
+				"description": "Signaler cet utilisateur à Grindr."
+			}
+		},
+		"message": {
+			"title": "Signaler les messages",
+			"a11y": {
+				"description": "Signaler les messages de cet utilisateur à Grindr."
+			}
+		},
+		"submitted": "Signalement envoyé",
+		"reviewed": "Grindr va examiner votre signalement.",
+		"blockHint": "Vous pouvez bloquer cet utilisateur pour ne plus vous voir l’un l’autre.",
+		"done": "Terminé",
+		"a11y": {
+			"reason": "Motif"
+		},
+		"whereItHappened": "Où cela s’est-il passé ?",
+		"details": "Informations (facultatif)",
+		"inPersonIncident": {
+			"note": "L’équipe confiance et sécurité de Grindr traite les incidents graves survenus lors d’une rencontre via son centre d’aide. Le formulaire s’ouvre dans votre navigateur.",
+			"openHelpForm": "Ouvrir le formulaire d’aide"
+		},
+		"submit": "Envoyer le signalement",
+		"errors": {
+			"sendFailed": "Impossible d’envoyer le signalement"
+		},
+		"rightNowPost": {
+			"title": "Signaler la publication",
+			"a11y": {
+				"description": "Signaler cette publication Right Now à Grindr."
+			},
+			"reviewed": "Grindr va examiner cette publication.",
+			"alreadyReported": "Déjà signalé",
+			"awaitingModeration": "En attente de modération",
+			"awaitingModerationSince": "{{time}} · En attente de modération",
+			"errors": {
+				"checkFailed": "Impossible de vérifier la présence d’un signalement précédent"
+			}
+		}
+	},
+	"rightNow": {
+		"badge": {
+			"hosting": "Reçoit"
+		},
+		"indicator": {
+			"hosting": "Right Now · Reçoit"
+		},
+		"post": {
+			"errors": {
+				"openFailed": "Impossible d’ouvrir la publication dans Right Now"
+			}
+		},
+		"viewer": {
+			"edit": "Modifier la publication"
+		}
+	},
+	"creationEstimate": "Profil créé vers le {{date}}"
+}

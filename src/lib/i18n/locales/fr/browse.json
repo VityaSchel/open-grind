@@ -1,1 +1,294 @@
-{}
+{
+	"grid": {
+		"a11y": {
+			"loadingMore": "Chargement d’autres profils",
+			"loadingProfile": "Chargement du profil"
+		},
+		"empty": {
+			"noProfiles": {
+				"title": "Aucun profil trouvé",
+				"description": "Essayez de changer ou de réinitialiser vos filtres."
+			},
+			"noMatchingFavorites": {
+				"description": "Aucun favori ne correspond à ces filtres."
+			},
+			"noFavorites": {
+				"description": "Sélectionnez l’étoile sur le profil de quelqu’un pour le conserver ici.",
+				"title": "Aucun favori pour l’instant"
+			},
+			"resetFilters": "Réinitialiser les filtres"
+		},
+		"errors": {
+			"loadMoreFailed": "Impossible de charger d’autres profils",
+			"loadProfileFailed": "Impossible de charger le profil",
+			"refreshFailed": "Impossible d’actualiser les profils"
+		},
+		"searchFilters": {
+			"errors": {
+				"loadFailed": "Impossible de charger les filtres",
+				"updateFailed": "Impossible d’enregistrer les filtres"
+			}
+		}
+	},
+	"locationChange": {
+		"a11y": {
+			"change": "Modifier votre position",
+			"autoUpdating": "Votre position est mise à jour automatiquement"
+		}
+	},
+	"locationEmpty": {
+		"title": "Sélectionner une position",
+		"description": "Utilisez votre position actuelle ou choisissez une position sur la carte pour trouver des profils proches.",
+		"useCurrentLocation": "Utiliser ma position",
+		"pickManually": "Sélectionner sur la carte"
+	},
+	"gridFilters": {
+		"title": "Filtres"
+	},
+	"quickFilters": {
+		"a11y": {
+			"allFilters": "Tous les filtres",
+			"toolbar": "Filtres rapides"
+		}
+	},
+	"filters": {
+		"noMin": "Pas de min",
+		"noMax": "Pas de max",
+		"withinDistance": "Jusqu’à {{distance}}",
+		"apply": "Appliquer",
+		"reset": "Réinitialiser",
+		"less": "Afficher moins",
+		"more": "Afficher plus",
+		"age": {
+			"a11y": {
+				"minimum": "Âge minimal",
+				"maximum": "Âge maximal",
+				"toggle": "Filtrer par âge"
+			}
+		},
+		"height": {
+			"a11y": {
+				"minimum": "Taille minimale",
+				"maximum": "Taille maximale"
+			}
+		},
+		"weight": {
+			"a11y": {
+				"minimum": "Poids minimal",
+				"maximum": "Poids maximal"
+			}
+		},
+		"distance": {
+			"a11y": {
+				"maximum": "Distance maximale"
+			}
+		},
+		"ageAndOver_one": "{{count}} an et plus",
+		"ageAndOver_many": "{{count}} ans et plus",
+		"ageAndOver_other": "{{count}} ans et plus",
+		"tags": {
+			"selected_one": "{{count}} sélectionné",
+			"selected_many": "{{count}} sélectionnés",
+			"selected_other": "{{count}} sélectionnés",
+			"truncated": {
+				"matches_one": "{{count}} tag correspondant.",
+				"matches_many": "{{count}} tags correspondants.",
+				"matches_other": "{{count}} tags correspondants.",
+				"shown_one": "Affichage des {{count}} premiers. Continuez de taper pour affiner les résultats.",
+				"shown_many": "Affichage des {{count}} premiers. Continuez de taper pour affiner les résultats.",
+				"shown_other": "Affichage des {{count}} premiers. Continuez de taper pour affiner les résultats."
+			},
+			"noMatches": "Aucun tag ne correspond à « {{query}} »",
+			"errors": {
+				"loadFailed": "Impossible de charger les tags"
+			}
+		}
+	},
+	"rightNow": {
+		"filters": {
+			"errors": {
+				"loadFailed": "Impossible de charger les filtres Right Now",
+				"updateFailed": "Impossible de mettre à jour les filtres Right Now"
+			},
+			"sort": {
+				"newest": "Récent",
+				"distance": "Distance"
+			},
+			"a11y": {
+				"sort": "Trier par : {{sort}}"
+			},
+			"hosting": {
+				"label": "Reçoit",
+				"hosting": "Reçoit",
+				"notHosting": "Ne reçoit pas",
+				"a11y": {
+					"toggle": "Filtrer selon qui reçoit"
+				}
+			}
+		},
+		"feed": {
+			"newPosts": "Nouvelles publications",
+			"errors": {
+				"refreshFailed": "Impossible d’actualiser Right Now"
+			}
+		},
+		"empty": {
+			"noResults": {
+				"description": "Aucune publication ne correspond à ces filtres."
+			},
+			"noPosts": {
+				"title": "Aucune publication pour l’instant",
+				"description": "Personne à proximité dans Right Now.",
+				"noOneElse": "Personne d’autre à proximité dans Right Now.",
+				"joinFirst": "Personne à proximité dans Right Now. Rejoignez en premier."
+			}
+		},
+		"post": {
+			"joined": "{{name}} a rejoint",
+			"joinedAnonymous": "A rejoint",
+			"discreet": "Publication discrète",
+			"age_one": "{{count}} an",
+			"age_many": "{{count}} ans",
+			"age_other": "{{count}} ans",
+			"underReview": "En cours d’examen",
+			"edit": "Modifier",
+			"message": "Envoyer un message",
+			"hosting": "Reçoit",
+			"a11y": {
+				"viewProfile": "Voir le profil de {{name}}",
+				"viewProfileAnonymous": "Voir le profil",
+				"message": "Envoyer un message à {{name}}",
+				"edit": "Modifier votre publication",
+				"report": "Signaler la publication"
+			}
+		},
+		"photo": {
+			"alt": "Photo de la publication",
+			"mayContainNudity": "Peut comporter de la nudité",
+			"a11y": {
+				"open": "Ouvrir la photo"
+			}
+		},
+		"timeLeft": {
+			"seconds": "{{seconds}} s",
+			"minutes": "{{minutes}} min",
+			"hours": "{{hours}} h",
+			"hoursMinutes": "{{hours}} h {{minutes}} min"
+		},
+		"join": {
+			"label": "Rejoindre",
+			"allowance_one": "{{count}} restant",
+			"allowance_many": "{{count}} restants",
+			"allowance_other": "{{count}} restants",
+			"allowanceNone": "0 restant",
+			"a11y": {
+				"withAllowance": "Rejoindre · {{allowance}}",
+				"exhausted": "Rejoindre · {{allowance}}. Pas de publication gratuite restante pour cette zone"
+			},
+			"running": {
+				"active": "Encore {{time}}",
+				"off": "Désactivé · {{time}}",
+				"a11y": {
+					"active": "Votre publication Right Now, encore {{time}}",
+					"off": "Votre publication Right Now, désactivée, encore {{time}}"
+				}
+			},
+			"confirm": {
+				"title": "Rejoindre Right Now ?",
+				"description": "Votre profil s’affichera comme « A rejoint » jusqu’à l’ajout d’une publication.",
+				"join": "Rejoindre maintenant"
+			}
+		},
+		"sheet": {
+			"status": {
+				"active": "Activé · encore {{time}}",
+				"off": "Désactivé · encore {{time}}"
+			},
+			"a11y": {
+				"visible": "Afficher ma publication"
+			},
+			"text": {
+				"label": "Texte",
+				"placeholder": "Que recherchez-vous ?"
+			},
+			"hosting": "Je reçois",
+			"rejected": {
+				"textAndPhoto": "Votre texte et votre photo ont été refusés",
+				"photo": "Votre photo a été refusée",
+				"text": "Votre texte a été refusé",
+				"noReason": "Aucun motif n’a été donné."
+			},
+			"rejectReason": {
+				"bullying": "Harcèlement",
+				"selfHarm": "Automutilation",
+				"drugPatterns": "Drogues",
+				"hateSpeech": "Discours haineux",
+				"sexSolicitation": "Sollicitation sexuelle",
+				"spamDisruption": "Spam/perturbations",
+				"underage": "Contenu mettant en scène des mineurs",
+				"other": "Autre"
+			},
+			"location": {
+				"showOnMap": "Afficher ma position sur la carte",
+				"accuracy": "Précision de la localisation",
+				"radius": "Dans un rayon d’environ {{distance}}"
+			},
+			"photo": {
+				"label": "Photo",
+				"altRejected": "Photo de la publication, refusée",
+				"remove": "Supprimer la photo",
+				"keep": "Conserver la photo",
+				"uploading": "Importation de la photo",
+				"add": "Ajouter une photo",
+				"upload": "Importer une photo",
+				"addToPost": "Ajouter à la publication",
+				"errors": {
+					"uploadFailed": "Impossible d’importer la photo",
+					"pickerFailed": "Impossible d’ouvrir le sélecteur de photos",
+					"tooSmall": "Cette photo est trop petite"
+				}
+			}
+		},
+		"ownPost": {
+			"errors": {
+				"joinFailed": "Impossible de rejoindre Right Now",
+				"saveFailed": "Impossible d’enregistrer votre publication",
+				"turnOffFailed": "Impossible de désactiver Right Now",
+				"turnOnFailed": "Impossible d’activer Right Now",
+				"restartFailed": "Impossible de lancer une nouvelle session de Right Now"
+			},
+			"noFreePosts": "Aucune publication gratuite restante pour cette zone",
+			"alreadyRunning": "Vous avez déjà une publication en cours",
+			"rejected": "Votre publication a été refusée",
+			"why": "Pourquoi ?",
+			"ended": "Votre session Right Now est terminée",
+			"goAgain": "Recommencer"
+		}
+	},
+	"locationChooser": {
+		"map": {
+			"zoomIn": "Zoom avant",
+			"zoomOut": "Zoom arrière",
+			"selectedLocation": "Position sélectionnée",
+			"attribution": "Contributeurs OpenStreetMap"
+		},
+		"autoUpdate": "Mettre à jour automatiquement en utilisant le GPS",
+		"searchPlaceholder": "Rechercher un lieu…",
+		"a11y": {
+			"title": "Sélectionner une position",
+			"description": "Faites glisser la carte pour placer le point à l’endroit d’où vous souhaitez explorer.",
+			"locateMe": "Aller à la position actuelle",
+			"results": "Lieux"
+		}
+	},
+	"location": {
+		"permissionDenied": "Permission de localisation refusée. Modifiez ceci dans les paramètres système pour utiliser le GPS.",
+		"preciseLocationOff": "La position exacte est désactivée. Activez-la dans les paramètres système pour utiliser le GPS.",
+		"locationServicesOff": "Services de localisation désactivés ou restreints. Activez-les dans les paramètres système pour utiliser le GPS.",
+		"openSettings": "Paramètres",
+		"errors": {
+			"locateFailed": "Impossible de récupérer votre position actuelle",
+			"autoUpdateFailed": "Impossible de mettre à jour votre position automatiquement"
+		}
+	}
+}

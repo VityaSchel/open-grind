@@ -1,1 +1,387 @@
-{}
+{
+	"subpage": {
+		"titles": {
+			"account": "Paramètres du compte",
+			"privacy": "Confidentialité",
+			"blocked": "Utilisateurs bloqués",
+			"hidden": "Utilisateurs masqués",
+			"albums": "Mes albums",
+			"newAlbum": "Nouvel album",
+			"editAlbum": "Modifier l’album",
+			"app": "Paramètres de l’application",
+			"language": "Langue",
+			"notifications": "Notifications",
+			"credits": "Crédits et licences",
+			"profile": "Modifier le profil"
+		}
+	},
+	"setting": {
+		"errors": {
+			"saveFailed": "Impossible d’enregistrer le paramètre"
+		}
+	},
+	"preferences": {
+		"reset": "Réinitialiser",
+		"errors": {
+			"loadFailed": "Impossible de charger les paramètres de l’application. Revenir aux paramètres par défaut ?"
+		}
+	},
+	"me": {
+		"profile": {
+			"viewProfile": "Voir votre profil",
+			"errors": {
+				"loadNameFailed": "Impossible de charger le nom"
+			}
+		},
+		"signOut": {
+			"title": "Se déconnecter ?",
+			"description": "Voulez-vous vraiment vous déconnecter ? Vous pouvez vous connecter de nouveau à tout moment."
+		},
+		"socials": {
+			"website": "Site Web d’Open Grind",
+			"sourceCode": "Code source d’Open Grind",
+			"announcements": "Annonces d’Open Grind",
+			"discussion": "Discussion d’Open Grind",
+			"telegram": {
+				"title": "Le canal Telegram est semi-officiel",
+				"description": "Vous êtes sur le point d’accéder à un canal Telegram qui sert de miroir pratique au salon des annonces officielles hébergé sur Matrix.",
+				"openTelegram": "Ouvrir le canal Telegram",
+				"joinMatrix": "Rejoindre le salon Matrix officiel"
+			}
+		}
+	},
+	"account": {
+		"email": "Adresse e-mail",
+		"password": "Mot de passe",
+		"deleteAccount": "Supprimer le compte",
+		"unimplemented": "Les paramètres du compte ne sont pas encore disponibles. Suivez l’évolution sur {{issueLink}}."
+	},
+	"privacy": {
+		"showDistance": {
+			"title": "Afficher ma distance",
+			"description": "Révèle votre position approximative aux autres utilisateurs en tant que distance, par ex. {{distance}}."
+		}
+	},
+	"blocked": {
+		"empty": {
+			"title": "Aucun utilisateur bloqué",
+			"description": "Les personnes que vous bloquez apparaîtront ici."
+		},
+		"a11y": {
+			"toggle": "Bloqué"
+		}
+	},
+	"hidden": {
+		"empty": {
+			"title": "Aucun utilisateur masqué",
+			"description": "Les personnes que vous masquez apparaîtront ici."
+		},
+		"a11y": {
+			"toggle": "Masqué"
+		}
+	},
+	"app": {
+		"showMatureContent": {
+			"title": "Afficher le contenu explicite",
+			"description": "J’ai 18 ans ou plus et je souhaite voir de la nudité."
+		},
+		"sections": {
+			"display": "Affichage",
+			"privacy": "Confidentialité",
+			"security": "Sécurité",
+			"updates": "Mises à jour"
+		},
+		"sectionDescriptions": {
+			"display": {
+				"withHaptics": "Unités, niveau de flou, retour haptique",
+				"withoutHaptics": "Unités, niveau de flou"
+			},
+			"notifications": {
+				"android": "Notifications push, catégories",
+				"desktop": "Catégories de notification"
+			},
+			"privacy": "Lecture des messages, vues de profil, GIPHY",
+			"security": {
+				"iconAndName": "Icône de l’application et nom, code PIN",
+				"iconOnly": "Icône de l’application, code PIN"
+			}
+		},
+		"language": {
+			"helpTranslate": "Contribuer à traduire Open Grind"
+		},
+		"units": {
+			"title": "Unités",
+			"description": "Sélectionnez comment la distance, la taille et le poids sont affichés.",
+			"metric": "Métrique",
+			"imperial": "Impérial"
+		},
+		"backdropBlur": {
+			"title": "Flou d’arrière-plan",
+			"quality": {
+				"off": "Désactivé",
+				"min": "Faible",
+				"medium": "Moyen",
+				"max": "Total"
+			},
+			"description": {
+				"off": "Pas de flou. Les barres et les menus utilisent plutôt un remplissage uni.",
+				"min": "Un seul flou léger derrière les barres et les menus.",
+				"medium": "Un flou dégradé plus doux. Idéal sur les appareils plus anciens.",
+				"max": "Le flou dégradé complet."
+			},
+			"unsupported": "Ce système ne permet pas de flouter l’arrière-plan ; la fonction de flou est donc toujours désactivée.",
+			"trialPending": "Sélection automatique lors du défilement.",
+			"automatic": "Sélectionné automatiquement pour cet appareil."
+		},
+		"hapticFeedback": {
+			"title": "Retour haptique",
+			"description": "Utiliser le moteur haptique pour les interactions."
+		},
+		"appsMenuEntry": {
+			"title": "Afficher dans le menu d’applications",
+			"description": "Ajouter Open Grind au menu de vos applications pour qu’il apparaisse dans votre lanceur d’applications et qu’il dispose de sa propre icône."
+		},
+		"stayOnline": {
+			"title": "Rester en ligne lorsque l’application est ouverte",
+			"description": "Actualiser automatiquement votre statut en ligne en arrière-plan, tant que l’application est ouverte."
+		},
+		"revealMessageRead": {
+			"title": "Révéler le statut de lecture des messages",
+			"description": "Faire savoir aux autres que vous avez lu leurs messages. Cela n’a aucune incidence sur vos confirmations de lecture."
+		},
+		"revealProfileViews": {
+			"title": "Révéler les vues de profil",
+			"description": "Faire savoir aux autres que vous avez consulté leur profil. L’historique de consultation de votre profil n’est pas modifié."
+		},
+		"giphy": {
+			"title": "Activer GIPHY",
+			"description": "Recherchez, envoyez et visualisez des GIFs provenant de GIPHY. GIPHY a accès à votre adresse IP, à vos recherches et à la langue dans laquelle elles sont effectuées, aux GIFs qui s’affichent et au fait que vous utilisez une application Grindr."
+		},
+		"discreetAppIcon": {
+			"title": "Icône d’application discrète",
+			"description": "Modifiez l’apparence d’Open Grind sur votre écran d’accueil et dans votre liste d’applications.",
+			"unimplemented": "L’icône d’application discrète n’est pas encore disponible. Suivez l’évolution sur {{issueLink}}.",
+			"stillShown": {
+				"android": "Le nom de l’application apparaît toujours dans les notifications et les paramètres système.",
+				"macos": "Le nom de l’application apparaît toujours dans la barre de menus, les notifications et les réglages système. Si le Dock conserve l’ancienne icône ou l’ancien nom, cliquez dessus tout en maintenant la touche Commande enfoncée.",
+				"windows": "Le nom de l’application apparaît toujours dans le Gestionnaire des tâches.",
+				"linux": "Le nom de l’application apparaît toujours dans les gestionnaires de tâches.",
+				"ios": "Le nom de l’application s’affiche toujours sous l’icône, dans les notifications et dans la Bibliothèque d’apps."
+			},
+			"renameNeedsAdmin": "Pour renommer l’application, il faut disposer d’un compte administrateur.",
+			"restart": {
+				"android": "Open Grind redémarre sous le nom de {{appName}}. Son raccourci sur l’écran d’accueil sera supprimé ; il faudra donc l’ajouter à nouveau depuis le tiroir d’applications.",
+				"macos": "Open Grind redémarre et change de nom pour devenir {{appName}}."
+			},
+			"confirm": {
+				"title": "Modifier l’icône de l’application ?",
+				"change": "Modifier"
+			},
+			"errors": {
+				"changeFailed": "Impossible de modifier l’icône de l’application",
+				"nameTaken": "Une application nommée {{appName}} existe déjà dans ce dossier",
+				"renameNeedsAdmin": "L’icône a été modifiée, mais pour renommer l’application, il faut disposer d’un compte administrateur"
+			},
+			"hideName": {
+				"title": "Pour masquer le nom :",
+				"dock": "Déplacez l’application dans le Dock, qui n’affiche pas les noms.",
+				"largeIcons": "Sur iOS 18 ou plus récent, activez les grandes icônes, qui n’affichent pas les noms : appuyez longuement sur l’écran d’accueil, puis sur « Modifier » et « Personnaliser ».",
+				"hideApp": "Sur iOS 18 ou plus récent, masquez l’application : appuyez longuement sur son icône, puis sur « Exiger Face ID » et enfin sur « Masquer et exiger Face ID »."
+			}
+		},
+		"pin": {
+			"title": "Code PIN",
+			"unimplemented": "Le verrouillage par code PIN n’est pas encore disponible. Suivez l’évolution sur {{issueLink}}."
+		},
+		"privacyPolicy": "Politique de confidentialité"
+	},
+	"notifications": {
+		"unsupported": "Les notifications ne sont pas encore prises en charge sur cette plateforme.",
+		"enable": "Activer les notifications",
+		"mode": {
+			"slow": {
+				"title": "Mode lent",
+				"description": "Vérifier régulièrement en arrière-plan la présence de nouvelles notifications à l’aide du planificateur natif d’Android."
+			},
+			"recommended": "Recommandé",
+			"a11y": {
+				"group": "Mode de livraison"
+			},
+			"addon": {
+				"title": "Extension du service FCM",
+				"description": "Recevez les notifications de Grindr instantanément via Firebase. Nécessite les services Google Play ou microG."
+			},
+			"relay": {
+				"title": "{{host}} + UnifiedPush",
+				"description": "Service gratuit, sécurisé et confidentiel proposé par Open Grind. Nécessite une application UnifiedPush, telle que ntfy.",
+				"apple": {
+					"description": "Service gratuit, sécurisé et respectueux de la vie privée par Open Grind."
+				}
+			}
+		},
+		"categories": {
+			"messages": "Nouveaux messages",
+			"taps": "Taps reçus",
+			"unavailableInSlowMode": "Non disponible en mode lent",
+			"errors": {
+				"saveFailed": "Impossible d’enregistrer les paramètres de notification"
+			}
+		},
+		"addon": {
+			"title": "Installer l’extension de notifications push",
+			"description": "Pour activer le mode rapide, installez le service Open Grind FCM. Celui-ci intègre la bibliothèque Firebase propriétaire de Google et nécessite les services Google Play ou microG ; il n’est donc pas installé par défaut."
+		},
+		"consent": {
+			"title": "Activer les notifications ?",
+			"body": "Le serveur d’Open Grind traite en toute sécurité vos notifications Grindr, qui peuvent révéler votre orientation sexuelle. Vous pouvez désactiver les notifications à tout moment pour retirer votre consentement.",
+			"privacyPolicy": "Politique de confidentialité",
+			"agree": "Accepter et continuer",
+			"apple": {
+				"body": "Le serveur d’Open Grind traite en toute sécurité vos notifications Grindr, qui peuvent révéler votre orientation sexuelle, et les transmet via Apple aux États-Unis, où la réglementation européenne en matière de protection des données peut ne pas s’appliquer. Vous pouvez désactiver les notifications à tout moment pour retirer votre consentement."
+			}
+		},
+		"helper": {
+			"title": "Mode rapide",
+			"notInstalled": "Nécessite l’application Open Grind Notifications",
+			"unavailable": "Non disponible dans cette version",
+			"off": "Obtenir des notifications instantanées via Open Grind Notifications",
+			"pairing": "En attente d’Open Grind Notifications",
+			"paired": "Envoyé par Open Grind Notifications",
+			"missing": "Open Grind Notifications n’est pas installé",
+			"actions": {
+				"turnOn": "Activer",
+				"turnOff": "Désactiver",
+				"pairAgain": "Associer à nouveau",
+				"turnOnAgain": "Activer à nouveau"
+			}
+		}
+	},
+	"credits": {
+		"specialThanks": "Remerciements spéciaux",
+		"sections": {
+			"webPackages": "Paquets Web",
+			"rustCrates": "Paquets Rust",
+			"platformLibraries": "Bibliothèques {{platform}}"
+		},
+		"license": "Licence {{license}}",
+		"licenseWithVersions": "Licence {{license}} · {{versions}}",
+		"suggestEdit": "Suggérer une modification",
+		"errors": {
+			"loadFailed": "Impossible de charger les crédits. Réessayez."
+		},
+		"highlights": {
+			"svelte": "Merci à {{projectLink}} pour son superbe framework de création d’interfaces utilisateur !",
+			"svelteKit": "Merci à {{projectLink}} pour ce superbe framework front-end !",
+			"tauri": "Merci à {{projectLink}} pour ce framework multiplateforme !",
+			"photoSwipe": "Merci à {{projectLink}} pour son superbe composant lightbox !",
+			"sveaflet": "Merci à {{projectLink}} pour ce superbe composant de carte !",
+			"svelteSonner": "Merci à {{projectLink}} pour ce superbe composant de toasts !",
+			"tailwindCss": "Merci à {{projectLink}} pour ce framework qui permet de personnaliser rapidement l’apparence des interfaces !",
+			"zod": "Merci à {{projectLink}} pour cette formidable bibliothèque de validation de schémas !",
+			"shadcnSvelte": "Merci à {{projectLink}} d’avoir recréé l’excellent shadcn/ui !",
+			"bitsUi": "Merci à {{projectLink}} pour cette superbe bibliothèque de composants d’interface Svelte !",
+			"emblaCarouselSvelte": "Merci à {{projectLink}} pour cette superbe bibliothèque de carrousels d’images !",
+			"phosphorSvelte": "Merci à {{projectLink}} de nous avoir fourni cette superbe collection d’icônes Phosphor Icons !",
+			"vaulSvelte": "Merci à {{projectLink}} pour son superbe composant Drawer !"
+		}
+	},
+	"profile": {
+		"sections": {
+			"photos": "Photos",
+			"basics": "Informations de base",
+			"about": "À propos"
+		},
+		"photos": {
+			"add": "Ajouter des photos",
+			"upload": "Importer des photos",
+			"submit": "Ajouter au profil",
+			"dropToAdd": "Déposer pour ajouter des photos",
+			"a11y": {
+				"slot": "Photo de profil à la position {{slot}}",
+				"slotAwaitingReview": "Photo de profil à la position {{slot}}, en attente de modération",
+				"removeSlot": "Supprimer la photo de profil à la position {{slot}}",
+				"keepSlot": "Conserver la photo de profil à la position {{slot}}",
+				"uploading": "Importation de la photo de profil"
+			},
+			"errors": {
+				"dailyLimit": "Vous avez atteint la limite journalière pour les nouvelles photos de profil",
+				"openPickerFailed": "Impossible d’ouvrir le sélecteur de photos",
+				"uploadFailed": "Impossible d’importer la photo",
+				"leftOut": {
+					"description_one": "Un profil peut contenir jusqu’à {{count}} photo.",
+					"description_many": "Un profil peut contenir jusqu’à {{count}} photos.",
+					"description_other": "Un profil peut contenir jusqu’à {{count}} photos.",
+					"title_one": "{{count}} photo non ajoutée",
+					"title_many": "{{count}} photos non ajoutées",
+					"title_other": "{{count}} photos non ajoutées"
+				}
+			}
+		},
+		"fields": {
+			"displayName": "Nom affiché",
+			"age": "Âge",
+			"showAge": "Afficher mon âge",
+			"position": "Position",
+			"showPosition": "Afficher ma position",
+			"height": "Taille",
+			"weight": "Poids",
+			"bodyType": "Morphologie",
+			"tags": "Tags",
+			"aboutMe": "À propos de moi",
+			"gender": "Genre",
+			"pronouns": "Pronoms",
+			"myTribes": "Mes tribus",
+			"showTribes": "Afficher mes tribus",
+			"ethnicity": "Ethnicité",
+			"relationshipStatus": "Situation amoureuse",
+			"lookingFor": "Je recherche",
+			"meetAt": "Point de rencontre",
+			"acceptNsfwPics": "Accepter les photos NSFW",
+			"tribesImInto": "Les tribus qui m’intéressent",
+			"hivStatus": "Statut VIH",
+			"lastTested": "Dernier test",
+			"sexualHealthPractices": "Pratiques de santé sexuelle",
+			"vaccines": "Vaccinations"
+		},
+		"placeholders": {
+			"displayName": "Tout le monde verra ceci dans la Grille…",
+			"aboutMe": "Dites aux gens qui vous êtes et ce que vous recherchez (et non ce que vous ne recherchez pas)",
+			"searchGenders": "Rechercher un genre…",
+			"searchPronouns": "Rechercher un pronom…"
+		},
+		"notSet": "Non défini",
+		"socialPlaceholder": "Nom d’utilisateur",
+		"combo": {
+			"noMatches": "Aucune correspondance",
+			"a11y": {
+				"remove": "Retirer {{label}}",
+				"removed": "{{label}} retiré",
+				"toggleList": "Afficher/Masquer la liste"
+			},
+			"selectedAtMax_one": "{{count}}/{{max}} sélectionné · supprimez-en un pour en ajouter un autre",
+			"selectedAtMax_many": "{{count}}/{{max}} sélectionnés · supprimez-en un pour en ajouter un autre",
+			"selectedAtMax_other": "{{count}}/{{max}} sélectionnés · supprimez-en un pour en ajouter un autre",
+			"selected_one": "{{count}}/{{max}} sélectionné",
+			"selected_many": "{{count}}/{{max}} sélectionnés",
+			"selected_other": "{{count}}/{{max}} sélectionnés"
+		},
+		"saved": "Profil mis à jour",
+		"errors": {
+			"loadFailed": "Impossible de charger votre profil. Réessayez.",
+			"saveFailed": "Impossible d’enregistrer les modifications de votre profil",
+			"bannedTerms": "Impossible d’enregistrer — ces mots ne sont pas autorisés",
+			"bannedTermsField": "{{field}} : {{terms}}",
+			"bannedTermsEntries": "{{entries}} ; {{entry}}"
+		},
+		"age": {
+			"a11y": {
+				"value_one": "{{count}} an",
+				"value_many": "{{count}} ans",
+				"value_other": "{{count}} ans"
+			},
+			"unit_one": "an",
+			"unit_many": "ans",
+			"unit_other": "ans"
+		}
+	}
+}

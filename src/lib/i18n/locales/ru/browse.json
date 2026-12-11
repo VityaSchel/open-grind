@@ -186,21 +186,21 @@
 			}
 		},
 		"timeLeft": {
-			"seconds": "{{seconds}} сек.",
-			"minutes": "{{minutes}} мин.",
-			"hours": "{{hours}} ч.",
-			"hoursMinutes": "{{hours}} ч. {{minutes}} мин."
+			"seconds": "{{seconds}} сек",
+			"minutes": "{{minutes}} мин",
+			"hours": "{{hours}} ч",
+			"hoursMinutes": "{{hours}} ч {{minutes}} мин"
 		},
 		"join": {
 			"label": "Присоединиться",
-			"allowanceNone": "осталось 0",
+			"allowanceNone": "Осталось 0",
 			"a11y": {
 				"withAllowance": "Присоединиться · {{allowance}}",
 				"exhausted": "Присоединиться · {{allowance}}. В этом регионе не осталось бесплатных постов"
 			},
 			"running": {
-				"active": "осталось {{time}}",
-				"off": "Выключено · {{time}}",
+				"active": "{{time}}",
+				"off": "Выкл. · {{time}}",
 				"a11y": {
 					"active": "Ваш пост Right Now, осталось {{time}}",
 					"off": "Ваш пост Right Now, выключен, осталось {{time}}"

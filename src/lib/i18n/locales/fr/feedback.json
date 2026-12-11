@@ -1,1 +1,174 @@
-{}
+{
+	"errorCopy": {
+		"copied": "Copié dans le presse-papiers",
+		"errors": {
+			"copyFailed": "Impossible de copier dans le presse-papiers"
+		}
+	},
+	"copyErrorConfirm": {
+		"title": "Copier les détails d’erreur ?",
+		"warning": "Attention à ce que vous partagez sur internet !",
+		"description": "Les détails d’erreur peuvent contenir des informations personnelles. Copiez-les sans les masquer uniquement si un développeur vous le demande.",
+		"redact": "Masquer les données personnelles (recommandé)",
+		"copy": "Copier"
+	},
+	"apiError": {
+		"connect": "Impossible de se connecter à Grindr",
+		"http": "Impossible d’obtenir une réponse de Grindr",
+		"requestBlocked": "Grindr bloque vos requêtes",
+		"networkBlocked": "Quelque chose bloque vos requêtes vers Grindr",
+		"sessionStale": "Impossible d’actualiser votre session"
+	},
+	"apiErrorDisplay": {
+		"retryableFailure": "Une erreur s’est produite chez Grindr"
+	},
+	"appError": {
+		"connectionFailed": "Impossible de se connecter à Grindr. Vérifiez votre connexion internet et réessayez.",
+		"rateLimited": "Trop de requêtes. Patientez un instant et réessayez.",
+		"notSignedIn": "Vous êtes déconnecté",
+		"contentTooLarge": "Fichier trop lourd",
+		"overLimit": "Fichier trop lourd (limite : {{limit}})",
+		"unknown": "Une erreur s’est produite",
+		"withCode": "Erreur {{code}} : {{detail}}",
+		"webPage": "Le serveur a retourné une page web à la place des données",
+		"titledWebPage": "Le serveur a retourné une page web : « {{title}} »"
+	},
+	"requestBlocked": {
+		"cloudflare": {
+			"title": "Grindr bloque vos requêtes",
+			"description": "Cloudflare, qui protège l’API de Grindr, bloque actuellement vos requêtes pour activité suspecte.",
+			"advice": "Vous pouvez aussi renouveler les paramètres de l’appareil en utilisant le bouton ci-dessous.",
+			"knownIssue": "C’est un <knownIssueLink>problème connu</knownIssueLink>."
+		},
+		"network": {
+			"title": "Quelque chose bloque vos requêtes vers Grindr",
+			"description": "Il se peut qu’un VPN, un filtre DNS, un portail captif ou le réseau de votre établissement scolaire ou de votre lieu de travail réponde à la place de Grindr, ou qu’un serveur situé en amont de l’API de Grindr rejette vos requêtes.",
+			"advice": "Sinon, utilisez un autre réseau ou renouvelez les paramètres de l’appareil en utilisant le bouton ci-dessous."
+		},
+		"vpnHint": "Si vous utilisez un VPN, essayez de le désactiver.",
+		"dontShowAgain": "Ne plus afficher pour cette session",
+		"rotate": "Renouveler les paramètres de l’appareil",
+		"rotated": "Les paramètres de l’appareil ont été renouvelés"
+	},
+	"sessionError": {
+		"rateLimited": {
+			"title": "Trop de requêtes",
+			"description": "Grindr limite le nombre de requêtes, votre session n’a donc pas été actualisée. Patientez un instant et réessayez."
+		},
+		"refused": {
+			"title": "Grindr a refusé votre session",
+			"description": "Grindr a refusé d’actualiser votre session. Réessayez et, si le problème persiste, copiez les détails d’erreur et signalez-les."
+		},
+		"unreachable": {
+			"title": "Impossible de se connecter à Grindr",
+			"description": "Open Grind n’arrive pas à se connecter à Grindr pour actualiser votre session. Vérifiez votre connexion internet et réessayez. Si le problème persiste, copiez les détails d’erreur et signalez-les."
+		},
+		"detailAfterAttempts_one": "{{detail}} (après {{count}} tentative)",
+		"detailAfterAttempts_many": "{{detail}} (après {{count}} tentatives)",
+		"detailAfterAttempts_other": "{{detail}} (après {{count}} tentatives)",
+		"expired": "Votre session a expiré. Reconnectez-vous.",
+		"dismiss": "Masquer",
+		"errors": {
+			"tryAgainFailed": "Toujours impossible d’actualiser votre session"
+		}
+	},
+	"sessionRecovery": {
+		"retrying": "Impossible d’actualiser votre session. Nouvelle tentative…"
+	},
+	"accountStatus": {
+		"banned": {
+			"title": "Compte banni",
+			"description": "Grindr a banni ce compte.",
+			"descriptionWithReason": "Grindr a banni ce compte ({{reason}})."
+		},
+		"suspended": {
+			"title": "Compte suspendu",
+			"description": "Grindr a suspendu ce compte.",
+			"descriptionWithReason": "Grindr a suspendu ce compte ({{reason}}).",
+			"descriptionUntil": "Grindr a suspendu ce compte jusqu’au {{date}} à {{time}}.",
+			"descriptionWithReasonUntil": "Grindr a suspendu ce compte ({{reason}}) jusqu’au {{date}} à {{time}}."
+		},
+		"banReason": {
+			"underageAccess": "Accès par un mineur",
+			"underageImpersonation": "Usurpation d’identité d’un mineur",
+			"childEndangerment": "Protection de l’enfance et mise en danger",
+			"unwantedMessaging": "Messages répétés ou indésirables",
+			"profileSpam": "Spam et publicité dans le profil",
+			"phishingAndFraud": "Hameçonnage, fraude et liens malveillants",
+			"botActivity": "Activité automatisée/bots",
+			"drugSales": "Vente et distribution de drogues",
+			"frequentDrugSolicitation": "Sollicitation fréquente de drogues",
+			"occasionalDrugSolicitation": "Sollicitation occasionnelle de drogues",
+			"drugPromotion": "Promotion ou glorification des drogues ou sollicitation de drogues",
+			"paidSexualServices": "Services sexuels rémunérés",
+			"saleOfSexualContent": "Vente de contenu sexuellement explicite",
+			"bullying": "Harcèlement ciblé et abus répétés",
+			"hateSpeech": "Propos haineux et contenus offensants",
+			"blackmailAndThreats": "Chantage, extorsion et menaces directes",
+			"privacyViolations": "Atteintes à la vie privée et doxxing",
+			"impersonation": "Usurpation d’identité et utilisation frauduleuse d’identité",
+			"consentViolations": "Violations du principe du consentement",
+			"offlineIncidents": "Incidents graves hors ligne",
+			"generalAdvertising": "Publicité et démarchage",
+			"businessSolicitation": "Prospection commerciale",
+			"transactionalServices": "Services transactionnels",
+			"scamsAndPromotions": "Arnaques et promotions frauduleuses",
+			"drugSeeking": "Recherche de drogues",
+			"nonConsensualIntimateImagery": "Images intimes non consenties",
+			"sextortion": "Chantage sexuel",
+			"nonIllicitSubstances": "Mentions anodines de substances et symboles légaux ou non illicites",
+			"mildSolicitation": "Sollicitations légères et offres occasionnelles",
+			"mildInsults": "Insultes légères et manque de respect",
+			"drugFacilitation": "Facilitation de la consommation ou du trafic de drogues"
+		},
+		"networkBlocked": {
+			"title": "Réseau bloqué",
+			"description": "Ce réseau a été bloqué par Grindr. Changez-en ou désactivez votre VPN, puis reconnectez-vous."
+		},
+		"securityCheck": {
+			"title": "Échec de la vérification de sécurité",
+			"description": "Échec de la vérification de sécurité de Grindr. Déconnectez-vous et réessayez."
+		},
+		"ageRestricted": {
+			"title": "Restriction d’âge",
+			"description": "Grindr exige que vous procédiez à une vérification de votre âge sur votre compte. Effectuez cette vérification dans l’application officielle, puis reconnectez-vous.",
+			"verifyAge": "Vérifier l’âge"
+		},
+		"ageVerification": {
+			"title": "Vérification d’âge requise",
+			"description": "Grindr vous demande de vérifier votre âge avant de continuer. Effectuez cette vérification dans l’application officielle Grindr, puis reconnectez-vous. Open Grind ne permet pas de contourner la vérification d’âge."
+		},
+		"restricted": {
+			"title": "Compte restreint",
+			"description": "Votre compte est actuellement restreint et ne peut pas être utilisé. Consultez l’application officielle Grindr pour plus d’informations."
+		},
+		"unsupportedVersion": {
+			"title": "Mettre à jour Open Grind",
+			"description": "Grindr ne prend plus en charge cette version d’Open Grind.",
+			"checkForUpdates": "Vérifier les mises à jour"
+		},
+		"phoneVerification": {
+			"title": "Vérification du numéro de téléphone requise",
+			"description": "Vérifiez votre numéro de téléphone dans l’application officielle Grindr, puis reconnectez-vous."
+		},
+		"copyDetails": "Copier les informations",
+		"appeal": "Faire appel",
+		"ok": "OK"
+	},
+	"storageNotice": {
+		"unavailable": "Cet appareil ne vous permet pas de rester connecté. Vous serez déconnecté à la fermeture de l’application.",
+		"keyringUnusable": "Impossible d’utiliser le trousseau de clés de votre système. Votre session est conservée dans un fichier en clair que seul votre compte utilisateur système peut lire."
+	},
+	"entitlementBypass": {
+		"title": "Fonctionnalité payante",
+		"explanation": "Open Grind peut tenter de contourner cette restriction en simulant temporairement votre géolocalisation au Honduras. <bypassGuideLink>En savoir plus</bypassGuideLink>.",
+		"bypass": "Contourner",
+		"needsLocation": "Définissez votre position avant d’utiliser cette méthode de contournement",
+		"errors": {
+			"bypassFailed": "Impossible de contourner cette fonctionnalité payante"
+		}
+	},
+	"autoLocationToast": {
+		"message": "Votre position est désormais mise à jour automatiquement via le GPS. Vous pouvez désactiver cette fonction dans le menu {{menuIcon}}."
+	}
+}
