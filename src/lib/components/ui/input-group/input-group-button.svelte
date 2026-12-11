@@ -5,7 +5,7 @@
 		base: "flex items-center gap-2 rounded-4xl text-sm shadow-none",
 		variants: {
 			size: {
-				xs: "h-6 gap-1 rounded-xl px-1.5 [&>svg:not([class*='size-'])]:size-3.5",
+				xs: "h-[max(--spacing(6),1lh+--spacing(2))] gap-(--icon-unit) rounded-xl px-1.5 [&>svg:not([class*='size-'])]:size-3.5",
 				sm: "cn-input-group-button-size-sm",
 				"icon-xs": "size-6 rounded-xl p-0 has-[>svg]:p-0",
 				"icon-sm": "size-8 p-0 has-[>svg]:p-0",

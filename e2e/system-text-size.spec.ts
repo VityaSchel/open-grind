@@ -1,6 +1,10 @@
 import { expect, type Page, test } from "@playwright/test";
 
-import { FIRST_ROUTE_COMPILE_MS, installTauriShim } from "./support/app";
+import {
+	DEMO_CONVERSATION,
+	FIRST_ROUTE_COMPILE_MS,
+	installTauriShim,
+} from "./support/app";
 
 const TAB_LABEL = '[data-slot="navbar-tab-label"]';
 
@@ -15,7 +19,8 @@ async function openWithText(
 	await installTauriShim(page, { platform: "android" });
 	await page.goto(path);
 	await page
-		.getByRole("navigation", { name: "Main" })
+		.getByRole("navigation")
+		.first()
 		.waitFor({ timeout: FIRST_ROUTE_COMPILE_MS });
 	await page.evaluate((size) => {
 		document.documentElement.style.setProperty(
@@ -87,4 +92,112 @@ test("unread counts keep their whole digit at 200%", async ({ page }) => {
 		}));
 
 	expect(heights.box).toBeGreaterThanOrEqual(heights.line);
+});
+
+const buttonsWithText = (page: Page) =>
+	page
+		.getByRole("button")
+		.evaluateAll((buttons) =>
+			buttons
+				.filter(
+					(button) =>
+						button.textContent?.trim() !== "" &&
+						button.checkVisibility({ visibilityProperty: true }),
+				)
+				.map((button) => ({
+					height: button.getBoundingClientRect().height,
+					line: Number.parseFloat(
+						getComputedStyle(button).lineHeight,
+					),
+				})),
+		);
+
+for (const { percent, height } of [
+	{ percent: 100, height: 36 },
+	{ percent: 130, height: 36 },
+	{ percent: 200, height: 48 },
+]) {
+	test(`inbox filters are ${height} px tall at ${percent}% text`, async ({
+		page,
+	}) => {
+		await openWithText(page, { path: "/chat", percent });
+		const filters = page.getByRole("toolbar", {
+			name: "Conversation filters",
+		});
+
+		await expect
+			.poll(() =>
+				filters
+					.getByRole("button", { name: "Unread" })
+					.evaluate(
+						(button) => button.getBoundingClientRect().height,
+					),
+			)
+			.toBe(height);
+		const { bottom } = await filters.evaluate((bar) =>
+			bar.getBoundingClientRect().toJSON(),
+		);
+		const firstRow = await page
+			.locator('[data-slot="conversation-row"]')
+			.first()
+			.boundingBox();
+		expect(firstRow?.y).toBeGreaterThanOrEqual(bottom);
+	});
+}
+
+test("buttons leave room around their text at 200%", async ({ page }) => {
+	await openWithText(page, { path: "/settings", percent: 200 });
+	await page.getByRole("button", { name: "Sign out" }).click();
+	await expect(page.getByRole("alertdialog")).toBeVisible();
+
+	await expect
+		.poll(async () =>
+			(await buttonsWithText(page)).filter(
+				({ height, line }) => height < line + 8,
+			),
+		)
+		.toEqual([]);
+});
+
+for (const { percent, size } of [
+	{ percent: 85, size: 16 },
+	{ percent: 100, size: 16 },
+	{ percent: 200, size: 24 },
+]) {
+	test(`row icons are ${size} px at ${percent}% text`, async ({ page }) => {
+		await openWithText(page, { path: "/settings/app", percent });
+		const icon = page.getByRole("main").getByRole("link").locator("svg");
+
+		await expect
+			.poll(() =>
+				icon
+					.first()
+					.evaluate((svg) => svg.getBoundingClientRect().width),
+			)
+			.toBe(size);
+	});
+}
+
+test("the message box keeps its text clear of its icons at 200%", async ({
+	page,
+}) => {
+	await openWithText(page, { path: DEMO_CONVERSATION, percent: 200 });
+	const field = page.getByRole("textbox", { name: "Write a message" });
+	await expect(field).toBeVisible();
+
+	const { start, end } = await field.evaluate((box) => {
+		const { left, right } = box.getBoundingClientRect();
+		const { paddingLeft, paddingRight } = getComputedStyle(box);
+		return {
+			start: left + Number.parseFloat(paddingLeft),
+			end: right - Number.parseFloat(paddingRight),
+		};
+	});
+	const icon = (name: string) =>
+		page.getByRole("button", { name }).locator("svg").boundingBox();
+	const stickers = await icon("GIFs and stickers");
+	const attach = await icon("Add attachment");
+
+	expect(stickers!.x + stickers!.width).toBeLessThanOrEqual(start);
+	expect(attach!.x).toBeGreaterThanOrEqual(end);
 });

@@ -29,7 +29,7 @@
 	<Button
 		{type}
 		size="lg"
-		class="h-12 w-full text-base"
+		class="h-[max(--spacing(12),1lh+--spacing(2))] w-full text-base"
 		disabled={disabled || saving}
 		aria-busy={saving}
 		{onclick}

@@ -13,9 +13,9 @@
 
 <a
 	href="/profile/{profile.profileId}"
-	class="flex-1 rounded-s-[--spacing(9.5)] rounded-e-chat-panel py-4 ps-2 pe-4 -outline-offset-2"
+	class="flex h-full flex-1 items-center rounded-s-[--spacing(9.5)] rounded-e-chat-panel ps-2 pe-4 -outline-offset-2"
 >
-	<Card.Header class="flex items-center gap-4 px-0">
+	<Card.Header class="flex min-w-0 flex-1 items-center gap-4 px-0">
 		<Avatar.Root class="size-avatar after:rounded-full">
 			<UserAvatar
 				mediaHash={profile.mediaHash ?? null}

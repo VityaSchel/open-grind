@@ -176,6 +176,14 @@
 	--container-gaymoji8: 672px;
 }
 
+/* 1rem as the system's text size draws it: 16px, or 32px with text at 200%.
+   Icons grow half as fast, so they still fit the boxes around them. */
+@property --text-rem {
+	syntax: "<length>";
+	inherits: true;
+	initial-value: 16px;
+}
+
 @layer base {
 	* {
 		@apply border-border outline-ring/50;
@@ -191,6 +199,24 @@
 	}
 	body {
 		@apply bg-background text-foreground;
+		--text-rem: calc(1lh / 1.5);
+		--icon-unit: max(--spacing(1), --spacing(0.5) + var(--text-rem) / 8);
+		--control-growth: max(
+			0px,
+			var(--text-rem) * 1.25 + --spacing(2) - --spacing(9)
+		);
+		--composer-line-height: max(
+			--spacing(11),
+			var(--text-rem) * 1.25 + --spacing(5.5)
+		);
+		--chat-header-height: max(
+			--spacing(19),
+			var(--text-rem) * 2.75 + --spacing(2)
+		);
+	}
+	svg,
+	[data-slot="checkbox"] {
+		--spacing: var(--icon-unit);
 	}
 	html {
 		@apply font-sans;
@@ -462,7 +488,8 @@ textarea,
 }
 @utility scroll-pb-save-bar-clear {
 	scroll-padding-bottom: calc(
-		0.5rem + var(--content-pb) + var(--bar-content-gap) + --spacing(15)
+		0.5rem + var(--content-pb) + var(--bar-content-gap) + --spacing(15) +
+			var(--control-growth)
 	);
 }
 @utility scroll-pb-profile-bar-clear {
@@ -471,11 +498,15 @@ textarea,
 	);
 }
 @utility pt-header-clear-* {
-	padding-top: calc(--spacing(--value(integer)) + var(--bar-content-gap));
+	padding-top: calc(
+		--spacing(--value(integer)) + var(--bar-content-gap) +
+			var(--control-growth)
+	);
 }
 @utility scroll-pt-header-clear-* {
 	scroll-padding-top: calc(
-		--spacing(--value(integer)) + var(--bar-content-gap)
+		--spacing(--value(integer)) + var(--bar-content-gap) +
+			var(--control-growth)
 	);
 }
 @utility bottom-nav-clear {
@@ -511,7 +542,7 @@ textarea,
 		position: absolute;
 		top: 50%;
 		inset-inline-start: calc(
-			var(--icon-start, 0px) + var(--icon-size, 1.25rem) / 2
+			var(--icon-start, 0px) + var(--icon-size, var(--icon-unit) * 5) / 2
 		);
 		width: var(--icon-ring, 2.25rem);
 		height: var(--icon-ring, 2.25rem);

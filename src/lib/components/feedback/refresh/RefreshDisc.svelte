@@ -54,7 +54,7 @@
 	data-spinning={spinning || undefined}
 	class="grid size-10 place-items-center rounded-full bg-card shadow-refresh-disc"
 >
-	<svg viewBox="0 0 40 40" class="size-10 text-accent">
+	<svg viewBox="0 0 40 40" class="size-full text-accent">
 		{#if spinning}
 			<g transform="rotate({spinBase} 20 20)">
 				<g class="spin-group">

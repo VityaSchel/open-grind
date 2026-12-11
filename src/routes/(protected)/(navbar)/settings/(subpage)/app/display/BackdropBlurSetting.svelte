@@ -84,7 +84,7 @@
 		thumbValueTexts={[t(qualityKeys[quality])]}
 		bind:value={() => position, choose}
 	/>
-	<div aria-hidden="true" class="relative h-4 w-full text-xs">
+	<div aria-hidden="true" class="relative h-[1lh] w-full text-xs">
 		{#each BACKDROP_BLUR_QUALITY_ORDER as option, step (option)}
 			<span
 				data-slot="blur-step-label"

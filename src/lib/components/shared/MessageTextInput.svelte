@@ -25,7 +25,7 @@
 	{...props}
 	{placeholder}
 	class={[
-		"h-fit! max-h-33 min-h-11 shrink-0 rounded-composer py-2.75 leading-5 placeholder-shown:truncate",
+		"h-fit! max-h-33 min-h-11 shrink-0 rounded-composer py-2.75 leading-5 placeholder:truncate placeholder-shown:truncate",
 		padding,
 		{ "bg-transparent": !filled },
 	]}

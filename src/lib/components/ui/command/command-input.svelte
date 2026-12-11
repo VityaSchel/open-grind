@@ -14,7 +14,9 @@
 </script>
 
 <div data-slot="command-input-wrapper" class="p-1 pb-0">
-	<InputGroup.Root class="h-11 bg-input/50">
+	<InputGroup.Root
+		class="h-[max(--spacing(11),1lh+--spacing(2))] bg-input/50"
+	>
 		<CommandPrimitive.Input
 			{value}
 			data-slot="command-input"
