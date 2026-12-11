@@ -129,7 +129,7 @@
 	id?: string;
 	trailingIcon?: import("svelte").Component<IconComponentProps>;
 })}
-	<Item.Content class="max-cramped:min-w-0">
+	<Item.Content class="min-w-0">
 		<Item.Title
 			id={id && `${id}-title`}
 			class="inline-block max-w-full min-w-0 truncate"
@@ -137,10 +137,7 @@
 			{title}
 		</Item.Title>
 		{#if description}
-			<Item.Description
-				id={id && `${id}-description`}
-				class="inline-block max-w-full min-w-0 truncate"
-			>
+			<Item.Description id={id && `${id}-description`}>
 				{description}
 			</Item.Description>
 		{/if}

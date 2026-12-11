@@ -99,7 +99,9 @@
 			<NewBadge {isNew} />
 		</div>
 		{#if sexualPosition !== null || height !== null || weight !== null || bodyType !== null}
-			<div class="mt-2 flex items-center gap-3 text-sm">
+			<div
+				class="mt-2 flex flex-wrap items-center gap-x-3 gap-y-1.5 text-sm"
+			>
 				{#if sexualPosition !== null && sexualPosition !== undefined}
 					<SexualPosition {sexualPosition} />
 				{/if}

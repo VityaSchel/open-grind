@@ -323,7 +323,7 @@
 						{#snippet companionButton(text)}
 							<Button
 								variant="link"
-								class="h-auto p-0"
+								class="h-auto max-w-full p-0 whitespace-normal"
 								disabled={submitting}
 								onclick={() => (pasting = false)}
 							>
@@ -336,7 +336,7 @@
 						{#snippet pasteButton(text)}
 							<Button
 								variant="link"
-								class="h-auto p-0"
+								class="h-auto max-w-full p-0 whitespace-normal"
 								disabled={continuing}
 								onclick={() => (pasting = true)}
 							>

@@ -61,7 +61,7 @@
 	<div class="z-1 flex w-full items-center p-1.5">
 		<Badge
 			variant="outline"
-			class="min-w-0 media-pill backdrop-filter-(--bd-chip)"
+			class="min-w-0 shrink media-pill backdrop-filter-(--bd-chip)"
 		>
 			<span
 				class="truncate font-semibold"

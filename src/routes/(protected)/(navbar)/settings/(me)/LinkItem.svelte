@@ -75,11 +75,12 @@
 	})}
 		<Button
 			variant={link.variant}
+			class="h-auto min-h-9 py-1.5 whitespace-normal"
 			href={link.destination}
 			target="_blank"
 			rel="nofollow noreferrer noopener"
 		>
-			<span class="inline-block w-full truncate text-center">
+			<span class="inline-block w-full text-center text-balance">
 				{link.label}
 			</span>
 		</Button>

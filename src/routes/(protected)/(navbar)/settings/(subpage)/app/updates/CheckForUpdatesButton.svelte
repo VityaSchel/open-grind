@@ -34,7 +34,7 @@
 			aria-busy={checking}
 			onclick={() => void check()}
 		>
-			<Item.Content class="max-cramped:min-w-0">
+			<Item.Content class="min-w-0">
 				<Item.Title class="inline-block max-w-full min-w-0 truncate">
 					{t("updates.settings.checkNow")}
 				</Item.Title>

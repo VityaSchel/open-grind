@@ -69,7 +69,7 @@
 <Item.Root variant="outline" class="gap-3 p-4">
 	<Item.Content class="gap-1">
 		<Item.Title>{t("settings.app.backdropBlur.title")}</Item.Title>
-		<Item.Description>
+		<Item.Description class="line-clamp-none">
 			{t(descriptionKeys[quality])}
 		</Item.Description>
 	</Item.Content>

@@ -18,7 +18,7 @@
 </script>
 
 {#snippet rowContent({ title }: { title: string })}
-	<Item.Content class="max-cramped:min-w-0">
+	<Item.Content class="min-w-0">
 		<Item.Title class="inline-block max-w-full min-w-0 truncate">
 			{title}
 		</Item.Title>

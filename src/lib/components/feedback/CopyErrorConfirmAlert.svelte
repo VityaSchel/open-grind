@@ -58,7 +58,7 @@
 						class="ms-3"
 						bind:checked={redact}
 					/>
-					<span class="truncate">
+					<span class="text-left leading-snug">
 						{t("feedback.copyErrorConfirm.redact")}
 					</span>
 				</Label>
