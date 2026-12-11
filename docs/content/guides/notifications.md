@@ -44,7 +44,7 @@ To enable Fast Mode with the add-on:
 
 #### push.opengrind.org + UnifiedPush {#android-push-server}
 
-Notifications come from Open Grind's server through a UnifiedPush app, without Google Play services or microG on the phone. See [how the server works, what it can see and its limits](/guides/push-service).
+Notifications come from Open Grind's server through a UnifiedPush app, without Google Play services or microG on the phone. See [how the server works](/guides/push-service).
 
 Requires a [UnifiedPush distributor](https://unifiedpush.org/users/distributors/) app, such as [ntfy](https://unifiedpush.org/users/distributors/ntfy/), installed and set up first.
 
@@ -84,4 +84,19 @@ To change how notifications look or sound, use your desktop's notification setti
 
 ## iOS
 
-Notifications aren't supported on iOS yet.
+Notifications on iPhone come instantly, through [push.opengrind.org](/guides/push-service) and Apple. How you turn them on depends on who signed your copy of Open Grind.
+
+To change the sound or previews, go to iOS Settings → Notifications.
+
+### Signed by the project {#ios-signed-by-the-project}
+
+For builds signed by the project, such as the TestFlight beta:
+
+1. Go to **App Settings → Notifications**
+2. Turn on "Enable notifications" and allow notifications
+3. Choose "push.opengrind.org" and tap "Agree and continue"
+4. Wait for the setup to finish, up to a few minutes
+
+### Signed by you {#ios-signed-by-you}
+
+For copies you sign yourself, for example with AltStore Classic, SideStore or Sideloadly, [install Open Grind Notifications](/guides/open-grind-notifications).
