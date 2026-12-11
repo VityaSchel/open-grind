@@ -29,6 +29,7 @@
 		installNativeInsets,
 		type NativeInsets,
 	} from "#lib/platform/native-insets.ts";
+	import { returnFocusAfterBusy } from "#lib/platform/return-focus-after-busy.ts";
 	import { revealKeyboardFocus } from "#lib/platform/reveal-keyboard-focus.ts";
 	import { installScrollGestureBridge } from "#lib/platform/scroll-gesture.ts";
 	import { applySoftKeyboardLayout } from "#lib/platform/soft-keyboard.svelte.ts";
@@ -60,6 +61,7 @@
 		const releaseContextMenuKey = bindContextMenuKey();
 		const releaseInAppLinks = keepLinksInApp();
 		const releaseKeyboardFocusReveal = revealKeyboardFocus();
+		const releaseFocusReturn = returnFocusAfterBusy();
 		const releaseHelperNotices = watchHelperNotices();
 		const hiddenAccountWatch = startHiddenAccountWatch();
 		installSystemBack();
@@ -77,6 +79,7 @@
 			releaseContextMenuKey();
 			releaseInAppLinks();
 			releaseKeyboardFocusReveal();
+			releaseFocusReturn();
 			releaseHelperNotices();
 			void hiddenAccountWatch.then((stop) => stop());
 		};
