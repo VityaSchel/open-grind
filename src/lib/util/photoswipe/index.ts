@@ -6,6 +6,7 @@ import type { MediaDimensions } from "#lib/util/media-dimensions.ts";
 import { applyPhotoSwipeErrorUi } from "./error-ui";
 import { applyPhotoSwipeLabels } from "./labels";
 import { trackPhotoSwipeBusy } from "./open-tracking";
+import { applyPhotoSwipePanKeys } from "./pan-keys";
 import { applyPhotoSwipeRoundedCrops } from "./rounded-crop";
 import {
 	applyPhotoSwipeLoadedSize,
@@ -102,6 +103,7 @@ export async function openLightbox({
 		});
 		applyPhotoSwipeErrorUi(lightbox);
 		applyPhotoSwipeLabels(lightbox);
+		applyPhotoSwipePanKeys(lightbox);
 		applyPhotoSwipeViewportSync(lightbox);
 		lightbox.addFilter("numItems", () => items.length);
 		lightbox.addFilter("itemData", (itemData, index) => {
