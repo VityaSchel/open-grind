@@ -1,4 +1,5 @@
 import { currentPlatform } from "#lib/platform/os.ts";
+import { scrollKeyStart } from "#lib/platform/page-scroll-keys.ts";
 import {
 	scrollGestureHere,
 	type ScrollGestureState,
@@ -106,14 +107,16 @@ export function attachPullInputs(
 	};
 
 	const onKeyDown = (event: KeyboardEvent) => {
-		if (!(event.target instanceof Node) || !target.contains(event.target))
-			return;
 		if (event.defaultPrevented) return;
 		if (!scrollKeysToward[position].has(event.key)) return;
+		const focused = event.target instanceof Node ? event.target : null;
+		const start = target.contains(focused)
+			? focused
+			: scrollKeyStart(event);
+		if (!target.contains(start)) return;
 		if (consumesScrollKeys(event.target)) return;
 		if (boundaryDistance() >= AT_BOUNDARY_PX) return;
-		if (!chainAllowsPull({ start: event.target, root: target, position }))
-			return;
+		if (!chainAllowsPull({ start, root: target, position })) return;
 		restingButton.offerWithoutPull();
 	};
 

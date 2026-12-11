@@ -38,6 +38,11 @@ if (typeof Element !== "undefined" && !Element.prototype.scrollTo) {
 	};
 }
 
+// jsdom has no layout, so it has no elementFromPoint: nothing is at any point.
+if (typeof Document !== "undefined" && !Document.prototype.elementFromPoint) {
+	Document.prototype.elementFromPoint = () => null;
+}
+
 // jsdom has no Web Animations either, and svelte/transition drives every
 // transition through element.animate, completing it from `onfinish`.
 if (typeof Element !== "undefined" && !Element.prototype.animate) {
