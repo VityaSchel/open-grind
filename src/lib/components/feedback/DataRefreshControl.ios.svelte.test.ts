@@ -2,7 +2,7 @@
 
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
-import { installVoiceOverWatch } from "#lib/platform/voice-over.svelte.ts";
+import { installScreenReaderWatch } from "#lib/platform/screen-reader.svelte.ts";
 import { resetPlatform, runningOn } from "#lib/test/platform.ts";
 import {
 	MIN_REFRESHING_MS,
@@ -33,7 +33,7 @@ const voiceOver = (running: boolean) => window.__iosVoiceOver?.(running);
 beforeEach(() => {
 	runningOn("ios");
 	invoke.mockResolvedValue(false);
-	installVoiceOverWatch();
+	installScreenReaderWatch();
 	voiceOver(false);
 });
 

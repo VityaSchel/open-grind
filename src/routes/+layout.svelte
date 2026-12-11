@@ -32,10 +32,10 @@
 	import { scrollPageFromKeys } from "#lib/platform/page-scroll-keys.ts";
 	import { returnFocusAfterBusy } from "#lib/platform/return-focus-after-busy.ts";
 	import { revealKeyboardFocus } from "#lib/platform/reveal-keyboard-focus.ts";
+	import { installScreenReaderWatch } from "#lib/platform/screen-reader.svelte.ts";
 	import { installScrollGestureBridge } from "#lib/platform/scroll-gesture.ts";
 	import { applySoftKeyboardLayout } from "#lib/platform/soft-keyboard.svelte.ts";
 	import { installSystemBack } from "#lib/platform/system-back-gesture.svelte.ts";
-	import { installVoiceOverWatch } from "#lib/platform/voice-over.svelte.ts";
 	import { watchHelperNotices } from "#lib/push/helper-notices.ts";
 	import { reconcileNotifications } from "#lib/push/notifications.svelte.ts";
 	import { startPushWatch } from "#lib/push/watch.ts";
@@ -67,7 +67,7 @@
 		const releaseHelperNotices = watchHelperNotices();
 		const hiddenAccountWatch = startHiddenAccountWatch();
 		installSystemBack();
-		installVoiceOverWatch();
+		installScreenReaderWatch();
 		void hydratePreferences().catch((error: unknown) => {
 			console.error("Failed to hydrate preferences", error);
 		});

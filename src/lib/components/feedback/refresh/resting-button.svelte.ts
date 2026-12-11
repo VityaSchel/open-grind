@@ -1,4 +1,4 @@
-import { voiceOverRunning } from "#lib/platform/voice-over.svelte.ts";
+import { screenReaderRunning } from "#lib/platform/screen-reader.svelte.ts";
 
 export class RestingButtonModel {
 	shown = $state(false);
@@ -11,7 +11,7 @@ export class RestingButtonModel {
 
 	constructor({
 		probeMs,
-		alwaysOffered = voiceOverRunning,
+		alwaysOffered = screenReaderRunning,
 	}: {
 		probeMs: number;
 		alwaysOffered?: () => boolean;

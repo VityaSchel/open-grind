@@ -44,6 +44,11 @@ class AppActivity : TauriActivity() {
 	private var pendingWebViewWarning: WebViewSupport.Status? = null
 	private var shownWebViewWarning = false
 	private val hoverRepair = WebViewHoverRepair(context = this, webView = { webViewRef })
+	private val talkBack by lazy {
+		TalkBackWatch(context = this) { running ->
+			webViewRef?.evaluateJavascript("window.__AndroidOnTalkBackChange?.($running)", null)
+		}
+	}
 
 	override val handleBackNavigation = false
 
@@ -174,6 +179,11 @@ class AppActivity : TauriActivity() {
 		super.onStop()
 	}
 
+	override fun onDestroy() {
+		talkBack.stop()
+		super.onDestroy()
+	}
+
 	override fun onNewIntent(intent: Intent) {
 		setIntent(intent)
 		super.onNewIntent(intent)
@@ -196,6 +206,8 @@ class AppActivity : TauriActivity() {
 		webView.isHapticFeedbackEnabled = false
 		webView.addJavascriptInterface(InsetsInterface(), "__AndroidInsets")
 		webView.addJavascriptInterface(BackInterface(), "__AndroidBack")
+		webView.addJavascriptInterface(talkBack, "__AndroidTalkBack")
+		talkBack.start()
 		// Registered here, not in onCreate: Tauri's AppPlugin adds its own back
 		// callback while the plugins load, and only the last one added gets the
 		// gesture progress. Move this earlier and the progress stops arriving.

@@ -4,11 +4,11 @@ import { currentPlatform } from "#lib/platform/os.ts";
 
 let running = $state(false);
 
-export function voiceOverRunning(): boolean {
+export function screenReaderRunning(): boolean {
 	return running;
 }
 
-function watchIosVoiceOver(): void {
+function watchVoiceOver(): void {
 	let pushed = false;
 	window.__iosVoiceOver = (on) => {
 		pushed = true;
@@ -24,12 +24,21 @@ function watchIosVoiceOver(): void {
 	);
 }
 
-export function installVoiceOverWatch(): void {
+function watchTalkBack(): void {
+	window.__AndroidOnTalkBackChange = (on) => {
+		running = on;
+	};
+	running = window.__AndroidTalkBack?.running() === true;
+}
+
+export function installScreenReaderWatch(): void {
 	switch (currentPlatform()) {
 		case "ios":
-			watchIosVoiceOver();
+			watchVoiceOver();
 			return;
 		case "android":
+			watchTalkBack();
+			return;
 		case "linux":
 		case "macos":
 		case "windows":
