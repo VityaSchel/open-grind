@@ -2,7 +2,7 @@
 	"openapi": "3.0.3",
 	"info": {
 		"title": "Grindr API",
-		"version": "26.26.0.198829 (2026-12-03)"
+		"version": "26.27.0.200178 (2026-12-09)"
 	},
 	"servers": [
 		{
@@ -4430,6 +4430,8 @@
 					"commerce/vip"
 				],
 				"operationId": "markVipProfilePassed",
+				"deprecated": true,
+				"description": "Removed in the official Android client v26.27.0.",
 				"parameters": [
 					{
 						"name": "passedProfileId",
@@ -7746,6 +7748,33 @@
 				"description": "Returns an empty list while [account preferences](/grindr-api/settings/account#get-preferences) have `hideViewedMe` set. Views are not recorded either, so the list stays empty for the period the setting was on."
 			}
 		},
+		"/v8/views/list": {
+			"get": {
+				"tags": [
+					"interest/views"
+				],
+				"operationId": "getViewersListV8",
+				"security": [
+					{
+						"Grindr3Auth": []
+					}
+				],
+				"responses": {
+					"200": {
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ViewsListResponseV8"
+								}
+							}
+						},
+						"description": "OK"
+					}
+				},
+				"summary": "Get viewers list (v8)",
+				"description": "Same viewers as [Get viewers list](#get-viewers-list), with `profiles` and `previews` merged into one typed `items` array."
+			}
+		},
 		"/v4/views": {
 			"post": {
 				"tags": [
@@ -10085,7 +10114,8 @@
 					}
 				},
 				"summary": "OCR recognition in chat",
-				"description": "Appears to be a submitting endpoint rather than a retrieving one.",
+				"deprecated": true,
+				"description": "Removed in the official Android client v26.27.0.\n\nSubmits text recognized in received images.",
 				"x-wip": true
 			}
 		},
@@ -15523,7 +15553,9 @@
 						"description": "OK"
 					}
 				},
-				"summary": "Get VIP profiles"
+				"summary": "Get VIP profiles",
+				"deprecated": true,
+				"description": "Removed in the official Android client v26.27.0."
 			}
 		},
 		"/v2/health/placement": {
@@ -15551,10 +15583,11 @@
 								"explore",
 								"roam",
 								"profile",
+								"browseMap",
 								"inboxFab",
 								"interestFab"
 							],
-							"description": "Woodwork placement slot to fetch: `interestsTab`, `forYou`, `rightNowFeed`, `rightNowMap`, `explore`, `roam`, `profile`, `inboxFab`, or `interestFab`"
+							"description": "Woodwork placement slot to fetch: `interestsTab`, `forYou`, `rightNowFeed`, `rightNowMap`, `explore`, `roam`, `profile`, `browseMap`, `inboxFab`, or `interestFab`"
 						}
 					}
 				],
@@ -23283,6 +23316,9 @@
 							},
 							"isOnPrep": {
 								"type": "boolean"
+							},
+							"receivedDuringBoost": {
+								"type": "boolean"
 							}
 						}
 					}
@@ -23298,7 +23334,8 @@
 					"isInBadNeighborhood",
 					"isViewedMeFreshFace",
 					"isSecretAdmirer",
-					"viewedCount"
+					"viewedCount",
+					"receivedDuringBoost"
 				]
 			},
 			"ViewerProfile": {
@@ -23329,6 +23366,13 @@
 							},
 							"hasChatted": {
 								"type": "boolean"
+							},
+							"profileTags": {
+								"type": "array",
+								"items": {
+									"type": "string"
+								},
+								"description": "array of [Profile tags](/grindr-api/users/profiles#profile-tags)"
 							}
 						}
 					}
@@ -23345,6 +23389,7 @@
 					"isViewedMeFreshFace",
 					"isSecretAdmirer",
 					"viewedCount",
+					"receivedDuringBoost",
 					"profileId",
 					"displayName",
 					"age",
@@ -23360,7 +23405,8 @@
 					"boosting",
 					"showUnlockReward",
 					"unreadMessageCount",
-					"hasChatted"
+					"hasChatted",
+					"profileTags"
 				]
 			},
 			"ViewsListResponse": {
@@ -23437,6 +23483,80 @@
 					"previews",
 					"profiles"
 				]
+			},
+			"ViewsListResponseV8": {
+				"type": "object",
+				"required": [
+					"items",
+					"totalViewers"
+				],
+				"properties": {
+					"items": {
+						"type": "array",
+						"items": {
+							"$ref": "#/components/schemas/ViewsListItem"
+						}
+					},
+					"totalViewers": {
+						"type": "integer"
+					}
+				},
+				"x-render-on-tag": "interest/views"
+			},
+			"ViewsListItem": {
+				"type": "object",
+				"required": [
+					"type",
+					"data"
+				],
+				"description": "A viewers list item, discriminated by `type`.",
+				"properties": {
+					"type": {
+						"type": "string",
+						"enum": [
+							"full_profile_v1",
+							"preview_profile_v1",
+							"advert_v1"
+						],
+						"description": "string, `\"full_profile_v1\"` ([ViewerProfile](/grindr-api/interest/views#viewerprofile)), `\"preview_profile_v1\"` ([ViewPreview](/grindr-api/interest/views#viewpreview)) or `\"advert_v1\"` ([ViewsListAdvert](/grindr-api/interest/views#viewslistadvert))"
+					},
+					"data": {
+						"type": "object"
+					}
+				},
+				"discriminator": {
+					"propertyName": "type",
+					"mapping": {
+						"full_profile_v1": "#/components/schemas/ViewerProfile",
+						"preview_profile_v1": "#/components/schemas/ViewPreview",
+						"advert_v1": "#/components/schemas/ViewsListAdvert"
+					}
+				},
+				"oneOf": [
+					{
+						"$ref": "#/components/schemas/ViewerProfile"
+					},
+					{
+						"$ref": "#/components/schemas/ViewPreview"
+					},
+					{
+						"$ref": "#/components/schemas/ViewsListAdvert"
+					}
+				],
+				"x-render-on-tag": "interest/views"
+			},
+			"ViewsListAdvert": {
+				"type": "object",
+				"required": [
+					"placementName"
+				],
+				"properties": {
+					"placementName": {
+						"type": "string",
+						"description": "string, ad placement name"
+					}
+				},
+				"x-render-on-tag": "interest/views"
 			},
 			"CascadeItem": {
 				"type": "object",
