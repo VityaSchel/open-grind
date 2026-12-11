@@ -22,6 +22,7 @@
 	import { isPlainClick } from "#lib/util/plain-click.ts";
 	import { RovingFocusState } from "#lib/util/roving-focus-state.svelte.ts";
 	import { bottomChrome } from "#lib/util/screen-chrome.svelte.ts";
+	import { TabLabelFitState } from "./tab-label-fit.svelte";
 
 	let {
 		ourProfileId,
@@ -86,6 +87,11 @@
 		restingKey: () => currentSection ?? TABS[0],
 	});
 
+	const labels = new TabLabelFitState({
+		label: '[data-slot="navbar-tab-label"]',
+		linePx: 16,
+	});
+
 	function tabNavigation({
 		href,
 		landsOn = href,
@@ -145,7 +151,14 @@
 				tabsListVariants({ variant: "default" }),
 				"links min-w-0 [&>a>svg]:size-5!",
 			]}
+			data-labels={labels.fit}
+			{@attach labels.tabs}
 		>
+			<span
+				class="invisible absolute text-xs"
+				aria-hidden="true"
+				{@attach labels.gauge}>0</span
+			>
 			<a
 				href="/"
 				data-active={currentTab === "browse"}
@@ -236,6 +249,14 @@
 
 	.links a {
 		@apply relative inline-flex h-[calc(100%-1px)] max-w-max min-w-0 flex-1 flex-col items-center justify-center gap-0.5 rounded-full border border-transparent! px-3 py-1 text-xs whitespace-nowrap text-foreground/60 transition-colors group-data-vertical/tabs:rounded-2xl group-data-vertical/tabs:px-3 group-data-vertical/tabs:py-1.5 hover:bg-input/20 disabled:pointer-events-none disabled:opacity-50 motion-reduce:transition-none max-narrow-phone:px-2 dark:text-muted-foreground dark:hover:bg-input/20 data-active:font-medium data-active:text-foreground dark:data-active:border-input dark:data-active:text-accent [&_svg]:pointer-events-none [&_svg]:shrink-0 [&_svg:not([class*='size-'])]:size-4;
+	}
+
+	.links[data-labels="tight"] a {
+		@apply px-1;
+	}
+
+	.links[data-labels="currentOnly"] a:not([data-active="true"]) .label {
+		@apply sr-only;
 	}
 
 	.label {
