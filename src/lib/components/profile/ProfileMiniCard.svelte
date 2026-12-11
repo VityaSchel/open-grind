@@ -10,7 +10,7 @@
 	import ProfileRightNowIndicator from "#lib/components/profile/ProfileRightNowIndicator.svelte";
 	import ProfileStatusIndicator from "#lib/components/profile/ProfileStatusIndicator.svelte";
 	import UserAvatar from "#lib/components/profile/UserAvatar.svelte";
-	import Frost from "#lib/components/shared/Frost.svelte";
+	import BackdropBlur from "#lib/components/shared/BackdropBlur.svelte";
 	import { Badge } from "#lib/components/ui/badge/index.ts";
 	import { t } from "#lib/i18n/index.ts";
 	import Rich from "#lib/i18n/Rich.svelte";
@@ -91,9 +91,9 @@
 				<div
 					class="relative flex aspect-square h-auto w-full media-chip"
 				>
-					<Frost
+					<BackdropBlur
 						src={photo}
-						blur="chip"
+						shape="circle"
 						class="-inset-px"
 						photoClass="-inset-s-2 -top-2"
 					/>
@@ -110,9 +110,9 @@
 				<div
 					class="relative flex aspect-square h-auto w-full media-chip"
 				>
-					<Frost
+					<BackdropBlur
 						src={photo}
-						blur="chip"
+						shape="circle"
 						class="-inset-px"
 						photoClass={[
 							"-inset-s-2",
@@ -138,9 +138,9 @@
 				variant="outline"
 				class="relative max-w-full min-w-0 shrink gap-0 overflow-visible media-pill"
 			>
-				<Frost
+				<BackdropBlur
 					src={photo}
-					blur="pill"
+					shape="pill"
 					class="-inset-px"
 					photoClass="-inset-s-0.5 -bottom-0.5"
 				/>

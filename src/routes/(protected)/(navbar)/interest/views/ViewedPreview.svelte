@@ -5,7 +5,7 @@
 
 	import { preferencesSnapshot } from "#lib/app-data/preferences.svelte.ts";
 	import ProfileMiniCard from "#lib/components/profile/ProfileMiniCard.svelte";
-	import Frost from "#lib/components/shared/Frost.svelte";
+	import BackdropBlur from "#lib/components/shared/BackdropBlur.svelte";
 	import { formatList } from "#lib/i18n/format.ts";
 	import { t } from "#lib/i18n/index.ts";
 	import Rich from "#lib/i18n/Rich.svelte";
@@ -90,9 +90,10 @@
 					<div
 						class="relative flex size-9 items-center justify-center rounded-full bg-black/35 scrim text-white"
 					>
-						<Frost
+						<BackdropBlur
 							src={photo}
-							blur="veil"
+							shape="circle"
+							light
 							class="inset-0"
 							photoClass="top-1/2 left-1/2 -translate-1/2"
 						/>

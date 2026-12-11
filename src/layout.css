@@ -778,9 +778,9 @@ textarea,
 	--bd-rail: blur(16px);
 	--bd-panel: blur(24px);
 	--bd-chip: blur(40px);
-	--pill-frost: url(#frost-pill-40);
-	--chip-frost: url(#frost-tile-6) url(#frost-round-40);
-	--veil-frost: url(#frost-tile-1) url(#frost-round-8);
+	--photo-blur-pill: url(#photo-blur-pill-40);
+	--photo-blur-circle: url(#photo-blur-tile-6) url(#photo-blur-circle-40);
+	--photo-blur-circle-light: url(#photo-blur-tile-1) url(#photo-blur-circle-8);
 	--glass-controls-bg: rgba(0, 0, 0, 0.4);
 	--glass-controls-subdued-bg: rgba(0, 0, 0, 0.2);
 	--scrim: none;
@@ -790,8 +790,8 @@ textarea,
 	--bd-rail: blur(12px);
 	--bd-panel: blur(16px);
 	--bd-chip: blur(24px);
-	--pill-frost: url(#frost-pill-24);
-	--chip-frost: url(#frost-tile-6) url(#frost-round-24);
+	--photo-blur-pill: url(#photo-blur-pill-24);
+	--photo-blur-circle: url(#photo-blur-tile-6) url(#photo-blur-circle-24);
 	--bar-content-gap: 0.75rem;
 }
 
@@ -1009,20 +1009,7 @@ textarea,
 		rgba(0, 0, 0, 1) 100%
 	);
 }
-@supports (font: -apple-system-body) {
-	.frost {
-		-webkit-backdrop-filter: var(--bd-chip);
-		backdrop-filter: var(--bd-chip);
-	}
-	.frost[data-blur="veil"] {
-		-webkit-backdrop-filter: var(--bd-veil);
-		backdrop-filter: var(--bd-veil);
-	}
-	.frost > span {
-		display: none;
-	}
-}
-:root[data-backdrop-blur="off"] .frost {
+:root[data-backdrop-blur="off"] .photo-blur {
 	display: none;
 }
 :root[data-backdrop-blur="off"] .pblur-scrim {
@@ -1089,7 +1076,7 @@ textarea,
 		--scrim: linear-gradient(rgba(0, 0, 0, 0.45), rgba(0, 0, 0, 0.45));
 	}
 	:root:root .pblur-layer,
-	:root:root .frost {
+	:root:root .photo-blur {
 		display: none;
 	}
 	:root:root .pblur-bg {
