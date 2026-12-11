@@ -12,6 +12,8 @@ export const FIXTURES = path.join(I18N, "fixtures");
 
 export const SHIPPED = path.join(I18N, "shipped.json");
 
+export const ENGLISH_ALLOWED = path.join(I18N, "english-allowed.json");
+
 export const sourceFile = (json: unknown): SourceFile => ({
 	namespace: "ns",
 	text: JSON.stringify(json),
