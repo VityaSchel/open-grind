@@ -103,6 +103,8 @@ Open Grind is still in beta, so every release so far is published to the `beta` 
 > [!Note] The repository index is signed by a key held on the server.
 > The release artifacts and their `.minisig` signatures stay the canonical, reproducible download — the repository only exists so updates arrive through your package manager.
 
+</details>
+
 <!-- <details>
 <summary>AUR (Arch Linux)</summary>
 
