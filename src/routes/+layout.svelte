@@ -36,6 +36,7 @@
 	import { installScrollGestureBridge } from "#lib/platform/scroll-gesture.ts";
 	import { applySoftKeyboardLayout } from "#lib/platform/soft-keyboard.svelte.ts";
 	import { installSystemBack } from "#lib/platform/system-back-gesture.svelte.ts";
+	import { followSystemTextSize } from "#lib/platform/system-text-size.ts";
 	import { watchHelperNotices } from "#lib/push/helper-notices.ts";
 	import { reconcileNotifications } from "#lib/push/notifications.svelte.ts";
 	import { startPushWatch } from "#lib/push/watch.ts";
@@ -64,6 +65,7 @@
 		const releaseKeyboardFocusReveal = revealKeyboardFocus();
 		const releaseFocusReturn = returnFocusAfterBusy();
 		const releasePageScrollKeys = scrollPageFromKeys();
+		const releaseTextSize = followSystemTextSize();
 		const releaseHelperNotices = watchHelperNotices();
 		const hiddenAccountWatch = startHiddenAccountWatch();
 		installSystemBack();
@@ -83,6 +85,7 @@
 			releaseKeyboardFocusReveal();
 			releaseFocusReturn();
 			releasePageScrollKeys();
+			releaseTextSize();
 			releaseHelperNotices();
 			void hiddenAccountWatch.then((stop) => stop());
 		};
