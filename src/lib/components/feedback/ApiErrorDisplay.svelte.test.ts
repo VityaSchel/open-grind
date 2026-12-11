@@ -38,6 +38,16 @@ describe("ApiErrorDisplay", () => {
 		expect(retryButton()).toBeDefined();
 	});
 
+	it("speaks the message as soon as it shows", () => {
+		render(ApiErrorDisplay, {
+			props: { error: schemaMismatch(), onRetry: vi.fn() },
+		});
+
+		expect(screen.getByRole("alert").textContent?.trim()).toBe(
+			t("feedback.appError.unknown"),
+		);
+	});
+
 	it("calls onRetry when it is pressed", () => {
 		const onRetry = vi.fn();
 		render(ApiErrorDisplay, {
