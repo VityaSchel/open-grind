@@ -17,6 +17,7 @@
 	import { getConversationState } from "../conversation-state.svelte";
 	import ConversationError from "./ConversationError.svelte";
 	import ConversationPaginationSentinel from "./ConversationPaginationSentinel.svelte";
+	import MessageAnnouncements from "./MessageAnnouncements.svelte";
 	import MessagesList from "./MessagesList.svelte";
 	import MessagesListSkeleton from "./MessagesListSkeleton.svelte";
 	import ScrollToBottomButton from "./ScrollToBottomButton.svelte";
@@ -334,6 +335,9 @@
 			onrefresh={() => void conversationState.refresh()}
 			oninsetchange={retargetRestScroll}
 		/>
+		{#key conversationState.conversationId}
+			<MessageAnnouncements />
+		{/key}
 		<div class="contents" style:--composer-height="{composerHeight}px">
 			{#if !atFloor && !lockHintShowing}
 				<ScrollToBottomButton

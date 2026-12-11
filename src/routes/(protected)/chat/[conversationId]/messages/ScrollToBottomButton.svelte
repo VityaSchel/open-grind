@@ -6,6 +6,7 @@
 	import { formatInteger } from "#lib/i18n/format.ts";
 	import { t } from "#lib/i18n/index.ts";
 	import { getConversationState } from "../conversation-state.svelte";
+	import { newerThanSeen } from "./newer-than-seen";
 
 	let {
 		onclick,
@@ -14,20 +15,11 @@
 
 	const conversationState = $derived(getConversationState()());
 
-	// Counts only unseen messages on the newer side of the newest seen one:
-	// pagination appends older history that was never on screen, and history
-	// must not read as new.
 	const unreadCount = $derived.by(() => {
-		const messages = conversationState.messages;
-		const boundary = messages.findIndex((message) =>
-			seenMessageIds.has(message.messageId),
-		);
-		if (boundary === -1) return 0;
-		let count = 0;
-		for (const message of messages.slice(0, boundary)) {
-			if (message.senderId !== conversationState.ourProfileId) count++;
-		}
-		return count;
+		const { messages, ourProfileId } = conversationState;
+		return newerThanSeen({ messages, seenMessageIds }).filter(
+			({ senderId }) => senderId !== ourProfileId,
+		).length;
 	});
 </script>
 
