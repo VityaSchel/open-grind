@@ -15,6 +15,7 @@
 	import { Button } from "#lib/components/ui/button/index.ts";
 	import { t } from "#lib/i18n/index.ts";
 	import Rich from "#lib/i18n/Rich.svelte";
+	import { screenReaderRunning } from "#lib/platform/screen-reader.svelte.ts";
 
 	let {
 		textContent,
@@ -40,6 +41,9 @@
 		onReport?: () => void;
 		onReact?: (reactionId: number) => void;
 	} = $props();
+
+	// A screen reader keeps the double tap that reacts for itself.
+	const doubleTapTaken = $derived(openedByKeyboard || screenReaderRunning());
 </script>
 
 <ContextMenu {...props}>
@@ -49,8 +53,8 @@
 				class={[
 					"-mx-1.5 mt-1 mb-2 block text-center text-balance text-foreground/50 contain-inline-size text-shadow-sm",
 					{
-						hidden: openedByKeyboard,
-						"can-hover:hidden": !openedByKeyboard,
+						hidden: doubleTapTaken,
+						"can-hover:hidden": !doubleTapTaken,
 					},
 				]}
 			>
@@ -79,7 +83,7 @@
 					)}
 					class={[
 						"mt-1 mb-2 self-start rounded-full bg-black/80",
-						{ "hidden can-hover:inline-flex": !openedByKeyboard },
+						{ "hidden can-hover:inline-flex": !doubleTapTaken },
 					]}
 					onclick={() => {
 						onReact?.(1);
