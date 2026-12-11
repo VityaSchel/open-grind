@@ -73,6 +73,15 @@ describe("CopyErrorConfirmAlert", () => {
 		expect(screen.getByRole("switch", { name: REDACT_LABEL })).toBeTruthy();
 	});
 
+	it("lets the keyboard reach the details to scroll them", async () => {
+		await openDescription();
+
+		const details = screen.getByRole("region", { name: "Error Details" });
+
+		expect(details.tabIndex).toBe(0);
+		expect(details.textContent).toContain("failed for");
+	});
+
 	it("words the confirmation in the active locale", async () => {
 		const description = await openDescription();
 		const title = screen.getByText("Copy error details?");

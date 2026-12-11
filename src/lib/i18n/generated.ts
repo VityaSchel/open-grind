@@ -614,6 +614,7 @@ export interface Messages {
 	"feedback.appError.webPage": undefined;
 	"feedback.appError.withCode": { code: string; detail: string };
 	"feedback.autoLocationToast.message": { menuIcon: string };
+	"feedback.copyErrorConfirm.a11y.preview": undefined;
 	"feedback.copyErrorConfirm.copy": undefined;
 	"feedback.copyErrorConfirm.description": undefined;
 	"feedback.copyErrorConfirm.redact": undefined;

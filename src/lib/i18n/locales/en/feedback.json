@@ -6,6 +6,9 @@
 		}
 	},
 	"copyErrorConfirm": {
+		"a11y": {
+			"preview": "Error Details"
+		},
 		"title": "Copy error details?",
 		"warning": "Be mindful of what you share on the internet!",
 		"description": "The error details might contain your personal data. Copy them unredacted only if a developer asks you to.",
