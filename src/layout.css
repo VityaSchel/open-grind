@@ -1008,6 +1008,19 @@ textarea,
 		rgba(0, 0, 0, 1) 100%
 	);
 }
+@supports (font: -apple-system-body) {
+	.frost {
+		-webkit-backdrop-filter: var(--bd-chip);
+		backdrop-filter: var(--bd-chip);
+	}
+	.frost[data-blur="veil"] {
+		-webkit-backdrop-filter: var(--bd-veil);
+		backdrop-filter: var(--bd-veil);
+	}
+	.frost > span {
+		display: none;
+	}
+}
 :root[data-backdrop-blur="off"] .frost {
 	display: none;
 }

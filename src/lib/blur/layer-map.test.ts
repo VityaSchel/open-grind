@@ -353,6 +353,29 @@ describe("backdrop token map", () => {
 		expect(body).not.toContain("--bar-content-gap");
 	});
 
+	it("blurs the frost with backdrop-filter in Apple's WebKit, which repaints url() filters on the CPU whenever the grid changes", () => {
+		const [, block = ""] =
+			/^@supports \(font: -apple-system-body\) \{\n([\s\S]*?)\n\}/m.exec(
+				layout,
+			) ?? [];
+		const rule = (selector: string) =>
+			block
+				.split(/(?<=^\t\})\n/m)
+				.find((text) => text.trimStart().startsWith(`${selector} {`));
+		for (const [selector, token] of [
+			[".frost", "--bd-chip"],
+			['.frost[data-blur="veil"]', "--bd-veil"],
+		] as const) {
+			expect(rule(selector)).toContain(
+				`-webkit-backdrop-filter: var(${token});`,
+			);
+			expect(rule(selector)).toContain(
+				`\tbackdrop-filter: var(${token});`,
+			);
+		}
+		expect(rule(".frost > span")).toContain("display: none;");
+	});
+
 	it("turns every token off at off", () => {
 		for (const token of tokens) {
 			expect(tokenValue("off", token)).toBe("none");

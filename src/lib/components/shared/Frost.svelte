@@ -15,6 +15,7 @@
 {#if src !== null}
 	<span
 		aria-hidden="true"
+		data-blur={blur}
 		class={[
 			"frost pointer-events-none absolute -z-1 overflow-hidden rounded-[inherit]",
 			className,
