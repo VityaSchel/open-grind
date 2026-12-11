@@ -28,7 +28,10 @@ export function weblatePluralForms(locale: string): PluralForms {
 	const source = new Intl.PluralRules(SOURCE_LOCALE);
 	const sourceCategories = new Map<string, ReadonlySet<string>>();
 	for (const [category, counts] of samples) {
-		const selected = counts.map((count) => source.select(count));
+		const nonZero = counts.filter((count) => count !== 0);
+		const selected = (nonZero.length > 0 ? nonZero : counts).map((count) =>
+			source.select(count),
+		);
 		sourceCategories.set(category, new Set(selected));
 	}
 	return { offered, singleNumber: new Set(singleNumber), sourceCategories };

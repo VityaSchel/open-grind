@@ -42,7 +42,7 @@ describe("weblatePluralForms", () => {
 	it.each([
 		["de", "one", ["one"]],
 		["de", "other", ["other"]],
-		["fr", "one", ["one", "other"]],
+		["fr", "one", ["one"]],
 		["ru", "one", ["one", "other"]],
 		["ru", "few", ["other"]],
 		["ar", "zero", ["other"]],
