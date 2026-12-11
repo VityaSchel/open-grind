@@ -140,6 +140,7 @@
 		>
 			{#snippet base({ covered, uncovering })}
 				<main class="flex min-h-0 flex-1 flex-col">
+					<h1 class="sr-only">{t("shell.navBar.tabs.inbox")}</h1>
 					<ConversationsList {covered} filtersLocked={uncovering} />
 				</main>
 				<NavBar ourProfileId={data.ourProfileId} />
@@ -153,6 +154,9 @@
 	</div>
 {:else}
 	<main class="flex h-dvh w-full flex-1 p-safe">
+		{#if conversationId === null}
+			<h1 class="sr-only">{t("shell.navBar.tabs.inbox")}</h1>
+		{/if}
 		<Resizable.PaneGroup
 			direction="horizontal"
 			class="mx-auto h-auto! max-h-full max-w-300"

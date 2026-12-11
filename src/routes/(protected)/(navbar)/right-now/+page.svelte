@@ -8,7 +8,7 @@
 </script>
 
 <PageTitle page={t("shell.navBar.tabs.rightNow")} />
-<LocationGate>
+<LocationGate heading={t("shell.navBar.tabs.rightNow")}>
 	{#snippet children({ geohash })}
 		<RightNowFeedScreen ourProfileId={data.ourProfileId} {geohash} />
 	{/snippet}

@@ -277,7 +277,9 @@
 <form onsubmit={signIn} class="contents">
 	<Card.Root class="m-auto w-full max-w-sm">
 		<Card.Header>
-			<Card.Title>{t("auth.signIn.heading")}</Card.Title>
+			<Card.Title role="heading" aria-level={1}>
+				{t("auth.signIn.heading")}
+			</Card.Title>
 			<Card.Description>
 				{t("auth.signIn.description")}
 			</Card.Description>

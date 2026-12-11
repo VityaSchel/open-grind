@@ -37,6 +37,7 @@
 <PageTitle page={t("shell.navBar.a11y.me")} />
 
 <main class="screen-nav-host">
+	<h1 class="sr-only">{t("shell.navBar.a11y.me")}</h1>
 	<div
 		data-slot="me-scroller"
 		class="h-full w-full scroll-pb-nav-clear overflow-y-auto overscroll-none"

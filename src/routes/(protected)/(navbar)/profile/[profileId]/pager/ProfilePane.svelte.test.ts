@@ -198,9 +198,10 @@ describe("ProfilePane failures", () => {
 		const { section } = renderPane({ active: true, row: gridRow() });
 		await flush();
 
-		expect(screen.getByText("You have hidden this user")).not.toBeNull();
+		expect(headingElement(section)?.textContent?.trim()).toBe(
+			"You have hidden this user",
+		);
 		expect(section.querySelector("img")).toBeNull();
-		expect(headingElement(section)).toBeNull();
 	});
 });
 

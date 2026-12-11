@@ -31,7 +31,9 @@
 				<Empty.Media variant="icon" class="mb-0">
 					<ExclamationMarkIcon />
 				</Empty.Media>
-				<Empty.Title>{t("shell.error.title")}</Empty.Title>
+				<Empty.Title role="heading" aria-level={1}>
+					{t("shell.error.title")}
+				</Empty.Title>
 				<Empty.Description
 					>{t("shell.error.description")}</Empty.Description
 				>

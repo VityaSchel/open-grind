@@ -59,6 +59,37 @@ test.describe("every screen has one main landmark", () => {
 	}
 });
 
+test.describe("every screen has one main heading", () => {
+	for (const { path, name } of [
+		{ path: "/settings", name: "Me" },
+		{ path: "/settings/app", name: "App Settings" },
+		{ path: "/interest/taps", name: "Interest" },
+		{ path: "/chat", name: "Inbox" },
+		{ path: DEMO_CONVERSATION, name: "James" },
+		{ path: DEMO_PROFILE, name: "James, 49" },
+		{ path: "/definitely-not-a-route", name: "Page not found" },
+	]) {
+		test(path, async ({ page }) => {
+			await page.goto(path);
+
+			const heading = page.getByRole("heading", { level: 1 });
+			await expect(heading).toHaveText(name, {
+				timeout: FIRST_ROUTE_COMPILE_MS,
+			});
+		});
+	}
+
+	test("an open conversation beside the inbox", async ({ page }) => {
+		await page.setViewportSize({ width: 1280, height: 800 });
+		await page.goto(DEMO_CONVERSATION);
+
+		await expect(page.getByRole("heading", { level: 1 })).toHaveText(
+			"James",
+			{ timeout: FIRST_ROUTE_COMPILE_MS },
+		);
+	});
+});
+
 test("the profile back link sits in a navigation landmark", async ({
 	page,
 }) => {

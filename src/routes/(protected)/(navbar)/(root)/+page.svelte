@@ -51,9 +51,10 @@
 </script>
 
 <PageTitle page={t("shell.navBar.tabs.browse")} />
-<LocationGate>
+<LocationGate heading={t("shell.navBar.tabs.browse")}>
 	{#snippet children({ geohash })}
 		<main class="screen-nav-host">
+			<h1 class="sr-only">{t("shell.navBar.tabs.browse")}</h1>
 			<TopBar />
 			{#if !gridState.loading && !gridState.error}
 				<DataRefreshControl

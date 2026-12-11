@@ -25,6 +25,8 @@
 		</Avatar.Root>
 		<div class="flex min-w-0 flex-col">
 			<Card.Title
+				role="heading"
+				aria-level={1}
 				class={[
 					"flex min-w-0 items-center gap-1",
 					{ "text-muted-foreground": !profile.name },

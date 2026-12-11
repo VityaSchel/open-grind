@@ -5,4 +5,5 @@
 </script>
 
 <PageTitle page={t("auth.passwordReset.title")} />
+<h1 class="sr-only">{t("auth.passwordReset.title")}</h1>
 <ForgotPasswordForm />
