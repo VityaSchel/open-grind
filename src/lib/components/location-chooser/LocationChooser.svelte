@@ -103,7 +103,7 @@
 				(newValue: boolean) => void setAutoUpdateLocation(newValue)
 			}
 		/>
-		<span class="truncate py-1">
+		<span class="min-w-0 py-1 leading-snug">
 			{t("browse.locationChooser.autoUpdate")}
 		</span>
 	</Label>
