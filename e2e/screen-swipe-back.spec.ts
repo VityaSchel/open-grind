@@ -419,9 +419,9 @@ test.describe("the iOS edge swipe on a profile after a language change", () => {
 			timeout: FIRST_ROUTE_COMPILE_MS,
 		});
 		await page
-			.getByRole("option", { name: "German Deutsch", exact: true })
+			.getByRole("option", { name: "Russian Русский", exact: true })
 			.click();
-		await expect(page.locator("html")).toHaveAttribute("lang", "de");
+		await expect(page.locator("html")).toHaveAttribute("lang", "ru");
 
 		await page.evaluate(() => history.go(-3));
 		await expect(page).toHaveURL(profileUrl(tiles[0]!));
