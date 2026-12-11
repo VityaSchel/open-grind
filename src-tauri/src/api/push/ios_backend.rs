@@ -3,8 +3,9 @@ use tauri::AppHandle;
 
 use super::delivery::{this_build, IosDelivery};
 use super::{
-	direct, unsupported, Announcement, FastSource, NotificationPermission,
-	PushCategory, PushError, PushMode, PushSignal, RelayStatus,
+	direct, taps, unsupported, Announcement, FastSource,
+	NotificationPermission, PushCategory, PushError, PushMode, PushSignal,
+	RelayStatus,
 };
 
 pub use unsupported::plugin;
@@ -280,19 +281,19 @@ pub async fn take_deeplink(
 	app: &AppHandle,
 ) -> Result<Option<String>, PushError> {
 	match this_build() {
-		Some(IosDelivery::Direct) => Ok(direct::take_deeplink()),
-		Some(IosDelivery::Helper) | None => {
-			unsupported::take_deeplink(app).await
+		Some(IosDelivery::Direct | IosDelivery::Helper) => {
+			Ok(taps::take_deeplink())
 		}
+		None => unsupported::take_deeplink(app).await,
 	}
 }
 
 pub async fn deeplink_pending(app: &AppHandle) -> Result<bool, PushError> {
 	match this_build() {
-		Some(IosDelivery::Direct) => Ok(direct::deeplink_pending()),
-		Some(IosDelivery::Helper) | None => {
-			unsupported::deeplink_pending(app).await
+		Some(IosDelivery::Direct | IosDelivery::Helper) => {
+			Ok(taps::deeplink_pending())
 		}
+		None => unsupported::deeplink_pending(app).await,
 	}
 }
 
@@ -301,10 +302,10 @@ pub fn watch(
 	on_event: Channel<PushSignal>,
 ) -> Result<(), PushError> {
 	match this_build() {
-		Some(IosDelivery::Direct) => {
-			direct::watch(on_event);
+		Some(IosDelivery::Direct | IosDelivery::Helper) => {
+			taps::watch(on_event);
 			Ok(())
 		}
-		Some(IosDelivery::Helper) | None => unsupported::watch(app, on_event),
+		None => unsupported::watch(app, on_event),
 	}
 }

@@ -30,3 +30,7 @@ export async function hydrateIosDelivery(): Promise<void> {
 export function deliversDirectlyOnIos(): boolean {
 	return delivery === "direct";
 }
+
+export function deliversThroughHelperOnIos(): boolean {
+	return delivery === "helper";
+}

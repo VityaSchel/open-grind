@@ -20,6 +20,7 @@ import {
 	takePushDeeplink,
 	watchPush,
 } from "./index";
+import { deliversThroughHelperOnIos } from "./ios-delivery.svelte";
 import { reconcileNotifications } from "./notifications.svelte";
 import { whileOpeningPushDeeplink } from "./opening-deeplink";
 import { recheckReadsWhileAway, resyncWhileShown } from "./read-sync";
@@ -29,20 +30,28 @@ import {
 } from "./teardown";
 
 export async function startPushWatch(): Promise<void> {
+	if (deliversThroughHelperOnIos()) {
+		await watchSignals();
+		return;
+	}
 	if (!pushAvailableHere()) return;
 	onSignOut(releaseRegistration);
 	await watchChatWithdrawals();
-	await watchPush(({ deeplinkPending, tokenChanged }) => {
-		if (deeplinkPending) void openPendingDeeplink();
-		if (tokenChanged) void syncPushToken({ rotated: true });
-	});
-	await openPendingDeeplink();
+	await watchSignals();
 	await reconcileNotifications();
 	await loadNotificationCategories();
 	await syncPushToken({ rotated: false });
 	if (!isDesktopPlatform()) return;
 	await recheckWhenFocused();
 	recheckReadsWhileAway();
+}
+
+async function watchSignals(): Promise<void> {
+	await watchPush(({ deeplinkPending, tokenChanged }) => {
+		if (deeplinkPending) void openPendingDeeplink();
+		if (tokenChanged) void syncPushToken({ rotated: true });
+	});
+	await openPendingDeeplink();
 }
 
 function recheckWhenFocused(): Promise<() => void> {

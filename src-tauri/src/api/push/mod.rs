@@ -14,6 +14,8 @@ pub mod ios;
 mod ios_backend;
 #[cfg(test)]
 mod pins;
+#[cfg(any(target_os = "ios", test))]
+mod taps;
 #[cfg(target_os = "ios")]
 mod unsupported;
 

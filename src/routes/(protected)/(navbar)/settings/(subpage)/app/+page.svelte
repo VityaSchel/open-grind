@@ -10,6 +10,7 @@
 	import { type PlainMessageKey, t } from "#lib/i18n/index.ts";
 	import { currentPlatform } from "#lib/platform/os.ts";
 	import { helperState } from "#lib/push/helper.ts";
+	import { deliversDirectlyOnIos } from "#lib/push/ios-delivery.svelte.ts";
 	import { RovingFocusState } from "#lib/util/roving-focus-state.svelte.ts";
 	import LanguageSetting from "./LanguageSetting.svelte";
 	import { updateSettingsOffered } from "./updates/update-settings-offered";
@@ -46,6 +47,9 @@
 			case "linux":
 				return "settings.app.sectionDescriptions.notifications.desktop";
 			case "ios":
+				if (deliversDirectlyOnIos()) {
+					return "settings.app.sectionDescriptions.notifications.android";
+				}
 				return helperApplies
 					? "settings.notifications.helper.title"
 					: null;

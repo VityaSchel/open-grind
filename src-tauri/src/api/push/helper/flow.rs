@@ -24,6 +24,7 @@ use super::rules::{
 };
 use super::tokens::detached;
 use super::HelperState;
+use crate::api::push::taps::{linked_deeplink, Linked};
 use crate::api::push::PushError as AppPushError;
 use crate::error::AppError;
 
@@ -202,6 +203,16 @@ async fn receiving<D: Device>(device: &D, url: &str) -> Option<TokenWaits> {
 	let mut waits = Vec::new();
 	execute(device, relay, effects, &mut waits).await.ok();
 	Some(waits)
+}
+
+pub(super) fn tapped<D: Device>(device: &D, url: &str) -> Option<String> {
+	if !device.applicable() {
+		return None;
+	}
+	linked_deeplink(Linked {
+		url,
+		signed_in_profile: device.signed_in_profile().as_deref(),
+	})
 }
 
 pub(super) async fn launched<D: Device>(device: &D) {

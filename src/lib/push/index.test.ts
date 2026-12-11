@@ -193,6 +193,24 @@ describe("the Fast Mode sources each platform offers", () => {
 		expect(module.pushAvailableHere()).toBe(true);
 	});
 
+	it.each([
+		["helper", true],
+		["direct", false],
+		[null, false],
+		["sideways", false],
+	])(
+		"watches for taps in the helper on an iOS build whose delivery is %s: %s",
+		async (answer, watches) => {
+			runningOn("ios");
+			invoke.mockResolvedValue(answer);
+			await freshModule();
+			const iosDelivery = await import("./ios-delivery.svelte");
+			await iosDelivery.hydrateIosDelivery();
+
+			expect(iosDelivery.deliversThroughHelperOnIos()).toBe(watches);
+		},
+	);
+
 	it.each(["helper", null, "sideways"])(
 		"offers nothing on an iOS build whose delivery is %s",
 		async (answer) => {

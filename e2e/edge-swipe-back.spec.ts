@@ -175,9 +175,9 @@ test.describe("the iOS edge swipe in settings after a language change", () => {
 		await expectEdgeSwipeArmed(page, { armed: true });
 
 		await page
-			.getByRole("option", { name: "German Deutsch", exact: true })
+			.getByRole("option", { name: "Russian Русский", exact: true })
 			.click();
-		await expect(page.locator("html")).toHaveAttribute("lang", "de");
+		await expect(page.locator("html")).toHaveAttribute("lang", "ru");
 		await expectEdgeSwipeArmed(page, { armed: false });
 		await expectEdgeSwipeStaysOff(page);
 
@@ -191,7 +191,7 @@ test.describe("the iOS edge swipe in settings after a language change", () => {
 
 		expect(await startEdgeSwipe(page)).toBe(true);
 		await progressEdgeSwipe(page, 0.5);
-		await expect(ghost(page)).toContainText("Deutsch");
+		await expect(ghost(page)).toContainText("Русский");
 		await releaseEdgeSwipe(page, { commit: true, velocity: 1 });
 
 		await expect(page).toHaveURL(endsWith(APP_SETTINGS));

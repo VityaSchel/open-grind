@@ -412,6 +412,38 @@ async fn an_answer_no_pairing_key_opens_changes_nothing() {
 	assert!(device.notices().is_empty());
 }
 
+const CONVERSATION_TAP: &str = "opengrind://push?action=grindr%3A%2F%2Fconversation%3Fid%3D111%253A222%26senderId%3D222";
+
+#[test]
+fn a_tapped_notification_opens_its_chat_for_the_signed_in_profile_only() {
+	let device = FakeDevice::new();
+	device.sign_in(Some("111"));
+	assert_eq!(
+		tapped(&device, CONVERSATION_TAP).as_deref(),
+		Some("grindr://conversation?id=111:222")
+	);
+	for elsewhere in [Some("333"), None] {
+		device.sign_in(elsewhere);
+		assert_eq!(tapped(&device, CONVERSATION_TAP), None);
+	}
+}
+
+#[test]
+fn an_officially_signed_build_ignores_links_from_the_helper() {
+	let device = FakeDevice::new();
+	device.sign_in(Some("111"));
+	device
+		.0
+		.applicable
+		.store(false, std::sync::atomic::Ordering::SeqCst);
+	for url in [
+		CONVERSATION_TAP,
+		"opengrind://push?action=grindr%3A%2F%2Ftaps-inbox",
+	] {
+		assert_eq!(tapped(&device, url), None, "{url}");
+	}
+}
+
 const FLOWS: [&str; 8] = [
 	"state",
 	"turn_on",
