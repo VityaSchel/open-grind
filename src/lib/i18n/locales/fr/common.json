@@ -1,1 +1,212 @@
-{}
+{
+	"actions": {
+		"close": "Fermer",
+		"cancel": "Annuler",
+		"continue": "Continuer",
+		"delete": "Supprimer",
+		"retry": "Réessayer",
+		"copyError": "Copier les détails d’erreur",
+		"learnMore": "En savoir plus",
+		"save": "Enregistrer",
+		"signOut": "Se déconnecter"
+	},
+	"time": {
+		"justNow": "À l’instant",
+		"minutes_one": "{{count}} min",
+		"minutes_many": "{{count}} min",
+		"minutes_other": "{{count}} min",
+		"hours_one": "{{count}} h",
+		"hours_many": "{{count}} h",
+		"hours_other": "{{count}} h",
+		"yesterday": "Hier",
+		"today": "Aujourd’hui"
+	},
+	"format": {
+		"range": "{{min}}–{{max}}"
+	},
+	"units": {
+		"feetInches": "{{feet}}′{{inches}}″"
+	},
+	"unimplemented": {
+		"title": "Pas encore disponible"
+	},
+	"someone": "Quelqu’un",
+	"carousel": {
+		"a11y": {
+			"carouselRole": "carrousel",
+			"slideRole": "diapositive"
+		}
+	},
+	"commandDialog": {
+		"a11y": {
+			"title": "Centre de commandes",
+			"description": "Recherchez une commande à exécuter."
+		}
+	},
+	"spinner": {
+		"a11y": {
+			"loading": "Chargement"
+		}
+	},
+	"updates": {
+		"checkAutomatically": "Vérifier les mises à jour automatiquement"
+	},
+	"desktopEntry": {
+		"errors": {
+			"addFailed": "Impossible d’ajouter Open Grind à votre menu d’applications",
+			"removeFailed": "Impossible de supprimer Open Grind de votre menu d’applications"
+		}
+	},
+	"sections": {
+		"interest": "Intérêt"
+	},
+	"filters": {
+		"noResults": "Aucun résultat",
+		"notSpecified": "Non spécifié",
+		"online": "En ligne",
+		"position": {
+			"label": "Position",
+			"a11y": {
+				"toggle": "Filtrer par position"
+			}
+		},
+		"distance": {
+			"label": "Distance",
+			"a11y": {
+				"toggle": "Filtrer par distance"
+			}
+		},
+		"favorites": "Favoris",
+		"fresh": "Nouveaux",
+		"haventChattedToday": "Pas encore discuté aujourd’hui",
+		"age": {
+			"label": "Âge"
+		},
+		"height": {
+			"label": "Taille"
+		},
+		"weight": {
+			"label": "Poids"
+		},
+		"genders": {
+			"label": "Genre"
+		},
+		"tags": {
+			"label": "Tags"
+		},
+		"photos": {
+			"label": "Photos",
+			"hasPhotos": "Avec photos",
+			"hasFacePics": "Avec photos du visage",
+			"hasAlbums": "Avec albums"
+		},
+		"options": {
+			"tribes": "Leurs tribus",
+			"tribesImInto": "Les tribus qui les intéressent",
+			"bodyType": "Morphologie",
+			"relationshipStatus": "Situation amoureuse",
+			"acceptNsfwPics": "Accepte les photos NSFW",
+			"lookingFor": "Recherche",
+			"meetAt": "Point de rencontre"
+		},
+		"a11y": {
+			"applied": "Appliqué"
+		}
+	},
+	"media": {
+		"errors": {
+			"unsupportedFile": "Ce fichier n’est pas une photo ou vidéo",
+			"linkNotMedia": "Ce lien n’est pas une photo ou vidéo",
+			"linkTooLarge": "Ce fichier est trop lourd pour être ajouté",
+			"readFailed": "Impossible de lire ce fichier",
+			"linkFailed": "Impossible de télécharger cette image",
+			"videosNotAllowed": "Les vidéos ne peuvent pas être ajoutées ici",
+			"videoUnreadable": "Ce format de vidéo ne peut pas être lu",
+			"photoTooLarge": "Les photos de plus de {{megabytes}} Mo ne peuvent pas être importées",
+			"notAPhoto": "Seules des photos peuvent être envoyées ici",
+			"photoSizeUnreadable": "La taille de cette photo ne peut pas être lue",
+			"photoUnloadable": "Cette photo n’a pas pu être chargée",
+			"photoDamaged": "Photo non lisible ou endommagée",
+			"heicUnsupported": "Les photos HEIC ne sont pas encore prises en charge sur cette plateforme",
+			"photoUndecodable": "Photo non décodable",
+			"outsideReadableFolders": "Ce fichier est en dehors des dossiers que l’application peut lire",
+			"pickedItemsLoadFailed_one": "Impossible de charger {{count}} des éléments sélectionnés",
+			"pickedItemsLoadFailed_many": "Impossible de charger {{count}} des éléments sélectionnés",
+			"pickedItemsLoadFailed_other": "Impossible de charger {{count}} des éléments sélectionnés"
+		},
+		"uploadPhotosOrVideos": "Importer des photos ou vidéos",
+		"drop": {
+			"onlyPhotosAndVideos": "Seules des photos et des vidéos peuvent être déposées ici",
+			"onlyPhotos": "Seules des photos peuvent être déposées ici"
+		},
+		"slots": {
+			"a11y": {
+				"removed": "{{label}}, marquée pour la suppression",
+				"reorderHint": "Pour la déplacer, appuyez sur Espace, utilisez les flèches, puis appuyez de nouveau sur Espace",
+				"lifted": "Sélectionnée à la position {{position}} sur {{total}}",
+				"moved": "Déplacée à la position {{position}} sur {{total}}",
+				"dropped": "Déposée à la position {{position}} sur {{total}}",
+				"cancelled": "Déplacement annulé"
+			}
+		}
+	},
+	"albumShare": {
+		"errors": {
+			"shareFailed": "Impossible de partager l’album",
+			"unshareFailed": "Impossible d’annuler le partage de l’album"
+		}
+	},
+	"profileList": {
+		"unavailable": "Profil non disponible",
+		"profileId": "ID : {{id}}",
+		"errors": {
+			"loadFailed": "Impossible de charger les profils"
+		},
+		"a11y": {
+			"profileId": "ID {{id}}",
+			"toggle": "{{label}} : {{name}}",
+			"loadingProfile": "Chargement du profil"
+		}
+	},
+	"location": {
+		"permissionReason": "Open Grind utilise votre position pour afficher les profils à proximité dans la grille et, si vous le souhaitez, pour la partager dans une conversation.",
+		"errors": {
+			"saveFailed": "Impossible d’enregistrer la position"
+		}
+	},
+	"genders": {
+		"errors": {
+			"loadFailed": "Impossible de charger les genres"
+		}
+	},
+	"tags": {
+		"searchPlaceholder": "Rechercher un tag…"
+	},
+	"profileFields": {
+		"healthPractices": "Pratiques en matière de santé"
+	},
+	"profileSections": {
+		"stats": "Informations",
+		"expectations": "Attentes",
+		"health": "Santé",
+		"socials": "Réseaux sociaux"
+	},
+	"chat": {
+		"writeMessage": "Écrire un message…"
+	},
+	"viewability": {
+		"errors": {
+			"blockFailed": "Impossible de bloquer",
+			"unblockFailed": "Impossible de débloquer",
+			"hideFailed": "Impossible de masquer",
+			"unhideFailed": "Impossible d’afficher"
+		}
+	},
+	"addons": {
+		"fdroidNotice": "En l’installant, vous décidez de contourner les vérifications F-Droid."
+	},
+	"newNotification": "Nouvelle notification",
+	"microphone": {
+		"permissionReason": "Open Grind utilise votre micro pour enregistrer les messages vocaux que vous envoyez dans une conversation."
+	}
+}

@@ -1,1 +1,133 @@
-{}
+{
+	"documentTitle": "{{page}} — Open Grind",
+	"error": {
+		"pageNotFound": "Page non trouvée",
+		"title": "Erreur inattendue",
+		"description": "Une erreur s’est produite lors du chargement de cette page.",
+		"goHome": "Continuer vers Explorer",
+		"reportIssue": "Signaler un problème"
+	},
+	"subpageScreen": {
+		"a11y": {
+			"navigation": "Page"
+		}
+	},
+	"backLink": {
+		"a11y": {
+			"label": "Retour"
+		}
+	},
+	"saveChangesBar": {
+		"save": "Enregistrer les modifications"
+	},
+	"discardChangesDialog": {
+		"title": "Ignorer les modifications ?",
+		"description": "Vous avez des modifications non enregistrées.",
+		"keepEditing": "Continuer la modification",
+		"discard": "Ignorer"
+	},
+	"dataRefreshControl": {
+		"pullHint": "Tirer pour actualiser",
+		"releaseHint": "Relâcher pour actualiser",
+		"refreshButton": "Actualiser",
+		"a11y": {
+			"refreshing": "Actualisation",
+			"refreshed": "Actualisé"
+		}
+	},
+	"scrollToTopButton": {
+		"a11y": {
+			"label": "Revenir en haut",
+			"labelWithText": "{{text}}, revenir en haut"
+		}
+	},
+	"toaster": {
+		"a11y": {
+			"region": "Notifications",
+			"close": "Fermer la notification"
+		}
+	},
+	"navBar": {
+		"a11y": {
+			"navigation": "Principal",
+			"me": "Moi",
+			"sections": "Sections"
+		},
+		"tabs": {
+			"browse": "Explorer",
+			"inbox": "Messages"
+		}
+	},
+	"notFound": {
+		"description": "La page que vous recherchez n’existe pas.",
+		"clippy": {
+			"lost": "Il semble que vous soyez un peu perdu.",
+			"offer": "Avez-vous besoin d’aide ?",
+			"promise": "Ne vous inquiétez pas, Clippy ne ferait jamais ça",
+			"never": {
+				"sellData": "Vendre vos informations",
+				"ageVerification": "Ajouter une vérification d’âge par IA",
+				"exploitation": "Exploiter des personnes queers en difficulté"
+			},
+			"a11y": {
+				"image": "Clippy"
+			}
+		}
+	},
+	"onboarding": {
+		"title": "Bienvenue",
+		"tagline": "Client Grindr non officiel",
+		"description": "Multiplateforme, gratuit, libre, sans publicité, sans traceurs, axé sur la confidentialité et porté par la communauté",
+		"addToAppsMenu": "Ajouter Open Grind à votre menu d’applications",
+		"start": "Commencer",
+		"errors": {
+			"finishSetupFailed": "Impossible de terminer la configuration"
+		}
+	},
+	"webViewWarning": {
+		"title": "Android WebView est peut-être obsolète",
+		"description": "Il se peut qu’Open Grind ne s’affiche pas correctement sur les anciennes versions d’Android System WebView. Cette version nécessite WebView {{minimumVersion}} ou une version plus récente.",
+		"detected": "Fournisseur détecté : {{provider}} ({{version}})",
+		"unknownProvider": "Fournisseur inconnu",
+		"unknownVersion": "Version inconnue",
+		"update": "Mettre à jour WebView",
+		"continue": "Continuer quand même",
+		"desktop": {
+			"title": "WebView est peut-être obsolète",
+			"webView2": {
+				"description": "Open Grind nécessite Microsoft Edge WebView2 {{minimumVersion}} ou une version plus récente pour s’afficher correctement (version détectée : {{version}}).",
+				"update": "Mettez à jour le moteur d’exécution WebView2, puis redémarrez l’application."
+			},
+			"webKitGtk": {
+				"description": "Open Grind nécessite WebKitGTK {{minimumVersion}} ou une version plus récente pour s’afficher correctement (version détectée : {{version}}).",
+				"update": "Mettez à jour webkit2gtk ou votre distribution, puis redémarrez l’application."
+			}
+		}
+	},
+	"predecessor": {
+		"title": "Quitter l’ancienne version d’Open Grind",
+		"description": "Une ancienne version d’Open Grind est toujours ouverte. Quittez-la, puis réouvrez Open Grind.",
+		"quit": "Quitter"
+	},
+	"menuBar": {
+		"about": "À propos d’Open Grind",
+		"services": "Services",
+		"hide": "Masquer Open Grind",
+		"hideOthers": "Masquer les autres",
+		"quit": "Quitter Open Grind",
+		"file": "Fichier",
+		"closeWindow": "Fermer la fenêtre",
+		"edit": "Édition",
+		"undo": "Annuler",
+		"redo": "Rétablir",
+		"cut": "Couper",
+		"copy": "Copier",
+		"paste": "Coller",
+		"selectAll": "Tout sélectionner",
+		"view": "Présentation",
+		"window": "Fenêtre",
+		"minimize": "Minimiser",
+		"zoom": "Réduire/agrandir",
+		"help": "Aide"
+	}
+}

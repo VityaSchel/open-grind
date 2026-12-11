@@ -1,1 +1,46 @@
-{}
+{
+	"tabs": {
+		"views": "Vues",
+		"taps": "Taps"
+	},
+	"taps": {
+		"empty": {
+			"title": "Aucun tap pour l’instant",
+			"description": "Explorez la <gridLink>Grille</gridLink> pour trouver des personnes qui pourraient vous envoyer un tap en retour."
+		},
+		"errors": {
+			"refreshFailed": "Impossible d’actualiser les taps"
+		},
+		"notification": "Vous a envoyé un tap"
+	},
+	"views": {
+		"empty": {
+			"title": "Aucune vue pour l’instant",
+			"description": "Lorsque quelqu’un voit votre profil, son profil s’affichera ici."
+		},
+		"untracked": {
+			"title": "« A vu mon profil » est désactivé",
+			"description": "Grindr n’enregistre pas qui consulte votre profil, car l’option « Montrez-moi dans la liste A vu mon profil » est désactivée dans vos paramètres Grindr. L’activer modifie également ce paramètre dans l’application officielle Grindr, où les utilisateurs peuvent alors voir quand vous consultez leur profil. Open Grind ne le signale aux utilisateurs que si l’option « Révéler les vues de profil » est activée dans ses paramètres de confidentialité.",
+			"enable": "Activer"
+		},
+		"preview": {
+			"a11y": {
+				"secretAdmirer": "Admirateur secret",
+				"hiddenViewer": "Visiteur masqué"
+			},
+			"totalViews_one": "{{count}} vue",
+			"totalViews_many": "{{count}} vues",
+			"totalViews_other": "{{count}} vues",
+			"viewCount_one": "{{count}}<srOnly>vue</srOnly>",
+			"viewCount_many": "{{count}}<srOnly>vues</srOnly>",
+			"viewCount_other": "{{count}}<srOnly>vues</srOnly>",
+			"cappedViewCount_one": "{{count}}+<srOnly>vue</srOnly>",
+			"cappedViewCount_many": "{{count}}+<srOnly>vues</srOnly>",
+			"cappedViewCount_other": "{{count}}+<srOnly>vues</srOnly>"
+		},
+		"errors": {
+			"refreshFailed": "Impossible d’actualiser les vues",
+			"turnOnViewedMeFailed": "Impossible d’activer « A vu mon profil »"
+		}
+	}
+}

@@ -1,1 +1,399 @@
-{}
+{
+	"layout": {
+		"selectConversation": "Sélectionnez une conversation pour commencer à discuter",
+		"a11y": {
+			"resizeList": "Redimensionner la liste des conversations"
+		}
+	},
+	"messagePreview": {
+		"album": "Album",
+		"albumReaction": "A réagi à un album",
+		"expiringPhoto": "Photo éphémère",
+		"expiringVideo": "Vidéo éphémère",
+		"photo": "Photo",
+		"photoReply": "A répondu à une photo",
+		"unsent": "Message annulé",
+		"voiceMessage": "Message vocal",
+		"video": "Vidéo",
+		"videoCall": "Appel vidéo",
+		"gif": "GIF",
+		"location": "Position",
+		"profile": "Profil",
+		"message": "Message"
+	},
+	"notification": {
+		"message": "Vous a envoyé un message",
+		"picture": "Vous a envoyé une photo",
+		"expiringImage": "Vous a envoyé une photo éphémère",
+		"album": "A partagé son album",
+		"albumReaction": "A réagi à votre album",
+		"audio": "Vous a envoyé un message vocal",
+		"video": "Vous a envoyé une vidéo",
+		"gaymoji": "Vous a envoyé un Gaymoji",
+		"gif": "Vous a envoyé un GIF",
+		"location": "Vous a envoyé sa position",
+		"you": "Vous"
+	},
+	"conversation": {
+		"bypassReason": {
+			"expiringPhotoLimit": "Limite journalière de photos éphémères atteinte. Un abonnement à Grindr est nécessaire pour en envoyer d’autres.",
+			"unsend": "Annuler l’envoi d’un message nécessite un abonnement à Grindr."
+		},
+		"navBar": {
+			"a11y": {
+				"navigation": "Conversation",
+				"back": "Revenir aux messages"
+			},
+			"distanceUnknown": "Distance inconnue"
+		},
+		"errors": {
+			"loadFailed": "Impossible de charger la conversation",
+			"refreshFailed": "Impossible d’actualiser les messages",
+			"loadMoreFailed": "Impossible de charger d’autres messages"
+		},
+		"unavailable": "La conversation n’est plus disponible"
+	},
+	"messages": {
+		"errors": {
+			"unsendFailed": "Impossible d’annuler l’envoi du message",
+			"deleteFailed": "Impossible de supprimer le message",
+			"reactFailed": "Impossible de réagir au message"
+		},
+		"scrollToBottomButton": {
+			"a11y": {
+				"label": "Défiler pour voir les messages les plus récents"
+			}
+		}
+	},
+	"message": {
+		"a11y": {
+			"actions": "Actions du message"
+		},
+		"status": {
+			"sending": "Envoi en cours…",
+			"notSent": "Échec de l’envoi",
+			"readAt": "Lu à {{time}}",
+			"sentAt": "Envoyé à {{time}}"
+		},
+		"contextMenu": {
+			"doubleTapToReact": "Appuyer deux fois pour <fireIcon>réagir avec une flamme</fireIcon>",
+			"a11y": {
+				"reactWithFire": "Réagir avec une flamme"
+			},
+			"reply": "Répondre",
+			"copy": "Copier le message",
+			"copied": "Message copié dans le presse-papiers",
+			"deleteForMe": "Supprimer pour moi",
+			"unsend": "Annuler l’envoi du message",
+			"report": "Signaler"
+		},
+		"reaction": {
+			"a11y": {
+				"fire": "Réaction flamme"
+			}
+		},
+		"albumContent": {
+			"a11y": {
+				"openReplied": "Ouvrir le contenu de l’album lié à la réponse",
+				"openReacted": "Ouvrir le contenu de l’album lié à la réaction",
+				"unavailable": "Contenu de l’album indisponible"
+			}
+		},
+		"profilePhotoReply": {
+			"a11y": {
+				"open": "Ouvrir la photo de profil liée à la réponse",
+				"photo": "Photo de profil liée à la réponse"
+			},
+			"errors": {
+				"openFailed": "Impossible d’ouvrir la photo de profil"
+			}
+		},
+		"unsent": "Message annulé",
+		"unsupported": "Type de message non pris en charge : {{type}}",
+		"expiringImage": {
+			"expired": "Photo expirée",
+			"errors": {
+				"loadFailed": "Impossible de charger la photo éphémère",
+				"openFailed": "Impossible d’ouvrir la photo éphémère"
+			}
+		},
+		"video": {
+			"a11y": {
+				"play": "Lire la vidéo éphémère"
+			},
+			"errors": {
+				"loadFailed": "Impossible de charger la vidéo éphémère",
+				"openFailed": "Impossible d’ouvrir la vidéo éphémère"
+			}
+		},
+		"gif": {
+			"fromGiphy": "GIF de GIPHY",
+			"tapToLoad": "Appuyer pour charger",
+			"clickToLoad": "Cliquer pour charger"
+		},
+		"location": {
+			"title": "Position",
+			"openMap": "Ouvrir la carte"
+		},
+		"voice": {
+			"a11y": {
+				"play": "Lire le message vocal",
+				"pause": "Mettre en pause le message vocal",
+				"position": "Position du message vocal",
+				"positionValue": "{{position}} sur {{length}}"
+			},
+			"errors": {
+				"playFailed": "Impossible de lire le message vocal",
+				"decoderMissing": "La lecture des messages vocaux nécessite un décodeur AAC, qui n’est pas installé sur ce système",
+				"codecsGuide": "Comment l’installer"
+			}
+		}
+	},
+	"conversations": {
+		"a11y": {
+			"loadingMore": "Chargement d’autres conversations"
+		},
+		"errors": {
+			"refreshFailed": "Impossible d’actualiser les conversations",
+			"syncFailed": "Impossible de mettre à jour les messages",
+			"markReadFailed": "Impossible de marquer la conversation comme lue",
+			"pinFailed_one": "Impossible d’épingler la conversation",
+			"pinFailed_many": "Impossible d’épingler {{count}} conversations",
+			"pinFailed_other": "Impossible d’épingler {{count}} conversations",
+			"unpinFailed_one": "Impossible de désépingler la conversation",
+			"unpinFailed_many": "Impossible de désépingler {{count}} conversations",
+			"unpinFailed_other": "Impossible de désépingler {{count}} conversations",
+			"muteFailed_one": "Impossible de désactiver les notifications de la conversation",
+			"muteFailed_many": "Impossible de désactiver les notifications de {{count}} conversations",
+			"muteFailed_other": "Impossible de désactiver les notifications de {{count}} conversations",
+			"deleteFailed_one": "Impossible de supprimer la conversation",
+			"deleteFailed_many": "Impossible de supprimer {{count}} conversations",
+			"deleteFailed_other": "Impossible de supprimer {{count}} conversations",
+			"loadMoreFailed": "Impossible de charger d’autres conversations",
+			"unmuteFailed_one": "Impossible d’activer les notifications de la conversation",
+			"unmuteFailed_many": "Impossible d’activer les notifications de {{count}} conversations",
+			"unmuteFailed_other": "Impossible d’activer les notifications de {{count}} conversations"
+		},
+		"empty": {
+			"title": "Aucune conversation pour l’instant",
+			"description": "Explorez <gridLink>la grille</gridLink> pour trouver des personnes avec qui discuter.",
+			"filteredDescription": "Aucune conversation ne correspond à ces filtres."
+		},
+		"row": {
+			"draft": "<draftPrefix>Brouillon :</draftPrefix> {{draft}}",
+			"previewUnavailable": "Aperçu non disponible",
+			"actions": {
+				"pin": "Épingler",
+				"unpin": "Désépingler",
+				"mute": "Désactiver les notifications",
+				"unmute": "Activer les notifications"
+			},
+			"a11y": {
+				"actions": "Actions de la conversation"
+			}
+		},
+		"selectionBar": {
+			"a11y": {
+				"navigation": "Sélection",
+				"exit": "Quitter la sélection",
+				"actions": "Actions de la sélection"
+			},
+			"selected_one": "{{count}} sélectionnée",
+			"selected_many": "{{count}} sélectionnées",
+			"selected_other": "{{count}} sélectionnées",
+			"actions": {
+				"pin": "Épingler la sélection",
+				"unpin": "Désépingler la sélection",
+				"mute": "Désactiver les notifications de la sélection",
+				"unmute": "Activer les notifications de la sélection",
+				"delete": "Supprimer la sélection"
+			}
+		}
+	},
+	"deleteConversations": {
+		"one": {
+			"title": "Supprimer la conversation ?",
+			"description": "Cette conversation sera supprimée pour vous uniquement. Cette action est irréversible."
+		},
+		"many": {
+			"title_one": "Supprimer {{count}} conversation ?",
+			"title_many": "Supprimer {{count}} conversations ?",
+			"title_other": "Supprimer {{count}} conversations ?",
+			"description_one": "Cette conversation sera supprimée pour vous uniquement. Cette action est irréversible.",
+			"description_many": "Ces conversations seront supprimées pour vous uniquement. Cette action est irréversible.",
+			"description_other": "Ces conversations seront supprimées pour vous uniquement. Cette action est irréversible."
+		}
+	},
+	"filters": {
+		"unread": "Non lu",
+		"a11y": {
+			"favoritesOnly": "Favoris uniquement",
+			"toolbar": "Filtres des conversations"
+		}
+	},
+	"composer": {
+		"errors": {
+			"sendFailed": "Impossible d’envoyer le message"
+		},
+		"dropToSend": "Déposer pour envoyer",
+		"replyPreview": {
+			"a11y": {
+				"cancel": "Annuler la réponse"
+			}
+		},
+		"a11y": {
+			"send": "Envoyer le message"
+		},
+		"attachments": {
+			"a11y": {
+				"add": "Ajouter une pièce jointe",
+				"title": "Pièces jointes"
+			},
+			"tabs": {
+				"media": "Médias",
+				"albums": "Albums",
+				"location": "Position"
+			},
+			"expiring": {
+				"off": "Désactivé",
+				"a11y": {
+					"toggle_one": "Définir la photo comme expirant après {{count}} seconde",
+					"toggle_many": "Définir la photo comme expirant après {{count}} secondes",
+					"toggle_other": "Définir la photo comme expirant après {{count}} secondes"
+				}
+			},
+			"actions": {
+				"send": "Envoyer",
+				"share": "Partager",
+				"unshare": "Ne plus partager",
+				"sendLocation": "Envoyer la position"
+			},
+			"media": {
+				"empty": {
+					"title": "Aucun média envoyé pour l’instant"
+				},
+				"errors": {
+					"uploadFailed": "Impossible d’importer la photo ou vidéo",
+					"openPickerFailed": "Impossible d’ouvrir le sélecteur"
+				},
+				"sent": "Envoyé"
+			},
+			"albums": {
+				"empty": {
+					"title": "Aucun album pour l’instant",
+					"description": "Les albums que vous créez apparaissent ici, prêts à être partagés."
+				}
+			},
+			"location": {
+				"a11y": {
+					"description": "Faites glisser la carte pour placer le point sur la position que vous souhaitez partager."
+				}
+			}
+		},
+		"stickers": {
+			"a11y": {
+				"open": "GIFs et autocollants",
+				"title": "GIFs et autocollants"
+			},
+			"tabs": {
+				"gifs": "GIFs"
+			},
+			"actions": {
+				"sendGif": "Envoyer un GIF",
+				"sendGaymoji": "Envoyer un Gaymoji"
+			},
+			"poweredByGiphy": "Propulsé par GIPHY",
+			"gifs": {
+				"search": "Rechercher un GIF ou coller un lien GIPHY…",
+				"empty": "Aucun GIF trouvé",
+				"linkedGif": "GIF à partir d’un lien GIPHY",
+				"a11y": {
+					"clearSearch": "Effacer la recherche",
+					"loadingMore": "Chargement d’autres GIFs"
+				},
+				"errors": {
+					"loadFailed": "Impossible de charger les GIFs",
+					"loadMoreFailed": "Impossible de charger d’autres GIFs"
+				}
+			},
+			"gaymoji": {
+				"a11y": {
+					"categories": "Catégories de Gaymoji"
+				},
+				"sections": {
+					"holidays": "Fêtes",
+					"objects": "Objets",
+					"mood": "Humeur",
+					"other": "Autre",
+					"datingAndSex": "Rencontres et sexe",
+					"body": "Corps",
+					"profile": "Profil"
+				},
+				"errors": {
+					"loadFailed": "Impossible de charger les Gaymoji"
+				}
+			}
+		},
+		"voiceMessage": {
+			"a11y": {
+				"record": "Enregistrer un message vocal",
+				"recording": "Enregistrement du message vocal",
+				"send": "Envoyer le message vocal",
+				"stopped": "Enregistrement arrêté"
+			},
+			"errors": {
+				"failed": "L’enregistrement s’est arrêté en raison d’une erreur",
+				"permissionBlocked": "Permission du micro refusée. Modifiez ceci dans vos paramètres système pour enregistrer des messages vocaux.",
+				"openSettings": "Paramètres",
+				"noMicrophone": "Aucun micro détecté",
+				"muted": "Le micro est désactivé ou coupé. Activez-le pour enregistrer des messages vocaux.",
+				"busy": "Le micro est en cours d’utilisation par une autre application ou un appel",
+				"startFailed": "Impossible de démarrer l’enregistrement",
+				"deviceLost": "L’enregistrement s’est arrêté car le micro a été déconnecté",
+				"interrupted": "L’enregistrement a été interrompu",
+				"silenced": "L’enregistrement s’est arrêté car le système a coupé le micro",
+				"hidden": "L’enregistrement s’est arrêté car Open Grind n’était plus à l’écran",
+				"sendFailed": "Impossible d’envoyer le message vocal"
+			},
+			"slideToCancel": "Glisser pour annuler"
+		},
+		"sendMedia": {
+			"a11y": {
+				"title": {
+					"photo": "Aperçu de la photo à envoyer",
+					"video": "Aperçu de la vidéo à envoyer",
+					"photos_one": "Aperçu de {{count}} photo à envoyer",
+					"photos_many": "Aperçu de {{count}} photos à envoyer",
+					"photos_other": "Aperçu de {{count}} photos à envoyer",
+					"videos_one": "Aperçu de {{count}} vidéo à envoyer",
+					"videos_many": "Aperçu de {{count}} vidéos à envoyer",
+					"videos_other": "Aperçu de {{count}} vidéos à envoyer",
+					"photosAndVideos_one": "Aperçu de {{count}} photo et vidéo à envoyer",
+					"photosAndVideos_many": "Aperçu de {{count}} photos et vidéos à envoyer",
+					"photosAndVideos_other": "Aperçu de {{count}} photos et vidéos à envoyer"
+				},
+				"preview": "À envoyer"
+			},
+			"errors": {
+				"previewFailed": "Impossible de lire cette photo"
+			}
+		}
+	},
+	"keyboardMedia": {
+		"errors": {
+			"readFailed": "Impossible de lire ce que le clavier a envoyé",
+			"notInChat": "Les autocollants ne peuvent être envoyés que dans une conversation"
+		}
+	},
+	"giphy": {
+		"badge": "GIF",
+		"consent": {
+			"title": "Activer GIPHY ?",
+			"description": "Recherchez, envoyez et visualisez des GIFs provenant de GIPHY. GIPHY a accès à votre adresse IP, à vos recherches et à la langue dans laquelle elles sont effectuées, aux GIFs qui s’affichent et au fait que vous utilisez une application Grindr.",
+			"privacyPolicy": "Politique de confidentialité",
+			"errors": {
+				"saveFailed": "Impossible d’activer GIPHY"
+			}
+		}
+	}
+}
