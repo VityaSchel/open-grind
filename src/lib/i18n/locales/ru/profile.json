@@ -1,1 +1,359 @@
-{}
+{
+	"fields": {
+		"hivStatus": "ВИЧ-статус",
+		"pronouns": {
+			"errors": {
+				"loadFailed": "Не удалось загрузить гендерные местоимения"
+			}
+		},
+		"lastTested": "Проверялся",
+		"imInto": "Мне нравятся",
+		"lookingFor": "Ищу",
+		"meetAt": "Встретимся",
+		"acceptNsfwPics": "Интимки?",
+		"vaccinatedFor": "Вакцинирован от"
+	},
+	"sexualPosition": {
+		"top": "Актив",
+		"bottom": "Пассив",
+		"versatile": "Универсал",
+		"versBottom": "Универсал-пассив",
+		"versTop": "Универсал-актив",
+		"side": "Без анала"
+	},
+	"lookingFor": {
+		"chat": "Общение",
+		"dates": "Свидания",
+		"friends": "Друзья",
+		"relationship": "Отношения",
+		"hookups": "Секс",
+		"networking": "Деловые связи",
+		"afterLabel": {
+			"chat": "Общение",
+			"dates": "Свидания",
+			"networking": "Деловые связи",
+			"relationship": "Отношения",
+			"hookups": "Секс",
+			"friends": "Друзей"
+		}
+	},
+	"acceptNsfwPics": {
+		"notAtFirst": "Не сразу",
+		"never": "Никогда",
+		"yesPlease": "Да, прошу"
+	},
+	"relationshipStatus": {
+		"openRelationship": "В свободных отношениях",
+		"single": "Одиночка",
+		"dating": "Встречаюсь",
+		"exclusive": "Эксклюзивен",
+		"committed": "Серьезные отношения",
+		"partnered": "Есть партнер",
+		"engaged": "Обручен",
+		"married": "В браке"
+	},
+	"tribe": {
+		"twink": "Твинк",
+		"bear": "Медведь",
+		"cleanCut": "Опрятный",
+		"daddy": "Папочка",
+		"discreet": "Скрытный",
+		"geek": "Гик",
+		"jock": "Спортик",
+		"leather": "Любитель кожи",
+		"otter": "Выдра",
+		"poz": "ВИЧ+",
+		"rugged": "Брутал",
+		"trans": "Транс",
+		"sober": "Трезвый",
+		"afterLabel": {
+			"bear": "Медведи",
+			"cleanCut": "Опрятные",
+			"daddy": "Папочки",
+			"discreet": "Скрытные",
+			"geek": "Гики",
+			"jock": "Спортики",
+			"leather": "Любители кожи",
+			"otter": "Выдры",
+			"poz": "ВИЧ+",
+			"rugged": "Бруталы",
+			"trans": "Транс",
+			"twink": "Твинки",
+			"sober": "Трезвые"
+		}
+	},
+	"hivStatus": {
+		"negative": "Отрицательный",
+		"negativeOnPrep": "Отрицательный, на PrEP",
+		"positive": "Положительный",
+		"positiveUndetectable": "Положительный, неопределяемый",
+		"preferToDiscuss": "Предпочитаю обсудить"
+	},
+	"healthPractice": {
+		"condoms": "Презервативы",
+		"doxyPep": "Я на doxyPEP",
+		"prep": "Я на PrEP",
+		"hivUndetectable": "ВИЧ неопределяемый",
+		"preferToDiscuss": "Предпочитаю обсудить",
+		"sober": "Трезвый",
+		"drugFree": "Не употребляю"
+	},
+	"vaccine": {
+		"monkeypox": "Оспа обезьян",
+		"meningitis": "Менингит",
+		"covid19": "COVID-19"
+	},
+	"favoriteStar": {
+		"a11y": {
+			"label": "Избранный"
+		}
+	},
+	"backButton": {
+		"a11y": {
+			"navigation": "Назад"
+		}
+	},
+	"topNav": {
+		"editProfile": "Редактировать профиль",
+		"favorite": {
+			"a11y": {
+				"add": "Добавить в избранные",
+				"remove": "Удалить из избранных"
+			},
+			"errors": {
+				"addFailed": "Не удалось добавить в избранные",
+				"removeFailed": "Не удалось удалить из избранных"
+			}
+		},
+		"actionsMenu": {
+			"report": "Пожаловаться",
+			"hide": "Скрыть",
+			"block": "Заблокировать",
+			"a11y": {
+				"trigger": "Меню профиля"
+			},
+			"copyId": "Скопировать ID профиля",
+			"errors": {
+				"copyIdFailed": "Не удалось скопировать ID профиля"
+			},
+			"idCopied": "ID профиля {{id}} скопирован в буфер обмена"
+		},
+		"a11y": {
+			"navigation": "Действия профиля"
+		}
+	},
+	"viewability": {
+		"errors": {
+			"blockIgnored": "Не удалось заблокировать пользователя. Попробуйте скрыть."
+		}
+	},
+	"blocked": {
+		"byUs": "Вы заблокировали этого пользователя",
+		"byThem": "Этот пользователь заблокировал вас",
+		"unblock": "Разблокировать",
+		"bugHint": "Если вы уверены, что это баг в приложении, <reportIssueLink>сообщите об этом</reportIssueLink>."
+	},
+	"hidden": {
+		"title": "Вы скрыли этого пользователя",
+		"unhide": "Отобразить"
+	},
+	"favoriteNote": {
+		"add": "Добавить заметку",
+		"title": "Заметка",
+		"phoneNumber": {
+			"label": "Номер телефона",
+			"placeholder": "Необязательно"
+		},
+		"saved": "Заметка сохранена",
+		"deleted": "Заметка удалена",
+		"errors": {
+			"saveFailed": "Не удалось сохранить заметку"
+		},
+		"a11y": {
+			"description": "Личная заметка об этом профиле. Ее видите только вы."
+		},
+		"placeholder": "Заметка об этом профиле…"
+	},
+	"report": {
+		"reason": {
+			"spam": "Спам",
+			"harassmentBullying": "Домогательства или травля",
+			"hateDiscrimination": "Разжигание ненависти/дискриминация",
+			"nudityPornography": "Нагота или порнография",
+			"underage": "Несовершеннолетний",
+			"impersonation": "Выдача себя за другого",
+			"illegalActivity": "Незаконная деятельность",
+			"sexualSolicitation": "Сексуальные услуги",
+			"seriousInPersonIncident": "Серьезный инцидент в реальной жизни"
+		},
+		"location": {
+			"album": "Альбом",
+			"profilePhoto": "Фото в профиле",
+			"profileInformation": "Информация в профиле",
+			"chatMessage": "Сообщения",
+			"rightNowPhoto": "Фото Right Now",
+			"rightNowText": "Текст Right Now"
+		},
+		"profile": {
+			"title": "Жалоба на пользователя",
+			"a11y": {
+				"description": "Отправить жалобу на этого пользователя в Grindr."
+			}
+		},
+		"submitted": "Жалоба отправлена",
+		"done": "Готово",
+		"a11y": {
+			"reason": "Причина"
+		},
+		"submit": "Отправить жалобу",
+		"errors": {
+			"sendFailed": "Не удалось отправить жалобу"
+		},
+		"message": {
+			"title": "Жалоба на сообщения",
+			"a11y": {
+				"description": "Отправить жалобу на сообщения этого пользователя в Grindr."
+			}
+		},
+		"reviewed": "Grindr рассмотрит вашу жалобу.",
+		"blockHint": "Вы можете заблокировать этого пользователя, чтобы вы друг друга не видели.",
+		"whereItHappened": "Где это произошло",
+		"details": "Подробности (необязательно)",
+		"inPersonIncident": {
+			"note": "Серьезные инциденты в реальной жизни рассматривает команда Grindr по вопросам доверия и безопасности через справочный центр. Форма откроется в вашем браузере.",
+			"openHelpForm": "Открыть форму"
+		},
+		"rightNowPost": {
+			"title": "Жалоба на пост",
+			"a11y": {
+				"description": "Отправить жалобу на этот пост Right Now в Grindr."
+			},
+			"reviewed": "Grindr рассмотрит этот пост.",
+			"alreadyReported": "Жалоба уже отправлена",
+			"awaitingModeration": "Ожидание модерации",
+			"awaitingModerationSince": "{{time}} · Ожидание модерации",
+			"errors": {
+				"checkFailed": "Не удалось проверить ранние жалобы"
+			}
+		}
+	},
+	"bodyType": {
+		"toned": "Подтянутый",
+		"average": "Среднее телосложение",
+		"large": "Крупный",
+		"muscular": "Мускулистый",
+		"slim": "Стройный",
+		"stocky": "Коренастый"
+	},
+	"meetAt": {
+		"myPlace": "У меня",
+		"yourPlace": "У тебя",
+		"bar": "В баре",
+		"coffeeShop": "В кафе",
+		"restaurant": "В ресторане"
+	},
+	"ethnicity": {
+		"asian": "Азиат",
+		"black": "Чернокожий",
+		"latino": "Латинос",
+		"middleEastern": "С Ближнего Востока",
+		"mixed": "Смешанный",
+		"nativeAmerican": "Коренной американец",
+		"white": "Белокожий",
+		"other": "Другое",
+		"southAsian": "Из Южной Азии"
+	},
+	"tap": {
+		"a11y": {
+			"icon": {
+				"friendly": "Тап печенькой",
+				"hot": "Тап огоньком",
+				"looking": "Тап демоном"
+			},
+			"send": {
+				"friendly": "Отправить тап печенькой",
+				"hot": "Отправить тап огоньком",
+				"looking": "Отправить тап демоном"
+			},
+			"sent": {
+				"friendly": "Тап печенькой отправлен",
+				"hot": "Тап огоньком отправлен",
+				"looking": "Тап демоном отправлен"
+			},
+			"chooseTap": "Выберите тап",
+			"otherTapsHint": "Нажмите Shift+F10 или следующую кнопку для выбора других тапов"
+		},
+		"errors": {
+			"sendFailed": "Не удалось тапнуть"
+		}
+	},
+	"onlineStatus": {
+		"onlineNow": "Онлайн",
+		"onlineNowVisiting": "Онлайн. Приезжий",
+		"visiting": "Приезжий",
+		"lastOnline": "Онлайн {{ago}}",
+		"offline": "Офлайн"
+	},
+	"newBadge": {
+		"label": "Новенький",
+		"title": "Зарегистрировался недавно"
+	},
+	"miniCard": {
+		"a11y": {
+			"chattedRecently": "Недавно общались",
+			"anonymous": "Профиль"
+		},
+		"cappedUnreadCount_one": "<cappedCount>{{count}}+</cappedCount> <srOnly>непрочитанное сообщение</srOnly>",
+		"cappedUnreadCount_few": "<cappedCount>{{count}}+</cappedCount> <srOnly>непрочитанных сообщения</srOnly>",
+		"cappedUnreadCount_many": "<cappedCount>{{count}}+</cappedCount> <srOnly>непрочитанных сообщений</srOnly>",
+		"unreadCount_one": "{{count}} <srOnly>непрочитанное сообщение</srOnly>",
+		"unreadCount_few": "{{count}} <srOnly>непрочитанных сообщения</srOnly>",
+		"unreadCount_many": "{{count}} <srOnly>непрочитанных сообщений</srOnly>"
+	},
+	"item": {
+		"a11y": {
+			"profileLink": "Профиль {{name}}"
+		}
+	},
+	"imageCarousel": {
+		"a11y": {
+			"photo": "Фото профиля {{position}} из {{total}}"
+		},
+		"reply": {
+			"sent": "Сообщение отправлено"
+		}
+	},
+	"bottomNav": {
+		"a11y": {
+			"navigation": "Написать и тапнуть"
+		}
+	},
+	"page": {
+		"title": "Профиль",
+		"errors": {
+			"refreshFailed": "Не удалось обновить профиль"
+		}
+	},
+	"visit": {
+		"errors": {
+			"recordFailed": "Не удалось записать ваш просмотр этого профиля"
+		}
+	},
+	"rightNow": {
+		"badge": {
+			"hosting": "С местом"
+		},
+		"indicator": {
+			"hosting": "Right Now · С местом"
+		},
+		"post": {
+			"errors": {
+				"openFailed": "Не удалось открыть пост Right Now"
+			}
+		},
+		"viewer": {
+			"edit": "Редактировать пост"
+		}
+	},
+	"creationEstimate": "Профиль создан около {{date}}"
+}

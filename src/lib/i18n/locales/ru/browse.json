@@ -1,1 +1,294 @@
-{}
+{
+	"gridFilters": {
+		"title": "Фильтры"
+	},
+	"quickFilters": {
+		"a11y": {
+			"allFilters": "Все фильтры",
+			"toolbar": "Быстрые фильтры"
+		}
+	},
+	"filters": {
+		"withinDistance": "В пределах {{distance}}",
+		"apply": "Применить",
+		"reset": "Сбросить",
+		"age": {
+			"a11y": {
+				"toggle": "Фильтр по возрасту",
+				"minimum": "Минимальный возраст",
+				"maximum": "Максимальный возраст"
+			}
+		},
+		"tags": {
+			"errors": {
+				"loadFailed": "Не удалось загрузить теги"
+			},
+			"noMatches": "Нет тегов по запросу «{{query}}»",
+			"selected_one": "{{count}} выбран",
+			"selected_few": "{{count}} выбрано",
+			"selected_many": "{{count}} выбрано",
+			"truncated": {
+				"matches_one": "Найден {{count}} тег.",
+				"matches_few": "Найдено {{count}} тега.",
+				"matches_many": "Найдено {{count}} тегов.",
+				"shown_one": "Показан первый {{count}} результат. Продолжайте набирать, чтобы сузить поиск.",
+				"shown_few": "Показаны первые {{count}} результата. Продолжайте набирать, чтобы сузить поиск.",
+				"shown_many": "Показаны первые {{count}} результатов. Продолжайте набирать, чтобы сузить поиск."
+			}
+		},
+		"noMin": "Неогр.",
+		"noMax": "Неогр.",
+		"less": "Свернуть",
+		"more": "Развернуть",
+		"height": {
+			"a11y": {
+				"minimum": "Минимальный рост",
+				"maximum": "Максимальный рост"
+			}
+		},
+		"weight": {
+			"a11y": {
+				"minimum": "Минимальный вес",
+				"maximum": "Максимальный вес"
+			}
+		},
+		"distance": {
+			"a11y": {
+				"maximum": "Максимальное расстояние"
+			}
+		},
+		"ageAndOver_one": "{{count}} год и старше",
+		"ageAndOver_few": "{{count}} года и старше",
+		"ageAndOver_many": "{{count}} лет и старше"
+	},
+	"locationChooser": {
+		"map": {
+			"zoomIn": "Увеличить",
+			"zoomOut": "Уменьшить",
+			"selectedLocation": "Выбранное местоположение",
+			"attribution": "Авторы OpenStreetMap"
+		},
+		"autoUpdate": "Обновлять автоматически с GPS",
+		"searchPlaceholder": "Поиск мест…",
+		"a11y": {
+			"title": "Выбор местоположения",
+			"description": "Передвигайте карту, чтобы указать точку для выбора местоположения.",
+			"locateMe": "Перейти к текущему местоположению",
+			"results": "Места"
+		}
+	},
+	"grid": {
+		"a11y": {
+			"loadingMore": "Загрузка профилей",
+			"loadingProfile": "Загрузка профиля"
+		},
+		"empty": {
+			"noProfiles": {
+				"title": "Профили не найдены",
+				"description": "Попробуйте изменить или сбросить фильтры."
+			},
+			"noMatchingFavorites": {
+				"description": "Нет избранных профилей, подходящих под эти фильтры."
+			},
+			"noFavorites": {
+				"title": "Нет избранных профилей",
+				"description": "Нажмите на звезду в профиле, чтобы добавить его сюда."
+			},
+			"resetFilters": "Сбросить фильтры"
+		},
+		"errors": {
+			"loadMoreFailed": "Не удалось загрузить больше профилей",
+			"loadProfileFailed": "Не удалось загрузить профиль",
+			"refreshFailed": "Не удалось обновить профили"
+		},
+		"searchFilters": {
+			"errors": {
+				"loadFailed": "Не удалось загрузить фильтры",
+				"updateFailed": "Не удалось сохранить фильтры"
+			}
+		}
+	},
+	"locationChange": {
+		"a11y": {
+			"change": "Сменить местоположение",
+			"autoUpdating": "Местоположение обновляется автоматически"
+		}
+	},
+	"locationEmpty": {
+		"title": "Выбор местоположения",
+		"description": "Выберите свое местоположение или укажите точку на карте, чтобы найти профили рядом.",
+		"useCurrentLocation": "Использовать текущее местоположение",
+		"pickManually": "Указать на карте"
+	},
+	"rightNow": {
+		"filters": {
+			"errors": {
+				"loadFailed": "Не удалось загрузить фильтры Right Now",
+				"updateFailed": "Не удалось обновить фильтры Right Now"
+			},
+			"sort": {
+				"newest": "По недавности",
+				"distance": "По расстоянию"
+			},
+			"a11y": {
+				"sort": "Сортировка: {{sort}}"
+			},
+			"hosting": {
+				"label": "С местом",
+				"hosting": "С местом",
+				"notHosting": "Без места",
+				"a11y": {
+					"toggle": "Фильтр «с местом»"
+				}
+			}
+		},
+		"feed": {
+			"newPosts": "Новые посты",
+			"errors": {
+				"refreshFailed": "Не удалось обновить Right Now"
+			}
+		},
+		"empty": {
+			"noResults": {
+				"description": "Нет постов по заданным фильтрам."
+			},
+			"noPosts": {
+				"title": "Нет постов",
+				"description": "Никто поблизости не в Right Now.",
+				"noOneElse": "Никто другой поблизости не в Right Now.",
+				"joinFirst": "Никто поблизости не в Right Now. Присоединитесь, чтобы стать первым."
+			}
+		},
+		"post": {
+			"joined": "{{name}} присоединился",
+			"joinedAnonymous": "Присоединился",
+			"discreet": "Скрытый автор",
+			"underReview": "В модерации",
+			"edit": "Редактировать",
+			"message": "Написать",
+			"hosting": "С местом",
+			"a11y": {
+				"viewProfile": "Открыть профиль {{name}}",
+				"viewProfileAnonymous": "Открыть профиль",
+				"message": "Написать {{name}}",
+				"edit": "Редактировать свой пост",
+				"report": "Пожаловаться на пост"
+			},
+			"age_one": "{{count}} год",
+			"age_few": "{{count}} года",
+			"age_many": "{{count}} лет"
+		},
+		"photo": {
+			"alt": "Фото поста",
+			"mayContainNudity": "Может содержать наготу",
+			"a11y": {
+				"open": "Открыть фото"
+			}
+		},
+		"timeLeft": {
+			"seconds": "{{seconds}} сек.",
+			"minutes": "{{minutes}} мин.",
+			"hours": "{{hours}} ч.",
+			"hoursMinutes": "{{hours}} ч. {{minutes}} мин."
+		},
+		"join": {
+			"label": "Присоединиться",
+			"allowanceNone": "осталось 0",
+			"a11y": {
+				"withAllowance": "Присоединиться · {{allowance}}",
+				"exhausted": "Присоединиться · {{allowance}}. В этом регионе не осталось бесплатных постов"
+			},
+			"running": {
+				"active": "осталось {{time}}",
+				"off": "Выключено · {{time}}",
+				"a11y": {
+					"active": "Ваш пост Right Now, осталось {{time}}",
+					"off": "Ваш пост Right Now, выключен, осталось {{time}}"
+				}
+			},
+			"confirm": {
+				"title": "Присоединиться к Right Now?",
+				"description": "Вы отобразитесь как «Присоединился», пока не добавите пост.",
+				"join": "Присоединиться"
+			},
+			"allowance_one": "Осталось {{count}}",
+			"allowance_few": "Осталось {{count}}",
+			"allowance_many": "Осталось {{count}}"
+		},
+		"sheet": {
+			"status": {
+				"active": "Включен · осталось {{time}}",
+				"off": "Выключен · осталось {{time}}"
+			},
+			"a11y": {
+				"visible": "Отображать мой пост"
+			},
+			"text": {
+				"label": "Текст",
+				"placeholder": "Что вы ищете?"
+			},
+			"hosting": "С местом",
+			"rejected": {
+				"textAndPhoto": "Ваш текст и фото были отклонены",
+				"photo": "Ваше фото было отклонено",
+				"text": "Ваш текст был отклонен",
+				"noReason": "Причина не указана."
+			},
+			"rejectReason": {
+				"bullying": "Буллинг",
+				"selfHarm": "Селфхарм",
+				"drugPatterns": "Подозрения на наркотики",
+				"hateSpeech": "Разжигание ненависти",
+				"sexSolicitation": "Сексуальные услуги",
+				"spamDisruption": "Спам/нарушение порядка",
+				"underage": "Контент с несовершеннолетними",
+				"other": "Другое"
+			},
+			"location": {
+				"showOnMap": "Показывать меня на карте",
+				"accuracy": "Точность местоположения",
+				"radius": "В радиусе {{distance}}"
+			},
+			"photo": {
+				"label": "Фото",
+				"altRejected": "Фото поста, отклонено",
+				"remove": "Убрать фото",
+				"keep": "Оставить фото",
+				"uploading": "Загрузка фото",
+				"add": "Добавить фото",
+				"upload": "Загрузить фото",
+				"addToPost": "Добавить в пост",
+				"errors": {
+					"uploadFailed": "Не удалось загрузить фото",
+					"pickerFailed": "Не удалось открыть окно для выбора фото",
+					"tooSmall": "Фото слишком маленькое"
+				}
+			}
+		},
+		"ownPost": {
+			"errors": {
+				"joinFailed": "Не удалось присоединиться к Right Now",
+				"saveFailed": "Не удалось сохранить ваш пост",
+				"turnOffFailed": "Не удалось выключить Right Now",
+				"turnOnFailed": "Не удалось включить Right Now",
+				"restartFailed": "Не удалось начать новую сессию Right Now"
+			},
+			"noFreePosts": "Не осталось бесплатных постов в этом регионе",
+			"alreadyRunning": "У вас уже есть выложенный пост",
+			"rejected": "Ваш пост был отклонен",
+			"why": "Почему?",
+			"ended": "Ваша сессия Right Now завершилась",
+			"goAgain": "Перезапустить"
+		}
+	},
+	"location": {
+		"permissionDenied": "Доступ к местоположению запрещен. Разрешите его в настройках системы для использования GPS.",
+		"openSettings": "Настройки",
+		"errors": {
+			"locateFailed": "Не удалось получить текущее местоположение",
+			"autoUpdateFailed": "Не удалось обновить местоположение автоматически"
+		},
+		"preciseLocationOff": "Точное местоположение выключено. Включите его в настройках системы, чтобы использовать GPS.",
+		"locationServicesOff": "Сервисы местоположения выключены или ограничены. Включите их в настройках системы, чтобы использовать GPS."
+	}
+}

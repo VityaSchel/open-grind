@@ -1,1 +1,46 @@
-{}
+{
+	"tabs": {
+		"views": "Просмотры",
+		"taps": "Тапы"
+	},
+	"taps": {
+		"empty": {
+			"title": "Тапов пока нет",
+			"description": "Пролистайте <gridLink>сетку</gridLink>, чтобы найти людей, и они могут тапнуть вас в ответ."
+		},
+		"errors": {
+			"refreshFailed": "Не удалось обновить тапы"
+		},
+		"notification": "Тапнул вас"
+	},
+	"views": {
+		"empty": {
+			"title": "Просмотров пока нет",
+			"description": "Здесь появляются те, кто смотрит ваш профиль."
+		},
+		"untracked": {
+			"title": "Список «Смотрели меня» отключен",
+			"enable": "Включить",
+			"description": "Grindr не записывает тех, кто смотрит ваш профиль, потому что в официальном приложении выключено отображение вашего профиля в списке «Смотрели меня». Кнопка ниже включает его и в официальном приложении, где другие люди видят, что вы просматривали их профиль. Open Grind сообщает другим людям, только если вы включили «Раскрыть ваши просмотры профилей» в настройках конфиденциальности."
+		},
+		"preview": {
+			"a11y": {
+				"secretAdmirer": "Тайный поклонник",
+				"hiddenViewer": "Скрытый зритель"
+			},
+			"cappedViewCount_one": "{{count}}+<srOnly>просмотр</srOnly>",
+			"cappedViewCount_few": "{{count}}+<srOnly>просмотра</srOnly>",
+			"cappedViewCount_many": "{{count}}+<srOnly>просмотров</srOnly>",
+			"viewCount_one": "{{count}}<srOnly>просмотр</srOnly>",
+			"viewCount_few": "{{count}}<srOnly>просмотра</srOnly>",
+			"viewCount_many": "{{count}}<srOnly>просмотров</srOnly>",
+			"totalViews_one": "{{count}} просмотр",
+			"totalViews_few": "{{count}} просмотра",
+			"totalViews_many": "{{count}} просмотров"
+		},
+		"errors": {
+			"refreshFailed": "Не удалось обновить просмотры",
+			"turnOnViewedMeFailed": "Не удалось включить список «Смотрели меня»"
+		}
+	}
+}
