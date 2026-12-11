@@ -1,0 +1,13 @@
+"PUSH_FALLBACK" = "Новое уведомление";
+"push_body_album" = "Поделился альбомом";
+"push_body_album_reaction" = "Оценил ваш альбом";
+"push_body_audio" = "Отправил вам аудиосообщение";
+"push_body_expiring_image" = "Отправил вам самоуничтожающееся фото";
+"push_body_gaymoji" = "Отправил вам Gaymoji";
+"push_body_gif" = "Отправил вам GIF";
+"push_body_location" = "Отправил вам свое местоположение";
+"push_body_message" = "Отправил вам сообщение";
+"push_body_picture" = "Отправил вам фото";
+"push_body_tap" = "Тапнул вас";
+"push_body_video" = "Отправил вам видео";
+"push_someone" = "Некто";

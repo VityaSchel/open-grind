@@ -1,0 +1,34 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+	<string name="addon_install_transfer_title_fcm">Скачивание Open Grind FCM service…</string>
+	<string name="addon_install_transfer_title_google_oauth">Скачивание приложения Open Grind Google OAuth…</string>
+	<string name="addon_install_transfer_title_recaptcha">Скачивание Open Grind reCAPTCHA helper…</string>
+	<string name="addon_update_transfer_title_fcm">Скачивание обновления Open Grind FCM service…</string>
+	<string name="addon_update_transfer_title_google_oauth">Скачивание обновления приложения Open Grind Google OAuth…</string>
+	<string name="addon_update_transfer_title_recaptcha">Скачивание обновления Open Grind reCAPTCHA helper…</string>
+	<string name="media_upload_transfer_title">Загрузка медиа…</string>
+	<string name="push_body_album">Поделился альбомом</string>
+	<string name="push_body_album_reaction">Оценил ваш альбом</string>
+	<string name="push_body_audio">Отправил вам аудиосообщение</string>
+	<string name="push_body_expiring_image">Отправил вам самоуничтожающееся фото</string>
+	<string name="push_body_gaymoji">Отправил вам Gaymoji</string>
+	<string name="push_body_gif">Отправил вам GIF</string>
+	<string name="push_body_location">Отправил вам свое местоположение</string>
+	<string name="push_body_message">Отправил вам сообщение</string>
+	<string name="push_body_picture">Отправил вам фото</string>
+	<string name="push_body_tap">Тапнул вас</string>
+	<string name="push_body_video">Отправил вам видео</string>
+	<string name="push_channel_messages">Новые сообщения</string>
+	<string name="push_channel_taps">Полученные тапы</string>
+	<string name="push_self">Вы</string>
+	<string name="push_someone">Некто</string>
+	<string name="transfer_channel_name">Загрузки</string>
+	<string name="update_transfer_title">Скачивание обновления…</string>
+	<string name="webview_warning_continue">Все равно продолжить</string>
+	<string name="webview_warning_description">Open Grind может отображаться некорректно на старых версиях WebView системы Android. Для этой сборки требуется WebView версии %1$s или новее.</string>
+	<string name="webview_warning_detected">Обнаруженный провайдер: %1$s (%2$s)</string>
+	<string name="webview_warning_title">WebView Android может быть слишком старым</string>
+	<string name="webview_warning_unknown_provider">Неизвестный провайдер</string>
+	<string name="webview_warning_unknown_version">Неизвестная версия</string>
+	<string name="webview_warning_update">Обновить WebView</string>
+</resources>

@@ -1,6 +1,7 @@
 import { expect, type Locator, type Page, test } from "@playwright/test";
 
 import { DEV_SERVER_URL } from "../playwright.config";
+import shipped from "../src/lib/i18n/shipped.json" with { type: "json" };
 import {
 	FIRST_ROUTE_COMPILE_MS,
 	fontLoaded,
@@ -140,6 +141,25 @@ test.describe("in a 308 × 404 pop-up window", () => {
 		expectEveryItemOnScreen(layout);
 		expectCutLabelsToEndInEllipsis(layout);
 	});
+});
+
+test.describe("in the languages a release offers", () => {
+	test.use({ baseURL: DEV_SERVER_URL });
+
+	for (const language of shipped) {
+		test(`the bottom navbar cuts no ${language} label on a 360 px wide screen`, async ({
+			page,
+		}) => {
+			const navbar = await openNavbar({
+				page,
+				query: `?locale=${language}`,
+			});
+			const layout = await measure(navbar);
+
+			expectEveryItemOnScreen(layout);
+			expect(cutLabels(layout)).toEqual([]);
+		});
+	}
 });
 
 test.describe("under the en-XA pseudo-locale", () => {

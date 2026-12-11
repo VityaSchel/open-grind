@@ -227,8 +227,10 @@ describe("the app settings menu", () => {
 
 	it("keeps the Language row in a release build that offers only English", async () => {
 		vi.stubEnv("DEV", false);
+		vi.doMock("#lib/i18n/shipped-files.ts", () => ({ shippedFiles: {} }));
 		const screen = await opened({ capability: FOREIGN_SIGNER });
 		const { locales } = await import("#lib/i18n/index.ts");
+		vi.doUnmock("#lib/i18n/shipped-files.ts");
 
 		expect(locales).toEqual(["en"]);
 		expect(
