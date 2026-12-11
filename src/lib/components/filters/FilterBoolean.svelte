@@ -20,7 +20,7 @@
 
 <FilterField>
 	<Checkbox id="filters-{id}-{uid}" bind:checked />
-	<Label for="filters-{id}-{uid}" class="min-h-5"
+	<Label for="filters-{id}-{uid}" class="min-h-5 leading-snug"
 		>{@render children?.()}</Label
 	>
 	{#if endAdornment}

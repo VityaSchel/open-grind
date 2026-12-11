@@ -83,13 +83,17 @@
 		{#if updatesSelfManaged() || offerAppsMenu()}
 			<div class="flex flex-col items-start pb-1">
 				{#if updatesSelfManaged()}
-					<Label class="flex items-center rounded-xl p-2">
+					<Label
+						class="flex items-center rounded-xl p-2 leading-snug"
+					>
 						<Checkbox bind:checked={checkAutomatically} />
 						{t("common.updates.checkAutomatically")}
 					</Label>
 				{/if}
 				{#if offerAppsMenu()}
-					<Label class="flex items-center rounded-xl p-2">
+					<Label
+						class="flex items-center rounded-xl p-2 leading-snug"
+					>
 						<Checkbox bind:checked={addToAppsMenu} />
 						{t("shell.onboarding.addToAppsMenu")}
 					</Label>
