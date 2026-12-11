@@ -2,11 +2,7 @@ import { expect, type Page, test } from "@playwright/test";
 
 import { DEV_SERVER_URL } from "../playwright.config";
 import { PSEUDO_MESSAGE } from "../src/lib/i18n/fixtures/pseudo-message";
-import {
-	backLink,
-	FIRST_ROUTE_COMPILE_MS,
-	installTauriShim,
-} from "./support/app";
+import { FIRST_ROUTE_COMPILE_MS, installTauriShim } from "./support/app";
 import { installPersistentAppData } from "./support/app-data";
 import { APP_SETTINGS } from "./support/page-stack";
 
@@ -35,10 +31,13 @@ const option = (page: Page, name: string) =>
 const subpageNavigation = (page: Page) =>
 	page.locator("nav", { has: page.locator(`a[href="${APP_SETTINGS}"]`) });
 
+const backToAppSettings = (page: Page) =>
+	subpageNavigation(page).locator(`a[href="${APP_SETTINGS}"]`);
+
 async function openLanguagePage(page: Page): Promise<string[]> {
 	await page.locator(`a[href="${LANGUAGE_PAGE}"]`).click();
 	await expect(page).toHaveURL(new RegExp(`${LANGUAGE_PAGE}$`));
-	await option(page, "German Deutsch").waitFor({
+	await option(page, "Russian Русский").waitFor({
 		timeout: FIRST_ROUTE_COMPILE_MS,
 	});
 	return englishNames(page);
@@ -52,7 +51,9 @@ async function expectShownLanguage(
 	await expect(shownLanguage(page)).toHaveAttribute("lang", lang);
 }
 
-test("switches to German and back from the Language page", async ({ page }) => {
+test("switches to Russian and back from the Language page", async ({
+	page,
+}) => {
 	await page.goto(APP_SETTINGS);
 	await page
 		.getByRole("link", { name: "Language English", exact: true })
@@ -60,47 +61,41 @@ test("switches to German and back from the Language page", async ({ page }) => {
 	await expectShownLanguage(page, { name: "English", lang: "en" });
 
 	const names = await openLanguagePage(page);
-	expect(names).toEqual(
-		expect.arrayContaining([
-			"English (United States)",
-			"German",
-			"Spanish (Latin America)",
-		]),
-	);
+	expect(names).toEqual(["English (United States)", "Russian"]);
 	await expect(
 		option(page, "English (United States) English"),
 	).toHaveAttribute("aria-selected", "true");
 
-	await option(page, "German Deutsch").click();
+	await option(page, "Russian Русский").click();
 
-	await expect(page.locator("html")).toHaveAttribute("lang", "de");
-	await expect(option(page, "German Deutsch")).toHaveAttribute(
+	await expect(page.locator("html")).toHaveAttribute("lang", "ru");
+	await expect(option(page, "Russian Русский")).toHaveAttribute(
 		"aria-selected",
 		"true",
 	);
 	await expect(page).toHaveURL(new RegExp(`${LANGUAGE_PAGE}$`));
 	expect(await englishNames(page)).toEqual(names);
 
-	await backLink(page).click();
+	await backToAppSettings(page).click();
 	await expect(page).toHaveURL(new RegExp(`${APP_SETTINGS}$`));
-	await expectShownLanguage(page, { name: "Deutsch", lang: "de" });
+	await expectShownLanguage(page, { name: "Русский", lang: "ru" });
 
 	await page.reload();
-	await expect(page.locator("html")).toHaveAttribute("lang", "de", {
+	await expect(page.locator("html")).toHaveAttribute("lang", "ru", {
 		timeout: FIRST_ROUTE_COMPILE_MS,
 	});
-	await expectShownLanguage(page, { name: "Deutsch", lang: "de" });
+	await expectShownLanguage(page, { name: "Русский", lang: "ru" });
 
 	expect(await openLanguagePage(page)).toEqual(names);
 	await option(page, "English (United States) English").click();
 
 	await expect(page.locator("html")).toHaveAttribute("lang", "en-US");
 	expect(await englishNames(page)).toEqual(names);
-	await backLink(page).click();
+	await backToAppSettings(page).click();
 	await expectShownLanguage(page, { name: "English", lang: "en" });
 });
 
-test("words the Language page in the chosen language but keeps its English names", async ({
+test("words the Language page in the language shown but keeps its English names", async ({
 	page,
 }) => {
 	await page.goto(LANGUAGE_PAGE);
@@ -109,30 +104,11 @@ test("words the Language page in the chosen language but keeps its English names
 		.waitFor({ timeout: FIRST_ROUTE_COMPILE_MS });
 	const names = await englishNames(page);
 
-	await option(
-		page,
-		"English (Pseudo-Accents) English (Pseudo-Accents)",
-	).click();
+	await page.goto(`${LANGUAGE_PAGE}?locale=en-XA`);
 
 	await expect(page.locator("html")).toHaveAttribute("lang", "en-XA");
 	await expect(
 		subpageNavigation(page).getByText(PSEUDO_MESSAGE),
 	).toBeVisible();
 	expect(await englishNames(page)).toEqual(names);
-});
-
-test("opens the Language page at the checked language", async ({ page }) => {
-	const vietnamese = option(page, "Vietnamese Tiếng Việt");
-	await page.goto(`${LANGUAGE_PAGE}?locale=vi`);
-	await expect(vietnamese).toHaveAttribute("aria-selected", "true", {
-		timeout: FIRST_ROUTE_COMPILE_MS,
-	});
-	await expect(vietnamese).toBeInViewport({ ratio: 1 });
-
-	await backLink(page).click();
-	await expect(page).toHaveURL(new RegExp(`${APP_SETTINGS}$`));
-	await page.locator(`a[href="${LANGUAGE_PAGE}"]`).click();
-
-	await expect(page).toHaveURL(new RegExp(`${LANGUAGE_PAGE}$`));
-	await expect(vietnamese).toBeInViewport({ ratio: 1 });
 });

@@ -3,19 +3,14 @@ import {
 	languageName,
 	languageNamesOf,
 } from "./language-names";
-import { getCatalogLocale, locales } from "./locale-state.svelte";
-import { everyLanguageListed } from "./offered";
+import { getCatalogLocale } from "./locale-state.svelte";
 import { shippedFiles } from "./shipped-files";
 import { parseLocalePath, SOURCE_LOCALE } from "./syntax";
 
-const releaseLocales = [
+export const listedLanguages: readonly LanguageName[] = languageNamesOf([
 	SOURCE_LOCALE,
 	...Object.keys(shippedFiles).map((path) => parseLocalePath(path).locale),
-];
-
-export const listedLanguages: readonly LanguageName[] = languageNamesOf(
-	everyLanguageListed ? locales : releaseLocales,
-);
+]);
 
 export function getListedLanguage(): LanguageName {
 	const catalog = getCatalogLocale();

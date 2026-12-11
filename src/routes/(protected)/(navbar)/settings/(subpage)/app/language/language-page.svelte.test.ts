@@ -71,6 +71,15 @@ vi.mock("#lib/i18n/catalog-files.ts", async (importOriginal) => {
 	};
 });
 
+vi.mock("#lib/i18n/shipped-files.ts", () => ({
+	shippedFiles: Object.fromEntries(
+		["de", "es", "es-419", "fr"].map((locale) => [
+			`./locales/${locale}/common.json`,
+			() => Promise.resolve({}),
+		]),
+	),
+}));
+
 import {
 	getPreferences,
 	setPreferences,
@@ -80,10 +89,7 @@ import { setLocale, SOURCE_LOCALE } from "#lib/i18n/index.ts";
 import { resetPlatform, runningOn } from "#lib/test/platform.ts";
 import LanguagePage from "./+page.svelte";
 
-const OFFERED = [
-	["Arabic (Pseudo-Bidi)", "Arabic (Pseudo-Bidi)"],
-	["English (Key Markers)", "English"],
-	["English (Pseudo-Accents)", "English (Pseudo-Accents)"],
+const LISTED = [
 	["English (United States)", "English"],
 	["French", "Français"],
 	["German", "Deutsch"],
@@ -153,13 +159,13 @@ afterEach(async () => {
 });
 
 describe("the Language page", () => {
-	it("lists each offered language by its English name over its own name", () => {
+	it("lists English and each shipped language by its English name over its own name", () => {
 		render(LanguagePage);
 
 		const choices = screen.getAllByRole("option");
 		expect(
 			choices.map((choice) => lines(choice).map(({ text }) => text)),
-		).toEqual(OFFERED);
+		).toEqual(LISTED);
 		expect(lines(option("German"))).toEqual([
 			{ text: "German", lang: "en", translate: "no" },
 			{ text: "Deutsch", lang: "de", translate: "no" },
@@ -244,7 +250,7 @@ describe("the Language page", () => {
 		expect(checkedNames()).toEqual(["German"]);
 		await waitFor(() => expect(document.documentElement.lang).toBe("de"));
 		expect(option("German")).toBe(german);
-		expect(englishNames()).toEqual(OFFERED.map(([english]) => english));
+		expect(englishNames()).toEqual(LISTED.map(([english]) => english));
 		await waitFor(async () =>
 			expect(await getPreferences()).toMatchObject({ language: "de" }),
 		);
@@ -256,13 +262,12 @@ describe("the Language page", () => {
 		const group = screen.getByRole("listbox");
 		expect(group.getAttribute("aria-label")).toBe("Language");
 
-		await fireEvent.click(option("English (Pseudo-Accents)"));
+		await setLocale({ locale: "en-XA" });
 
 		await waitFor(() =>
 			expect(group.getAttribute("aria-label")).toMatch(PSEUDO_MESSAGE),
 		);
-		expect(englishNames()).toEqual(OFFERED.map(([english]) => english));
-		expect(checkedNames()).toEqual(["English (Pseudo-Accents)"]);
+		expect(englishNames()).toEqual(LISTED.map(([english]) => english));
 	});
 
 	it("chooses American English by its regional tag", async () => {

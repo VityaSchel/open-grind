@@ -1,7 +1,16 @@
 // @vitest-environment jsdom
 
 import { cleanup, render, screen } from "@testing-library/svelte";
-import { afterEach, describe, expect, it } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
+
+vi.mock("#lib/i18n/shipped-files.ts", () => ({
+	shippedFiles: Object.fromEntries(
+		["de", "es-419", "pt-PT"].map((locale) => [
+			`./locales/${locale}/common.json`,
+			() => Promise.resolve({}),
+		]),
+	),
+}));
 
 import { PSEUDO_MESSAGE } from "#lib/i18n/fixtures/pseudo-message.ts";
 import { setLocale, SOURCE_LOCALE } from "#lib/i18n/index.ts";
@@ -35,9 +44,9 @@ describe("LanguageSetting", () => {
 		{ locale: "de-AT", own: "Deutsch", catalog: "de" },
 		{ locale: "es-MX", own: "Español (Latinoamérica)", catalog: "es-419" },
 		{ locale: "pt-AO", own: "Português (Portugal)", catalog: "pt-PT" },
-		{ locale: "en-XM", own: "English", catalog: "en-XM" },
+		{ locale: "fr-CA", own: "English", catalog: "en" },
 	])(
-		"names the $catalog catalog that $locale shows",
+		"names the $catalog catalog while $locale shows",
 		async ({ locale, own, catalog }) => {
 			render(LanguageSetting);
 
@@ -55,8 +64,5 @@ describe("LanguageSetting", () => {
 		await setLocale({ locale: "en-XA" });
 
 		expect(label.textContent.trim()).toMatch(PSEUDO_MESSAGE);
-		expect(shownLanguage().textContent.trim()).toBe(
-			"English (Pseudo-Accents)",
-		);
 	});
 });

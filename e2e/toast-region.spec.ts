@@ -1,7 +1,7 @@
 import { expect, type Page, test } from "@playwright/test";
 
 import { DEV_SERVER_URL } from "../playwright.config";
-import { PSEUDO_MESSAGE } from "../src/lib/i18n/fixtures/pseudo-message";
+import russianShell from "../src/lib/i18n/locales/ru/shell.json" with { type: "json" };
 import { FIRST_ROUTE_COMPILE_MS, installTauriShim } from "./support/app";
 import { APP_SETTINGS } from "./support/page-stack";
 import { showRestingToast } from "./support/toast";
@@ -15,22 +15,19 @@ const TOAST_GONE_MS = 15_000;
 
 test.describe.configure({ timeout: 180_000 });
 
-const pseudoAccents = (page: Page) =>
-	page.getByRole("option", {
-		name: "English (Pseudo-Accents) English (Pseudo-Accents)",
-		exact: true,
-	});
+const russian = (page: Page) =>
+	page.getByRole("option", { name: "Russian Русский", exact: true });
 
 async function openLanguagePage(page: Page): Promise<void> {
 	await installTauriShim(page, { platform: "macos" });
 	await page.goto(LANGUAGE_PAGE);
-	await pseudoAccents(page).waitFor({ timeout: FIRST_ROUTE_COMPILE_MS });
+	await russian(page).waitFor({ timeout: FIRST_ROUTE_COMPILE_MS });
 	await page.mouse.move(0, 0);
 }
 
 async function expectRegionThroughAToast(
 	page: Page,
-	{ name }: { name: string | RegExp },
+	{ name }: { name: string },
 ): Promise<void> {
 	const region = page.getByRole("region", { name, exact: true });
 	await expect(region).toHaveAttribute("aria-keyshortcuts", HOTKEY);
@@ -50,10 +47,12 @@ test("names the toast region in the UI language with its hotkey kept apart", asy
 	await openLanguagePage(page);
 	await expectRegionThroughAToast(page, { name: "Notifications" });
 
-	await pseudoAccents(page).click();
-	await expect(page.locator("html")).toHaveAttribute("lang", "en-XA");
+	await russian(page).click();
+	await expect(page.locator("html")).toHaveAttribute("lang", "ru");
 	await page.mouse.move(0, 0);
-	await expectRegionThroughAToast(page, { name: PSEUDO_MESSAGE });
+	await expectRegionThroughAToast(page, {
+		name: russianShell.toaster.a11y.region,
+	});
 });
 
 test("focuses the toaster on its hotkey", async ({ page }) => {

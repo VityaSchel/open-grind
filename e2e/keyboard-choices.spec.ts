@@ -100,20 +100,18 @@ test.describe("Language", () => {
 	test("typing a name moves to it and Enter switches to it", async ({
 		page,
 	}) => {
-		const german = languages(page).getByRole("option", {
-			name: "German Deutsch",
-		});
+		const russian = page.getByRole("option", { name: "Russian Русский" });
 		await languages(page).getByRole("option", { selected: true }).focus();
 
-		await page.keyboard.type("ger");
-		await expect(german).toBeFocused();
-		await expect(german).toHaveAttribute("aria-selected", "false");
+		await page.keyboard.type("rus");
+		await expect(russian).toBeFocused();
+		await expect(russian).toHaveAttribute("aria-selected", "false");
 
 		await page.keyboard.press("Enter");
 
-		await expect(page.locator("html")).toHaveAttribute("lang", "de");
-		await expect(german).toHaveAttribute("aria-selected", "true");
-		await expect(german).toBeFocused();
+		await expect(page.locator("html")).toHaveAttribute("lang", "ru");
+		await expect(russian).toHaveAttribute("aria-selected", "true");
+		await expect(russian).toBeFocused();
 	});
 });
 

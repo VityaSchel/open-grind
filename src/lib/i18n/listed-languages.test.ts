@@ -53,6 +53,7 @@ afterEach(() => {
 
 describe("the listed languages", () => {
 	it.each([
+		{ build: "dev", dev: true, screenshots: false },
 		{ build: "screenshot", dev: false, screenshots: true },
 		{ build: "release", dev: false, screenshots: false },
 	])(
@@ -76,15 +77,6 @@ describe("the listed languages", () => {
 		expect(catalogsOf(listedLanguages)).toEqual(["de", "en", "pt-BR"]);
 		expect(locales).toEqual(
 			expect.arrayContaining(["fr", "zh-Hant", ...PSEUDO_LOCALES]),
-		);
-	});
-
-	it("are every offered language in dev builds", async () => {
-		const { listedLanguages, locales } = await buildWith({ dev: true });
-
-		expect(catalogsOf(listedLanguages)).toEqual([...locales].sort());
-		expect(catalogsOf(listedLanguages)).toEqual(
-			expect.arrayContaining(PSEUDO_LOCALES),
 		);
 	});
 });
@@ -125,17 +117,4 @@ describe("the listed current language", () => {
 			own: "Deutsch",
 		});
 	});
-
-	it.each(PSEUDO_LOCALES)(
-		"is %s while it shows in dev builds",
-		async (locale) => {
-			const { getListedLanguage, setLocale } = await buildWith({
-				dev: true,
-			});
-
-			await setLocale({ locale });
-
-			expect(getListedLanguage().catalog).toBe(locale);
-		},
-	);
 });
