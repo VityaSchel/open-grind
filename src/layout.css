@@ -629,8 +629,8 @@ textarea,
 	background-color: var(--color-secondary) !important;
 }
 
-:root:not([data-hover-pointer]) .toast [data-close-button] {
-	display: none;
+:root:not([data-hover-pointer]) .toast [data-close-button]:not(:focus-visible) {
+	clip-path: inset(50%);
 }
 
 .incoming-message-toast[data-sonner-toast] {
