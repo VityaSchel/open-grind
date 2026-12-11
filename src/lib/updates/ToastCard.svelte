@@ -2,6 +2,7 @@
 	import XIcon from "phosphor-svelte/lib/XIcon";
 	import type { Component, Snippet } from "svelte";
 
+	import { Button } from "#lib/components/ui/button/index.ts";
 	import { t } from "#lib/i18n/index.ts";
 	import { activatesWithoutPointer } from "#lib/util/activate-without-pointer.ts";
 
@@ -12,6 +13,7 @@
 		tone = "default",
 		onActivate,
 		onCancel,
+		onClose,
 		children,
 	}: {
 		icon: Component<{ weight?: "fill"; class?: string }>;
@@ -20,6 +22,7 @@
 		tone?: "default" | "error";
 		onActivate?: () => void;
 		onCancel?: () => void;
+		onClose?: () => void;
 		children?: Snippet;
 	} = $props();
 
@@ -115,4 +118,15 @@
 	<div bind:this={card} role="status" class={surface}>
 		{@render content()}
 	</div>
+{/if}
+{#if onClose}
+	<Button
+		variant="secondary"
+		size="icon-sm"
+		aria-label={t("shell.toaster.a11y.close")}
+		class="absolute end-3 top-1/2 size-8 -translate-y-1/2 transition-none not-focus-visible:sr-only"
+		onclick={onClose}
+	>
+		<XIcon />
+	</Button>
 {/if}
