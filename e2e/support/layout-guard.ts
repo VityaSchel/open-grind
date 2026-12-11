@@ -23,7 +23,8 @@ const AXE_TAGS = [
 	"wcag22aa",
 	"best-practice",
 ];
-// Both wait for a design decision in #263.
+// Faint text stays by design and the system's high contrast brightens it
+// (system-contrast.spec.ts); zoom stays off because text follows the system size.
 const KNOWN_AXE_FAILURES = ["color-contrast", "meta-viewport"];
 
 type Box = { x: number; y: number; width: number; height: number };

@@ -202,7 +202,7 @@
 		<LockedMedia
 			class={[
 				media.cornerClass,
-				"gap-2 px-4 py-3 font-medium text-neutral-600",
+				"gap-2 px-4 py-3 font-medium text-neutral-600 contrast-more:text-muted-foreground",
 			]}
 			size="sm"
 		>

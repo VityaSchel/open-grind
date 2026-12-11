@@ -1062,6 +1062,61 @@ textarea,
 	}
 }
 
+@media (prefers-contrast: more) {
+	:root {
+		--muted-foreground: oklch(0.84 0 0);
+		--border: oklch(1 0 0 / 40%);
+		--input: oklch(1 0 0 / 40%);
+		--focus-ring: var(--foreground);
+	}
+}
+
+/* Windows contrast themes drop every fill, so whatever only a fill tells apart
+   takes a system color instead. */
+@media (forced-colors: active) {
+	[role="radio"][aria-checked="true"],
+	[role="tab"][aria-selected="true"],
+	[data-slot="toggle"][aria-pressed="true"],
+	[data-slot="button"][data-active],
+	[data-slot="navbar"] [aria-current="page"],
+	[data-slot="switch"][aria-checked="true"],
+	[data-slot="slider-range"],
+	[data-slot="progress-indicator"] {
+		forced-color-adjust: none;
+		border-color: Highlight;
+		background-color: Highlight;
+		color: HighlightText;
+	}
+
+	/* The tab's own active color would outrank this. */
+	[data-slot="navbar"] [aria-current="page"] {
+		color: HighlightText !important;
+	}
+
+	[data-slot="slider-track"],
+	[data-slot="progress"] {
+		outline: 1px solid CanvasText;
+	}
+
+	[data-slot="slider-thumb"],
+	[data-slot="switch-thumb"] {
+		forced-color-adjust: none;
+		background-color: CanvasText;
+	}
+
+	[data-slot="switch"][aria-checked="true"] [data-slot="switch-thumb"] {
+		background-color: HighlightText;
+	}
+
+	[data-slot="slider-thumb"] {
+		outline: 1px solid Canvas;
+	}
+
+	[data-slot="message-bubble"] {
+		outline: 1px solid CanvasText;
+	}
+}
+
 @supports not (
 	(-webkit-backdrop-filter: blur(1px)) or (backdrop-filter: blur(1px))
 ) {
