@@ -69,7 +69,9 @@
 	},
 	"message": {
 		"a11y": {
-			"actions": "Message actions"
+			"actions": "Message actions",
+			"you": "You",
+			"inReplyTo": "In reply to"
 		},
 		"status": {
 			"sending": "Sending…",

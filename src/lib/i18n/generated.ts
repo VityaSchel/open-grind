@@ -332,6 +332,8 @@ export interface Messages {
 	"chat.layout.a11y.resizeList": undefined;
 	"chat.layout.selectConversation": undefined;
 	"chat.message.a11y.actions": undefined;
+	"chat.message.a11y.inReplyTo": undefined;
+	"chat.message.a11y.you": undefined;
 	"chat.message.albumContent.a11y.openReacted": undefined;
 	"chat.message.albumContent.a11y.openReplied": undefined;
 	"chat.message.albumContent.a11y.unavailable": undefined;
