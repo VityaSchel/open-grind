@@ -41,13 +41,17 @@ const grindrApiReference = buildSidebar(
 	staticPages,
 );
 
-const isolatedGuideGroups = new Set(["Security"]);
-
 const guidesSidebar: DefaultTheme.SidebarItem[] = [
 	{
-		text: "User guides",
+		text: "Install",
 		items: [
 			{ text: "Download", link: "/guides/download" },
+			{ text: "Video codecs on Linux", link: "/guides/codecs" },
+		],
+	},
+	{
+		text: "Sign in",
+		items: [
 			{
 				text: "Sign in with Google",
 				link: "/guides/sign-in-with-google",
@@ -57,15 +61,20 @@ const guidesSidebar: DefaultTheme.SidebarItem[] = [
 				link: "/guides/sign-in-with-facebook",
 			},
 			{ text: "reCAPTCHA helper", link: "/guides/recaptcha-helper" },
-			{ text: "Video codecs on Linux", link: "/guides/codecs" },
-			{ text: "Notifications", link: "/guides/notifications" },
-			{ text: "push.opengrind.org", link: "/guides/push-service" },
+		],
+	},
+	{
+		text: "Notifications",
+		items: [
+			{ text: "Set up notifications", link: "/guides/notifications" },
 			{
-				text: "Blocking and hiding",
-				link: "/guides/blocking-and-hiding-profiles",
+				text: "Open Grind Notifications for iPhone",
+				link: "/guides/open-grind-notifications",
 			},
-			{ text: "FAQ", link: "/guides/faq" },
-			{ text: "Grindr API bypasses", link: "/guides/bypasses" },
+			{
+				text: "How push.opengrind.org works",
+				link: "/guides/push-service",
+			},
 		],
 	},
 	{
@@ -104,11 +113,17 @@ const guidesSidebar: DefaultTheme.SidebarItem[] = [
 					},
 				],
 			},
+			{
+				text: "Blocking and hiding",
+				link: "/guides/blocking-and-hiding-profiles",
+			},
+			{ text: "Grindr API bypasses", link: "/guides/bypasses" },
 		],
 	},
 	{
-		text: "Security",
+		text: "Help and safety",
 		items: [
+			{ text: "FAQ", link: "/guides/faq" },
 			{
 				text: "Malware Third-party Grindr Clients advisory (2026-10-22)",
 				link: "/guides/security/malware-third-party-grindr-clients-advisory-2026-10-22",
@@ -127,9 +142,7 @@ function sidebarLinks(items: DefaultTheme.SidebarItem[]): string[] {
 const guidesPageOrder = guidesSidebar.flatMap((group) =>
 	sidebarLinks(group.items ?? []).map((link) => ({
 		link,
-		section: isolatedGuideGroups.has(group.text ?? "")
-			? group.text
-			: "guides",
+		section: group.text,
 	})),
 );
 
