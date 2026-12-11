@@ -86,6 +86,41 @@ describe("IncomingMessageToast", () => {
 		);
 	});
 
+	it.each(["Enter", " "])(
+		"opens the chat when %j is pressed",
+		async (key) => {
+			renderToast({ senderName: "Sam" });
+
+			await fireEvent.keyDown(screen.getByRole("button"), { key });
+
+			expect(gotoMock).toHaveBeenCalledExactlyOnceWith(
+				`/chat/${CONVERSATION_ID}`,
+			);
+			expect(toastMock.dismiss).toHaveBeenCalledExactlyOnceWith(
+				CONVERSATION_ID,
+			);
+		},
+	);
+
+	it("opens the chat when a screen reader activates it", async () => {
+		renderToast({ senderName: "Sam" });
+
+		await fireEvent.click(screen.getByRole("button"), { detail: 0 });
+
+		expect(gotoMock).toHaveBeenCalledExactlyOnceWith(
+			`/chat/${CONVERSATION_ID}`,
+		);
+	});
+
+	it("opens the chat once when a click follows the press", async () => {
+		await press();
+		await pointer({ target: window, type: "pointerup" });
+
+		await fireEvent.click(screen.getByRole("button"), { detail: 1 });
+
+		expect(gotoMock).toHaveBeenCalledOnce();
+	});
+
 	it("stays put when the pointer travels before it lifts", async () => {
 		await press();
 

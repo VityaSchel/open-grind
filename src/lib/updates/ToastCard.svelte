@@ -3,6 +3,7 @@
 	import type { Component, Snippet } from "svelte";
 
 	import { t } from "#lib/i18n/index.ts";
+	import { activatesWithoutPointer } from "#lib/util/activate-without-pointer.ts";
 
 	let {
 		icon: Icon,
@@ -60,12 +61,6 @@
 			event.clientY <= box.bottom;
 		if (released) onActivate();
 	}
-
-	function activateOnKey(event: KeyboardEvent): void {
-		if (!onActivate || (event.key !== "Enter" && event.key !== " ")) return;
-		event.preventDefault();
-		onActivate();
-	}
 </script>
 
 {#snippet content()}
@@ -112,7 +107,7 @@
 		onpointerdown={press}
 		onpointerup={release}
 		onpointercancel={() => (pressedAt = null)}
-		onkeydown={activateOnKey}
+		{...activatesWithoutPointer(onActivate)}
 	>
 		{@render content()}
 	</div>
