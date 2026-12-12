@@ -150,3 +150,23 @@ test("a tap picks a profile photo up and another tap places it, and a drag leave
 		0,
 	);
 });
+
+test("the photo viewer pages through an album with its arrows on a touch screen", async ({
+	page,
+}, testInfo) => {
+	await serveImages(page, CHAT_MEDIA_HOST);
+	await open(page, "/chat/100006:123456000");
+	await page
+		.getByRole("button", { name: "Open album", exact: true })
+		.last()
+		.tap();
+	const dialog = page.getByRole("dialog");
+	const next = dialog.getByRole("button", { name: "Next", exact: true });
+
+	await expect(next).toBeVisible();
+	await page.screenshot({ path: testInfo.outputPath("album-arrows.png") });
+	await next.tap();
+	await expect(page.getByText("2 / 3", { exact: true })).toBeVisible();
+	await dialog.getByRole("button", { name: "Previous", exact: true }).tap();
+	await expect(page.getByText("1 / 3", { exact: true })).toBeVisible();
+});

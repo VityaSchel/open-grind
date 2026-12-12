@@ -50,6 +50,10 @@
 	@apply inset-0 m-auto size-6 text-white;
 }
 
+.pswp--touch .pswp__button--arrow {
+	visibility: visible;
+}
+
 .pswp .pswp__button--arrow--prev {
 	left: var(--safe-area-left);
 }
