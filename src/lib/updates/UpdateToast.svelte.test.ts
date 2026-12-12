@@ -67,6 +67,16 @@ describe("the update stage toast", () => {
 		expect(onClose).toHaveBeenCalledOnce();
 	});
 
+	it("shows its close button to touch and mouse alike", () => {
+		mountToast("ready", { onClose: () => {} });
+
+		const close = screen.getByRole("button", {
+			name: "Close notification",
+		});
+
+		expect(close.className).not.toContain("sr-only");
+	});
+
 	it("has no close button where it cannot be dismissed", () => {
 		mountToast("downloading");
 

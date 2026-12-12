@@ -33,6 +33,7 @@
 
 	const surface = $derived([
 		"flex w-full items-center gap-3 rounded-2xl border p-4 text-start",
+		{ "pe-14": onClose !== undefined },
 		tone === "error"
 			? "border-destructive bg-destructive text-background"
 			: "border-border bg-popover",
@@ -124,7 +125,7 @@
 		variant="secondary"
 		size="icon-sm"
 		aria-label={t("shell.toaster.a11y.close")}
-		class="absolute end-3 top-1/2 size-8 -translate-y-1/2 transition-none not-focus-visible:sr-only"
+		class="absolute end-3 top-1/2 size-8 -translate-y-1/2 transition-none"
 		onclick={onClose}
 	>
 		<XIcon />

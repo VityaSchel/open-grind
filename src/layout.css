@@ -660,7 +660,9 @@ textarea,
 	background-color: var(--color-secondary) !important;
 }
 
-:root:not([data-hover-pointer]) .toast [data-close-button]:not(:focus-visible) {
+:root:not([data-hover-pointer])
+	.toast:not(.toast-lasting)
+	[data-close-button]:not(:focus-visible) {
 	clip-path: inset(50%);
 }
 
