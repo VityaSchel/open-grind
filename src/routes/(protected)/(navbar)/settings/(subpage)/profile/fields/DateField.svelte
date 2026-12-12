@@ -1,6 +1,9 @@
 <script lang="ts">
+	import CaretUpDownIcon from "phosphor-svelte/lib/CaretUpDownIcon";
+
 	import Field from "#lib/components/fields/Field.svelte";
 	import { Input } from "#lib/components/ui/input/index.ts";
+	import { currentPlatform } from "#lib/platform/os.ts";
 
 	let {
 		label,
@@ -23,18 +26,33 @@
 	}
 
 	const today = toInput(Date.now());
+	const replacesNativeArrow = currentPlatform() === "android";
 </script>
 
 <Field {label}>
 	{#snippet control({ id })}
-		<Input
-			{id}
-			type="date"
-			max={today}
-			bind:value={
-				() => toInput(value),
-				(newValue: string) => (value = fromInput(newValue))
-			}
-		/>
+		<div class={["relative", { "own-arrow": replacesNativeArrow }]}>
+			<Input
+				{id}
+				type="date"
+				max={today}
+				class={{ "peer appearance-none pe-9": replacesNativeArrow }}
+				bind:value={
+					() => toInput(value),
+					(newValue: string) => (value = fromInput(newValue))
+				}
+			/>
+			{#if replacesNativeArrow}
+				<CaretUpDownIcon
+					class="pointer-events-none absolute end-3.25 top-1/2 size-4 -translate-y-1/2 opacity-60 peer-disabled:opacity-30"
+				/>
+			{/if}
+		</div>
 	{/snippet}
 </Field>
+
+<style>
+	.own-arrow :global(input::-webkit-calendar-picker-indicator) {
+		display: none;
+	}
+</style>
