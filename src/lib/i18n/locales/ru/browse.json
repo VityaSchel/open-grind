@@ -270,15 +270,12 @@
 				"joinFailed": "Не удалось присоединиться к Right Now",
 				"saveFailed": "Не удалось сохранить ваш пост",
 				"turnOffFailed": "Не удалось выключить Right Now",
-				"turnOnFailed": "Не удалось включить Right Now",
-				"restartFailed": "Не удалось начать новую сессию Right Now"
+				"turnOnFailed": "Не удалось включить Right Now"
 			},
 			"noFreePosts": "Не осталось бесплатных постов в этом регионе",
 			"alreadyRunning": "У вас уже есть выложенный пост",
 			"rejected": "Ваш пост был отклонен",
-			"why": "Почему?",
-			"ended": "Ваша сессия Right Now завершилась",
-			"goAgain": "Перезапустить"
+			"why": "Почему?"
 		}
 	},
 	"location": {

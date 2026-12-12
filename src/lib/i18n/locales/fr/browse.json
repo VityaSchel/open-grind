@@ -254,15 +254,12 @@
 				"joinFailed": "Impossible de rejoindre Right Now",
 				"saveFailed": "Impossible d’enregistrer votre publication",
 				"turnOffFailed": "Impossible de désactiver Right Now",
-				"turnOnFailed": "Impossible d’activer Right Now",
-				"restartFailed": "Impossible de lancer une nouvelle session de Right Now"
+				"turnOnFailed": "Impossible d’activer Right Now"
 			},
 			"noFreePosts": "Aucune publication gratuite restante pour cette zone",
 			"alreadyRunning": "Vous avez déjà une publication en cours",
 			"rejected": "Votre publication a été refusée",
-			"why": "Pourquoi ?",
-			"ended": "Votre session Right Now est terminée",
-			"goAgain": "Recommencer"
+			"why": "Pourquoi ?"
 		}
 	},
 	"locationChooser": {

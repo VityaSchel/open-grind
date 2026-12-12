@@ -238,6 +238,14 @@
 			"agree": "Accepter et continuer",
 			"apple": {
 				"body": "Le serveur d’Open Grind traite en toute sécurité vos notifications Grindr, qui peuvent révéler votre orientation sexuelle, et les transmet via Apple aux États-Unis, où la réglementation européenne en matière de protection des données peut ne pas s’appliquer. Vous pouvez désactiver les notifications à tout moment pour retirer votre consentement."
+			},
+			"progress": {
+				"checkingServer": "Vérification du serveur…",
+				"waitingForDistributor": "En attente de votre application UnifiedPush…",
+				"sendingProof": "Envoi d’une notification de test…",
+				"waitingForProof": "En attente de la notification de test…",
+				"confirming": "Confirmation…",
+				"waitingForToken": "En attente de Google…"
 			}
 		},
 		"helper": {
