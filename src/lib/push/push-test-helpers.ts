@@ -218,6 +218,7 @@ export function brokenBy(broken: RelayBreak): RelayStatus {
 
 export const pushServer: PushServer = {
 	host: "push.opengrind.org",
+	official: true,
 	privacyPolicy: "https://opengrind.org/privacy#push-opengrind-org",
 };
 

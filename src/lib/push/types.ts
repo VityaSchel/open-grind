@@ -12,7 +12,8 @@ export type DeliveryOption = FastSource | "slow";
 
 export const pushServerSchema = z.object({
 	host: z.string().min(1),
-	privacyPolicy: z.string().min(1),
+	official: z.boolean(),
+	privacyPolicy: z.string().min(1).nullable(),
 });
 
 export type PushServer = z.infer<typeof pushServerSchema>;

@@ -119,10 +119,11 @@ describe("the push server consent", () => {
 		expect(openExternalLink).toHaveBeenCalledExactlyOnceWith(href);
 	});
 
-	it("takes the privacy policy from the server the app is built for", async () => {
+	it("names a self-hosted server without claiming security and links neither the guide nor a policy", async () => {
 		push.pushServer.mockResolvedValue({
 			host: "push.example.net",
-			privacyPolicy: "https://push.example.net/privacy",
+			official: false,
+			privacyPolicy: null,
 		});
 		const { reconcileNotifications } =
 			await import("#lib/push/notifications.svelte.ts");
@@ -135,10 +136,15 @@ describe("the push server consent", () => {
 		const sheet = await screen.findByRole("dialog", { name: TITLE });
 
 		expect(
-			within(sheet)
-				.getByRole("link", { name: "Privacy Policy" })
-				.getAttribute("href"),
-		).toBe("https://push.example.net/privacy");
+			screen.getByRole("dialog", {
+				description:
+					"push.example.net processes your Grindr notifications, which can reveal your sexual orientation. Turn notifications off anytime to withdraw consent.",
+			}),
+		).toBe(sheet);
+		expect(within(sheet).queryAllByRole("link")).toEqual([]);
+		expect(
+			sheet.querySelector('[data-slot="relay-consent-links"]'),
+		).toBeNull();
 	});
 
 	it("keeps the previous option and tells Android nothing on Cancel", async () => {

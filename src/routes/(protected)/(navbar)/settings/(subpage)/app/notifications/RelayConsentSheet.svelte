@@ -35,16 +35,33 @@
 
 	const busy = $derived(notificationSettings.enabling === "relay");
 	const stage = $derived(busy ? notificationSettings.relaySetupStage : null);
+	const privacyPolicy = $derived(
+		notificationSettings.pushServer?.privacyPolicy ?? null,
+	);
+	const selfHostedHost = $derived(
+		notificationSettings.pushServer?.official === false
+			? notificationSettings.pushServer.host
+			: null,
+	);
 
-	const bodyKey = $derived.by((): PlainMessageKey => {
+	const body = $derived.by((): string => {
+		const host = selfHostedHost;
 		switch (currentPlatform()) {
 			case "ios":
-				return "settings.notifications.consent.apple.body";
+				return host === null
+					? t("settings.notifications.consent.apple.body")
+					: t("settings.notifications.consent.apple.selfHostedBody", {
+							host,
+						});
 			case "android":
 			case "linux":
 			case "macos":
 			case "windows":
-				return "settings.notifications.consent.body";
+				return host === null
+					? t("settings.notifications.consent.body")
+					: t("settings.notifications.consent.selfHostedBody", {
+							host,
+						});
 		}
 	});
 
@@ -85,27 +102,28 @@
 				{t("settings.notifications.consent.title")}
 			</ResponsiveDialog.Title>
 			<ResponsiveDialog.Description class="text-wrap">
-				{t(bodyKey)}
+				{body}
 			</ResponsiveDialog.Description>
-			<p
-				data-slot="relay-consent-links"
-				class="text-sm text-muted-foreground"
-				{@attach anchorToastsToDrawer}
-			>
-				<Link
-					href={LEARN_MORE_URL}
-					class="font-medium text-primary underline underline-offset-2"
+			{#if privacyPolicy !== null}
+				<p
+					data-slot="relay-consent-links"
+					class="text-sm text-muted-foreground"
 				>
-					{t("common.actions.learnMore")}
-				</Link>
-				<span aria-hidden="true">·</span>
-				<Link
-					href={notificationSettings.pushServer?.privacyPolicy}
-					class="font-medium text-primary underline underline-offset-2"
-				>
-					{t("settings.notifications.consent.privacyPolicy")}
-				</Link>
-			</p>
+					<Link
+						href={LEARN_MORE_URL}
+						class="font-medium text-primary underline underline-offset-2"
+					>
+						{t("common.actions.learnMore")}
+					</Link>
+					<span aria-hidden="true">·</span>
+					<Link
+						href={privacyPolicy}
+						class="font-medium text-primary underline underline-offset-2"
+					>
+						{t("settings.notifications.consent.privacyPolicy")}
+					</Link>
+				</p>
+			{/if}
 		</ResponsiveDialog.Header>
 		<ResponsiveDialog.Footer
 			drawerClass="flex-col-reverse"
@@ -130,6 +148,7 @@
 					data-slot="relay-consent-progress"
 					aria-live="polite"
 					class="w-0 min-w-full text-center text-sm text-muted-foreground"
+					{@attach anchorToastsToDrawer}
 				>
 					{#if stage !== null}
 						<span class="block pt-2">{t(progressKeys[stage])}</span>

@@ -1069,6 +1069,7 @@ export interface Messages {
 	"settings.notifications.categories.unavailableInSlowMode": undefined;
 	"settings.notifications.consent.agree": undefined;
 	"settings.notifications.consent.apple.body": undefined;
+	"settings.notifications.consent.apple.selfHostedBody": { host: string };
 	"settings.notifications.consent.body": undefined;
 	"settings.notifications.consent.privacyPolicy": undefined;
 	"settings.notifications.consent.progress.checkingServer": undefined;
@@ -1076,6 +1077,7 @@ export interface Messages {
 	"settings.notifications.consent.progress.waitingForDistributor": undefined;
 	"settings.notifications.consent.progress.waitingForProof": undefined;
 	"settings.notifications.consent.progress.waitingForToken": undefined;
+	"settings.notifications.consent.selfHostedBody": { host: string };
 	"settings.notifications.consent.title": undefined;
 	"settings.notifications.enable": undefined;
 	"settings.notifications.helper.actions.pairAgain": undefined;
@@ -1553,6 +1555,8 @@ export interface RichMessages {
 	"settings.credits.license": { license: "placeholder" };
 	"settings.credits.licenseWithVersions": { license: "placeholder"; versions: "placeholder" };
 	"settings.credits.sections.platformLibraries": { platform: "placeholder" };
+	"settings.notifications.consent.apple.selfHostedBody": { host: "placeholder" };
+	"settings.notifications.consent.selfHostedBody": { host: "placeholder" };
 	"settings.notifications.mode.relay.title": { host: "placeholder" };
 	"settings.privacy.showDistance.description": { distance: "placeholder" };
 	"settings.profile.combo.a11y.remove": { label: "placeholder" };

@@ -94,6 +94,7 @@ describe("the push server commands", () => {
 	it("reads the host and privacy policy of the server the app is built for", async () => {
 		const server = {
 			host: "push.opengrind.org",
+			official: true,
 			privacyPolicy: "https://opengrind.org/privacy#push-opengrind-org",
 		};
 		invoke.mockResolvedValue(server);
@@ -103,8 +104,24 @@ describe("the push server commands", () => {
 		expect(invoke).toHaveBeenCalledWith("push_server");
 	});
 
+	it("reads a self-hosted server without a privacy policy", async () => {
+		const server = {
+			host: "push.example.net",
+			official: false,
+			privacyPolicy: null,
+		};
+		invoke.mockResolvedValue(server);
+		const module = await freshModule();
+
+		expect(await module.pushServer()).toEqual(server);
+	});
+
 	it("refuses a server answer without a host", async () => {
-		invoke.mockResolvedValue({ host: "", privacyPolicy: "x" });
+		invoke.mockResolvedValue({
+			host: "",
+			official: true,
+			privacyPolicy: "x",
+		});
 		const module = await freshModule();
 
 		await expect(module.pushServer()).rejects.toThrow();
