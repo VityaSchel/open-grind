@@ -1,0 +1,34 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+	<string name="addon_install_transfer_title_fcm">Téléchargement du service Open Grind FCM…</string>
+	<string name="addon_install_transfer_title_google_oauth">Téléchargement de l’application Open Grind Google OAuth…</string>
+	<string name="addon_install_transfer_title_recaptcha">Téléchargement de l’assistant Open Grind reCAPTCHA…</string>
+	<string name="addon_update_transfer_title_fcm">Téléchargement de la mise à jour du service Open Grind FCM…</string>
+	<string name="addon_update_transfer_title_google_oauth">Téléchargement de la mise à jour de l’application Open Grind Google OAuth…</string>
+	<string name="addon_update_transfer_title_recaptcha">Téléchargement de la mise à jour de l’assistant Open Grind reCAPTCHA…</string>
+	<string name="media_upload_transfer_title">Importation des médias…</string>
+	<string name="push_body_album">A partagé son album</string>
+	<string name="push_body_album_reaction">A réagi à votre album</string>
+	<string name="push_body_audio">Vous a envoyé un message vocal</string>
+	<string name="push_body_expiring_image">Vous a envoyé une photo éphémère</string>
+	<string name="push_body_gaymoji">Vous a envoyé un Gaymoji</string>
+	<string name="push_body_gif">Vous a envoyé un GIF</string>
+	<string name="push_body_location">Vous a envoyé sa position</string>
+	<string name="push_body_message">Vous a envoyé un message</string>
+	<string name="push_body_picture">Vous a envoyé une photo</string>
+	<string name="push_body_tap">Vous a envoyé un tap</string>
+	<string name="push_body_video">Vous a envoyé une vidéo</string>
+	<string name="push_channel_messages">Nouveaux messages</string>
+	<string name="push_channel_taps">Taps reçus</string>
+	<string name="push_self">Vous</string>
+	<string name="push_someone">Quelqu’un</string>
+	<string name="transfer_channel_name">Transferts</string>
+	<string name="update_transfer_title">Téléchargement de la mise à jour…</string>
+	<string name="webview_warning_continue">Continuer quand même</string>
+	<string name="webview_warning_description">Il se peut qu’Open Grind ne s’affiche pas correctement sur les anciennes versions d’Android System WebView. Cette version nécessite WebView %1$s ou une version plus récente.</string>
+	<string name="webview_warning_detected">Fournisseur détecté : %1$s (%2$s)</string>
+	<string name="webview_warning_title">Android WebView est peut-être obsolète</string>
+	<string name="webview_warning_unknown_provider">Fournisseur inconnu</string>
+	<string name="webview_warning_unknown_version">Version inconnue</string>
+	<string name="webview_warning_update">Mettre à jour WebView</string>
+</resources>

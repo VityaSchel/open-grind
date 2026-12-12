@@ -1,0 +1,13 @@
+"PUSH_FALLBACK" = "Nouvelle notification";
+"push_body_album" = "A partagé son album";
+"push_body_album_reaction" = "A réagi à votre album";
+"push_body_audio" = "Vous a envoyé un message vocal";
+"push_body_expiring_image" = "Vous a envoyé une photo éphémère";
+"push_body_gaymoji" = "Vous a envoyé un Gaymoji";
+"push_body_gif" = "Vous a envoyé un GIF";
+"push_body_location" = "Vous a envoyé sa position";
+"push_body_message" = "Vous a envoyé un message";
+"push_body_picture" = "Vous a envoyé une photo";
+"push_body_tap" = "Vous a envoyé un tap";
+"push_body_video" = "Vous a envoyé une vidéo";
+"push_someone" = "Quelqu’un";

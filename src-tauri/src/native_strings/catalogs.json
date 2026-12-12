@@ -17,6 +17,7 @@
 		},
 		"likelyScripts": {
 			"en": "Latn",
+			"fr": "Latn",
 			"ru": "Cyrl"
 		},
 		"parents": {
@@ -184,6 +185,22 @@
 			"webview2_description": "Open Grind needs Microsoft Edge WebView2 {{minimumVersion}} or newer to display correctly (found {{version}}).",
 			"webview2_update": "Update the WebView2 Runtime, then restart the app.",
 			"webview_warning_title": "WebView may be too old"
+		},
+		"fr": {
+			"facebook_sign_in_title": "Se connecter avec Facebook",
+			"google_sign_in_title": "Connexion avec Google",
+			"location_description": "Open Grind se met à jour sur place ; il doit donc être exécuté à partir de {{folder}}.",
+			"location_quit": "Quitter",
+			"location_title": "Déplacer Open Grind dans Applications",
+			"predecessor_description": "Une ancienne version d’Open Grind est toujours ouverte. Quittez-la, puis réouvrez Open Grind.",
+			"predecessor_quit": "Quitter",
+			"predecessor_title": "Quitter l’ancienne version d’Open Grind",
+			"push_paused": "Les notifications sont suspendues jusqu’à ce que vous ouvriez Open Grind.",
+			"webkitgtk_description": "Open Grind nécessite WebKitGTK {{minimumVersion}} ou une version plus récente pour s’afficher correctement (version détectée : {{version}}).",
+			"webkitgtk_update": "Mettez à jour webkit2gtk ou votre distribution, puis redémarrez l’application.",
+			"webview2_description": "Open Grind nécessite Microsoft Edge WebView2 {{minimumVersion}} ou une version plus récente pour s’afficher correctement (version détectée : {{version}}).",
+			"webview2_update": "Mettez à jour le moteur d’exécution WebView2, puis redémarrez l’application.",
+			"webview_warning_title": "WebView est peut-être obsolète"
 		},
 		"ru": {
 			"facebook_sign_in_title": "Вход с помощью Facebook",
