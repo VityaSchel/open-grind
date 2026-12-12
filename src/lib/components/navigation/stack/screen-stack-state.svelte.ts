@@ -15,7 +15,7 @@ import {
 	type ScreenLanding,
 } from "./screen-root";
 import type { ScreenSnapshots } from "./screen-snapshots.svelte";
-import { capturesScreen, hidesNavBar } from "./screen-swipe-routes";
+import { capturesScreen, hidesNavBar, slidesIn } from "./screen-swipe-routes";
 import { type Snapshot, snapshotScreen } from "./snapshot";
 import type { StackSurface } from "./surface";
 import { SwipeBackCore } from "./swipe-back-core.svelte";
@@ -124,6 +124,7 @@ export class ScreenStackState {
 	readonly #root: () => HTMLElement | null;
 	readonly #front: () => HTMLElement | null;
 	readonly #navBar: () => HTMLElement | null;
+	readonly #reducedMotion: () => boolean;
 
 	#prepared = $state(false);
 	#preparing: AbortController | null = null;
@@ -163,6 +164,7 @@ export class ScreenStackState {
 		this.#root = root;
 		this.#front = front;
 		this.#navBar = navBar;
+		this.#reducedMotion = reducedMotion;
 	}
 
 	get front(): HTMLElement | null {
@@ -194,7 +196,7 @@ export class ScreenStackState {
 		if (!from || !to || this.#snapshots.replaces()) return;
 
 		const core = this.#core;
-		const { adopt } = core.startNavigation();
+		const { generation, adopt } = core.startNavigation();
 		this.#stopPreparing();
 		this.#stopLanding();
 		if (adopt) {
@@ -207,7 +209,10 @@ export class ScreenStackState {
 			core.rest();
 		}
 		this.covering = false;
-		this.#capture({ from, to });
+		const snapshot = this.#capture({ from, to });
+		if (!snapshot || !slidesIn(to.route.id) || this.#reducedMotion())
+			return;
+		return this.#slideIn({ snapshot, generation });
 	}
 
 	prepareSwipeBack(): () => void {
@@ -246,7 +251,7 @@ export class ScreenStackState {
 	}: {
 		from: NavigationTarget;
 		to: NavigationTarget;
-	}): void {
+	}): Snapshot | undefined {
 		const root = this.#root();
 		const path = entryPathname(from.url.href);
 		if (
@@ -272,6 +277,34 @@ export class ScreenStackState {
 			start: CAPTURE_START,
 			detail: { elements },
 		});
+		return snapshot;
+	}
+
+	#slideIn({
+		snapshot,
+		generation,
+	}: {
+		snapshot: Snapshot;
+		generation: number;
+	}): () => void {
+		const core = this.#core;
+		core.ghost = snapshot;
+		core.settle.progress = 1;
+		core.settle.apply();
+		void tick().then(() => {
+			if (core.ghost !== snapshot) return;
+			snapshot.restore();
+			core.settle.apply();
+		});
+
+		return () => {
+			if (core.isStale(generation)) return;
+			void core.settle
+				.settleTo({ target: 0, intent: "commit" })
+				.then((settled) => {
+					if (settled) core.rest();
+				});
+		};
 	}
 
 	#cover(): void {

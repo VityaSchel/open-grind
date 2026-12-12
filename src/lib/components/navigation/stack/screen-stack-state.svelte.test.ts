@@ -33,7 +33,8 @@ type Harness = ReturnType<typeof makeScreenStack>;
 function makeScreenStack({
 	at = "/",
 	navBar = null,
-}: { at?: string; navBar?: HTMLElement | null } = {}) {
+	reducedMotion = false,
+}: { at?: string; navBar?: HTMLElement | null; reducedMotion?: boolean } = {}) {
 	const history = fakeHistory({ paths: [at] });
 	const snapshots = new ScreenSnapshots({ historyIndex: history.index });
 	snapshots.navigated({ type: "link" });
@@ -51,7 +52,7 @@ function makeScreenStack({
 	const stack = new ScreenStackState({
 		surface,
 		motion: iosMotion,
-		reducedMotion: () => false,
+		reducedMotion: () => reducedMotion,
 		snapshots,
 		root: () => page.root,
 		front: () => page.front,
@@ -124,6 +125,65 @@ afterEach(() => {
 	vi.restoreAllMocks();
 	vi.unstubAllGlobals();
 	vi.useRealTimers();
+});
+
+describe("ScreenStackState sliding a settings page in", () => {
+	const openEditProfile = (harness: Harness) =>
+		go({ harness, to: "/settings/profile", toRoute: EDIT_PROFILE });
+
+	it("slides a settings page entered from outside Settings in over the picture of the screen it was opened from", async () => {
+		const harness = makeScreenStack({ at: "/profile/7" });
+		const { stack, applied, animations } = harness;
+
+		const slide = openEditProfile(harness);
+		expect(stack.staged?.path).toBe("/profile/7");
+		expect(stack.revealed).toBe(true);
+		expect(stack.moving).toBe(true);
+		expect(applied.at(-1)).toBe(1);
+
+		slide?.();
+		expect(animations.at(-1)).toMatchObject({ from: 1, to: 0 });
+		await settleLast(animations);
+
+		expect(stack.moving).toBe(false);
+		expect(stack.revealed).toBe(false);
+		expect(stack.staged?.path).toBe("/profile/7");
+		expect(stack.offersSwipeBack).toBe(true);
+	});
+
+	it("cuts to a settings page under reduced motion", () => {
+		const harness = makeScreenStack({
+			at: "/profile/7",
+			reducedMotion: true,
+		});
+
+		expect(openEditProfile(harness)).toBeUndefined();
+		expect(harness.stack.revealed).toBe(false);
+		expect(harness.stack.staged?.path).toBe("/profile/7");
+	});
+
+	it("drops a slide another navigation overtakes before it starts", () => {
+		const harness = makeScreenStack({ at: "/profile/7" });
+		const slide = openEditProfile(harness);
+
+		go({ harness, to: "/right-now", toRoute: RIGHT_NOW });
+		slide?.();
+
+		expect(harness.animations).toHaveLength(0);
+		expect(harness.stack.moving).toBe(false);
+	});
+
+	it("lets a back swipe pick the page up mid-slide", () => {
+		const harness = makeScreenStack({ at: "/profile/7" });
+		const { stack, applied, animations } = harness;
+		openEditProfile(harness)?.();
+		animations.at(-1)!.reached = 0.4;
+
+		expect(stack.beginSwipeBack()).toBe(true);
+
+		expect(stack.tracking).toBe(true);
+		expect(applied.at(-1)).toBeCloseTo(0.4);
+	});
 });
 
 describe("ScreenStackState capturing the screen behind", () => {

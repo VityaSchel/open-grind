@@ -17,6 +17,7 @@ import {
 	openSettings,
 	pane,
 	SCREEN_DIM,
+	screenSettled,
 	SETTINGS,
 	STACK_DIM,
 	STACK_GHOST,
@@ -236,35 +237,43 @@ test("the Back button pops with the same animation", async ({ page }) => {
 	expect(await documentOverflow(page)).toEqual({ x: 0, y: 0 });
 });
 
-test("the detour through your own profile cuts on every hop, both ways and from the Me tab, while a pushed page still slides off", async ({
+test("the detour through your own profile slides only Edit Profile in, over a picture of your profile, and cuts on every other hop, both ways and from the Me tab, while a pushed page still slides off", async ({
 	page,
 }) => {
 	const viewProfile = page.getByRole("link", { name: "View your profile" });
 	const editProfile = page.getByRole("link", { name: "Edit profile" });
 	const openProfileEditor = async () => {
+		const slidIn = await watchRendered(page, { selector: SCREEN_DIM });
 		await viewProfile.click();
+		await expect(editProfile).toBeVisible();
+		expect(await slidIn(), "your profile cuts in").toBe(false);
 		await editProfile.click();
 		await expect(page).toHaveURL(/\/settings\/profile$/);
 		await expect(pane(page)).toBeVisible();
+		await screenSettled(page);
+		expect(
+			await slidIn(),
+			"Edit Profile slides in over a picture of your profile",
+		).toBe(true);
 	};
 	await openSettings(page, { platform: "android" });
 	const slid = await watchRendered(page, { selector: STACK_GHOST });
-	const slidOverPicture = await watchRendered(page, { selector: SCREEN_DIM });
 
 	await openProfileEditor();
+	const slidOverPicture = await watchRendered(page, { selector: SCREEN_DIM });
 	await backLink(page).click();
 	await expect(editProfile).toBeVisible();
 	await backLink(page).click();
 	await expect(viewProfile).toBeVisible();
+	expect(
+		await slidOverPicture(),
+		"a screen slid over a picture on the way back",
+	).toBe(false);
 
 	await openProfileEditor();
 	await clickMeTab(page);
 	await expect(viewProfile).toBeVisible();
 	expect(await slid(), "a page slid somewhere along the detour").toBe(false);
-	expect(
-		await slidOverPicture(),
-		"a screen slid over a picture somewhere along the detour",
-	).toBe(false);
 
 	await page.getByRole("link", { name: "Account Settings" }).click();
 	await expect(page).toHaveURL(/\/settings\/account$/);

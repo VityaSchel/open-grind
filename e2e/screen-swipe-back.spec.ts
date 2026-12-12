@@ -154,6 +154,7 @@ async function openEditProfileFromYourProfile(
 	await displayName(page).waitFor({ timeout: FIRST_ROUTE_COMPILE_MS });
 	const name = await displayName(page).inputValue();
 	await stackSettled(page);
+	await screenSettled(page);
 	return { ownProfile, editProfile, name };
 }
 

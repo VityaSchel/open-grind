@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 
 import type { SupportedPlatform } from "#lib/platform/os.ts";
-import { capturesScreen, hidesNavBar } from "./screen-swipe-routes";
+import { capturesScreen, hidesNavBar, slidesIn } from "./screen-swipe-routes";
 
 const PROFILE = "/(protected)/(navbar)/profile/[profileId]";
 const EDIT_PROFILE = "/(protected)/(navbar)/settings/(subpage)/profile";
@@ -137,5 +137,14 @@ describe("hidesNavBar", () => {
 		expect(hidesNavBar(CONVERSATION)).toBe(true);
 		for (const toRoute of [PROFILE, EDIT_PROFILE, GRID, RIGHT_NOW, null])
 			expect(hidesNavBar(toRoute), String(toRoute)).toBe(false);
+	});
+});
+
+describe("slidesIn", () => {
+	it("slides only a settings page in over the picture of the screen behind", () => {
+		for (const toRoute of [EDIT_PROFILE, DISPLAY])
+			expect(slidesIn(toRoute), toRoute).toBe(true);
+		for (const toRoute of [PROFILE, CONVERSATION, GRID, RIGHT_NOW, null])
+			expect(slidesIn(toRoute), String(toRoute)).toBe(false);
 	});
 });

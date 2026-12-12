@@ -46,3 +46,7 @@ export function capturesScreen({
 export function hidesNavBar(toRoute: string | null): boolean {
 	return toRoute === CONVERSATION_ROUTE;
 }
+
+export function slidesIn(toRoute: string | null): boolean {
+	return toRoute?.startsWith(SETTINGS_SUBPAGE_ROUTES) === true;
+}
