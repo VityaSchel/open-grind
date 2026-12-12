@@ -1,12 +1,6 @@
 // @vitest-environment jsdom
 
-import {
-	cleanup,
-	fireEvent,
-	render,
-	screen,
-	within,
-} from "@testing-library/svelte";
+import { cleanup, fireEvent, render, screen } from "@testing-library/svelte";
 import { tick } from "svelte";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
@@ -122,11 +116,32 @@ describe("moving a photo while TalkBack runs", () => {
 	});
 });
 
-it("shows no move buttons without a screen reader", () => {
-	turnTalkBack(false);
-	renderGrid();
+describe("moving a photo by tapping, without a screen reader", () => {
+	beforeEach(() => turnTalkBack(false));
 
-	const [cell] = screen.getAllByRole("listitem");
-	expect(within(cell!).getAllByRole("button")).toHaveLength(1);
-	expect(cell!.hasAttribute("aria-describedby")).toBe(true);
+	it("picks a photo up with one tap and places it with another", async () => {
+		renderGrid();
+
+		await activate("Move: Photo in slot 2");
+		expect(announced()).toBe("Picked up at 2 of 3");
+		await activate("Place at 1 of 3");
+
+		expect(onReorder).toHaveBeenCalledExactlyOnceWith({ from: 1, to: 0 });
+	});
+
+	it("keeps the keyboard hint on each photo", () => {
+		renderGrid();
+
+		for (const cell of screen.getAllByRole("listitem"))
+			expect(cell.hasAttribute("aria-describedby")).toBe(true);
+	});
+
+	it("keeps a tapped photo picked up while focus moves to the next photo", async () => {
+		renderGrid();
+
+		await activate("Move: Photo in slot 1");
+		screen.getByRole("button", { name: "Place at 2 of 3" }).focus();
+
+		expect(buttonNames()).toContain("Cancel move");
+	});
 });

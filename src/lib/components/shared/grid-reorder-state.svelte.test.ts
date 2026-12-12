@@ -308,6 +308,20 @@ describe("GridReorderState held by keyboard", () => {
 		return { reorder, moves, cells };
 	}
 
+	it("marks a tap pick-up apart from a keyboard one, and clears it on cancel", () => {
+		const { reorder } = rowOfThree();
+
+		reorder.liftByTap(1);
+		expect(reorder.heldByTap).toBe(true);
+		expect(reorder.from).toBe(1);
+
+		reorder.cancel();
+		expect(reorder.heldByTap).toBe(false);
+
+		reorder.lift(1);
+		expect(reorder.heldByTap).toBe(false);
+	});
+
 	it("draws the held cell over the slot it aims at and drops it there", () => {
 		const { reorder, moves } = rowOfThree();
 

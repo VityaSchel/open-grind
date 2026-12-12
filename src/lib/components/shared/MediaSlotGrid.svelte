@@ -69,8 +69,7 @@
 
 	const reorderable = $derived(!disabled && slots.length > 1);
 
-	const moveButtons = $derived(reorderable && screenReaderRunning());
-	const choosingPlace = $derived(moveButtons && reorder.heldByKeyboard);
+	const choosingPlace = $derived(reorderable && reorder.heldByTap);
 	const draggable = $derived(reorderable && !choosingPlace);
 
 	$effect(() => {
@@ -99,8 +98,15 @@
 		if (key !== undefined) void tiles.focus({ key });
 	}
 
-	function liftSlot(index: number): void {
-		reorder.lift(index);
+	function liftSlot({
+		index,
+		byTap,
+	}: {
+		index: number;
+		byTap: boolean;
+	}): void {
+		if (byTap) reorder.liftByTap(index);
+		else reorder.lift(index);
 		void announce(t("common.media.slots.a11y.lifted", positionOf(index)));
 	}
 
@@ -114,7 +120,7 @@
 		if (!choosingPlace) {
 			return {
 				label: t("common.media.slots.a11y.move", { label: slot.alt }),
-				onclick: () => liftSlot(index),
+				onclick: () => liftSlot({ index, byTap: true }),
 			};
 		}
 		if (reorder.from === index) {
@@ -192,7 +198,7 @@
 		if (event.key === " ") {
 			event.preventDefault();
 			if (!reorderable || repeat) return;
-			liftSlot(index);
+			liftSlot({ index, byTap: false });
 			return;
 		}
 		if (disabled || repeat) return;
@@ -240,7 +246,7 @@
 			aria-label={isRemoved
 				? t("common.media.slots.a11y.removed", { label: slot.alt })
 				: slot.alt}
-			aria-describedby={reorderable && !moveButtons
+			aria-describedby={reorderable && !screenReaderRunning()
 				? reorderHintId
 				: undefined}
 			aria-keyshortcuts={slot.onDelete === undefined
@@ -282,7 +288,7 @@
 				video={slot.video}
 				pending={slot.pending}
 				{held}
-				cover={moveButtons ? moveButtonFor({ index, slot }) : undefined}
+				cover={reorderable ? moveButtonFor({ index, slot }) : undefined}
 				deleteFocusable={false}
 				onDelete={choosingPlace ? undefined : slot.onDelete}
 			/>

@@ -6,6 +6,7 @@ import {
 	TrustedTouch,
 } from "./support/app";
 import { TAP_ROW } from "./support/interest-pager";
+import { CHAT_MEDIA_HOST, serveImages } from "./support/media";
 
 test.use({
 	viewport: { width: 390, height: 844 },
@@ -100,4 +101,52 @@ test("a touch screen gets a Refresh button above the list, and a pull still refr
 	await touch.end();
 	await expect(phase).toHaveAttribute("data-refresh-phase", "refreshing");
 	await expect(refresh).toBeVisible({ timeout: 10_000 });
+});
+
+test("a tap picks a profile photo up and another tap places it, and a drag leaves nothing picked up", async ({
+	page,
+}) => {
+	await serveImages(page, CHAT_MEDIA_HOST);
+	await open(page, "/settings/profile");
+	const cells = page.locator('[data-slot="media-slot-cell"]');
+	await cells.first().waitFor();
+	const order = () =>
+		cells
+			.locator("img")
+			.evaluateAll((images) =>
+				images.map((image) => image.getAttribute("src") ?? ""),
+			);
+	const [first0, second0] = await order();
+
+	await page
+		.getByRole("button", { name: "Move: Profile photo in slot 1" })
+		.tap();
+	await expect(
+		page.getByRole("button", { name: "Cancel move" }),
+	).toBeVisible();
+	await page.getByRole("button", { name: "Place at 2 of 2" }).tap();
+	await expect(page.getByRole("button", { name: "Cancel move" })).toHaveCount(
+		0,
+	);
+	await expect.poll(order).toEqual([second0, first0]);
+
+	const first = (await cells.first().boundingBox())!;
+	const second = (await cells.nth(1).boundingBox())!;
+	const touch = await TrustedTouch.attach(page);
+	const from = {
+		x: first.x + first.width / 2,
+		y: first.y + first.height / 2,
+	};
+	await touch.start(from.x, from.y);
+	await page.waitForTimeout(500);
+	await touch.drag(
+		page,
+		from,
+		{ x: second.x + second.width / 2, y: second.y + second.height / 2 },
+		{ steps: 12 },
+	);
+	await page.waitForTimeout(400);
+	await expect(page.getByRole("button", { name: "Cancel move" })).toHaveCount(
+		0,
+	);
 });
