@@ -68,6 +68,7 @@
 	});
 
 	const restingButton = new RestingButtonModel({ probeMs: MOUSE_PROBE_MS });
+	if (!matchMedia("(hover: hover)").matches) restingButton.offerToTouch();
 
 	const reveal = new Tween(0, REVEAL_TRANSITION);
 	const buttonSpace = new PacingTween(0, REVEAL_TRANSITION);
@@ -78,7 +79,8 @@
 
 	$effect(() => model.setUpdating(updating));
 	model.onTrigger = () => onrefresh?.();
-	model.getBaseline = () => (restingButton.shown ? REST_HEIGHT_PX : 0);
+	model.getBaseline = () =>
+		restingButton.shown && model.source !== "touch" ? REST_HEIGHT_PX : 0;
 
 	const activeFace = $derived.by((): IndicatorFace | null => {
 		if (busy) return gestureFace(PULL_SOURCE);

@@ -10,6 +10,8 @@ import {
 	topOf,
 } from "./support/pull";
 
+test.use({ hasTouch: false });
+
 const SHALLOW_PX = 8;
 const PAST_ARM_PX = 26;
 const BAND_STEP_MS = 50;

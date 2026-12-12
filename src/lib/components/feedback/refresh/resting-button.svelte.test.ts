@@ -130,4 +130,26 @@ describe("RestingButtonModel", () => {
 		assisted = false;
 		expect(button.offered).toBe(false);
 	});
+
+	it("keeps an offer to touch through a pull at the boundary", () => {
+		const button = new RestingButtonModel({ probeMs: PROBE_MS });
+		button.offerToTouch();
+		button.shown = true;
+
+		button.leaveBoundary();
+
+		expect(button.offered).toBe(true);
+		expect(button.shown).toBe(true);
+	});
+
+	it("still withdraws a mouse offer when a pull starts", () => {
+		const button = new RestingButtonModel({ probeMs: PROBE_MS });
+		button.offerWithoutPull();
+		button.shown = true;
+
+		button.leaveBoundary();
+
+		expect(button.offered).toBe(false);
+		expect(button.shown).toBe(false);
+	});
 });

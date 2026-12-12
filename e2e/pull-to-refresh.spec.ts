@@ -20,6 +20,8 @@ import {
 	topOf,
 } from "./support/pull";
 
+test.use({ hasTouch: false });
+
 test.use({ baseURL: DEV_SERVER_URL });
 
 const ARM_PX = 18;

@@ -8,6 +8,7 @@ import {
 	installTauriShim,
 	MESSAGE_ROW,
 	pathname,
+	refreshRowSettled,
 } from "./support/app";
 import {
 	backToInbox,
@@ -121,6 +122,7 @@ test.describe("the chat stack on a phone", () => {
 		await listScroller(page).evaluate((scroller) => {
 			scroller.scrollTop = 120;
 		});
+		await refreshRowSettled(listScroller(page));
 		const listOffset = await listScroller(page).evaluate(
 			(scroller) => scroller.scrollTop,
 		);

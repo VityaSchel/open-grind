@@ -76,6 +76,32 @@ export function animationsFinished(
 	);
 }
 
+export async function refreshRowSettled(scroller: Locator): Promise<void> {
+	await expect
+		.poll(() =>
+			scroller.evaluate((element) =>
+				["top", "bottom"].every(
+					(edge) =>
+						(parseFloat(
+							element.style.getPropertyValue(
+								`--refresh-inset-${edge}`,
+							),
+						) || 0) === 0,
+				),
+			),
+		)
+		.toBe(true);
+	await scroller.evaluate((element) =>
+		Promise.all(
+			(
+				element
+					.querySelector(":scope > [data-refresh-content]")
+					?.getAnimations() ?? []
+			).map(({ finished }) => finished),
+		),
+	);
+}
+
 declare global {
 	interface Window {
 		__backSwipeArms?: boolean[];

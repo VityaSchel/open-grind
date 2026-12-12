@@ -1,6 +1,11 @@
 import { expect, type Page, test } from "@playwright/test";
 
-import { FIRST_ROUTE_COMPILE_MS, installTauriShim } from "./support/app";
+import {
+	FIRST_ROUTE_COMPILE_MS,
+	installTauriShim,
+	TrustedTouch,
+} from "./support/app";
+import { TAP_ROW } from "./support/interest-pager";
 
 test.use({
 	viewport: { width: 390, height: 844 },
@@ -63,4 +68,36 @@ test.describe("in split view", () => {
 			.poll(async () => (await list.boundingBox())?.width ?? 0)
 			.toBeGreaterThan(wide / 2);
 	});
+});
+
+test("a touch screen gets a Refresh button above the list, and a pull still refreshes", async ({
+	page,
+}) => {
+	await open(page, "/interest/taps");
+	const row = page.locator(TAP_ROW).first();
+	await row.waitFor();
+	const refresh = page.getByRole("button", { name: "Refresh", exact: true });
+	const phase = page.locator("[data-refresh-phase]").first();
+
+	await expect(refresh).toBeVisible();
+	await refresh.tap();
+	await expect(phase).toHaveAttribute("data-refresh-phase", "refreshing");
+	await expect(phase).toHaveAttribute("data-refresh-phase", "idle", {
+		timeout: 10_000,
+	});
+	await expect(refresh).toBeVisible();
+
+	const box = (await row.boundingBox())!;
+	const touch = await TrustedTouch.attach(page);
+	const from = { x: box.x + box.width / 2, y: box.y + 10 };
+	await touch.drag(
+		page,
+		from,
+		{ x: from.x, y: from.y + 220 },
+		{ release: false },
+	);
+	await expect(phase).toHaveAttribute("data-refresh-phase", "armed");
+	await touch.end();
+	await expect(phase).toHaveAttribute("data-refresh-phase", "refreshing");
+	await expect(refresh).toBeVisible({ timeout: 10_000 });
 });

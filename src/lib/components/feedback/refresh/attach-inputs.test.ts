@@ -542,6 +542,16 @@ describe("the pull inputs on iOS", () => {
 });
 
 describe("the pull inputs on Android", () => {
+	it("offer the Refresh button once a finger touches the list", () => {
+		runningOn("android");
+		const h = harness({ position: "top" });
+
+		h.touchRow();
+
+		expect(h.restingButton.offered).toBe(true);
+		h.detach();
+	});
+
 	it("start a touch pull from the finger's travel at the boundary", () => {
 		runningOn("android");
 		const h = harness({ position: "top" });

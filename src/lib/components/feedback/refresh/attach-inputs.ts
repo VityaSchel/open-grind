@@ -128,16 +128,14 @@ export function attachPullInputs(
 	};
 	const onWindowCapture = { capture: true, passive: true };
 
-	// Without this the touch drag freezes: PullModel resists across
-	// space * OVERSHOOT minus the baseline, leaving no range to move through.
-	const noteTouch = () => restingButton.leaveBoundary();
+	const noteTouch = () => restingButton.offerToTouch();
 
 	target.addEventListener("scroll", onScroll, { passive: true });
 	target.addEventListener("wheel", onWheel as EventListener, {
 		passive: true,
 	});
 	window.addEventListener("keydown", onKeyDown);
-	target.addEventListener("touchmove", noteTouch, { passive: true });
+	target.addEventListener("touchstart", noteTouch, { passive: true });
 	window.addEventListener("keydown", noteScrollKey, onWindowCapture);
 	window.addEventListener("keyup", noteScrollKey, onWindowCapture);
 
@@ -189,7 +187,7 @@ export function attachPullInputs(
 		target.removeEventListener("scroll", onScroll);
 		target.removeEventListener("wheel", onWheel as EventListener);
 		window.removeEventListener("keydown", onKeyDown);
-		target.removeEventListener("touchmove", noteTouch);
+		target.removeEventListener("touchstart", noteTouch);
 		window.removeEventListener("keydown", noteScrollKey, onWindowCapture);
 		window.removeEventListener("keyup", noteScrollKey, onWindowCapture);
 		stopWatchingPhase?.();

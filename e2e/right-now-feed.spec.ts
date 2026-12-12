@@ -5,6 +5,7 @@ import {
 	afterTwoFrames,
 	FIRST_ROUTE_COMPILE_MS,
 	installTauriShim,
+	refreshRowSettled,
 } from "./support/app";
 import { failDemoRequests } from "./support/demo-faults";
 import { showsMedia } from "./support/drawer";
@@ -226,6 +227,7 @@ test.describe("the demo feed", () => {
 	}) => {
 		const card = page.locator(POST).nth(5);
 		await card.evaluate((node) => node.scrollIntoView({ block: "center" }));
+		await refreshRowSettled(feedScroller(page));
 		const offset = await feedScrollTop(page);
 		expect(offset).toBeGreaterThan(0);
 
