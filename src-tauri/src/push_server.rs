@@ -27,7 +27,7 @@ pub const PUSH_SERVER: ServerConfig<'static> = ServerConfig {
 	url: "https://push.opengrind.org",
 	anchors: Anchors::Official(OfficialAnchors {
 		attestation_root_sha256: CONFIDENTIAL_SPACE_ROOT_SHA256,
-		approved_digests: &[],
+		approved_digests: &["sha256:34a4bce0073085233cd4c76ec22f2c27f4013bc9a2e8b6f613d389bed11fb6cd"],
 		tokens_from: TOKENS_FROM,
 		project_id: PROJECT_ID,
 	}),
