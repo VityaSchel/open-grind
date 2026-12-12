@@ -169,7 +169,11 @@
 					onclick={() => (paused = !paused)}
 				>
 					{#if paused}
-						<PlayIcon size={22} weight="fill" />
+						<PlayIcon
+							size={22}
+							weight="fill"
+							class="-translate-x-1/20"
+						/>
 					{:else}
 						<PauseIcon size={22} weight="fill" />
 					{/if}

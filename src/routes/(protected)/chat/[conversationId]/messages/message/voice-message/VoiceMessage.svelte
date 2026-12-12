@@ -297,7 +297,7 @@
 			{#if status === "playing" || status === "loading"}
 				<PauseIcon weight="fill" class="size-4.5" />
 			{:else}
-				<PlayIcon weight="fill" class="size-4.5 translate-x-px" />
+				<PlayIcon weight="fill" class="size-4.5 -translate-x-1/20" />
 			{/if}
 		</button>
 		<div class="flex min-w-0 flex-1 flex-col gap-1">
