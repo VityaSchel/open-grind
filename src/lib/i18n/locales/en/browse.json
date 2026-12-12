@@ -249,15 +249,12 @@
 				"joinFailed": "Couldn’t join Right Now",
 				"saveFailed": "Couldn’t save your post",
 				"turnOffFailed": "Couldn’t turn off Right Now",
-				"turnOnFailed": "Couldn’t turn on Right Now",
-				"restartFailed": "Couldn’t start a new Right Now session"
+				"turnOnFailed": "Couldn’t turn on Right Now"
 			},
 			"noFreePosts": "No free posts left in this area",
 			"alreadyRunning": "You already have a post running",
 			"rejected": "Your post was rejected",
-			"why": "Why?",
-			"ended": "Your Right Now session ended",
-			"goAgain": "Go again"
+			"why": "Why?"
 		}
 	},
 	"locationChooser": {

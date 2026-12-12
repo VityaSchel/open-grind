@@ -495,10 +495,7 @@ describe("RightNowPostState save", () => {
 		);
 
 		expect(state.status).toBe("none");
-		expect(toastMock).toHaveBeenCalledWith(
-			"Your Right Now session ended",
-			expect.anything(),
-		);
+		expect(toastMock).not.toHaveBeenCalled();
 		expect(showErrorToastMock).not.toHaveBeenCalled();
 	});
 
@@ -617,10 +614,7 @@ describe("RightNowPostState setHidden", () => {
 		await expect(state.setHidden({ hidden: false })).resolves.toBe(false);
 
 		expect(state.status).toBe("none");
-		expect(toastMock).toHaveBeenCalledWith(
-			"Your Right Now session ended",
-			expect.anything(),
-		);
+		expect(toastMock).not.toHaveBeenCalled();
 		expect(showErrorToastMock).not.toHaveBeenCalled();
 	});
 

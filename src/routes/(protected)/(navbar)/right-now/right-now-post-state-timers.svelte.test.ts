@@ -3,25 +3,19 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 const {
 	appLifecycle,
-	createRightNowPostMock,
 	getActiveRightNowPostMock,
 	getRightNowPostEntitlementsMock,
-	NoFreeRightNowPostsError,
 	reconcileHandlers,
 	refreshFeedMock,
 	requestSheetMock,
-	showErrorToastMock,
 	toastMock,
 } = vi.hoisted(() => ({
 	appLifecycle: { active: true },
-	createRightNowPostMock: vi.fn(),
 	getActiveRightNowPostMock: vi.fn(),
 	getRightNowPostEntitlementsMock: vi.fn(),
-	NoFreeRightNowPostsError: class extends Error {},
 	reconcileHandlers: [] as (() => void | Promise<void>)[],
 	refreshFeedMock: vi.fn(() => Promise.resolve()),
 	requestSheetMock: vi.fn(),
-	showErrorToastMock: vi.fn(),
 	toastMock: Object.assign(vi.fn(), { error: vi.fn() }),
 }));
 
@@ -29,17 +23,15 @@ vi.mock("#lib/api/browse/entitlements.ts", () => ({
 	getRightNowPostEntitlements: getRightNowPostEntitlementsMock,
 }));
 vi.mock("#lib/api/right-now/post.ts", () => ({
-	createRightNowPost: createRightNowPostMock,
+	createRightNowPost: vi.fn(),
 	getActiveRightNowPost: getActiveRightNowPostMock,
-	NoFreeRightNowPostsError,
+	NoFreeRightNowPostsError: class extends Error {},
 	RightNowPostAlreadyRunningError: class extends Error {},
 	RightNowSessionEndedError: class extends Error {},
 	setRightNowPostHidden: vi.fn(),
 	updateRightNowPost: vi.fn(),
 }));
-vi.mock("#lib/api/error-toast.ts", () => ({
-	showErrorToast: showErrorToastMock,
-}));
+vi.mock("#lib/api/error-toast.ts", () => ({ showErrorToast: vi.fn() }));
 vi.mock("#lib/api/app-lifecycle.svelte.ts", () => ({ appLifecycle }));
 vi.mock("#lib/app-data/preferences.svelte.ts", () => ({
 	getPreferences: () => Promise.resolve({ geohash: null }),
@@ -80,8 +72,6 @@ import {
 	MINUTE,
 	moderatedText,
 	ownPost,
-	POST_ID,
-	POST_LIFETIME,
 	postPhoto,
 	PROFILE_ID,
 	SECOND,
@@ -106,11 +96,9 @@ beforeEach(() => {
 		type: "GRANTED",
 		count: 2,
 	});
-	createRightNowPostMock.mockReset();
 	reconcileHandlers.length = 0;
 	refreshFeedMock.mockClear();
 	requestSheetMock.mockClear();
-	showErrorToastMock.mockReset();
 	toastMock.mockReset();
 	toastMock.error.mockReset();
 });
@@ -350,34 +338,8 @@ describe("RightNowPostState expiry", () => {
 		locationRadius: 80,
 		media: [postPhoto()],
 	});
-	const repost = {
-		text: "Hosting now",
-		shareLocation: "DISTANCE_AND_MAP",
-		locationRadius: 80,
-		media: [{ type: "image_v1", data: { id: 316 } }],
-		hosting: true,
-	};
 
-	function nextPost() {
-		return ownPost({
-			id: POST_ID + 1,
-			posted: Date.now(),
-			expiration: Date.now() + POST_LIFETIME,
-		});
-	}
-
-	async function endedState() {
-		vi.setSystemTime(EXPIRATION - MINUTE);
-		getActiveRightNowPostMock
-			.mockResolvedValueOnce(running)
-			.mockResolvedValue(null);
-		const state = await loadedState();
-		const detach = state.attachView();
-		await vi.advanceTimersByTimeAsync(MINUTE);
-		return { state, sheetRequested: requestSheetMock, detach };
-	}
-
-	it("toasts that the session ended once the post expires", async () => {
+	it("ends the session without a toast once the post expires", async () => {
 		vi.setSystemTime(EXPIRATION - MINUTE);
 		getActiveRightNowPostMock
 			.mockResolvedValueOnce(running)
@@ -386,80 +348,13 @@ describe("RightNowPostState expiry", () => {
 		const detach = state.attachView();
 
 		await vi.advanceTimersByTimeAsync(MINUTE - 1);
-		expect(toastMock).not.toHaveBeenCalled();
+		expect(state.status).toBe("active");
 
 		await vi.advanceTimersByTimeAsync(1);
 		expect(state.status).toBe("none");
-		expect(toastMock).toHaveBeenCalledWith(
-			"Your Right Now session ended",
-			expect.anything(),
-		);
-		expect(lastToastAction(toastMock).label).toBe("Go again");
+		expect(toastMock).not.toHaveBeenCalled();
 		expect(refreshFeedMock).toHaveBeenCalledWith({ attended: true });
 		expect(getRightNowPostEntitlementsMock).toHaveBeenCalledTimes(2);
-		detach();
-	});
-
-	it("goes again with the last post's text, photo, hosting and location", async () => {
-		const { state, sheetRequested, detach } = await endedState();
-		createRightNowPostMock.mockResolvedValue(nextPost());
-
-		lastToastAction(toastMock).onClick();
-		await vi.waitFor(() => expect(sheetRequested).toHaveBeenCalledOnce());
-
-		expect(createRightNowPostMock).toHaveBeenCalledExactlyOnceWith({
-			post: repost,
-		});
-		expect(state.post?.id).toBe(POST_ID + 1);
-		detach();
-	});
-
-	it("keeps the sheet closed and the last post when no free posts are left to go again", async () => {
-		const { state, sheetRequested, detach } = await endedState();
-		createRightNowPostMock.mockRejectedValue(
-			new NoFreeRightNowPostsError(),
-		);
-
-		lastToastAction(toastMock).onClick();
-		await vi.waitFor(() =>
-			expect(toastMock.error).toHaveBeenCalledWith(
-				"No free posts left in this area",
-				expect.anything(),
-			),
-		);
-
-		expect(sheetRequested).not.toHaveBeenCalled();
-		expect(state.freePostsLeft).toBe(0);
-
-		createRightNowPostMock.mockResolvedValue(nextPost());
-		lastToastAction(toastMock).onClick();
-		await vi.waitFor(() => expect(sheetRequested).toHaveBeenCalledOnce());
-
-		expect(createRightNowPostMock.mock.calls).toEqual([
-			[{ post: repost }],
-			[{ post: repost }],
-		]);
-		detach();
-	});
-
-	it("opens the post sheet when a Go again that failed gets through on its toast's Retry", async () => {
-		const { state, sheetRequested, detach } = await endedState();
-		createRightNowPostMock
-			.mockRejectedValueOnce(new Error("offline"))
-			.mockResolvedValue(nextPost());
-		lastToastAction(toastMock).onClick();
-		await vi.waitFor(() =>
-			expect(showErrorToastMock).toHaveBeenCalledOnce(),
-		);
-		expect(sheetRequested).not.toHaveBeenCalled();
-		const [{ onRetry }] = showErrorToastMock.mock.lastCall as [
-			{ onRetry: () => void },
-		];
-
-		onRetry();
-		await vi.waitFor(() => expect(sheetRequested).toHaveBeenCalledOnce());
-
-		expect(state.post?.id).toBe(POST_ID + 1);
 		detach();
 	});
 
@@ -481,7 +376,6 @@ describe("RightNowPostState expiry", () => {
 
 		await vi.advanceTimersByTimeAsync(1);
 		expect(state.status).toBe("none");
-		expect(toastMock).toHaveBeenCalledOnce();
 		detach();
 	});
 
@@ -528,10 +422,6 @@ describe("RightNowPostState expiry", () => {
 		await vi.advanceTimersByTimeAsync(0);
 
 		expect(state.status).toBe("none");
-		expect(toastMock).toHaveBeenCalledWith(
-			"Your Right Now session ended",
-			expect.anything(),
-		);
 		detach();
 	});
 
@@ -565,10 +455,6 @@ describe("RightNowPostState on returning to the app", () => {
 		await returnToApp();
 
 		expect(state.status).toBe("none");
-		expect(toastMock).toHaveBeenCalledWith(
-			"Your Right Now session ended",
-			expect.anything(),
-		);
 		expect(getRightNowPostEntitlementsMock).toHaveBeenCalledTimes(2);
 		detach();
 	});

@@ -144,13 +144,10 @@ export interface Messages {
 	"browse.rightNow.join.running.active": { time: string };
 	"browse.rightNow.join.running.off": { time: string };
 	"browse.rightNow.ownPost.alreadyRunning": undefined;
-	"browse.rightNow.ownPost.ended": undefined;
 	"browse.rightNow.ownPost.errors.joinFailed": undefined;
-	"browse.rightNow.ownPost.errors.restartFailed": undefined;
 	"browse.rightNow.ownPost.errors.saveFailed": undefined;
 	"browse.rightNow.ownPost.errors.turnOffFailed": undefined;
 	"browse.rightNow.ownPost.errors.turnOnFailed": undefined;
-	"browse.rightNow.ownPost.goAgain": undefined;
 	"browse.rightNow.ownPost.noFreePosts": undefined;
 	"browse.rightNow.ownPost.rejected": undefined;
 	"browse.rightNow.ownPost.why": undefined;

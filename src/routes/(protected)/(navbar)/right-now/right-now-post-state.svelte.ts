@@ -41,7 +41,6 @@ import {
 	isLivePost,
 	rejectedParts,
 	rejectionKeys,
-	repostRequest,
 	textRejectReasonLabel,
 } from "./right-now-post-fields";
 import { atStoredLocation } from "./stored-location";
@@ -52,7 +51,6 @@ const FAST_POLL_WINDOW_MS = 60 * SECOND;
 const SLOW_POLL_MS = 60 * SECOND;
 const EXPIRY_RECHECK_MS = 10 * SECOND;
 const REJECTED_TOAST_ID = "right-now-post-rejected";
-const ENDED_TOAST_ID = "right-now-post-ended";
 const NO_FREE_POSTS_TOAST_ID = "right-now-no-free-posts";
 const ALREADY_RUNNING_TOAST_ID = "right-now-post-running";
 
@@ -388,7 +386,7 @@ export class RightNowPostState {
 		const previous = this.post;
 		const post = next !== null && isLivePost(next) ? next : null;
 		this.post = post;
-		if (previous !== null && post === null) this.#ended(previous);
+		if (previous !== null && post === null) this.#ended();
 		this.#trackModeration();
 		this.#syncTimers();
 	}
@@ -413,19 +411,7 @@ export class RightNowPostState {
 		});
 	}
 
-	#ended(previous: RightNowPostDetails): void {
-		toast(t("browse.rightNow.ownPost.ended"), {
-			id: ENDED_TOAST_ID,
-			action: {
-				label: t("browse.rightNow.ownPost.goAgain"),
-				onClick: () =>
-					void this.#createAndOpenSheet({
-						request: repostRequest(previous),
-						failureLabel:
-							"browse.rightNow.ownPost.errors.restartFailed",
-					}),
-			},
-		});
+	#ended(): void {
 		this.#ownPostChanged();
 		if (this.#loadInFlight === null) this.#refreshAllowance();
 	}
