@@ -7,6 +7,7 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.junit.runners.Parameterized
+import org.opengrind.push.RelaySetupStage
 import org.opengrind.push.relay.FakeServer.Companion.TOKEN
 import org.opengrind.push.relay.FakeServer.Companion.failed
 import org.opengrind.push.relay.FakeServer.Companion.ready
@@ -205,6 +206,28 @@ class RelayEnrollerTest(attested: Boolean) {
 		val confirmed = enroller.move(enrollment, moved, refusal) as Enrolled.Ready
 		assertEquals(later.ts, confirmed.proofTs)
 		assertEquals("confirm https://up.example.net/b $LATER_CODE", server.calls.last())
+	}
+
+	@Test
+	fun `an enrollment tells each stage it reaches in order`() {
+		val stages = mutableListOf<RelaySetupStage>()
+		server.enroll = sends { sent ->
+			if (sent == 2) waits.proof = RelayProof(ts = 1_793_000_009L, code = LATER_CODE)
+			ServerReply(ServerOutcome.Done)
+		}
+		server.confirm = sequence(failed(ServerOutcome.Gone), registering())
+		RelayEnroller(server, waits, reached = stages::add).enroll(enrollment)
+		assertEquals(
+			listOf(
+				RelaySetupStage.SendingProof,
+				RelaySetupStage.WaitingForProof,
+				RelaySetupStage.Confirming,
+				RelaySetupStage.WaitingForProof,
+				RelaySetupStage.Confirming,
+				RelaySetupStage.WaitingForToken,
+			),
+			stages,
+		)
 	}
 
 	@Test

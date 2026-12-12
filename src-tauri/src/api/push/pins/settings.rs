@@ -1,10 +1,16 @@
-use std::collections::BTreeSet;
+use std::collections::{BTreeMap, BTreeSet};
 
 use super::{
 	CATEGORIES, EVENTS, FAST_SOURCE, MODE, NOTIFIER, PLUGIN, TYPES_TS,
 };
-use crate::api::push::{Category, FastSource, PushMode, PushSignal};
+use crate::api::push::{
+	Category, FastSource, PushMode, PushSignal, RelaySetupStage,
+};
 use crate::pin_support::{braced_block, squashed};
+
+const RELAY_SETUP_STAGE: &str = include_str!(
+	"../../../../android-logic/src/main/kotlin/org/opengrind/push/RelaySetupStage.kt"
+);
 
 #[test]
 fn every_notification_mode_is_spelled_the_same_in_all_three_languages() {
@@ -112,14 +118,10 @@ fn every_push_signal_key_kotlin_sends_is_one_the_frontend_parses() {
 	let signal = serde_json::to_value(PushSignal {
 		deeplink_pending: false,
 		token_changed: false,
+		setup_stage: None,
 	})
 	.expect("a PushSignal serializes");
-	let declared: BTreeSet<&str> = signal
-		.as_object()
-		.expect("a PushSignal is a JSON object")
-		.keys()
-		.map(String::as_str)
-		.collect();
+	let declared = signal.as_object().expect("a PushSignal is a JSON object");
 	let events = squashed(EVENTS);
 	let sent: BTreeSet<&str> = events
 		.split("put(\"")
@@ -127,11 +129,12 @@ fn every_push_signal_key_kotlin_sends_is_one_the_frontend_parses() {
 		.filter_map(|call| call.split('"').next())
 		.collect();
 	assert_eq!(
-		sent, declared,
+		sent,
+		declared.keys().map(String::as_str).collect(),
 		"PushEvents.kt sends other signal keys than PushSignal declares"
 	);
 	let types = squashed(TYPES_TS);
-	let parsed: BTreeSet<&str> = types
+	let parsed: BTreeMap<&str, &str> = types
 		.split_once("exportconstpushSignalSchema=z.object({")
 		.and_then(|(_, rest)| rest.split_once("})"))
 		.expect("types.ts no longer declares pushSignalSchema as a z.object")
@@ -139,14 +142,67 @@ fn every_push_signal_key_kotlin_sends_is_one_the_frontend_parses() {
 		.split(',')
 		.filter(|field| !field.is_empty())
 		.map(|field| {
-			field.strip_suffix(":z.boolean()").unwrap_or_else(|| {
-				panic!("pushSignalSchema field {field} is not a boolean")
+			field.split_once(':').unwrap_or_else(|| {
+				panic!("pushSignalSchema field {field} is not name:schema")
 			})
 		})
 		.collect();
 	assert_eq!(
-		parsed, sent,
+		parsed.keys().copied().collect::<BTreeSet<_>>(),
+		sent,
 		"PushEvents.kt and pushSignalSchema disagree, so safeParse would silently drop every tap deeplink and token rotation"
+	);
+	for (field, value) in declared {
+		let schema = parsed[field.as_str()];
+		match value {
+			serde_json::Value::Bool(_) => assert_eq!(
+				schema, "z.boolean()",
+				"pushSignalSchema field {field} is not a boolean"
+			),
+			serde_json::Value::Null => assert!(
+				schema.ends_with(".nullable().catch(null)"),
+				"pushSignalSchema field {field} does not fall back to null, so one value it does not know would drop every tap deeplink and token rotation"
+			),
+			other => panic!("PushSignal field {field} is {other}"),
+		}
+	}
+}
+
+#[test]
+fn every_relay_setup_stage_is_spelled_the_same_in_all_three_languages() {
+	let kotlin: BTreeSet<&str> = RELAY_SETUP_STAGE
+		.split("(\"")
+		.skip(1)
+		.filter_map(|rest| rest.split('"').next())
+		.collect();
+	let rust: BTreeSet<String> = RelaySetupStage::ALL
+		.iter()
+		.map(|stage| {
+			serde_json::to_value(stage)
+				.unwrap()
+				.as_str()
+				.unwrap()
+				.to_owned()
+		})
+		.collect();
+	assert_eq!(
+		kotlin,
+		rust.iter().map(String::as_str).collect(),
+		"RelaySetupStage.kt and the Rust RelaySetupStage name other stages"
+	);
+	let types = squashed(TYPES_TS);
+	let parsed: BTreeSet<&str> = types
+		.split_once("exportconstrelaySetupStageSchema=z.enum([")
+		.and_then(|(_, rest)| rest.split_once("])"))
+		.expect("types.ts no longer declares relaySetupStageSchema as a z.enum")
+		.0
+		.split(',')
+		.filter(|stage| !stage.is_empty())
+		.map(|stage| stage.trim_matches('"'))
+		.collect();
+	assert_eq!(
+		parsed, kotlin,
+		"relaySetupStageSchema in types.ts names other stages than RelaySetupStage.kt, so the consent sheet would show no progress for them"
 	);
 }
 

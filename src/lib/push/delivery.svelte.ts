@@ -52,6 +52,7 @@ import type {
 	PushErrorReason,
 	PushToken,
 	RelayBreak,
+	RelaySetupStage,
 	RelayStatus,
 	RelayStop,
 } from "./types";
@@ -206,6 +207,11 @@ export function dismissRelayConsent(): void {
 	});
 }
 
+export function relaySetupReached(stage: RelaySetupStage): void {
+	if (notificationState.enabling === "relay")
+		notificationState.relaySetupStage = stage;
+}
+
 function setUpRelayAgain(): void {
 	if (busy() || !notificationSettings.enabled) return;
 	notificationState.relayConsentOpen = true;
@@ -310,6 +316,7 @@ async function turnOnRelay({ setUp }: { setUp: boolean }): Promise<boolean> {
 		return false;
 	} finally {
 		notificationState.enabling = null;
+		notificationState.relaySetupStage = null;
 	}
 }
 

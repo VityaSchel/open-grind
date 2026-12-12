@@ -1,12 +1,15 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
 import { runningOn } from "#lib/test/platform.ts";
-import type { FastSource, PushErrorReason, PushToken } from "./types";
+import type {
+	FastSource,
+	PushErrorReason,
+	PushSignal,
+	PushToken,
+	RelaySetupStage,
+} from "./types";
 
-type PushWatcher = (event: {
-	deeplinkPending: boolean;
-	tokenChanged: boolean;
-}) => void;
+type PushWatcher = (event: PushSignal) => void;
 
 const goto = vi.hoisted(() => vi.fn<(route: string) => Promise<void>>());
 const signOut = vi.hoisted(() => ({
@@ -26,6 +29,7 @@ const notifications = vi.hoisted(() => ({
 const delivery = vi.hoisted(() => ({
 	fallBackToSlow: vi.fn<(args: { error: unknown }) => Promise<void>>(),
 	recoverRelay: vi.fn<(error: unknown) => Promise<boolean>>(),
+	relaySetupReached: vi.fn<(stage: RelaySetupStage) => void>(),
 }));
 const categories = vi.hoisted(() => ({
 	loadNotificationCategories: vi.fn<() => Promise<void>>(),
@@ -153,7 +157,11 @@ describe("watching push", () => {
 		expect(goto).toHaveBeenCalledExactlyOnceWith("/chat/1%3A2");
 
 		const [watcher] = push.watchPush.mock.calls[0] ?? [];
-		watcher?.({ deeplinkPending: true, tokenChanged: false });
+		watcher?.({
+			deeplinkPending: true,
+			tokenChanged: false,
+			setupStage: null,
+		});
 		await vi.waitFor(() => {
 			expect(goto).toHaveBeenLastCalledWith("/interest/taps");
 		});
@@ -294,13 +302,36 @@ describe("watching push", () => {
 		expect(account.registerPushToken).not.toHaveBeenCalled();
 	});
 
+	it("hands a push server setup stage to the setup and does nothing else", async () => {
+		const module = await freshModule();
+		await module.startPushWatch();
+		const [watcher] = push.watchPush.mock.calls[0] ?? [];
+		vi.clearAllMocks();
+
+		watcher?.({
+			deeplinkPending: false,
+			tokenChanged: false,
+			setupStage: "waiting-for-proof",
+		});
+
+		expect(delivery.relaySetupReached).toHaveBeenCalledExactlyOnceWith(
+			"waiting-for-proof",
+		);
+		expect(push.takePushDeeplink).not.toHaveBeenCalled();
+		expect(push.inFastMode).not.toHaveBeenCalled();
+	});
+
 	it("registers the rotated token when the add-on reports one", async () => {
 		const module = await freshModule();
 		await module.startPushWatch();
 		account.registerPushToken.mockClear();
 
 		const [watcher] = push.watchPush.mock.calls[0] ?? [];
-		watcher?.({ deeplinkPending: false, tokenChanged: true });
+		watcher?.({
+			deeplinkPending: false,
+			tokenChanged: true,
+			setupStage: null,
+		});
 		await vi.waitFor(() => {
 			expect(account.registerPushToken).toHaveBeenCalledWith(token);
 		});
@@ -379,7 +410,11 @@ describe("losing Fast mode", () => {
 		push.pushErrorReason.mockReturnValue(null);
 
 		const [watcher] = push.watchPush.mock.calls[0] ?? [];
-		watcher?.({ deeplinkPending: false, tokenChanged: true });
+		watcher?.({
+			deeplinkPending: false,
+			tokenChanged: true,
+			setupStage: null,
+		});
 		await vi.waitFor(() => {
 			expect(delivery.fallBackToSlow).toHaveBeenCalledWith({ error });
 		});
@@ -407,7 +442,11 @@ describe("keeping the fcm-relay token registered", () => {
 		push.registerRelay.mockClear();
 
 		const [watcher] = push.watchPush.mock.calls[0] ?? [];
-		watcher?.({ deeplinkPending: false, tokenChanged: true });
+		watcher?.({
+			deeplinkPending: false,
+			tokenChanged: true,
+			setupStage: null,
+		});
 		await vi.waitFor(() => {
 			expect(push.registerRelay).toHaveBeenCalledOnce();
 		});

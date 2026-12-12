@@ -8,7 +8,11 @@ import { loadNotificationCategories } from "./categories.svelte";
 import { watchChatWithdrawals } from "./chat-withdrawals";
 import { routeForDeeplink } from "./deeplink";
 import { fastDeliveryDead } from "./delivery-dead";
-import { fallBackToSlow, recoverRelay } from "./delivery.svelte";
+import {
+	fallBackToSlow,
+	recoverRelay,
+	relaySetupReached,
+} from "./delivery.svelte";
 import {
 	currentFastSource,
 	fastModeOptions,
@@ -47,9 +51,10 @@ export async function startPushWatch(): Promise<void> {
 }
 
 async function watchSignals(): Promise<void> {
-	await watchPush(({ deeplinkPending, tokenChanged }) => {
+	await watchPush(({ deeplinkPending, tokenChanged, setupStage }) => {
 		if (deeplinkPending) void openPendingDeeplink();
 		if (tokenChanged) void syncPushToken({ rotated: true });
+		if (setupStage !== null) relaySetupReached(setupStage);
 	});
 	await openPendingDeeplink();
 }

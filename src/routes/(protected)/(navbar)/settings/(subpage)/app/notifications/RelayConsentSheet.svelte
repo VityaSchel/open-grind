@@ -13,6 +13,7 @@
 		dismissRelayConsent,
 	} from "#lib/push/delivery.svelte.ts";
 	import { notificationSettings } from "#lib/push/notification-state.svelte.ts";
+	import type { RelaySetupStage } from "#lib/push/types.ts";
 
 	let { onCloseAutoFocus }: { onCloseAutoFocus: (event: Event) => void } =
 		$props();
@@ -20,7 +21,21 @@
 	const LEARN_MORE_URL = "https://opengrind.org/guides/push-service";
 	const TOAST_GAP_PX = 12;
 
+	const progressKeys = {
+		"checking-server":
+			"settings.notifications.consent.progress.checkingServer",
+		"waiting-for-distributor":
+			"settings.notifications.consent.progress.waitingForDistributor",
+		"sending-proof": "settings.notifications.consent.progress.sendingProof",
+		"waiting-for-proof":
+			"settings.notifications.consent.progress.waitingForProof",
+		confirming: "settings.notifications.consent.progress.confirming",
+		"waiting-for-token":
+			"settings.notifications.consent.progress.waitingForToken",
+	} as const satisfies Record<RelaySetupStage, PlainMessageKey>;
+
 	const busy = $derived(notificationSettings.enabling === "relay");
+	const stage = $derived(busy ? notificationSettings.relaySetupStage : null);
 
 	const bodyKey = $derived.by((): PlainMessageKey => {
 		switch (currentPlatform()) {
@@ -93,21 +108,35 @@
 				</Link>
 			</p>
 		</ResponsiveDialog.Header>
-		<ResponsiveDialog.Footer drawerClass="flex-col-reverse">
+		<ResponsiveDialog.Footer
+			drawerClass="flex-col-reverse"
+			dialogClass="sm:items-start"
+		>
 			<Button variant="outline" size="lg" onclick={dismissRelayConsent}>
 				{t("common.actions.cancel")}
 			</Button>
-			<Button
-				size="lg"
-				disabled={busy}
-				aria-busy={busy}
-				onclick={() => void agreeToRelay()}
-			>
-				{#if busy}
-					<Spinner aria-hidden="true" />
-				{/if}
-				{t("settings.notifications.consent.agree")}
-			</Button>
+			<div class="flex flex-col">
+				<Button
+					size="lg"
+					disabled={busy}
+					aria-busy={busy}
+					onclick={() => void agreeToRelay()}
+				>
+					{#if busy}
+						<Spinner aria-hidden="true" />
+					{/if}
+					{t("settings.notifications.consent.agree")}
+				</Button>
+				<p
+					data-slot="relay-consent-progress"
+					aria-live="polite"
+					class="w-0 min-w-full text-center text-sm text-muted-foreground"
+				>
+					{#if stage !== null}
+						<span class="block pt-2">{t(progressKeys[stage])}</span>
+					{/if}
+				</p>
+			</div>
 		</ResponsiveDialog.Footer>
 	</ResponsiveDialog.Content>
 </ResponsiveDialog.Root>

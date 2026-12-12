@@ -193,11 +193,35 @@ pub struct RelayStatus {
 	pub stopped: Option<RelayStop>,
 }
 
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize)]
+#[serde(rename_all = "kebab-case")]
+pub enum RelaySetupStage {
+	CheckingServer,
+	WaitingForDistributor,
+	SendingProof,
+	WaitingForProof,
+	Confirming,
+	WaitingForToken,
+}
+
+#[cfg(test)]
+impl RelaySetupStage {
+	pub const ALL: [Self; 6] = [
+		Self::CheckingServer,
+		Self::WaitingForDistributor,
+		Self::SendingProof,
+		Self::WaitingForProof,
+		Self::Confirming,
+		Self::WaitingForToken,
+	];
+}
+
 #[derive(Debug, Clone, Serialize)]
 #[serde(rename_all = "camelCase")]
 pub struct PushSignal {
 	pub deeplink_pending: bool,
 	pub token_changed: bool,
+	pub setup_stage: Option<RelaySetupStage>,
 }
 
 #[tauri::command]

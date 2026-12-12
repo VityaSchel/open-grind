@@ -1,5 +1,7 @@
 package org.opengrind.push.relay
 
+import org.opengrind.push.RelaySetupStage
+
 interface EnrollmentWaits {
 	val cancelled: Boolean
 
@@ -35,6 +37,7 @@ class RelayEnroller(
 	private val server: PushServerCalls,
 	private val waits: EnrollmentWaits,
 	private val sendWindowMs: Long = SEND_WINDOW_MS,
+	private val reached: (RelaySetupStage) -> Unit = {},
 	private val beforeConfirm: () -> Boolean = { true },
 ) {
 	fun enroll(enrollment: RelayEnrollment): Enrolled = proven(
@@ -43,6 +46,7 @@ class RelayEnroller(
 		gone = Enrolled.Failed(ServerOutcome.Gone, confirmed = true),
 	) { proof, _ ->
 		if (!beforeConfirm()) return@proven Enrolled.Cancelled(confirmed = false)
+		reached(RelaySetupStage.Confirming)
 		val reply = retrying(window = CONFIRM_WINDOW_MS) { server.confirm(enrollment, proof.code) }
 			?: return@proven Enrolled.Cancelled(confirmed = true)
 		when (reply.outcome) {
@@ -61,6 +65,7 @@ class RelayEnroller(
 		refusal = refusal,
 		gone = Enrolled.Failed(ServerOutcome.Gone, confirmed = false),
 	) { proof, keys ->
+		reached(RelaySetupStage.Confirming)
 		val reply = retrying(window = CONFIRM_WINDOW_MS) { server.confirm(next, proof.code) }
 			?: return@proven Enrolled.Cancelled(confirmed = false)
 		when (reply.outcome) {
@@ -76,6 +81,7 @@ class RelayEnroller(
 		gone: Enrolled.Failed,
 		then: (RelayProof, ServerKeys?) -> Enrolled?,
 	): Enrolled {
+		reached(RelaySetupStage.SendingProof)
 		val sent = retrying(window = sendWindowMs, call = send) ?: return Enrolled.Cancelled(confirmed = false)
 		if (sent.outcome != ServerOutcome.Done) return Enrolled.Failed(sent.outcome, confirmed = false)
 		val keys = sent.keys.takeIf { refusal != null }
@@ -87,6 +93,7 @@ class RelayEnroller(
 		val resends = ArrayDeque(RESEND_AFTER_MS)
 		val replaced = mutableSetOf<String>()
 		var lost: Enrolled.Failed? = null
+		reached(RelaySetupStage.WaitingForProof)
 		while (true) {
 			val leftMs = countdown.leftMs()
 			if (leftMs <= 0L) return lost ?: Enrolled.ProofMissing
@@ -102,6 +109,7 @@ class RelayEnroller(
 			then(proof, keys)?.let { return it }
 			replaced += proof.code
 			lost = gone
+			reached(RelaySetupStage.WaitingForProof)
 		}
 	}
 
@@ -113,6 +121,7 @@ class RelayEnroller(
 		}
 
 	private fun polled(enrollment: RelayEnrollment, proof: RelayProof): Enrolled {
+		reached(RelaySetupStage.WaitingForToken)
 		for (delay in LOOKUP_DELAYS_MS) {
 			if (!waits.pause(delay)) return Enrolled.Cancelled(confirmed = true)
 			val reply = server.lookup(enrollment.record)

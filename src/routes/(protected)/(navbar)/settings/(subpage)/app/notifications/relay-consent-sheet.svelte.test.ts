@@ -11,6 +11,7 @@ import {
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import { runBackGestureHandlers } from "#lib/platform/back-gesture-event.svelte.ts";
+import { relaySetupReached } from "#lib/push/delivery.svelte.ts";
 import { failureLabels } from "#lib/push/push-test-helpers.ts";
 import type * as Capability from "#lib/updates/capability.svelte.ts";
 import {
@@ -81,6 +82,14 @@ async function consent() {
 		}),
 		cancel: within(sheet).getByRole("button", { name: "Cancel" }),
 	};
+}
+
+function progress(sheet: HTMLElement): HTMLElement {
+	const region = sheet.querySelector<HTMLElement>(
+		'[data-slot="relay-consent-progress"]',
+	);
+	if (region === null) throw new Error("The progress region is missing");
+	return region;
 }
 
 describe("the push server consent", () => {
@@ -170,6 +179,61 @@ describe("the push server consent", () => {
 		expect(cancel.matches(":disabled")).toBe(false);
 		setup.resolve();
 		await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
+	});
+
+	it("shows the stage the setup reached under Agree while it sets up", async () => {
+		const setup = Promise.withResolvers<void>();
+		push.enableRelay.mockReturnValueOnce(setup.promise);
+		const { sheet, agree } = await consent();
+
+		const region = progress(sheet);
+		expect(region.getAttribute("aria-live")).toBe("polite");
+		await fireEvent.click(agree);
+		await waitFor(() =>
+			expect(agree.getAttribute("aria-busy")).toBe("true"),
+		);
+		expect(region.textContent.trim()).toBe("");
+		relaySetupReached("waiting-for-distributor");
+
+		await waitFor(() =>
+			expect(progress(sheet).textContent.trim()).toBe(
+				"Waiting for your UnifiedPush app…",
+			),
+		);
+		relaySetupReached("waiting-for-proof");
+		await waitFor(() =>
+			expect(progress(sheet).textContent.trim()).toBe(
+				"Waiting for the test notification…",
+			),
+		);
+		expect(progress(sheet)).toBe(region);
+		setup.resolve();
+		await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
+	});
+
+	it("shows no stage while idle and drops it once the setup fails", async () => {
+		const setup = Promise.withResolvers<void>();
+		push.enableRelay.mockReturnValueOnce(setup.promise);
+		relaySetupReached("checking-server");
+		const { sheet, agree } = await consent();
+
+		expect(progress(sheet).textContent.trim()).toBe("");
+		await fireEvent.click(agree);
+		await waitFor(() =>
+			expect(agree.getAttribute("aria-busy")).toBe("true"),
+		);
+		expect(progress(sheet).textContent.trim()).toBe("");
+		relaySetupReached("confirming");
+		await waitFor(() =>
+			expect(progress(sheet).textContent.trim()).toBe("Confirming…"),
+		);
+		setup.reject(new PushFailure("relayServerUnavailable"));
+
+		await waitFor(() =>
+			expect(agree.getAttribute("aria-busy")).toBe("false"),
+		);
+		expect(screen.getByRole("dialog", { name: TITLE })).toBe(sheet);
+		expect(progress(sheet).textContent.trim()).toBe("");
 	});
 
 	it.each([

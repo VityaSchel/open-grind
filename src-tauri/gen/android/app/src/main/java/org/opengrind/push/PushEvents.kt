@@ -2,6 +2,7 @@ package org.opengrind.push
 
 import app.tauri.plugin.Channel
 import app.tauri.plugin.JSObject
+import org.json.JSONObject
 
 object PushEvents {
 	private var sink: Channel? = null
@@ -15,7 +16,7 @@ object PushEvents {
 	@Synchronized
 	fun offerDeeplink(deeplink: String) {
 		pendingDeeplink = deeplink
-		send(deeplinkPending = true, tokenChanged = false)
+		send(deeplinkPending = true, tokenChanged = false, setupStage = null)
 	}
 
 	@Synchronized
@@ -26,14 +27,20 @@ object PushEvents {
 
 	@Synchronized
 	fun notifyTokenChanged() {
-		send(deeplinkPending = false, tokenChanged = true)
+		send(deeplinkPending = false, tokenChanged = true, setupStage = null)
 	}
 
-	private fun send(deeplinkPending: Boolean, tokenChanged: Boolean) {
+	@Synchronized
+	fun relaySetupReached(stage: RelaySetupStage) {
+		send(deeplinkPending = false, tokenChanged = false, setupStage = stage)
+	}
+
+	private fun send(deeplinkPending: Boolean, tokenChanged: Boolean, setupStage: RelaySetupStage?) {
 		sink?.send(
 			JSObject().apply {
 				put("deeplinkPending", deeplinkPending)
 				put("tokenChanged", tokenChanged)
+				put("setupStage", setupStage?.wire ?: JSONObject.NULL)
 			},
 		)
 	}

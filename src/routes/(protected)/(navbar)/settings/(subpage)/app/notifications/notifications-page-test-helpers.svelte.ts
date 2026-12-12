@@ -152,6 +152,7 @@ async function resetNotificationState(): Promise<void> {
 		playServices: null,
 		pushServer: null,
 		relayConsentOpen: false,
+		relaySetupStage: null,
 	});
 }
 

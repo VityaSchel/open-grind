@@ -82,9 +82,21 @@ export const pushTokenSchema = z.object({
 
 export type PushToken = z.infer<typeof pushTokenSchema>;
 
+export const relaySetupStageSchema = z.enum([
+	"checking-server",
+	"waiting-for-distributor",
+	"sending-proof",
+	"waiting-for-proof",
+	"confirming",
+	"waiting-for-token",
+]);
+
+export type RelaySetupStage = z.infer<typeof relaySetupStageSchema>;
+
 export const pushSignalSchema = z.object({
 	deeplinkPending: z.boolean(),
 	tokenChanged: z.boolean(),
+	setupStage: relaySetupStageSchema.nullable().catch(null),
 });
 
 export type PushSignal = z.infer<typeof pushSignalSchema>;
