@@ -9,6 +9,7 @@
 		children,
 		direction,
 		tag = "div",
+		invisible = false,
 		...rest
 	}: {
 		class?: import("svelte/elements").ClassValue;
@@ -18,6 +19,7 @@
 		children?: import("svelte").Snippet;
 		direction: "topToBottom" | "bottomToTop";
 		tag?: keyof HTMLElementTagNameMap;
+		invisible?: boolean;
 		[key: string]: unknown;
 	} = $props();
 
@@ -26,16 +28,22 @@
 
 <svelte:element
 	this={tag}
-	class={["pblur", className]}
+	class={[
+		"pblur",
+		className,
+		{ "invisible [&_*]:transition-none": invisible },
+	]}
 	data-pblur-direction={direction}
 	{...rest}
 >
 	<div
 		class={["pblur-bg absolute top-0 left-0 z-11 size-full", bgClass]}
 	></div>
-	{#each layers as layer (layer)}
-		<div class="pblur-layer" data-pblur-layer={layer}></div>
-	{/each}
+	{#if !invisible}
+		{#each layers as layer (layer)}
+			<div class="pblur-layer" data-pblur-layer={layer}></div>
+		{/each}
+	{/if}
 	<div class="pblur-scrim"></div>
 	<div
 		class={["relative z-12", contentClass]}

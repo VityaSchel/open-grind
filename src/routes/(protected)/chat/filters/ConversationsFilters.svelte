@@ -15,12 +15,12 @@
 	let {
 		filters,
 		onchange,
-		inert = false,
+		hidden = false,
 		locked = false,
 	}: {
 		filters: ConversationFilters;
 		onchange: (values: Partial<ConversationFilterValues>) => void;
-		inert?: boolean;
+		hidden?: boolean;
 		locked?: boolean;
 	} = $props();
 
@@ -48,9 +48,10 @@
 	direction="topToBottom"
 	data-fixed-header
 	class="absolute inset-x-0 top-0 z-10"
+	invisible={hidden}
 	bgClass="bg-linear-to-b from-background to-transparent"
-	{inert}
-	{@attach !inert && topChrome}
+	inert={hidden}
+	{@attach !hidden && topChrome}
 >
 	<div
 		role="toolbar"

@@ -148,7 +148,9 @@ test("selection mode takes the filters bar away and gives it back", async ({
 
 	const star = page.getByRole("button", { name: FAVORITES_ONLY });
 	const unreachable = () =>
-		star.evaluate((node) => node.closest("[inert]") !== null);
+		page
+			.getByRole("button", { name: FAVORITES_ONLY, includeHidden: true })
+			.evaluate((node) => node.closest("[inert]") !== null);
 	await expect(star).toBeVisible();
 	expect(await unreachable()).toBe(false);
 	const restingPadding = await scrollerPaddingTop(page)();
@@ -159,10 +161,12 @@ test("selection mode takes the filters bar away and gives it back", async ({
 	const exitSelection = page.getByRole("button", { name: "Exit selection" });
 	await expect(exitSelection).toBeVisible();
 	await expect.poll(unreachable).toBe(true);
+	await expect(star).toBeHidden();
 	await expect.poll(scrollerPaddingTop(page)).not.toBe(restingPadding);
 
 	await exitSelection.click();
 
 	await expect.poll(unreachable).toBe(false);
+	await expect(star).toBeVisible();
 	await expect.poll(scrollerPaddingTop(page)).toBe(restingPadding);
 });

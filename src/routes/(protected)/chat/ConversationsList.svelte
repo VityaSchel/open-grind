@@ -292,7 +292,7 @@
 		<ConversationsFilters
 			filters={conversations.filters}
 			onchange={(values) => conversations.setFilters(values)}
-			inert={selecting}
+			hidden={selecting}
 			locked={filtersLocked}
 		/>
 		{#if !conversations.loading && (conversations.entries.length > 0 || !conversations.error)}
