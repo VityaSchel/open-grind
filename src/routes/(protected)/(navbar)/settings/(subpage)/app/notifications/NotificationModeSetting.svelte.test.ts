@@ -79,11 +79,13 @@ describe("the delivery options", () => {
 		expect(relay().textContent).not.toContain("Recommended");
 	});
 
-	it("leaves the add-on out without Google Play services or microG", () => {
+	it("leaves the add-on out and recommends the push server without Google Play services or microG", () => {
 		notificationState.playServices = false;
 		render(NotificationModeSetting);
 
 		expect(screen.getAllByRole("option")).toEqual([relay(), slow()]);
+		expect(relay().textContent).toContain("Recommended");
+		expect(slow().textContent).not.toContain("Recommended");
 	});
 
 	it("keeps the add-on while Google Play services are still unknown", () => {
@@ -202,6 +204,7 @@ describe("the delivery options of an iOS build that delivers directly", () => {
 
 		const server = option(/^push\.opengrind\.org/);
 		expect(screen.getAllByRole("option")).toEqual([server]);
+		expect(server.textContent).not.toContain("Recommended");
 		expect(server.textContent).toContain(
 			"Free, secure, private service by Open Grind.",
 		);

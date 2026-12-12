@@ -59,6 +59,12 @@
 		...(offersSlowMode() ? (["slow"] as const) : []),
 	]);
 
+	const recommended = $derived<DeliveryOption | undefined>(
+		options.length > 1
+			? options.find((option) => option !== "slow")
+			: undefined,
+	);
+
 	const titles = $derived<Record<DeliveryOption, string>>({
 		addon: t("settings.notifications.mode.addon.title"),
 		relay: platformCopy.relayTitle,
@@ -110,7 +116,7 @@
 			<Item.Content>
 				<Item.Title>
 					{titles[option]}
-					{#if option === "addon"}
+					{#if option === recommended}
 						<Badge
 							variant="secondary"
 							class="font-normal text-primary"
