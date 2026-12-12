@@ -19,6 +19,7 @@ internal class PairingBench {
 		ts: Long = now,
 	): String? = ledger.commit(
 		RelayCommitment(
+			server = RelayFixtures.SERVER,
 			instance = instance,
 			relayKeyHex = key,
 			vapidKey = RelayFixtures.VAPID,

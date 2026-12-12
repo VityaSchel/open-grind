@@ -314,14 +314,19 @@ fn every_stop_android_reports_decodes_and_reaches_the_frontend() {
 		rust.iter().map(String::as_str).collect(),
 		"RelayStop.kt reports other stops than RelayStop in push/mod.rs decodes, so relay_maintain would fail on one"
 	);
-	let listed = rust
-		.iter()
-		.map(|wire| format!("\"{wire}\""))
-		.collect::<Vec<_>>()
-		.join(",");
-	assert!(
-		squashed(TYPES_TS)
-			.contains(&format!("exportconstrelayStopSchema=z.enum([{listed}])")),
+	let types = squashed(TYPES_TS);
+	let listed: BTreeSet<&str> = types
+		.split_once("exportconstrelayStopSchema=z.enum([")
+		.and_then(|(_, rest)| rest.split_once("])"))
+		.expect("types.ts no longer declares relayStopSchema as a z.enum")
+		.0
+		.split(',')
+		.filter(|stop| !stop.is_empty())
+		.map(|stop| stop.trim_matches('"'))
+		.collect();
+	assert_eq!(
+		listed,
+		rust.iter().map(String::as_str).collect(),
 		"relayStopSchema in types.ts does not list {rust:?}, so the frontend would drop the stop reason"
 	);
 }

@@ -13,6 +13,8 @@ object PushServer {
 		System.loadLibrary("open_grind_lib")
 	}
 
+	val url: String by lazy { nativeUrl() }
+
 	fun calls(context: Context): AttestablePushServer = StopGate(NativeCalls, RelayUpkeep.killSwitch(context))
 
 	private object NativeCalls : AttestablePushServer {
@@ -38,6 +40,8 @@ object PushServer {
 
 		private fun reply(call: () -> String?): ServerReply = ServerReply.parse(runCatching(call).getOrNull())
 	}
+
+	private external fun nativeUrl(): String
 
 	private external fun nativeAttested(): Boolean
 

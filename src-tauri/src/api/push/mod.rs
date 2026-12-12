@@ -177,11 +177,13 @@ impl RelayBreak {
 pub enum RelayStop {
 	Unverified,
 	Outdated,
+	ServerChanged,
 }
 
 #[cfg(test)]
 impl RelayStop {
-	pub const ALL: [Self; 2] = [Self::Unverified, Self::Outdated];
+	pub const ALL: [Self; 3] =
+		[Self::Unverified, Self::Outdated, Self::ServerChanged];
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
@@ -576,6 +578,7 @@ mod tests {
 		for (wire, stopped) in [
 			("unverified", RelayStop::Unverified),
 			("outdated", RelayStop::Outdated),
+			("server-changed", RelayStop::ServerChanged),
 		] {
 			assert_eq!(
 				serde_json::from_value::<RelayStatus>(serde_json::json!({

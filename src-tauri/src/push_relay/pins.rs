@@ -97,7 +97,7 @@ fn jni_return_type(kotlin: &str) -> &'static str {
 	match kotlin {
 		"Boolean" => "jboolean",
 		"Int" => "jint",
-		"String?" => "jstring",
+		"String" | "String?" => "jstring",
 		other => {
 			panic!("the JNI pin has no JNI return type for the Kotlin {other}")
 		}
@@ -205,6 +205,7 @@ fn every_native_call_kotlin_declares_is_exported_by_the_library_it_loads() {
 		(
 			&PUSH_SERVER,
 			BTreeSet::from([
+				"nativeUrl",
 				"nativeAttested",
 				"nativeKeys",
 				"nativeCheck",

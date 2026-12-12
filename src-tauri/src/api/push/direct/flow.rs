@@ -14,10 +14,10 @@ use push_store::{
 	Setup, Vault,
 };
 use relay_protocol::{
-	generate_keys, is_fresh, CheckStart, CheckTrigger, Committing, KillSwitch,
-	Ledger, LookupAnswer, Maintenance, ReenrollPlan, Registrar,
+	generate_keys, is_fresh, CheckStart, CheckTrigger, Committing, Edit,
+	KillSwitch, Ledger, LookupAnswer, Maintenance, ReenrollPlan, Registrar,
 	RelayBreak as LedgerBreak, RelayCommitment, RelayKey, RelayMessage,
-	RelayOutcome, RelayRecord, Retrying, Shutdown, Stop, StopRetry,
+	RelayOutcome, RelayRecord, Retrying, Shutdown, Stop, StopRetry, Store,
 	TokenRegistry, UnenrollAnswer, Unwritten, Upkeep, CHECK_INTERVAL_SECONDS,
 	CHECK_SPACING_SECONDS, PROMPT_LIMIT_MS,
 };
@@ -47,6 +47,8 @@ const TOKEN_WAIT: Duration =
 const CHECK_EVERY_SECONDS: i64 = 60 * 60;
 const MESSAGES: &str = "messages";
 const TAPS: &str = "taps";
+const SERVER: &str = "server";
+const LEGACY_SERVER: &str = "https://push.opengrind.org";
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub(super) struct Choices {
@@ -115,6 +117,8 @@ pub(super) trait Device: Clone + Send + Sync + 'static {
 
 	fn server(&self) -> Option<Self::Server>;
 
+	fn server_url(&self) -> &'static str;
+
 	fn spawner(&self) -> Self::Spawner;
 
 	fn hold(&self) -> impl Future<Output = Self::Hold> + Send;
@@ -142,6 +146,10 @@ pub(super) trait Device: Clone + Send + Sync + 'static {
 	fn save_wake_notice(&self, notice: Option<WakeNotice>);
 
 	fn show_wake_notice(&self);
+
+	fn server_change_notice(&self) -> bool;
+
+	fn save_server_change_notice(&self, pending: bool);
 
 	fn withdraw_wake_notice(&self);
 
@@ -269,7 +277,45 @@ impl<D: Device> Relay<D> {
 			.set(Box::new(move || relay.delete_orphans_promptly()))
 			.ok();
 		relay.abandon_leftover_setup();
+		relay.leave_changed_server();
 		Some(relay)
+	}
+
+	fn leave_changed_server(&'static self) {
+		let Some(paired_with) = self.paired_server() else {
+			return;
+		};
+		if same_server(&paired_with, self.device.server_url()) {
+			return;
+		}
+		if self.ledger.bar_unenrolls().is_err()
+			|| self.ledger.forget(None).is_err()
+		{
+			return;
+		}
+		self.ledger.store().abandon_setup().ok();
+		self.device.save_choices(Choices {
+			mode: PushMode::Slow,
+			fast_source: None,
+			..self.device.choices()
+		});
+		self.device.save_server_change_notice(true);
+		write_settings(self);
+		wake_resolved(&self.device);
+		if self.ledger.orphans().is_some() {
+			self.delete_orphans_promptly();
+		}
+		schedule_refresh(self);
+	}
+
+	fn paired_server(&self) -> Option<String> {
+		self.ledger.instance()?;
+		Some(
+			self.ledger
+				.store()
+				.string(SERVER)
+				.unwrap_or_else(|| LEGACY_SERVER.to_owned()),
+		)
 	}
 
 	fn abandon_leftover_setup(&self) {
@@ -369,6 +415,10 @@ enum Reach<D: Device> {
 	NotApplicable,
 	Unavailable,
 	Ready(&'static Relay<D>),
+}
+
+fn same_server(stored: &str, current: &str) -> bool {
+	stored.trim_end_matches('/') == current.trim_end_matches('/')
 }
 
 fn reach<D: Device>(device: &D) -> Reach<D> {
@@ -490,12 +540,12 @@ fn unpaired() -> RelayStatus {
 
 fn relay_status<D: Device>(
 	relay: &Relay<D>,
-	stopped: Option<Stop>,
+	stopped: Option<RelayStop>,
 ) -> RelayStatus {
 	RelayStatus {
 		paired: relay.ledger.paired(),
 		broken: relay.ledger.broken().map(app_break),
-		stopped: stopped.and_then(app_stop),
+		stopped,
 	}
 }
 
@@ -509,6 +559,15 @@ fn app_break(broken: LedgerBreak) -> RelayBreak {
 		LedgerBreak::RecordGone => RelayBreak::RecordGone,
 		LedgerBreak::CredentialRejected => RelayBreak::CredentialRejected,
 	}
+}
+
+fn taken_stop<D: Device>(relay: &Relay<D>) -> Option<RelayStop> {
+	let stopped = relay.ledger.take_stop().ok().flatten().and_then(app_stop);
+	if stopped.is_some() || !relay.device.server_change_notice() {
+		return stopped;
+	}
+	relay.device.save_server_change_notice(false);
+	Some(RelayStop::ServerChanged)
 }
 
 fn app_stop(stop: Stop) -> Option<RelayStop> {
@@ -614,13 +673,19 @@ async fn enrolled<D: Device>(
 		resync_ts: relay.device.now_seconds(),
 	};
 	let committed = match store.promotion() {
-		Ok(Some(promotion)) => relay
-			.ledger
-			.commit_with(Committing {
-				commitment: &commitment,
-				also: promotion,
-			})
-			.is_ok(),
+		Ok(Some(mut promotion)) => {
+			promotion.push(Edit::PutString {
+				key: SERVER.to_owned(),
+				value: relay.device.server_url().to_owned(),
+			});
+			relay
+				.ledger
+				.commit_with(Committing {
+					commitment: &commitment,
+					also: promotion,
+				})
+				.is_ok()
+		}
 		Ok(None) | Err(_) => false,
 	};
 	if !committed {
@@ -815,7 +880,7 @@ pub(super) async fn maintain<D: Device>(
 	tokens_settled(relay).await;
 	write_settings(relay);
 	schedule_refresh(relay);
-	relay_status(relay, relay.ledger.take_stop().ok().flatten())
+	relay_status(relay, taken_stop(relay))
 }
 
 fn status_now<D: Device>(device: &D) -> RelayStatus {

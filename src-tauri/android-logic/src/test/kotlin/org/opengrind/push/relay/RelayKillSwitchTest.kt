@@ -28,6 +28,7 @@ class RelayKillSwitchTest(private val attested: Boolean) {
 	private val killSwitch = RelayKillSwitch(
 		ledger = ledger,
 		shutdown = shutdown,
+		server = RelayFixtures.SERVER,
 	)
 
 	init {
@@ -93,6 +94,66 @@ class RelayKillSwitchTest(private val attested: Boolean) {
 			assertNull(ledger.instance())
 			assertEquals(emptySet<RelayRecord>(), ledger.orphanedRecords())
 			assertEquals(upkeep.stop, ledger.takeStop())
+			assertNull(ledger.takeStop())
+		}
+	}
+
+	@Test
+	fun `an update to another push server stops Fast Mode, sends the new server nothing and says so once`() {
+		bench.pair("relay-a", token = TOKEN)
+		ledger.recordRegistered(TOKEN)
+		ledger.queueUnenroll(RelayRecord(RelayFixtures.SMALL_P256DH, RelayFixtures.AUTH))
+		val custom = RelayKillSwitch(ledger, shutdown, server = CUSTOM_SERVER)
+		val gated = RelayMaintenance(ledger, StopGate(server, custom), settled = custom::settled)
+
+		assertTrue(custom.settled())
+
+		assertEquals(
+			listOf(
+				"unregister distributor relay-a",
+				"cancel jobs",
+				"schedule orphan cleanup",
+				"leave relay",
+				"attempt",
+				"grindr delete $TOKEN",
+			),
+			log,
+		)
+		assertNull(ledger.instance())
+		assertEquals(emptySet<RelayRecord>(), ledger.orphanedRecords())
+		assertEquals(RelayOutcome.Done, gated.unenrollOrphans())
+		assertEquals(emptyList<String>(), server.calls)
+		assertEquals(RelayStop.ServerChanged, ledger.takeStop())
+		log.clear()
+		assertTrue(custom.settled())
+		assertEquals(emptyList<String>(), log)
+		assertNull(ledger.takeStop())
+	}
+
+	@Test
+	fun `a pairing stored before servers were remembered counts as made with push opengrind org`() {
+		bench.pair("relay-a", token = TOKEN)
+		bench.store.values.remove("server")
+
+		assertTrue(killSwitch.settled())
+		assertEquals(emptyList<String>(), log)
+		assertEquals("relay-a", ledger.instance())
+		assertNull(ledger.takeStop())
+
+		assertTrue(RelayKillSwitch(ledger, shutdown, server = CUSTOM_SERVER).settled())
+		assertNull(ledger.instance())
+		assertEquals(RelayStop.ServerChanged, ledger.takeStop())
+	}
+
+	@Test
+	fun `a pairing made with the server of this build stays, with or without a trailing slash`() {
+		for (paired in listOf(CUSTOM_SERVER, "$CUSTOM_SERVER/")) {
+			bench.pair("relay-a", token = TOKEN)
+			bench.store.values["server"] = paired
+			assertTrue(RelayKillSwitch(ledger, shutdown, server = CUSTOM_SERVER).settled())
+			assertTrue(RelayKillSwitch(ledger, shutdown, server = "$CUSTOM_SERVER/").settled())
+			assertEquals(emptyList<String>(), log)
+			assertEquals("relay-a", ledger.instance())
 			assertNull(ledger.takeStop())
 		}
 	}
@@ -364,6 +425,7 @@ class RelayKillSwitchTest(private val attested: Boolean) {
 	companion object {
 		private const val TOKEN = "id:t1"
 		private const val NEW_TOKEN = "id:t2"
+		private const val CUSTOM_SERVER = "https://push.example.net"
 
 		@JvmStatic
 		@Parameterized.Parameters(name = "attested {0}")

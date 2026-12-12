@@ -146,6 +146,7 @@ object RelaySetup {
 		val replaced = RelayPairing.commit(
 			context,
 			RelayCommitment(
+				server = PushServer.url,
 				instance = instance,
 				relayKeyHex = keys.relayKey.hex,
 				vapidKey = keys.vapidKey,

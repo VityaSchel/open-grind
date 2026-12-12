@@ -116,6 +116,8 @@ export const failureLabels = {
 	relayStoppedUnverified:
 		"Fast Mode stopped because Open Grind’s server failed its security check.",
 	relayStoppedOutdated: "Update Open Grind to keep Fast Mode notifications.",
+	relayStoppedServerChanged:
+		"Fast Mode is off because this version uses a different push server.",
 	relayUpdateAction: "Update",
 };
 

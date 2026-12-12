@@ -332,6 +332,11 @@ async function reportStoppedRelay(stop: RelayStop): Promise<void> {
 		case "outdated":
 			offerAppUpdate();
 			return;
+		case "server-changed":
+			toast.error(t(pushFailures.relayStoppedServerChanged), {
+				id: RELAY_STOPPED_TOAST_ID,
+			});
+			return;
 	}
 }
 

@@ -29,7 +29,11 @@ export const relayBreakSchema = z.enum([
 
 export type RelayBreak = z.infer<typeof relayBreakSchema>;
 
-export const relayStopSchema = z.enum(["unverified", "outdated"]);
+export const relayStopSchema = z.enum([
+	"unverified",
+	"outdated",
+	"server-changed",
+]);
 
 export type RelayStop = z.infer<typeof relayStopSchema>;
 

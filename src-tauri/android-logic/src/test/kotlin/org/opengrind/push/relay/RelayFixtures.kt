@@ -25,6 +25,7 @@ internal object RelayFixtures {
 	const val PROOF_CODE = "EBESExQVFhcYGRobHB0eHw"
 	const val PROOF_JSON = """{"type":"proof","ts":1793000000,"code":"$PROOF_CODE"}"""
 
+	const val SERVER = "https://push.opengrind.org"
 	const val ENDPOINT = "https://push.example.net/up/AbC?x=1"
 	const val P256DH = "BGD-1LolWp0xyWHrdMY1bWjASbiSO2H6bOZpYi5g8p-2eQP-EAi4vJmkGunpVii8ZPLxsgwtfp9Rd6PClNRGIpk"
 	const val SMALL_P256DH = "BNx87P8EXZSot0s045eJm675wiVU1pEyYhAFrri6RzowY5bgfxufXre8GqCUN7mr9hZGcilyqAsYfVbmAOlvEkg"

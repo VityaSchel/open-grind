@@ -66,6 +66,7 @@ object RelayUpkeep {
 	fun killSwitch(context: Context) = RelayKillSwitch(
 		ledger = RelayPairing.ledger(context),
 		shutdown = AndroidShutdown(context),
+		server = PushServer.url,
 		onUnfinished = { failure ->
 			Log.e(TAG, "could not stop using the push server yet", failure)
 			runCatching { RelayJobService.scheduleStopRetry(context) }

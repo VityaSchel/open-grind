@@ -116,6 +116,7 @@ class AttestedAnswersTest {
 		server.lookup = {
 			ledger.commit(
 				RelayCommitment(
+					server = RelayFixtures.SERVER,
 					instance = "relay-b",
 					relayKeyHex = boots[0].relayKey.hex,
 					vapidKey = OTHER_VAPID,

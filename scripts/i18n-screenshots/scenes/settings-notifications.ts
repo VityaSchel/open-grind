@@ -288,6 +288,30 @@ export const relayOutdated: Scene = {
 	],
 };
 
+export const relayServerChanged: Scene = {
+	platform: "phone",
+	native: {
+		...ANDROID_PUSH,
+		push_relay_maintain: {
+			answer: { ...UNPAIRED, stopped: "server-changed" },
+		},
+	},
+	preferences: { ...ONBOARDED, notificationsEnabled: true },
+	views: [
+		{
+			id: "settings/notifications/relay-server-changed",
+			screen: "settings/notifications",
+			survivesLocaleSwitch: false,
+			drive: async (page) => {
+				await addingToast({
+					page,
+					action: () => openNotifications(page),
+				});
+			},
+		},
+	],
+};
+
 export const notificationCategoryFailure: Scene = {
 	platform: "desktop",
 	native: { ...DESKTOP_PUSH, push_set_category: pushRejection("failed") },

@@ -1402,6 +1402,7 @@ export interface Messages {
 	"updates.push.errors.relayStopped": undefined;
 	"updates.push.errors.relayStoppedAction": undefined;
 	"updates.push.errors.relayStoppedOutdated": undefined;
+	"updates.push.errors.relayStoppedServerChanged": undefined;
 	"updates.push.errors.relayStoppedUnverified": undefined;
 	"updates.push.errors.relayUpdateAction": undefined;
 	"updates.push.errors.switchToSlowModeFailed": undefined;
