@@ -476,6 +476,10 @@ describe("the profile page entered from anywhere else", () => {
 describe("the profile page under a back swipe", () => {
 	const scroller = (host: HTMLElement) =>
 		host.querySelector<HTMLElement>('[data-slot="profile-scroller"]')!;
+	const photos = (host: HTMLElement) =>
+		scroller(host).querySelector<HTMLElement>(
+			'[data-slot="image-carousel-scroller"]',
+		)!;
 
 	async function landOn(options: Parameters<typeof openProfile>[0]) {
 		const landing = openScreenLanding();
@@ -523,6 +527,26 @@ describe("the profile page under a back swipe", () => {
 		});
 
 		expect(scroller(back.host).scrollTop).toBe(640);
+	});
+
+	it("shows the photo a traversal comes back to where the reader left it", async () => {
+		const left = await openProfile({
+			gridIds: [A, B],
+			profileId: B,
+			historyIndex: 4,
+		});
+		photos(left.host).scrollTop = 960;
+		photos(left.host).dispatchEvent(new Event("scroll"));
+		cleanup();
+
+		navigating.type = "popstate";
+		const back = await landOn({
+			gridIds: [A, B],
+			profileId: B,
+			historyIndex: 4,
+		});
+
+		expect(photos(back.host).scrollTop).toBe(960);
 	});
 
 	it("opens a profile pushed onto that entry again at the top", async () => {

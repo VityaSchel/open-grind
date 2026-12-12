@@ -52,6 +52,24 @@ describe("ProfileScrollMemory", () => {
 		expect(pane.scrollTop).toBe(640);
 	});
 
+	it("brings a profile back to the photo it was left on, along with its scroll", () => {
+		const { visit } = sharedHistory();
+		const memory = visit({ entry: 1, traversal: false });
+		memory.remember({ profileId: A, scrollTop: 640 });
+		memory.remember({ profileId: A, photoScrollTop: 960 });
+
+		const pane = scroller();
+		const photos = scroller();
+		visit({ entry: 1, traversal: true }).restore({
+			profileId: A,
+			scroller: pane,
+			photos,
+		});
+
+		expect(pane.scrollTop).toBe(640);
+		expect(photos.scrollTop).toBe(960);
+	});
+
 	it("opens a profile pushed onto an entry at the top, forgetting that entry and every one above it", () => {
 		const { remembered, visit } = sharedHistory();
 		visit({ entry: 1, traversal: false }).remember({

@@ -28,6 +28,9 @@
 
 	let { ourProfileId }: { ourProfileId: number } = $props();
 
+	const PROFILE_SCROLLER = '[data-slot="profile-scroller"]';
+	const PHOTOS_SCROLLER = '[data-slot="image-carousel-scroller"]';
+
 	const entry = $derived<ProfilePagerEntry>({
 		profileId: Number(page.params.profileId),
 		ourProfileId,
@@ -127,12 +130,14 @@
 		const { profileId } = activeProfile;
 		const release = releaseLanding;
 		void tick().then(() => {
+			const scroller =
+				pagerNode?.querySelector<HTMLElement>(PROFILE_SCROLLER) ?? null;
 			scrollMemory.restore({
 				profileId,
-				scroller:
-					pagerNode?.querySelector<HTMLElement>(
-						'[data-slot="profile-scroller"]',
-					) ?? null,
+				scroller,
+				photos:
+					scroller?.querySelector<HTMLElement>(PHOTOS_SCROLLER) ??
+					null,
 			});
 			release();
 		});
@@ -145,16 +150,19 @@
 			"scroll",
 			({ target }) => {
 				const profileId = pager.activeId;
-				if (
-					profileId === undefined ||
-					!(target instanceof HTMLElement) ||
-					target.dataset.slot !== "profile-scroller"
-				)
+				if (profileId === undefined || !(target instanceof HTMLElement))
 					return;
-				scrollMemory.remember({
-					profileId,
-					scrollTop: target.scrollTop,
-				});
+				const { scrollTop } = target;
+				if (target.matches(PROFILE_SCROLLER))
+					scrollMemory.remember({ profileId, scrollTop });
+				else if (
+					target.matches(PHOTOS_SCROLLER) &&
+					target.closest(PROFILE_SCROLLER) !== null
+				)
+					scrollMemory.remember({
+						profileId,
+						photoScrollTop: scrollTop,
+					});
 			},
 			{ capture: true, passive: true },
 		);

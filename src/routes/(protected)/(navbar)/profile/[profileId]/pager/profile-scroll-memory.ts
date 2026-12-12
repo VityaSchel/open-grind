@@ -1,8 +1,11 @@
 import { liveHistoryIndex } from "#lib/util/history-index.ts";
 
-export type RememberedScroll = { profileId: number; scrollTop: number };
+type ScrollOffsets = { scrollTop: number; photoScrollTop: number };
+
+export type RememberedScroll = { profileId: number } & ScrollOffsets;
 
 const rememberedByEntry = new Map<number, RememberedScroll>();
+const AT_START: ScrollOffsets = { scrollTop: 0, photoScrollTop: 0 };
 
 export class ProfileScrollMemory {
 	readonly #remembered: Map<number, RememberedScroll>;
@@ -32,21 +35,23 @@ export class ProfileScrollMemory {
 
 	remember({
 		profileId,
-		scrollTop,
-	}: {
-		profileId: number;
-		scrollTop: number;
-	}): void {
+		...offsets
+	}: { profileId: number } & Partial<ScrollOffsets>): void {
 		if (this.#entry === undefined) return;
-		this.#remembered.set(this.#entry, { profileId, scrollTop });
+		const remembered = this.#remembered.get(this.#entry);
+		const kept =
+			remembered?.profileId === profileId ? remembered : AT_START;
+		this.#remembered.set(this.#entry, { ...kept, ...offsets, profileId });
 	}
 
 	restore({
 		profileId,
 		scroller,
+		photos = null,
 	}: {
 		profileId: number;
 		scroller: HTMLElement | null;
+		photos?: HTMLElement | null;
 	}): void {
 		if (!this.#restoring) return;
 		this.#restoring = false;
@@ -54,7 +59,8 @@ export class ProfileScrollMemory {
 			this.#entry === undefined
 				? undefined
 				: this.#remembered.get(this.#entry);
-		if (scroller && remembered?.profileId === profileId)
-			scroller.scrollTop = remembered.scrollTop;
+		if (remembered?.profileId !== profileId) return;
+		if (scroller) scroller.scrollTop = remembered.scrollTop;
+		if (photos) photos.scrollTop = remembered.photoScrollTop;
 	}
 }

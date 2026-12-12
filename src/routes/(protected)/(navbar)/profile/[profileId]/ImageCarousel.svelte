@@ -182,6 +182,7 @@
 >
 	{#if medias.length}
 		<div
+			data-slot="image-carousel-scroller"
 			class="carousel relative flex size-full max-h-(--device-pixel-height) snap-y snap-mandatory flex-col overflow-auto *:snap-center"
 			bind:this={gallery}
 			{@attach photos.container}
