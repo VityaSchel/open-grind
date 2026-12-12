@@ -223,9 +223,11 @@ describe("the push server consent", () => {
 			expect(agree.getAttribute("aria-busy")).toBe("true"),
 		);
 		expect(progress(sheet).textContent.trim()).toBe("");
-		relaySetupReached("confirming");
+		relaySetupReached("waiting-for-token");
 		await waitFor(() =>
-			expect(progress(sheet).textContent.trim()).toBe("Confirming…"),
+			expect(progress(sheet).textContent.trim()).toBe(
+				"Waiting for Google…",
+			),
 		);
 		setup.reject(new PushFailure("relayServerUnavailable"));
 

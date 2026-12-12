@@ -200,18 +200,16 @@ pub enum RelaySetupStage {
 	WaitingForDistributor,
 	SendingProof,
 	WaitingForProof,
-	Confirming,
 	WaitingForToken,
 }
 
 #[cfg(test)]
 impl RelaySetupStage {
-	pub const ALL: [Self; 6] = [
+	pub const ALL: [Self; 5] = [
 		Self::CheckingServer,
 		Self::WaitingForDistributor,
 		Self::SendingProof,
 		Self::WaitingForProof,
-		Self::Confirming,
 		Self::WaitingForToken,
 	];
 }

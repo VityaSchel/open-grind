@@ -29,7 +29,6 @@
 		"sending-proof": "settings.notifications.consent.progress.sendingProof",
 		"waiting-for-proof":
 			"settings.notifications.consent.progress.waitingForProof",
-		confirming: "settings.notifications.consent.progress.confirming",
 		"waiting-for-token":
 			"settings.notifications.consent.progress.waitingForToken",
 	} as const satisfies Record<RelaySetupStage, PlainMessageKey>;

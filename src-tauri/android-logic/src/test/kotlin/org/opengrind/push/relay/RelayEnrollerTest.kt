@@ -221,13 +221,25 @@ class RelayEnrollerTest(attested: Boolean) {
 			listOf(
 				RelaySetupStage.SendingProof,
 				RelaySetupStage.WaitingForProof,
-				RelaySetupStage.Confirming,
+				RelaySetupStage.WaitingForToken,
 				RelaySetupStage.WaitingForProof,
-				RelaySetupStage.Confirming,
 				RelaySetupStage.WaitingForToken,
 			),
 			stages,
 		)
+	}
+
+	@Test
+	fun `the confirm request goes out while the setup waits for Google`() {
+		val stages = mutableListOf<RelaySetupStage>()
+		val confirmedAt = mutableListOf<RelaySetupStage>()
+		server.confirm = {
+			confirmedAt += stages.last()
+			ready(TOKEN)
+		}
+		RelayEnroller(server, waits, reached = stages::add).enroll(enrollment)
+		RelayEnroller(server, waits, reached = stages::add).move(enrollment, moved, refusal)
+		assertEquals(listOf(RelaySetupStage.WaitingForToken, RelaySetupStage.WaitingForToken), confirmedAt)
 	}
 
 	@Test

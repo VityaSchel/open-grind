@@ -237,7 +237,6 @@
 				"waitingForDistributor": "Waiting for your UnifiedPush app…",
 				"sendingProof": "Sending a test notification…",
 				"waitingForProof": "Waiting for the test notification…",
-				"confirming": "Confirming…",
 				"waitingForToken": "Waiting for Google…"
 			},
 			"apple": {

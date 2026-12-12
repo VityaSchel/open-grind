@@ -46,7 +46,7 @@ class RelayEnroller(
 		gone = Enrolled.Failed(ServerOutcome.Gone, confirmed = true),
 	) { proof, _ ->
 		if (!beforeConfirm()) return@proven Enrolled.Cancelled(confirmed = false)
-		reached(RelaySetupStage.Confirming)
+		reached(RelaySetupStage.WaitingForToken)
 		val reply = retrying(window = CONFIRM_WINDOW_MS) { server.confirm(enrollment, proof.code) }
 			?: return@proven Enrolled.Cancelled(confirmed = true)
 		when (reply.outcome) {
@@ -65,7 +65,7 @@ class RelayEnroller(
 		refusal = refusal,
 		gone = Enrolled.Failed(ServerOutcome.Gone, confirmed = false),
 	) { proof, keys ->
-		reached(RelaySetupStage.Confirming)
+		reached(RelaySetupStage.WaitingForToken)
 		val reply = retrying(window = CONFIRM_WINDOW_MS) { server.confirm(next, proof.code) }
 			?: return@proven Enrolled.Cancelled(confirmed = false)
 		when (reply.outcome) {
@@ -121,7 +121,6 @@ class RelayEnroller(
 		}
 
 	private fun polled(enrollment: RelayEnrollment, proof: RelayProof): Enrolled {
-		reached(RelaySetupStage.WaitingForToken)
 		for (delay in LOOKUP_DELAYS_MS) {
 			if (!waits.pause(delay)) return Enrolled.Cancelled(confirmed = true)
 			val reply = server.lookup(enrollment.record)

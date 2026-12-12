@@ -87,7 +87,6 @@ export const relaySetupStageSchema = z.enum([
 	"waiting-for-distributor",
 	"sending-proof",
 	"waiting-for-proof",
-	"confirming",
 	"waiting-for-token",
 ]);
 

@@ -1072,7 +1072,6 @@ export interface Messages {
 	"settings.notifications.consent.body": undefined;
 	"settings.notifications.consent.privacyPolicy": undefined;
 	"settings.notifications.consent.progress.checkingServer": undefined;
-	"settings.notifications.consent.progress.confirming": undefined;
 	"settings.notifications.consent.progress.sendingProof": undefined;
 	"settings.notifications.consent.progress.waitingForDistributor": undefined;
 	"settings.notifications.consent.progress.waitingForProof": undefined;
