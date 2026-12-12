@@ -17,8 +17,9 @@ for dir in "$out"/*/; do
 			source_label="Source code"
 			;;
 		*)
-			echo "no Play listing text for locale $locale; add it to ci/play-metadata.sh" >&2
-			exit 1
+			echo "Play keeps no $locale listing until ci/play-metadata.sh has its Play wording" >&2
+			rm -rf "$dir"
+			continue
 			;;
 	esac
 	printf '%s\n' "$short" >"$dir/short_description.txt"
