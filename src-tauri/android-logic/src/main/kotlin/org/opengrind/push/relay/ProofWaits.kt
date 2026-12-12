@@ -29,7 +29,9 @@ open class ProofWaits(private val clock: () -> Long) : EnrollmentWaits {
 		return !cancelled
 	}
 
-	final override fun proof(timeoutMs: Long): RelayProof? = await(timeoutMs) { proofKeys.firstNotNullOfOrNull(proofs::get) }
+	final override fun proof(timeoutMs: Long, skipping: Set<String>): RelayProof? = await(timeoutMs) {
+		proofKeys.firstNotNullOfOrNull { key -> proofs[key]?.takeUnless { it.code in skipping } }
+	}
 
 	protected fun offer(change: () -> Unit) = synchronized(lock) {
 		change()

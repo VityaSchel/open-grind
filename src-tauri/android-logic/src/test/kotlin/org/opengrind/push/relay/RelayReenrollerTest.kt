@@ -144,7 +144,7 @@ class RelayReenrollerTest(private val attested: Boolean) {
 	fun `a proof that never arrives is tried again later`() {
 		process.waits.proof = null
 		assertEquals(Reenrollment.Later(null), attempt())
-		assertEquals(keyCalls + "enroll", server.calls)
+		assertEquals(keyCalls + List(5) { "enroll" }, server.calls)
 	}
 
 	@Test

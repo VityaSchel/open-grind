@@ -67,9 +67,11 @@ internal class FakeWaits : EnrollmentWaits {
 		return true
 	}
 
-	override fun proof(timeoutMs: Long): RelayProof? {
+	override fun proof(timeoutMs: Long, skipping: Set<String>): RelayProof? {
 		if (cancelled) return null
-		val arrived = proof.takeIf { signer()?.let { key -> key in proofKeys } ?: true }
+		val arrived = proof
+			?.takeIf { signer()?.let { key -> key in proofKeys } ?: true }
+			?.takeUnless { it.code in skipping }
 		if (arrived == null) now += timeoutMs
 		return arrived
 	}
