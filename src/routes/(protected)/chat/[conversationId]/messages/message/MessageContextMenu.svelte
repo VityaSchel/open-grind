@@ -47,7 +47,7 @@
 		{#if reactionAvailable}
 			<span
 				class={[
-					"mt-1 mb-2 block w-45 text-center text-foreground/50 text-shadow-sm",
+					"-mx-1.5 mt-1 mb-2 block text-center text-balance text-foreground/50 contain-inline-size text-shadow-sm",
 					{
 						hidden: openedByKeyboard,
 						"can-hover:hidden": !openedByKeyboard,
