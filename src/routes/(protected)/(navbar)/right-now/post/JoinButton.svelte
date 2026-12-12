@@ -1,4 +1,6 @@
 <script lang="ts">
+	import type { Attachment } from "svelte/attachments";
+
 	import { FLOATING_CHIP_FLY } from "#lib/components/shared/floating-chip.ts";
 	import { Button } from "#lib/components/ui/button/index.ts";
 	import { t } from "#lib/i18n/index.ts";
@@ -12,13 +14,36 @@
 		onjoin,
 		onopen,
 		ref = $bindable(null),
+		onendclearance,
 	}: {
 		ownPost: RightNowPostState;
 		compact?: boolean;
 		onjoin: () => void;
 		onopen: () => void;
 		ref?: HTMLElement | null;
+		onendclearance?: (px: number) => void;
 	} = $props();
+
+	const END_CLEARANCE_GAP_PX = 8;
+
+	const measureEndClearance: Attachment<HTMLElement> = (pill) => {
+		const parent = pill.offsetParent;
+		const measure = () => {
+			if (!(parent instanceof HTMLElement)) return;
+			const fromEnd =
+				getComputedStyle(pill).direction === "rtl"
+					? pill.offsetLeft + pill.offsetWidth
+					: parent.clientWidth - pill.offsetLeft;
+			onendclearance?.(fromEnd + END_CLEARANCE_GAP_PX);
+		};
+		const observer = new ResizeObserver(measure);
+		observer.observe(pill);
+		if (parent instanceof HTMLElement) observer.observe(parent);
+		return () => {
+			observer.disconnect();
+			onendclearance?.(0);
+		};
+	};
 
 	const RING_RADIUS = 9;
 	const RING_LENGTH = 2 * Math.PI * RING_RADIUS;
@@ -76,6 +101,7 @@
 			{ "floating-chip": running },
 		]}
 		transition:fly={FLOATING_CHIP_FLY}
+		{@attach measureEndClearance}
 	>
 		{#if running}
 			<Button
@@ -146,7 +172,7 @@
 			<Button
 				bind:ref
 				size="lg"
-				class="max-w-full shadow-sm max-narrow-phone:px-2.5"
+				class="max-w-full gap-0 px-2.5 shadow-sm"
 				disabled={exhausted || ownPost.joining}
 				aria-label={exhausted
 					? t("browse.rightNow.join.a11y.exhausted", {
@@ -157,7 +183,10 @@
 					: joinLabel}
 				onclick={onjoin}
 			>
-				<span class="flex min-w-0 flex-col items-center leading-tight">
+				<span aria-hidden="true" class="w-2.5 shrink"></span>
+				<span
+					class="flex min-w-0 shrink-[0.001] flex-col items-center leading-tight"
+				>
 					<span
 						data-slot="join-button-label"
 						class="max-w-full truncate"
@@ -176,6 +205,7 @@
 						</span>
 					{/if}
 				</span>
+				<span aria-hidden="true" class="w-2.5 shrink"></span>
 			</Button>
 		{/if}
 	</div>

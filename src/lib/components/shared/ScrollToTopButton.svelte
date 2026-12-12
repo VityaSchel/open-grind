@@ -71,18 +71,27 @@
 </script>
 
 {#if !atTop}
-	<ScrollJumpButton
-		label={text === undefined
-			? t("shell.scrollToTopButton.a11y.label")
-			: t("shell.scrollToTopButton.a11y.labelWithText", { text })}
-		size={labeled ? "lg" : "icon-lg"}
-		class={cn("absolute inset-x-0 z-10 mx-auto w-fit", className)}
-		onclick={scrollToTop}
-		onoutroend={() => (labeled = false)}
+	<div
+		class={cn(
+			"pointer-events-none absolute inset-x-0 z-10 flex",
+			className,
+		)}
 	>
-		<CaretUpIcon />
-		{#if text !== undefined}
-			{text}
-		{/if}
-	</ScrollJumpButton>
+		<span class="grow"></span>
+		<ScrollJumpButton
+			label={text === undefined
+				? t("shell.scrollToTopButton.a11y.label")
+				: t("shell.scrollToTopButton.a11y.labelWithText", { text })}
+			size={labeled ? "lg" : "icon-lg"}
+			class="pointer-events-auto shrink-0"
+			onclick={scrollToTop}
+			onoutroend={() => (labeled = false)}
+		>
+			<CaretUpIcon />
+			{#if text !== undefined}
+				{text}
+			{/if}
+		</ScrollJumpButton>
+		<span class="min-w-[var(--scroll-to-top-end,0px)] grow"></span>
+	</div>
 {/if}

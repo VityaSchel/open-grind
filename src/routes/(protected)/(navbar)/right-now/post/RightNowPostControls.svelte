@@ -9,10 +9,12 @@
 		ownPost,
 		compact = false,
 		sheetOpen = $bindable(false),
+		onjoinendclearance,
 	}: {
 		ownPost: RightNowPostState;
 		compact?: boolean;
 		sheetOpen?: boolean;
+		onjoinendclearance?: (px: number) => void;
 	} = $props();
 
 	let confirmOpen = $state(false);
@@ -52,6 +54,7 @@
 
 <JoinButton
 	bind:ref={postButton}
+	onendclearance={onjoinendclearance}
 	{ownPost}
 	{compact}
 	onjoin={() => (confirmOpen = true)}
