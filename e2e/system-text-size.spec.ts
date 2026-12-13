@@ -226,8 +226,8 @@ test("the Refresh button and its row grow with the text at 200%", async ({
 				);
 				return (
 					button.scrollWidth <= button.clientWidth &&
-					button.offsetHeight >= line &&
-					row >= button.offsetHeight + 24
+					button.getBoundingClientRect().height >= line &&
+					row >= button.getBoundingClientRect().height + 24
 				);
 			}),
 		)
