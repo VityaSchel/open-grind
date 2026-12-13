@@ -51,9 +51,13 @@ async function becomeBusy({ control, focused }: Busy) {
 	return vi.spyOn(focused, "focus");
 }
 
+const nextFrame = () =>
+	new Promise<void>((resolve) => requestAnimationFrame(() => resolve()));
+
 async function finish({ control }: Pick<Busy, "control">) {
 	control.disabled = false;
 	await observed();
+	await nextFrame();
 }
 
 describe("returnFocusAfterBusy", () => {
@@ -83,6 +87,34 @@ describe("returnFocusAfterBusy", () => {
 		elsewhere.focus();
 
 		await finish({ control: save });
+
+		expect(refocus).not.toHaveBeenCalled();
+	});
+
+	it("leaves a button alone whose dialog closes as its request ends", async () => {
+		document.body.innerHTML = `<div role="alertdialog" data-state="open"><fieldset><button>Join</button></fieldset></div>`;
+		const dialog =
+			document.querySelector<HTMLElement>("[role=alertdialog]")!;
+		const fieldset = document.querySelector("fieldset")!;
+		const join = document.querySelector("button")!;
+		const refocus = await becomeBusy({ control: fieldset, focused: join });
+
+		fieldset.disabled = false;
+		dialog.dataset.state = "closed";
+		await observed();
+		await nextFrame();
+
+		expect(refocus).not.toHaveBeenCalled();
+	});
+
+	it("leaves a button alone that left the page as its request ended", async () => {
+		const { save, fieldset } = form();
+		const refocus = await becomeBusy({ control: fieldset, focused: save });
+
+		fieldset.disabled = false;
+		fieldset.remove();
+		await observed();
+		await nextFrame();
 
 		expect(refocus).not.toHaveBeenCalled();
 	});

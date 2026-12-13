@@ -9,7 +9,11 @@ function wouldOpenSoftKeyboard(element: HTMLElement): boolean {
 	);
 }
 
+const CLOSING = '[data-state="closed"], [inert]';
+
 // A control that disables itself while its work runs drops focus to the page.
+// Its work may also close the dialog around it in the same breath, so wait a
+// frame and skip a control that went away with its dialog.
 export function returnFocusAfterBusy(): () => void {
 	const listening = new AbortController();
 	const { signal } = listening;
@@ -40,8 +44,16 @@ export function returnFocusAfterBusy(): () => void {
 		}
 		if (!disabledWhileFocused) return;
 		disabledWhileFocused = false;
-		if (focusIsLost() && !wouldOpenSoftKeyboard(focused))
-			focused.focus({ preventScroll: true });
+		const enabled = focused;
+		requestAnimationFrame(() => {
+			const stillWanted =
+				focused === enabled &&
+				enabled.isConnected &&
+				enabled.closest(CLOSING) === null &&
+				focusIsLost() &&
+				!wouldOpenSoftKeyboard(enabled);
+			if (stillWanted) enabled.focus({ preventScroll: true });
+		});
 	});
 	observer.observe(document.body, {
 		subtree: true,
