@@ -156,6 +156,8 @@ function floorRest(
 }
 
 test.describe("keyboard access to context menus", () => {
+	test.use({ hasTouch: false });
+
 	test("the context menu key opens a focused message's menu", async ({
 		page,
 	}) => {

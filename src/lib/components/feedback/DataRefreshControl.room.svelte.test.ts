@@ -259,8 +259,7 @@ describe("the refresh control's room for its button", () => {
 		await view.wheelWithoutBand();
 		await view.wait(TWEEN_MS);
 
-		await view.fingerDown();
-		await view.touchList();
+		await view.dragFingerDown(4);
 		await view.liftFinger();
 		await view.wait(TWEEN_MS);
 
