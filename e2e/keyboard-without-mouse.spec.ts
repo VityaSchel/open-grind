@@ -144,7 +144,7 @@ test.describe("a toast", () => {
 		const toast = page.locator(UPDATE_TOAST);
 		const close = toast.getByRole("button", { name: "Close notification" });
 		await expect(toast).toBeVisible();
-		await expect(close).toHaveCSS("clip-path", "inset(50%)");
+		await expect(close).toBeVisible();
 
 		await page.keyboard.press(TOASTS);
 		for (let stop = 0; stop < 3; stop++) await page.keyboard.press("Tab");

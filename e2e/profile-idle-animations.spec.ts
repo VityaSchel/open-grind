@@ -83,7 +83,7 @@ test("a photo scrolled into reach spins only until it loads", async ({
 		}),
 	).toBeAttached();
 	await expect.poll(() => fourthPhoto.requested()).toBe(1);
-	expect(await runningAnimations(page)).toEqual(["spin"]);
+	await expect.poll(() => runningAnimations(page)).toEqual(["spin"]);
 
 	await fourthPhoto.release();
 

@@ -102,35 +102,40 @@ const roomAboveComposer = (scroller: Locator) =>
 	);
 
 test.describe("the newest message of a conversation at a fractional device pixel ratio", () => {
-	test("a mouse wheel there offers the Refresh button in a room of its own", async ({
-		page,
-	}) => {
-		await openConversation(page);
-		await findAFloorAWholePixelBelowItsRange(page);
-		const scroller = page.locator(MESSAGES_SCROLLER);
-		const newest = page.locator(MESSAGE_ROW).last();
-		const restingBottom = await bottomOf(newest);
-		const box = await newest.boundingBox();
-		if (!box) throw new Error("the newest message is not on screen");
+	test.describe("with a mouse", () => {
+		test.use({ hasTouch: false });
 
-		await wheel(
+		test("a mouse wheel there offers the Refresh button in a room of its own", async ({
 			page,
-			{ x: box.x + box.width / 2, y: box.y + box.height / 2 },
-			100,
-		);
+		}) => {
+			await openConversation(page);
+			await findAFloorAWholePixelBelowItsRange(page);
+			const scroller = page.locator(MESSAGES_SCROLLER);
+			const newest = page.locator(MESSAGE_ROW).last();
+			const restingBottom = await bottomOf(newest);
+			const box = await newest.boundingBox();
+			if (!box) throw new Error("the newest message is not on screen");
 
-		await expect(refreshButton(page)).toBeVisible();
-		await expect
-			.poll(() => roomAboveComposer(scroller))
-			.toBe(`${BUTTON_ROW_PX}px`);
-		await expect
-			.poll(async () =>
-				Math.abs(
-					(await bottomOf(newest)) - (restingBottom - BUTTON_ROW_PX),
-				),
-			)
-			.toBeLessThanOrEqual(1 / DEVICE_PIXEL_RATIO);
-		await expect(refreshButton(page)).toBeVisible();
+			await wheel(
+				page,
+				{ x: box.x + box.width / 2, y: box.y + box.height / 2 },
+				100,
+			);
+
+			await expect(refreshButton(page)).toBeVisible();
+			await expect
+				.poll(() => roomAboveComposer(scroller))
+				.toBe(`${BUTTON_ROW_PX}px`);
+			await expect
+				.poll(async () =>
+					Math.abs(
+						(await bottomOf(newest)) -
+							(restingBottom - BUTTON_ROW_PX),
+					),
+				)
+				.toBeLessThanOrEqual(1 / DEVICE_PIXEL_RATIO);
+			await expect(refreshButton(page)).toBeVisible();
+		});
 	});
 
 	test("a touch pull there refreshes it", async ({ page }) => {

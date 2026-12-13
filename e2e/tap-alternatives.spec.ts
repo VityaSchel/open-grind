@@ -1,5 +1,6 @@
 import { expect, type Page, test } from "@playwright/test";
 
+import { DEV_SERVER_URL } from "../playwright.config";
 import {
 	FIRST_ROUTE_COMPILE_MS,
 	installTauriShim,
@@ -171,37 +172,45 @@ test("the photo viewer pages through an album with its arrows on a touch screen"
 	await expect(page.getByText("1 / 3", { exact: true })).toBeVisible();
 });
 
-test("a toast that never expires shows its close button on a touch screen", async ({
-	page,
-}, testInfo) => {
-	await open(page, "/settings");
-	await page.evaluate(async () => {
-		const toastModule = "/src/lib/api/persistent-error-toast.ts";
-		const sonnerUrl = performance
-			.getEntriesByType("resource")
-			.map(({ name }) => name)
-			.find((name) => name.includes("/svelte-sonner.js"))!;
-		const [{ showPersistentErrorToast }, { toast }] = await Promise.all([
-			import(/* @vite-ignore */ toastModule),
-			import(/* @vite-ignore */ sonnerUrl),
-		]);
-		showPersistentErrorToast({ id: "lasting", message: () => "Stays" });
-		toast("Goes away", { duration: 60_000 });
+test.describe("on the dev server", () => {
+	test.use({ baseURL: DEV_SERVER_URL });
+
+	test("a toast that never expires shows its close button on a touch screen", async ({
+		page,
+	}, testInfo) => {
+		await open(page, "/settings");
+		await page.evaluate(async () => {
+			const toastModule = "/src/lib/api/persistent-error-toast.ts";
+			const sonnerUrl = performance
+				.getEntriesByType("resource")
+				.map(({ name }) => name)
+				.find((name) => name.includes("/svelte-sonner.js"))!;
+			const [{ showPersistentErrorToast }, { toast }] = await Promise.all(
+				[
+					import(/* @vite-ignore */ toastModule),
+					import(/* @vite-ignore */ sonnerUrl),
+				],
+			);
+			showPersistentErrorToast({ id: "lasting", message: () => "Stays" });
+			toast("Goes away", { duration: 60_000 });
+		});
+		const close = (text: string) =>
+			page
+				.locator("[data-sonner-toast]", { hasText: text })
+				.locator("[data-close-button]");
+		const tapArea = (text: string) =>
+			close(text).evaluate((button) => getComputedStyle(button).clipPath);
+
+		await expect(close("Stays")).toBeVisible();
+		await page.screenshot({
+			path: testInfo.outputPath("lasting-toast.png"),
+		});
+		expect(await tapArea("Stays")).toBe("none");
+		expect(await tapArea("Goes away")).not.toBe("none");
+
+		await close("Stays").tap();
+		await expect(
+			page.locator("[data-sonner-toast]", { hasText: "Stays" }),
+		).toHaveCount(0);
 	});
-	const close = (text: string) =>
-		page
-			.locator("[data-sonner-toast]", { hasText: text })
-			.locator("[data-close-button]");
-	const tapArea = (text: string) =>
-		close(text).evaluate((button) => getComputedStyle(button).clipPath);
-
-	await expect(close("Stays")).toBeVisible();
-	await page.screenshot({ path: testInfo.outputPath("lasting-toast.png") });
-	expect(await tapArea("Stays")).toBe("none");
-	expect(await tapArea("Goes away")).not.toBe("none");
-
-	await close("Stays").tap();
-	await expect(
-		page.locator("[data-sonner-toast]", { hasText: "Stays" }),
-	).toHaveCount(0);
 });
