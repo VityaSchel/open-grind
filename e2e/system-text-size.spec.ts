@@ -201,3 +201,35 @@ test("the message box keeps its text clear of its icons at 200%", async ({
 	expect(stickers!.x + stickers!.width).toBeLessThanOrEqual(start);
 	expect(attach!.x).toBeGreaterThanOrEqual(end);
 });
+
+test("the Refresh button and its row grow with the text at 200%", async ({
+	page,
+}) => {
+	await openWithText(page, { path: "/chat", percent: 200 });
+	const refresh = page.getByRole("button", { name: "Refresh", exact: true });
+	await expect(refresh).toBeVisible();
+
+	await expect
+		.poll(() =>
+			refresh.evaluate((button) => {
+				const scroller = button
+					.closest("[data-refresh-phase]")
+					?.parentElement?.querySelector<HTMLElement>(
+						'[data-slot="conversations-scroller"]',
+					);
+				const row = Number.parseFloat(
+					scroller?.style.getPropertyValue("--refresh-inset-top") ??
+						"",
+				);
+				const line = Number.parseFloat(
+					getComputedStyle(button).lineHeight,
+				);
+				return (
+					button.scrollWidth <= button.clientWidth &&
+					button.offsetHeight >= line &&
+					row >= button.offsetHeight + 24
+				);
+			}),
+		)
+		.toBe(true);
+});
