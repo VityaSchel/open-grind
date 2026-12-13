@@ -87,7 +87,7 @@
 					/>
 					<Label
 						for="disable-request-blocked-alert"
-						class="leading-5"
+						class="leading-[calc(1.25rem*var(--text-scale,1))]"
 					>
 						{t("feedback.requestBlocked.dontShowAgain")}</Label
 					>

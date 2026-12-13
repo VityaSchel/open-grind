@@ -26,7 +26,9 @@
 </script>
 
 {#if height !== null || weight !== null || bodyTypeLabel !== undefined}
-	<span class="flex items-center gap-1 leading-3 whitespace-nowrap">
+	<span
+		class="flex items-center gap-1 leading-[calc(0.75rem*var(--text-scale,1))] whitespace-nowrap"
+	>
 		<RulerIcon class="shrink-0 rotate-y-180" />
 		{#if height !== null}
 			{formatHeight(height, units)}
