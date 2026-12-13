@@ -42,14 +42,5 @@ fn polled(since: i64, shown: &[ShownConversation]) -> Poll {
 	let Some(client) = client() else {
 		return Poll::unchanged(since);
 	};
-	let runtime = tokio::runtime::Builder::new_current_thread()
-		.enable_all()
-		.build();
-	match runtime {
-		Ok(runtime) => runtime.block_on(collect(&client, since, shown)),
-		Err(e) => {
-			tracing::warn!("[poll] no runtime: {e}");
-			Poll::unchanged(since)
-		}
-	}
+	tauri::async_runtime::block_on(collect(&client, since, shown))
 }
