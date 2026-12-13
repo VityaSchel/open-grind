@@ -42,6 +42,28 @@ export function disabledCompanionMessage(): string {
 	return t("auth.signIn.companion.errors.disabled");
 }
 
+export function reportSignInFlowFailure({
+	message,
+	provider,
+}: {
+	message: string;
+	provider: string;
+}): boolean {
+	switch (message) {
+		case signInInProgress:
+			toast.error(t("auth.signIn.errors.inProgress", { provider }));
+			return true;
+		case signInFlowEnded:
+			toast.error(t("auth.signIn.errors.flowEnded"));
+			return true;
+		case signInTimedOut:
+			toast.error(t("auth.signIn.errors.timedOut"));
+			return true;
+		default:
+			return false;
+	}
+}
+
 const signInPageUnavailable = "sign-in-page-unavailable";
 
 export function finishSignIn(result: {

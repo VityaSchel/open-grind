@@ -106,7 +106,7 @@ const facebookFailures = [
 	},
 ];
 
-beforeEach(() => runningOn("windows"));
+beforeEach(() => runningOn("ios"));
 
 afterEach(resetPlatform);
 

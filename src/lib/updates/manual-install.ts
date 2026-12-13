@@ -10,6 +10,9 @@ import {
 export const RECAPTCHA_HELPER_GUIDE =
 	"https://opengrind.org/guides/recaptcha-helper";
 
+export const GOOGLE_OAUTH_EXTENSION_INSTALL =
+	"https://git.opengrind.org/open-grind/grindr-google-oauth-webextension#install";
+
 const MANUAL_INSTALL = {
 	[GOOGLE_OAUTH_COMPONENT]: {
 		releases: `${COMPONENT_REPO[GOOGLE_OAUTH_COMPONENT]}/releases#install`,

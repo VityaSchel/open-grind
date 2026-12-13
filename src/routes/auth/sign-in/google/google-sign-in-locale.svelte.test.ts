@@ -120,8 +120,8 @@ describe("GoogleSignInForm in the active locale", () => {
 		await switchLocale(SOURCE_LOCALE);
 	});
 
-	it("translates the token form off Android", async () => {
-		runningOn("linux");
+	it("translates the token form on iOS", async () => {
+		runningOn("ios");
 		const { container, screen } = await opened();
 		const token = screen.getByLabelText("Token");
 		const signIn = screen.getByRole("button", { name: "Sign in" });
@@ -142,6 +142,33 @@ describe("GoogleSignInForm in the active locale", () => {
 		expect(textOf(steps[2])).toContain(`“${textOf(signIn)}”`);
 		expect(token.getAttribute("placeholder")).toMatch(PSEUDO_MESSAGE);
 		expect(textOf(link)).not.toMatch(ASCII_LETTER);
+	});
+
+	it("translates the sign-in window offer and the browser token steps on desktop", async () => {
+		runningOn("windows");
+		const { container, screen } = await opened();
+		const continueButton = screen.getByRole("button", { name: "Continue" });
+		const toPaste = screen.getByRole("button", {
+			name: "paste the OAuth token manually",
+		});
+		const switches = toPaste.closest("p");
+
+		await switchLocale("en-XA");
+
+		expectPseudo([
+			slot(container, "card-description"),
+			continueButton,
+			switches,
+		]);
+
+		await testing.fireEvent.click(toPaste);
+
+		const steps = screen.getAllByRole("listitem");
+		expect(steps).toHaveLength(3);
+		expectPseudo([...steps, switches]);
+		expect(
+			textOf(screen.getByRole("link", { name: PSEUDO_MESSAGE })),
+		).not.toMatch(ASCII_LETTER);
 	});
 
 	it("translates the install offer and its F-Droid notice", async () => {

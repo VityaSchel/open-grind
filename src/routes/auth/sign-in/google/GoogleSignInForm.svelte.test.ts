@@ -717,19 +717,16 @@ describe("GoogleSignInForm", () => {
 		expect(button("Install")).toBeTruthy();
 	});
 
-	it.each(["ios", "linux", "macos", "windows"] as const)(
-		"only offers the pasted token on %s",
-		async (platform) => {
-			runningOn(platform);
-			const { screen } = await opened();
+	it("only offers the pasted token on iOS", async () => {
+		runningOn("ios");
+		const { screen } = await opened();
 
-			expect(screen.getByLabelText("Token")).toBeTruthy();
-			expect(
-				screen.queryByRole("button", {
-					name: "use the Open Grind Google OAuth app",
-				}),
-			).toBeNull();
-			expect(api.getInstalledVersion).not.toHaveBeenCalled();
-		},
-	);
+		expect(screen.getByLabelText("Token")).toBeTruthy();
+		expect(
+			screen.queryByRole("button", {
+				name: "use the Open Grind Google OAuth app",
+			}),
+		).toBeNull();
+		expect(api.getInstalledVersion).not.toHaveBeenCalled();
+	});
 });

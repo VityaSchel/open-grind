@@ -15,6 +15,7 @@ import {
 	getProfile,
 	isProfileCached,
 } from "#lib/api/users/profiles.ts";
+import { runningOn } from "#lib/test/platform.ts";
 import {
 	callMethodMock,
 	expectReady,
@@ -169,6 +170,24 @@ describe("SignInForm", () => {
 			"Something is blocking your requests to Grindr",
 		);
 	});
+
+	it.each(["linux", "macos", "windows"] as const)(
+		"opens the Google sign-in screen instead of the sign-in window on %s",
+		async (platform) => {
+			runningOn(platform);
+			render(SignInForm);
+
+			await fireEvent.click(
+				screen.getByRole("button", { name: "Sign in with Google" }),
+			);
+			await settle();
+
+			expect(gotoMock).toHaveBeenCalledExactlyOnceWith(
+				"/auth/sign-in/google",
+			);
+			expect(callMethodMock).not.toHaveBeenCalled();
+		},
+	);
 
 	it("sends a missing Google OAuth app to the Google sign-in screen", async () => {
 		callMethodMock.mockRejectedValue({

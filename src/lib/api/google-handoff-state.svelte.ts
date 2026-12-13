@@ -1,15 +1,16 @@
 import { currentPlatform } from "#lib/platform/os.ts";
 
-export type GoogleSignInMode = "companion" | "paste";
+export type GoogleSignInMode = "companion" | "window" | "paste";
 
 export function googleSignInMode(): GoogleSignInMode {
 	switch (currentPlatform()) {
 		case "android":
 			return "companion";
-		case "ios":
 		case "linux":
 		case "macos":
 		case "windows":
+			return "window";
+		case "ios":
 			return "paste";
 	}
 }

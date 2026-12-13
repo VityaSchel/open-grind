@@ -217,6 +217,15 @@ const routes: readonly RouteCase[] = [
 		shows: '[data-slot="textarea"]',
 		platforms: ["desktop"],
 		layout: SIGNED_OUT_LAYOUT,
+		prepare: (page) => page.locator('p [data-slot="button"]').click(),
+	},
+	{
+		route: "/auth/sign-in/google",
+		state: "with the sign-in window",
+		path: "/auth/sign-in/google",
+		shows: '[data-slot="card-footer"] [data-slot="button"][type="button"]',
+		platforms: ["desktop"],
+		layout: SIGNED_OUT_LAYOUT,
 	},
 	{
 		route: "/auth/sign-in/google",

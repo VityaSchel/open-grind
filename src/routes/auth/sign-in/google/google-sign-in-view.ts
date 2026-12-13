@@ -1,19 +1,27 @@
 import { t } from "#lib/i18n/index.ts";
+import type { GoogleSignInMode } from "#lib/api/google-handoff-state.svelte.ts";
 import type { UpdateStage } from "#lib/updates/stage.ts";
 
 export type GoogleSignInView = "install" | "continue" | "paste";
 
 export function googleSignInView({
-	automated,
+	mode,
 	pasting,
 	installed,
 }: {
-	automated: boolean;
+	mode: GoogleSignInMode;
 	pasting: boolean;
 	installed: boolean;
 }): GoogleSignInView {
-	if (!automated || pasting) return "paste";
-	return installed ? "continue" : "install";
+	if (pasting) return "paste";
+	switch (mode) {
+		case "companion":
+			return installed ? "continue" : "install";
+		case "window":
+			return "continue";
+		case "paste":
+			return "paste";
+	}
 }
 
 export function stageAwaitsUser(stage: UpdateStage | null): boolean {

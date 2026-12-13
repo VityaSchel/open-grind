@@ -16,6 +16,7 @@
 		finishSignIn,
 		refusedCompanionMessage,
 		reportSignInFailure,
+		reportSignInFlowFailure,
 		untrustedCompanionMessage,
 	} from "#lib/api/sign-in.ts";
 	import { Button } from "#lib/components/ui/button/index.ts";
@@ -39,7 +40,10 @@
 		getInstalledVersion,
 		GOOGLE_OAUTH_COMPONENT,
 	} from "#lib/updates/index.ts";
-	import { manualInstallHref } from "#lib/updates/manual-install.ts";
+	import {
+		GOOGLE_OAUTH_EXTENSION_INSTALL,
+		manualInstallHref,
+	} from "#lib/updates/manual-install.ts";
 	import {
 		googleSignInView,
 		installButton,
@@ -47,7 +51,8 @@
 	} from "./google-sign-in-view";
 
 	const companionHref = manualInstallHref(GOOGLE_OAUTH_COMPONENT);
-	const automated = googleSignInMode() === "companion";
+	const mode = googleSignInMode();
+	const automated = mode === "companion";
 
 	let token = $state("");
 	let submitting = $state(false);
@@ -61,7 +66,7 @@
 
 	const view = $derived(
 		googleSignInView({
-			automated,
+			mode,
 			pasting,
 			installed: installed && !launchFailed,
 		}),
@@ -98,7 +103,7 @@
 		starting = true;
 		try {
 			if (!launchFailed && (await probeInstalled())) {
-				void continueInCompanion();
+				void continueSignIn();
 			} else if (
 				addonInstallerAvailable() &&
 				(await addonPublishedHere(GOOGLE_OAUTH_COMPONENT))
@@ -112,7 +117,7 @@
 		}
 	}
 
-	async function continueInCompanion() {
+	async function continueSignIn() {
 		if (continuing) return;
 		continuing = true;
 		try {
@@ -142,7 +147,10 @@
 						pasting = true;
 						return true;
 					}
-					return false;
+					return reportSignInFlowFailure({
+						message,
+						provider: "Google",
+					});
 				},
 			});
 		} finally {
@@ -166,6 +174,26 @@
 	>
 		{text}
 	</Link>
+{/snippet}
+
+{#snippet extensionLink(text: string)}
+	<Link
+		href={GOOGLE_OAUTH_EXTENSION_INSTALL}
+		class="font-medium text-primary underline underline-offset-2"
+	>
+		{text}
+	</Link>
+{/snippet}
+
+{#snippet flowSwitch(text: string, toPaste: boolean)}
+	<Button
+		variant="link"
+		class="h-auto max-w-full p-0 whitespace-normal"
+		disabled={toPaste ? continuing : submitting}
+		onclick={() => (pasting = toPaste)}
+	>
+		{text}
+	</Button>
 {/snippet}
 
 {#if googleHandoffState.phase === "signingIn"}
@@ -223,11 +251,33 @@
 									{t("common.addons.fdroidNotice")}
 								</span>
 							{/if}
+						{:else if view === "continue" && mode === "window"}
+							{t("auth.signIn.google.window.description")}
 						{:else if view === "continue"}
 							<Rich
 								key="auth.signIn.google.continue.description"
 								{companionLink}
 							/>
+						{:else if mode === "window"}
+							<ol class="ms-5 list-decimal">
+								<li>
+									<Rich
+										key="auth.signIn.google.paste.browserSteps.install"
+										{extensionLink}
+									/>
+								</li>
+								<li>
+									{t(
+										"auth.signIn.google.paste.browserSteps.copyToken",
+									)}
+								</li>
+								<li>
+									{t(
+										"auth.signIn.google.paste.browserSteps.submit",
+										{ button: t("auth.signIn.submit") },
+									)}
+								</li>
+							</ol>
 						{:else}
 							<ol class="ms-5 list-decimal">
 								<li>
@@ -289,7 +339,7 @@
 							class="w-full"
 							disabled={continuing}
 							aria-busy={continuing}
-							onclick={continueInCompanion}
+							onclick={continueSignIn}
 						>
 							{#if continuing}
 								<Spinner aria-hidden="true" />
@@ -320,32 +370,24 @@
 				</Card.Footer>
 			</Card.Root>
 		</form>
-		{#if automated}
+		{#if mode !== "paste"}
 			<p class="text-center text-sm text-muted-foreground">
-				{#if view === "paste"}
-					<Rich key="auth.signIn.google.useCompanion">
-						{#snippet companionButton(text)}
-							<Button
-								variant="link"
-								class="h-auto max-w-full p-0 whitespace-normal"
-								disabled={submitting}
-								onclick={() => (pasting = false)}
-							>
-								{text}
-							</Button>
+				{#if view !== "paste"}
+					<Rich key="auth.signIn.google.pasteManually">
+						{#snippet pasteButton(text)}
+							{@render flowSwitch(text, true)}
+						{/snippet}
+					</Rich>
+				{:else if mode === "window"}
+					<Rich key="auth.signIn.google.useWindow">
+						{#snippet windowButton(text)}
+							{@render flowSwitch(text, false)}
 						{/snippet}
 					</Rich>
 				{:else}
-					<Rich key="auth.signIn.google.pasteManually">
-						{#snippet pasteButton(text)}
-							<Button
-								variant="link"
-								class="h-auto max-w-full p-0 whitespace-normal"
-								disabled={continuing}
-								onclick={() => (pasting = true)}
-							>
-								{text}
-							</Button>
+					<Rich key="auth.signIn.google.useCompanion">
+						{#snippet companionButton(text)}
+							{@render flowSwitch(text, false)}
 						{/snippet}
 					</Rich>
 				{/if}

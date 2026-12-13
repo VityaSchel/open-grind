@@ -170,7 +170,7 @@ test("markers name the keys of plain, rich and nested messages and add no visibl
 			body: SIGNED_OUT_LOAD,
 		}),
 	);
-	await page.goto("/auth/sign-in/google");
+	await page.goto("/auth/sign-in/google?paste");
 	const content = page.getByRole("main");
 	const steps = content.locator("ol > li");
 	await expect(steps).toHaveCount(3, { timeout: FIRST_ROUTE_COMPILE_MS });
@@ -184,17 +184,17 @@ test("markers name the keys of plain, rich and nested messages and add no visibl
 
 	expect(await readMarkers(content.locator("ol"))).toEqual([
 		{
-			key: "auth.signIn.google.paste.steps.install",
+			key: "auth.signIn.google.paste.browserSteps.install",
 			text: english.steps[0],
 			closed: true,
 		},
 		{
-			key: "auth.signIn.google.paste.steps.copyToken",
+			key: "auth.signIn.google.paste.browserSteps.copyToken",
 			text: english.steps[1],
 			closed: true,
 		},
 		{
-			key: "auth.signIn.google.paste.steps.submit",
+			key: "auth.signIn.google.paste.browserSteps.submit",
 			text: english.steps[2],
 			closed: true,
 		},

@@ -8,11 +8,16 @@ title: 'Sign in with Google'
 
 Starting with v0.1.0-beta.2 it's possible to authenticate if your account in Grindr was created with Google.
 
-## Windows, Linux, macOS, iOS
+## Windows, Linux, macOS
 
-Just download the app and select "Sign in with Google" on the sign-in screen.
+1. Click "Sign in with Google" on the sign-in screen
+2. Click "Continue" and sign in on Google's page in the new window
 
-On iPhone, Google's sign-in page opens in a sheet. To close it, tap "Cancel" or swipe it down.
+Google sometimes refuses to sign in from an app window. If it does, click "paste the OAuth token manually" under the form and follow the [browser extension steps](#manually-paste-google-oauth-token).
+
+## iOS
+
+Tap "Sign in with Google" on the sign-in screen. Google's sign-in page opens in a sheet. To close it, tap "Cancel" or swipe it down.
 
 ## Android
 
@@ -77,7 +82,7 @@ Yes, that's how web.grindr.com works. The entire authentication is web flow, mea
 
 However, there's another problem: Google OAuth Web Flow page checks aggressively for any signs of rendering the sign-in page in embedded windows (including system WebViews, which is what Tauri uses under the hood of Open Grind UI), and while changing User-Agent and removing Sec- headers is possible for both WebKit-based WebViews (WKWebView for macOS & iOS, WebKitGTK for Linux) and Chromium-based WebViews (WebView2 for Windows, Chromium for Android), **Android's Chromium WebView specifically adds a special X-Requested-With header that's impossible to remove.** This has been pushed by Google specifically for "fraud/abuse detection" (i.e. to detect Android WebView in their services, such as the OAuth page). In 2023 it was announced Google starts a trial to allow developers to opt-out of sending this header, **but in 2025 the decision was reversed and X-Requested-With is now sent on all Android system's Chromium WebView requests with no option to disable it,** which is exactly what triggers Google OAuth page "security checks" and rejects attempts to sign in.
 
-**All other platforms work just fine by rendering Google's OAuth page directly in platform's native WebView,** so it's only an issue on Android.
+**Other platforms usually work by rendering Google's OAuth page directly in the platform's native WebView,** but Google refuses some of these windows too, most often WebView2 on Windows, so the desktop app also accepts a pasted token.
 
 #### Can we bundle a different WebView for Android?
 

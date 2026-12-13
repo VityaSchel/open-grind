@@ -13,7 +13,7 @@ describe("the Google sign-in view", () => {
 	it("offers the install while the Google OAuth app is missing", () => {
 		expect(
 			googleSignInView({
-				automated: true,
+				mode: "companion",
 				pasting: false,
 				installed: false,
 			}),
@@ -23,7 +23,7 @@ describe("the Google sign-in view", () => {
 	it("offers to continue once the Google OAuth app is installed", () => {
 		expect(
 			googleSignInView({
-				automated: true,
+				mode: "companion",
 				pasting: false,
 				installed: true,
 			}),
@@ -33,21 +33,41 @@ describe("the Google sign-in view", () => {
 	it("shows the token form when asked to paste", () => {
 		for (const installed of [false, true]) {
 			expect(
-				googleSignInView({ automated: true, pasting: true, installed }),
-			).toBe("paste");
-		}
-	});
-
-	it("only has the token form where the companion flow is unavailable", () => {
-		for (const installed of [false, true]) {
-			expect(
 				googleSignInView({
-					automated: false,
-					pasting: false,
+					mode: "companion",
+					pasting: true,
 					installed,
 				}),
 			).toBe("paste");
 		}
+	});
+
+	it("only has the token form where neither the companion nor the sign-in window runs", () => {
+		for (const installed of [false, true]) {
+			expect(
+				googleSignInView({ mode: "paste", pasting: false, installed }),
+			).toBe("paste");
+		}
+	});
+
+	it("offers to continue in the sign-in window without an install", () => {
+		expect(
+			googleSignInView({
+				mode: "window",
+				pasting: false,
+				installed: false,
+			}),
+		).toBe("continue");
+	});
+
+	it("shows the token form when asked to paste instead of using the sign-in window", () => {
+		expect(
+			googleSignInView({
+				mode: "window",
+				pasting: true,
+				installed: false,
+			}),
+		).toBe("paste");
 	});
 });
 
