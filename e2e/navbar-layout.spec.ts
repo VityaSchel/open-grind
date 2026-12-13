@@ -32,8 +32,10 @@ async function openNavbar({
 }
 
 function measure(navbar: Locator) {
-	return navbar.evaluate(
-		(element, labelSelector) => ({
+	return navbar.evaluate(async (element, labelSelector) => {
+		for (let frame = 0; frame < 2; frame++)
+			await new Promise((settled) => requestAnimationFrame(settled));
+		return {
 			viewportWidth: window.innerWidth,
 			physicalWidth: window.innerWidth * window.devicePixelRatio,
 			pageOverflow:
@@ -50,9 +52,8 @@ function measure(navbar: Locator) {
 						getComputedStyle(label).textOverflow === "ellipsis",
 				}),
 			),
-		}),
-		TAB_LABEL,
-	);
+		};
+	}, TAB_LABEL);
 }
 
 type Layout = Awaited<ReturnType<typeof measure>>;
