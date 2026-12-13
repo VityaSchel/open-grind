@@ -231,14 +231,16 @@
 							: "default"}
 						class="px-count-badge @max-row:hidden"
 					>
-						<Rich
-							key="profile.miniCard.unreadCount"
-							count={conversation.data.unreadCount}
-						>
-							{#snippet srOnly(text)}<span class="sr-only"
-									>{text}</span
-								>{/snippet}
-						</Rich>
+						<span class="flex">
+							<Rich
+								key="profile.miniCard.unreadCount"
+								count={conversation.data.unreadCount}
+							>
+								{#snippet srOnly(text)}<span class="sr-only"
+										>{text}</span
+									>{/snippet}
+							</Rich>
+						</span>
 					</Badge>
 				{/if}
 			</Item.Actions>
