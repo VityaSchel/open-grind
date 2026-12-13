@@ -9,6 +9,7 @@ import {
 	invokeRest,
 	sceneFaultResponse,
 } from "#lib/api/transport.ts";
+import { announceProfileLoad } from "#lib/api/users/profile-loads.ts";
 import {
 	ProfileModerationError,
 	readBannedTerms,
@@ -151,7 +152,13 @@ async function fetchProfile(profileId: number): Promise<Profile> {
 	return profile;
 }
 
-const profiles = new FetchCache(fetchProfile, { ttlMs: 60_000 });
+async function fetchAndAnnounceProfile(profileId: number): Promise<Profile> {
+	const profile = await fetchProfile(profileId);
+	announceProfileLoad({ profileId, profile });
+	return profile;
+}
+
+const profiles = new FetchCache(fetchAndAnnounceProfile, { ttlMs: 60_000 });
 
 export function getProfile(profileId: number): Promise<Profile> {
 	return profiles.fetch(profileId).catch((error: unknown) => {

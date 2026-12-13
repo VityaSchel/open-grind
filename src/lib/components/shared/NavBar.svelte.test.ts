@@ -36,11 +36,13 @@ vi.mock("#lib/util/media.ts", async (importOriginal) => ({
 		`https://cdn.test/${mediaHash}`,
 }));
 
+import { announceProfileLoad } from "#lib/api/users/profile-loads.ts";
 import { mergeProfileEditIntoCaches } from "#lib/api/users/profiles.ts";
 import { PSEUDO_MESSAGE } from "#lib/i18n/fixtures/pseudo-message.ts";
 import { setLocale, SOURCE_LOCALE } from "#lib/i18n/index.ts";
 import { noteSoftKeyboardOpen } from "#lib/platform/soft-keyboard.svelte.ts";
 import { runningOn } from "#lib/test/platform.ts";
+import { mediaRetry } from "#lib/util/media-retry.svelte.ts";
 import NavBar from "./NavBar.svelte";
 
 function medias(...mediaHashes: string[]): Profile["medias"] {
@@ -64,6 +66,10 @@ function avatarSrc(container: HTMLElement): string | null {
 			.querySelector('a[aria-label="Me"] img')
 			?.getAttribute("src") ?? null
 	);
+}
+
+function brokenAvatar(container: HTMLElement): Element | null {
+	return container.querySelector('a[aria-label="Me"] > div > svg');
 }
 
 async function renderedAvatar(container: HTMLElement): Promise<string | null> {
@@ -198,6 +204,62 @@ describe("navbar avatar", () => {
 		await tick();
 
 		expect(avatarSrc(container)).toBe("https://cdn.test/first");
+	});
+
+	it("fetches our profile again once the network may be back after the first fetch failed", async () => {
+		getProfileMock
+			.mockRejectedValueOnce(new Error("offline"))
+			.mockResolvedValue(profileWith(medias("first")));
+		const { container } = render(NavBar, {
+			props: { ourProfileId: OUR_ID },
+		});
+		await vi.waitFor(() => expect(brokenAvatar(container)).not.toBeNull());
+
+		mediaRetry.nudge();
+
+		expect(await renderedAvatar(container)).toBe("https://cdn.test/first");
+		expect(getProfileMock).toHaveBeenCalledTimes(2);
+	});
+
+	it("shows our photos once another screen loads our profile after the first fetch failed", async () => {
+		getProfileMock.mockRejectedValue(new Error("offline"));
+		const { container } = render(NavBar, {
+			props: { ourProfileId: OUR_ID },
+		});
+		await vi.waitFor(() => expect(brokenAvatar(container)).not.toBeNull());
+
+		announceProfileLoad({
+			profileId: OTHER_ID,
+			profile: profileWith(medias("theirs")),
+		});
+		await tick();
+		expect(avatarSrc(container)).toBeNull();
+
+		announceProfileLoad({
+			profileId: OUR_ID,
+			profile: profileWith(medias("loaded")),
+		});
+
+		expect(await renderedAvatar(container)).toBe("https://cdn.test/loaded");
+		expect(getProfileMock).toHaveBeenCalledTimes(1);
+	});
+
+	it("leaves shown photos alone when the network comes back or our profile loads again", async () => {
+		getProfileMock.mockResolvedValue(profileWith(medias("first")));
+		const { container } = render(NavBar, {
+			props: { ourProfileId: OUR_ID },
+		});
+		expect(await renderedAvatar(container)).toBe("https://cdn.test/first");
+
+		mediaRetry.nudge();
+		announceProfileLoad({
+			profileId: OUR_ID,
+			profile: profileWith(medias("later")),
+		});
+		await tick();
+
+		expect(avatarSrc(container)).toBe("https://cdn.test/first");
+		expect(getProfileMock).toHaveBeenCalledTimes(1);
 	});
 
 	it("keeps the saved photos when the first profile fetch answers later", async () => {

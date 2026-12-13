@@ -6,6 +6,7 @@
 	import { untrack } from "svelte";
 	import type { HTMLAttributes } from "svelte/elements";
 
+	import { onProfileLoad } from "#lib/api/users/profile-loads.ts";
 	import { getProfile, onProfileEdit } from "#lib/api/users/profiles.ts";
 	import { getOrCreateConversationsState } from "#lib/chat/conversations-context.svelte.ts";
 	import BrokenUserAvatar from "#lib/components/profile/BrokenUserAvatar.svelte";
@@ -18,10 +19,12 @@
 	import { getTapsState } from "#lib/interest/taps-state.svelte.ts";
 	import { softKeyboardShrinksPage } from "#lib/platform/soft-keyboard.svelte.ts";
 	import { returnTo } from "#lib/util/history.ts";
+	import { mediaRetry } from "#lib/util/media-retry.svelte.ts";
 	import { isWithin } from "#lib/util/pathname.ts";
 	import { isPlainClick } from "#lib/util/plain-click.ts";
 	import { RovingFocusState } from "#lib/util/roving-focus-state.svelte.ts";
 	import { bottomChrome } from "#lib/util/screen-chrome.svelte.ts";
+	import type { Profile } from "#lib/model/users/profiles.ts";
 
 	let {
 		ourProfileId,
@@ -31,19 +34,57 @@
 
 	const TABS = ["browse", "rightNow", "interest", "inbox", "me"] as const;
 
-	let myProfilePhotos = $state(
-		untrack(() =>
+	let myProfilePhotosFailed = $state(false);
+	let myProfilePhotosShown = false;
+	let myProfilePhotos = $state(untrack(loadMyProfilePhotos));
+
+	function loadMyProfilePhotos(): Promise<Profile["medias"]> {
+		return showMyProfilePhotos(
 			getProfile(ourProfileId).then((profile) => profile.medias),
-		),
-	);
+		);
+	}
+
+	function showMyProfilePhotos(
+		photos: Promise<Profile["medias"]>,
+	): Promise<Profile["medias"]> {
+		myProfilePhotosFailed = false;
+		myProfilePhotosShown = false;
+		photos.then(
+			() => {
+				if (myProfilePhotos === photos) myProfilePhotosShown = true;
+			},
+			() => {
+				if (myProfilePhotos === photos) myProfilePhotosFailed = true;
+			},
+		);
+		return photos;
+	}
 
 	$effect(() =>
 		onProfileEdit(({ profileId, patch }) => {
 			if (profileId !== ourProfileId || patch.medias === undefined)
 				return;
-			myProfilePhotos = Promise.resolve(patch.medias);
+			myProfilePhotos = showMyProfilePhotos(
+				Promise.resolve(patch.medias),
+			);
 		}),
 	);
+
+	$effect(() =>
+		onProfileLoad(({ profileId, profile }) => {
+			if (profileId !== ourProfileId || myProfilePhotosShown) return;
+			myProfilePhotos = showMyProfilePhotos(
+				Promise.resolve(profile.medias),
+			);
+		}),
+	);
+
+	$effect(() => {
+		void mediaRetry.generation;
+		if (untrack(() => myProfilePhotosFailed)) {
+			myProfilePhotos = untrack(loadMyProfilePhotos);
+		}
+	});
 
 	const conversations = untrack(() =>
 		getOrCreateConversationsState(ourProfileId),
