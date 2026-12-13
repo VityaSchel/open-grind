@@ -145,7 +145,8 @@
 			"relayActionRequired": "Завершите настройку приложения, совместимого с UnifiedPush, затем попробуйте снова.",
 			"relayServerUnavailable": "Сервер Open Grind не отвечает. Попробуйте снова позднее.",
 			"relayServerUnverified": "Сервер Open Grind не прошел проверку безопасности, поэтому Open Grind ничего ему не отправил.",
-			"relayEnrollmentExists": "На сервере Open Grind уже существует эта привязка. Попробуйте снова."
+			"relayEnrollmentExists": "На сервере Open Grind уже существует эта привязка. Попробуйте снова.",
+			"relayStoppedServerChanged": "Быстрый режим отключен, потому что эта версия использует другой сервер пуш-уведомлений."
 		},
 		"paused": "Уведомления приостановлены, пока вы не откроете Open Grind."
 	},
