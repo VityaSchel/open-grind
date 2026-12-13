@@ -1,7 +1,10 @@
 import { expect, type Page, test } from "@playwright/test";
+import { readFileSync } from "node:fs";
 
 import { DEV_SERVER_URL } from "../playwright.config";
 import { PSEUDO_MESSAGE } from "../src/lib/i18n/fixtures/pseudo-message";
+import { languageNamesOf } from "../src/lib/i18n/language-names";
+import { SOURCE_LOCALE } from "../src/lib/i18n/syntax";
 import { FIRST_ROUTE_COMPILE_MS, installTauriShim } from "./support/app";
 import { installPersistentAppData } from "./support/app-data";
 import { APP_SETTINGS } from "./support/page-stack";
@@ -14,6 +17,19 @@ test.beforeEach(async ({ page }) => {
 });
 
 const LANGUAGE_PAGE = `${APP_SETTINGS}/language`;
+
+const listedLanguageNames = (() => {
+	const shipped = readFileSync(
+		new URL("../src/lib/i18n/shipped-files.ts", import.meta.url),
+		"utf8",
+	);
+	const locales = [...shipped.matchAll(/\.\/locales\/([^/]+)\//g)].map(
+		([, locale]) => locale!,
+	);
+	return languageNamesOf([SOURCE_LOCALE, ...locales]).map(
+		({ english }) => english,
+	);
+})();
 
 test.describe.configure({ timeout: 180_000 });
 
@@ -61,7 +77,8 @@ test("switches to Russian and back from the Language page", async ({
 	await expectShownLanguage(page, { name: "English", lang: "en" });
 
 	const names = await openLanguagePage(page);
-	expect(names).toEqual(["English (United States)", "Russian"]);
+	expect(names).toEqual(listedLanguageNames);
+	expect(names).toContain("Russian");
 	await expect(
 		option(page, "English (United States) English"),
 	).toHaveAttribute("aria-selected", "true");
