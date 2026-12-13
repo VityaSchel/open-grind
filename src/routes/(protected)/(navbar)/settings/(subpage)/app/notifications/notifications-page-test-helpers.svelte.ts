@@ -28,6 +28,7 @@ export class PushFailure extends Error {
 
 export const PUSH_SERVER = {
 	host: "push.opengrind.org",
+	official: true,
 	privacyPolicy: "https://opengrind.org/privacy#push-opengrind-org",
 };
 
@@ -152,6 +153,7 @@ async function resetNotificationState(): Promise<void> {
 		playServices: null,
 		pushServer: null,
 		relayConsentOpen: false,
+		relaySetupStage: null,
 	});
 }
 

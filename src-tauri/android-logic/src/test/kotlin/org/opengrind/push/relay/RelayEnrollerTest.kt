@@ -7,6 +7,7 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.junit.runners.Parameterized
+import org.opengrind.push.RelaySetupStage
 import org.opengrind.push.relay.FakeServer.Companion.TOKEN
 import org.opengrind.push.relay.FakeServer.Companion.failed
 import org.opengrind.push.relay.FakeServer.Companion.ready
@@ -122,7 +123,123 @@ class RelayEnrollerTest(attested: Boolean) {
 	fun `a code that never arrives ends the enrollment without a confirm`() {
 		waits.proof = null
 		assertEquals(Enrolled.ProofMissing, enroller.enroll(enrollment))
-		assertEquals(listOf("enroll https://up.example.net/a"), server.calls)
+		assertFalse(server.calls.any { it.startsWith("confirm") })
+	}
+
+	@Test
+	fun `a code that has not arrived is asked for again at 3, 8, 15 and 30 seconds and no more`() {
+		waits.proof = null
+		val sentAt = mutableListOf<Long>()
+		server.enroll = {
+			sentAt += waits.now
+			ServerReply(ServerOutcome.Done)
+		}
+		assertEquals(Enrolled.ProofMissing, enroller.enroll(enrollment))
+		assertEquals(listOf(0L, 3_000L, 8_000L, 15_000L, 30_000L), sentAt)
+		assertEquals(RelayEnroller.PROOF_WAIT_MS, waits.now)
+	}
+
+	@Test
+	fun `a code pushed before the distributor listened arrives with the next send`() {
+		waits.proof = null
+		server.enroll = sends { sent ->
+			if (sent == 2) waits.proof = proof
+			ServerReply(ServerOutcome.Done)
+		}
+		val enrolled = enroller.enroll(enrollment) as Enrolled.Ready
+		assertEquals(TOKEN, enrolled.fcmToken)
+		assertEquals(
+			listOf(
+				"enroll https://up.example.net/a",
+				"enroll https://up.example.net/a",
+				"confirm https://up.example.net/a $PROOF_CODE",
+			),
+			server.calls,
+		)
+		assertEquals(3_000L, waits.now)
+	}
+
+	@Test
+	fun `a resend that fails neither ends the enrollment nor waits for the server`() {
+		for (failure in listOf(retry(), retry(afterMs = 10_000), failed(ServerOutcome.Refused))) {
+			waits.proof = null
+			server.calls.clear()
+			server.enroll = sends { sent ->
+				if (sent == 3) waits.proof = proof
+				if (sent == 2) failure else ServerReply(ServerOutcome.Done)
+			}
+			assertTrue("${failure.outcome}", enroller.enroll(enrollment) is Enrolled.Ready)
+			assertEquals("${failure.outcome}", 3, server.calls.count { it.startsWith("enroll") })
+			assertEquals("${failure.outcome}", emptyList<Long>(), waits.pauses)
+		}
+	}
+
+	@Test
+	fun `a code the server replaced is passed over for the next one`() {
+		val later = RelayProof(ts = 1_793_000_009L, code = LATER_CODE)
+		server.enroll = sends { sent ->
+			if (sent == 2) waits.proof = later
+			ServerReply(ServerOutcome.Done)
+		}
+		server.confirm = sequence(failed(ServerOutcome.Gone), ready(TOKEN))
+		val enrolled = enroller.enroll(enrollment) as Enrolled.Ready
+		assertEquals(later.ts, enrolled.proofTs)
+		assertEquals(
+			listOf(
+				"enroll https://up.example.net/a",
+				"confirm https://up.example.net/a $PROOF_CODE",
+				"enroll https://up.example.net/a",
+				"confirm https://up.example.net/a $LATER_CODE",
+			),
+			server.calls,
+		)
+	}
+
+	@Test
+	fun `a move whose code the server replaced confirms the next one`() {
+		val later = RelayProof(ts = 1_793_000_009L, code = LATER_CODE)
+		server.update = sends { sent ->
+			if (sent == 2) waits.proof = later
+			ServerReply(ServerOutcome.Done)
+		}
+		server.confirm = sequence(failed(ServerOutcome.Gone), ready(TOKEN))
+		val confirmed = enroller.move(enrollment, moved, refusal) as Enrolled.Ready
+		assertEquals(later.ts, confirmed.proofTs)
+		assertEquals("confirm https://up.example.net/b $LATER_CODE", server.calls.last())
+	}
+
+	@Test
+	fun `an enrollment tells each stage it reaches in order`() {
+		val stages = mutableListOf<RelaySetupStage>()
+		server.enroll = sends { sent ->
+			if (sent == 2) waits.proof = RelayProof(ts = 1_793_000_009L, code = LATER_CODE)
+			ServerReply(ServerOutcome.Done)
+		}
+		server.confirm = sequence(failed(ServerOutcome.Gone), registering())
+		RelayEnroller(server, waits, reached = stages::add).enroll(enrollment)
+		assertEquals(
+			listOf(
+				RelaySetupStage.SendingProof,
+				RelaySetupStage.WaitingForProof,
+				RelaySetupStage.WaitingForToken,
+				RelaySetupStage.WaitingForProof,
+				RelaySetupStage.WaitingForToken,
+			),
+			stages,
+		)
+	}
+
+	@Test
+	fun `the confirm request goes out while the setup waits for Google`() {
+		val stages = mutableListOf<RelaySetupStage>()
+		val confirmedAt = mutableListOf<RelaySetupStage>()
+		server.confirm = {
+			confirmedAt += stages.last()
+			ready(TOKEN)
+		}
+		RelayEnroller(server, waits, reached = stages::add).enroll(enrollment)
+		RelayEnroller(server, waits, reached = stages::add).move(enrollment, moved, refusal)
+		assertEquals(listOf(RelaySetupStage.WaitingForToken, RelaySetupStage.WaitingForToken), confirmedAt)
 	}
 
 	@Test
@@ -342,7 +459,19 @@ class RelayEnrollerTest(attested: Boolean) {
 		}
 	}
 
+	private val proof = RelayProof(ts = 1_793_000_000L, code = PROOF_CODE)
+
+	private fun sends(reply: (Int) -> ServerReply): () -> ServerReply {
+		var sent = 0
+		return {
+			sent += 1
+			reply(sent)
+		}
+	}
+
 	companion object {
+		const val LATER_CODE = "AAECAwQFBgcICQoLDA0ODw"
+
 		@JvmStatic
 		@Parameterized.Parameters(name = "attested {0}")
 		fun servers() = listOf(false, true)

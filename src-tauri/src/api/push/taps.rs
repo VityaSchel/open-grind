@@ -86,6 +86,7 @@ pub(super) fn leave(deeplink: String) {
 			.send(PushSignal {
 				deeplink_pending: true,
 				token_changed: false,
+				setup_stage: None,
 			})
 			.ok();
 	}
@@ -319,6 +320,7 @@ mod tests {
 			[serde_json::json!({
 				"deeplinkPending": true,
 				"tokenChanged": false,
+				"setupStage": null,
 			})]
 		);
 		assert_eq!(take_deeplink().as_deref(), Some("grindr://taps-inbox"));

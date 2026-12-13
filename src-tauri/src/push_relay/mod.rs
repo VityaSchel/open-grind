@@ -1,5 +1,7 @@
 #[cfg(target_os = "android")]
 mod android;
+#[cfg(test)]
+mod app_runtime;
 mod guard;
 #[cfg(test)]
 mod pins;

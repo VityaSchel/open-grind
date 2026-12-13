@@ -88,9 +88,11 @@ object RelaySetup {
 
 	private fun setUp(activity: Activity, context: Context, attempt: Attempt): String? {
 		val server = PushServer.calls(context)
+		reached(attempt, RelaySetupStage.CheckingServer)
 		val reply = server.keys()
 		val keys = reply.keys?.takeIf { reply.outcome == ServerOutcome.Done } ?: return markerOf(reply.outcome)
 		attempt.proofKeys = setOf(keys.relayKey)
+		reached(attempt, RelaySetupStage.WaitingForDistributor)
 		when (attempt.chooseDistributor(activity)) {
 			Choice.Picked -> Unit
 			Choice.Declined -> return RelayContract.ERROR_DISTRIBUTOR_UNAVAILABLE
@@ -102,7 +104,7 @@ object RelaySetup {
 			is Endpoint.Failed -> return endpoint.marker
 			null -> return if (attempt.cancelled) RelayContract.ERROR_CANCELLED else RelayContract.ERROR_TIMED_OUT
 		}
-		val enrolled = RelayEnroller(server, attempt).enroll(enrollment)
+		val enrolled = RelayEnroller(server, attempt, reached = { reached(attempt, it) }).enroll(enrollment)
 		if (enrolled.leavesRecord) RelayPairing.queueUnenroll(context, enrollment.record)
 		return when (enrolled) {
 			is Enrolled.Ready -> committed(context, attempt, instance, keys, enrollment, enrolled)
@@ -110,6 +112,11 @@ object RelaySetup {
 			Enrolled.ProofMissing -> RelayContract.ERROR_TIMED_OUT
 			is Enrolled.Cancelled -> RelayContract.ERROR_CANCELLED
 		}
+	}
+
+	@Synchronized
+	private fun reached(attempt: Attempt, stage: RelaySetupStage) {
+		if (attempt === this.attempt) PushEvents.relaySetupReached(stage)
 	}
 
 	@Synchronized
@@ -139,6 +146,7 @@ object RelaySetup {
 		val replaced = RelayPairing.commit(
 			context,
 			RelayCommitment(
+				server = PushServer.url,
 				instance = instance,
 				relayKeyHex = keys.relayKey.hex,
 				vapidKey = keys.vapidKey,

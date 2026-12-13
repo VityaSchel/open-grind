@@ -80,16 +80,7 @@ fn settled(call: Call, token: &str, profile_id: &str) -> Outcome {
 		Ok(client) => client,
 		Err(outcome) => return outcome,
 	};
-	let runtime = tokio::runtime::Builder::new_current_thread()
-		.enable_all()
-		.build();
-	match runtime {
-		Ok(runtime) => runtime.block_on(send(&client, call, token, profile_id)),
-		Err(e) => {
-			tracing::warn!("[relay] no runtime: {e}");
-			Outcome::Retry
-		}
-	}
+	tauri::async_runtime::block_on(send(&client, call, token, profile_id))
 }
 
 async fn send(

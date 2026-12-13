@@ -230,7 +230,8 @@
 			"relayStoppedOutdated": "Mettez à jour Open Grind pour conserver les notifications du mode rapide.",
 			"relayStoppedAction": "Configurer",
 			"relayUpdateAction": "Mettre à jour",
-			"apnsRegistrationFailed": "Impossible d’activer les notifications. Réessayez."
+			"apnsRegistrationFailed": "Impossible d’activer les notifications. Réessayez.",
+			"relayStoppedServerChanged": "Le mode rapide est désactivé car cette version utilise un autre serveur push."
 		},
 		"paused": "Les notifications sont suspendues jusqu’à ce que vous ouvriez Open Grind."
 	},

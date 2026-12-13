@@ -5,7 +5,6 @@ import {
 	isAwaitingModeration,
 	isLivePost,
 	rejectionKeys,
-	repostRequest,
 	textRejectReasonLabel,
 } from "./right-now-post-fields";
 import {
@@ -13,70 +12,6 @@ import {
 	ownPost,
 	postPhoto,
 } from "./right-now-post-test-helpers";
-
-describe("repostRequest", () => {
-	it("repeats the text, photo, hosting and location", () => {
-		expect(
-			repostRequest(
-				ownPost({
-					activeText: "Hosting now",
-					hosting: true,
-					media: [postPhoto({ mediaId: 7 })],
-					shareLocation: "DISTANCE_AND_MAP",
-					locationRadius: 80,
-				}),
-			),
-		).toEqual({
-			text: "Hosting now",
-			shareLocation: "DISTANCE_AND_MAP",
-			locationRadius: 80,
-			media: [{ type: "image_v1", data: { id: 7 } }],
-			hosting: true,
-		});
-	});
-
-	it("repeats an empty join as an empty post", () => {
-		expect(repostRequest(ownPost())).toEqual({
-			shareLocation: "NONE",
-			media: [],
-			hosting: false,
-		});
-	});
-
-	it("leaves out rejected text", () => {
-		expect(
-			repostRequest(
-				ownPost({
-					activeText: "Approved earlier",
-					moderatedText: moderatedText({
-						text: "Rejected later",
-						textStatus: "MODERATION_FAILED",
-					}),
-				}),
-			),
-		).toEqual({
-			text: "Approved earlier",
-			shareLocation: "NONE",
-			media: [],
-			hosting: false,
-		});
-	});
-
-	it.each(["REJECTED", "DELETED"] as const)(
-		"leaves out a %s photo",
-		(state) => {
-			expect(
-				repostRequest(ownPost({ media: [postPhoto({ state })] })).media,
-			).toEqual([]);
-		},
-	);
-
-	it("repeats text still waiting for moderation", () => {
-		expect(
-			repostRequest(ownPost({ moderatedText: moderatedText() })).text,
-		).toBe("Here for coffee and a good chat");
-	});
-});
 
 describe("isAwaitingModeration", () => {
 	it.each([

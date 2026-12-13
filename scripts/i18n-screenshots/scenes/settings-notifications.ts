@@ -34,7 +34,13 @@ const RELAY_SETUP_FAILURES = [
 ] as const;
 const PUSH_SERVER = {
 	host: "push.opengrind.org",
+	official: true,
 	privacyPolicy: "https://opengrind.org/privacy#push-opengrind-org",
+};
+const SELF_HOSTED_SERVER = {
+	host: "push.example.net",
+	official: false,
+	privacyPolicy: null,
 };
 
 function pushRejection(reason: string): NativeOverride {
@@ -99,10 +105,14 @@ function relayConsent(page: Page) {
 	return page.getByRole("dialog", { name: "Turn on notifications?" });
 }
 
-async function askRelayConsent(page: Page): Promise<void> {
-	await press(
-		page.getByRole("option", { name: "push.opengrind.org + UnifiedPush" }),
-	);
+async function askRelayConsent({
+	page,
+	host = PUSH_SERVER.host,
+}: {
+	page: Page;
+	host?: string;
+}): Promise<void> {
+	await press(page.getByRole("option", { name: `${host} + UnifiedPush` }));
 	await relayConsent(page).waitFor();
 	await animationsFinished(relayConsent(page));
 }
@@ -165,8 +175,29 @@ export const relayConsentSheet: Scene = {
 			screen: "settings/notifications",
 			drive: async (page) => {
 				await enableAndroidNotifications(page);
-				await askRelayConsent(page);
+				await askRelayConsent({ page });
 			},
+		},
+	],
+};
+
+export const relayConsentSheetSelfHosted: Scene = {
+	platform: "phone",
+	native: { ...ANDROID_PUSH, push_server: { answer: SELF_HOSTED_SERVER } },
+	preferences: ONBOARDED,
+	views: [
+		{
+			id: "settings/notifications/self-hosted",
+			drive: async (page) => {
+				await enableAndroidNotifications(page);
+				await page.getByText("Not available in Slow Mode").waitFor();
+			},
+		},
+		{
+			id: "settings/notifications/relay-consent-self-hosted",
+			screen: "settings/notifications/self-hosted",
+			drive: (page) =>
+				askRelayConsent({ page, host: SELF_HOSTED_SERVER.host }),
 		},
 	],
 };
@@ -189,7 +220,7 @@ export const relaySetupFailures: Scene = {
 			survivesLocaleSwitch: false,
 			drive: async (page) => {
 				await enableAndroidNotifications(page);
-				await askRelayConsent(page);
+				await askRelayConsent({ page });
 				await failRelaySetup(page);
 			},
 		},
@@ -276,6 +307,30 @@ export const relayOutdated: Scene = {
 	views: [
 		{
 			id: "settings/notifications/relay-outdated",
+			screen: "settings/notifications",
+			survivesLocaleSwitch: false,
+			drive: async (page) => {
+				await addingToast({
+					page,
+					action: () => openNotifications(page),
+				});
+			},
+		},
+	],
+};
+
+export const relayServerChanged: Scene = {
+	platform: "phone",
+	native: {
+		...ANDROID_PUSH,
+		push_relay_maintain: {
+			answer: { ...UNPAIRED, stopped: "server-changed" },
+		},
+	},
+	preferences: { ...ONBOARDED, notificationsEnabled: true },
+	views: [
+		{
+			id: "settings/notifications/relay-server-changed",
 			screen: "settings/notifications",
 			survivesLocaleSwitch: false,
 			drive: async (page) => {

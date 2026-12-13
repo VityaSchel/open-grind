@@ -237,6 +237,7 @@ class RelayRegistrarTest {
 	fun `a pairing still waiting for its token registers nothing yet`() {
 		ledger.commit(
 			RelayCommitment(
+				server = RelayFixtures.SERVER,
 				instance = "relay-a",
 				relayKeyHex = RelayFixtures.REFERENCE_PUBLIC,
 				vapidKey = RelayFixtures.VAPID,

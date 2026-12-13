@@ -33,6 +33,7 @@ vi.mock("#lib/app-data/preferences.svelte.ts", async (importOriginal) => ({
 
 const PUSH_SERVER = {
 	host: "push.opengrind.org",
+	official: true,
 	privacyPolicy: "https://opengrind.org/privacy#push-opengrind-org",
 };
 
@@ -79,11 +80,13 @@ describe("the delivery options", () => {
 		expect(relay().textContent).not.toContain("Recommended");
 	});
 
-	it("leaves the add-on out without Google Play services or microG", () => {
+	it("leaves the add-on out and recommends the push server without Google Play services or microG", () => {
 		notificationState.playServices = false;
 		render(NotificationModeSetting);
 
 		expect(screen.getAllByRole("option")).toEqual([relay(), slow()]);
+		expect(relay().textContent).toContain("Recommended");
+		expect(slow().textContent).not.toContain("Recommended");
 	});
 
 	it("keeps the add-on while Google Play services are still unknown", () => {
@@ -96,7 +99,8 @@ describe("the delivery options", () => {
 	it("names the push server by the host the app is built for", () => {
 		notificationState.pushServer = {
 			host: "push.example.net",
-			privacyPolicy: "https://push.example.net/privacy",
+			official: false,
+			privacyPolicy: null,
 		};
 		render(NotificationModeSetting);
 
@@ -105,6 +109,21 @@ describe("the delivery options", () => {
 				name: /^push\.example\.net \+ UnifiedPush/,
 			}),
 		).toBeTruthy();
+	});
+
+	it("describes a self-hosted server only by the UnifiedPush app it needs", () => {
+		notificationState.pushServer = {
+			host: "push.example.net",
+			official: false,
+			privacyPolicy: null,
+		};
+		render(NotificationModeSetting);
+
+		const server = option(/^push\.example\.net \+ UnifiedPush/);
+		expect(
+			server.querySelector('[data-slot="item-description"]')?.textContent,
+		).toBe("Needs a UnifiedPush app, such as ntfy.");
+		expect(server.textContent).not.toContain("Open Grind");
 	});
 
 	it("offers no push server row until the app knows which server it is built for", () => {
@@ -202,10 +221,27 @@ describe("the delivery options of an iOS build that delivers directly", () => {
 
 		const server = option(/^push\.opengrind\.org/);
 		expect(screen.getAllByRole("option")).toEqual([server]);
+		expect(server.textContent).not.toContain("Recommended");
 		expect(server.textContent).toContain(
 			"Free, secure, private service by Open Grind.",
 		);
 		expect(server.textContent).not.toContain("UnifiedPush");
+	});
+
+	it("lists a self-hosted server by its host alone, without a description", () => {
+		notificationState.pushServer = {
+			host: "push.example.net",
+			official: false,
+			privacyPolicy: null,
+		};
+		render(NotificationModeSetting);
+
+		const server = option(/^push\.example\.net/);
+		expect(screen.getAllByRole("option")).toEqual([server]);
+		expect(server.textContent.trim()).toBe("push.example.net");
+		expect(
+			server.querySelector('[data-slot="item-description"]'),
+		).toBeNull();
 	});
 
 	it("asks for consent with the wording that names Apple in the US", async () => {
@@ -218,5 +254,26 @@ describe("the delivery options of an iOS build that delivers directly", () => {
 				"Open Grind’s server securely processes your Grindr notifications, which can reveal your sexual orientation, and sends them through Apple in the US, where EU data protection may not apply. Turn notifications off anytime to withdraw consent.",
 			),
 		).toBeTruthy();
+		expect(
+			screen.getByRole("link", { name: "Privacy Policy" }),
+		).toBeTruthy();
+	});
+
+	it("asks for consent naming a self-hosted server and Apple in the US, without links", async () => {
+		notificationState.pushServer = {
+			host: "push.example.net",
+			official: false,
+			privacyPolicy: null,
+		};
+		notificationState.relayConsentOpen = true;
+		render(NotificationModeSetting);
+		await tick();
+
+		expect(
+			await screen.findByText(
+				"push.example.net processes your Grindr notifications, which can reveal your sexual orientation, and sends them through Apple in the US, where EU data protection may not apply. Turn notifications off anytime to withdraw consent.",
+			),
+		).toBeTruthy();
+		expect(screen.queryAllByRole("link")).toEqual([]);
 	});
 });

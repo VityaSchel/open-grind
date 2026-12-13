@@ -260,6 +260,7 @@ class RelayLedgerTest {
 		bench.pair("relay-a", key = REFERENCE_PUBLIC, token = "id:t0", ts = NOW + 30 * DAY)
 		assertEquals(
 			mapOf(
+				"server" to RelayFixtures.SERVER,
 				"instance" to "relay-a",
 				"relay_key" to REFERENCE_PUBLIC,
 				"vapid_key" to RelayFixtures.VAPID,
@@ -684,6 +685,7 @@ class RelayLedgerTest {
 	fun `a pairing can commit before the server has a token`() {
 		ledger.commit(
 			RelayCommitment(
+				server = RelayFixtures.SERVER,
 				instance = "relay-a",
 				relayKeyHex = REFERENCE_PUBLIC,
 				vapidKey = RelayFixtures.VAPID,

@@ -19,6 +19,7 @@ const ANDROID_SOURCES: NativeOverrides = {
 	push_server: {
 		answer: {
 			host: "push.opengrind.org",
+			official: true,
 			privacyPolicy: "https://opengrind.org/privacy#push-opengrind-org",
 		},
 	},

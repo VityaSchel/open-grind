@@ -17,6 +17,7 @@ interface RelayShutdown {
 class RelayKillSwitch(
 	private val ledger: RelayLedger,
 	private val shutdown: RelayShutdown,
+	private val server: String,
 	private val onUnfinished: (Exception) -> Unit = {},
 ) {
 	fun fireOn(upkeep: Upkeep): Boolean {
@@ -31,6 +32,7 @@ class RelayKillSwitch(
 
 	fun settled(): Boolean {
 		try {
+			ledger.beginStopOnServerChange(server)
 			finishStop()
 		} catch (e: Exception) {
 			onUnfinished(e)

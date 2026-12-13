@@ -216,7 +216,8 @@
 				"description": "Service gratuit, sécurisé et confidentiel proposé par Open Grind. Nécessite une application UnifiedPush, telle que ntfy.",
 				"apple": {
 					"description": "Service gratuit, sécurisé et respectueux de la vie privée par Open Grind."
-				}
+				},
+				"selfHostedDescription": "Nécessite une application UnifiedPush, telle que ntfy."
 			}
 		},
 		"categories": {
@@ -237,8 +238,17 @@
 			"privacyPolicy": "Politique de confidentialité",
 			"agree": "Accepter et continuer",
 			"apple": {
-				"body": "Le serveur d’Open Grind traite en toute sécurité vos notifications Grindr, qui peuvent révéler votre orientation sexuelle, et les transmet via Apple aux États-Unis, où la réglementation européenne en matière de protection des données peut ne pas s’appliquer. Vous pouvez désactiver les notifications à tout moment pour retirer votre consentement."
-			}
+				"body": "Le serveur d’Open Grind traite en toute sécurité vos notifications Grindr, qui peuvent révéler votre orientation sexuelle, et les transmet via Apple aux États-Unis, où la réglementation européenne en matière de protection des données peut ne pas s’appliquer. Vous pouvez désactiver les notifications à tout moment pour retirer votre consentement.",
+				"selfHostedBody": "Le serveur {{host}} traite vos notifications Grindr, qui peuvent révéler votre orientation sexuelle, et les transmet via Apple aux États-Unis, où la réglementation européenne en matière de protection des données peut ne pas s’appliquer. Vous pouvez désactiver les notifications à tout moment pour retirer votre consentement."
+			},
+			"progress": {
+				"checkingServer": "Vérification du serveur…",
+				"waitingForDistributor": "En attente de votre application UnifiedPush…",
+				"sendingProof": "Envoi d’une notification de test…",
+				"waitingForProof": "En attente de la notification de test…",
+				"waitingForToken": "En attente de Google…"
+			},
+			"selfHostedBody": "Le serveur {{host}} traite vos notifications Grindr, qui peuvent révéler votre orientation sexuelle. Vous pouvez désactiver les notifications à tout moment pour retirer votre consentement."
 		},
 		"helper": {
 			"title": "Mode rapide",

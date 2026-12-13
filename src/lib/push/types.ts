@@ -12,7 +12,8 @@ export type DeliveryOption = FastSource | "slow";
 
 export const pushServerSchema = z.object({
 	host: z.string().min(1),
-	privacyPolicy: z.string().min(1),
+	official: z.boolean(),
+	privacyPolicy: z.string().min(1).nullable(),
 });
 
 export type PushServer = z.infer<typeof pushServerSchema>;
@@ -29,7 +30,11 @@ export const relayBreakSchema = z.enum([
 
 export type RelayBreak = z.infer<typeof relayBreakSchema>;
 
-export const relayStopSchema = z.enum(["unverified", "outdated"]);
+export const relayStopSchema = z.enum([
+	"unverified",
+	"outdated",
+	"server-changed",
+]);
 
 export type RelayStop = z.infer<typeof relayStopSchema>;
 
@@ -82,9 +87,20 @@ export const pushTokenSchema = z.object({
 
 export type PushToken = z.infer<typeof pushTokenSchema>;
 
+export const relaySetupStageSchema = z.enum([
+	"checking-server",
+	"waiting-for-distributor",
+	"sending-proof",
+	"waiting-for-proof",
+	"waiting-for-token",
+]);
+
+export type RelaySetupStage = z.infer<typeof relaySetupStageSchema>;
+
 export const pushSignalSchema = z.object({
 	deeplinkPending: z.boolean(),
 	tokenChanged: z.boolean(),
+	setupStage: relaySetupStageSchema.nullable().catch(null),
 });
 
 export type PushSignal = z.infer<typeof pushSignalSchema>;

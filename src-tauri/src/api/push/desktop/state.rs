@@ -163,6 +163,7 @@ impl DesktopPush {
 			let _ = watcher.send(PushSignal {
 				deeplink_pending: true,
 				token_changed: false,
+				setup_stage: None,
 			});
 		}
 		true

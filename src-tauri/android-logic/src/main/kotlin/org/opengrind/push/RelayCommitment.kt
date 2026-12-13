@@ -3,6 +3,7 @@ package org.opengrind.push
 import org.opengrind.push.relay.RelayEnrollment
 
 class RelayCommitment(
+	val server: String,
 	val instance: String,
 	val relayKeyHex: String,
 	val vapidKey: String,

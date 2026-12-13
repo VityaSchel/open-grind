@@ -241,6 +241,34 @@ describe("a push server that stopped working", () => {
 		expect(push.enableRelay).not.toHaveBeenCalled();
 	});
 
+	it("follows the app to Slow Mode and says once that this version uses another push server", async () => {
+		push.maintainRelay
+			.mockResolvedValueOnce({ ...unpaired, stopped: "server-changed" })
+			.mockResolvedValue(unpaired);
+		push.currentMode
+			.mockResolvedValueOnce("fast")
+			.mockResolvedValue("slow");
+		push.currentFastSource
+			.mockResolvedValueOnce("relay")
+			.mockResolvedValue(null);
+		const module = await freshModule();
+
+		await module.reconcileNotifications();
+
+		expect(module.notificationSettings.delivery).toBe("slow");
+		expect(module.notificationSettings.fastSource).toBeNull();
+		expect(hintToast().label).toBe(failureLabels.relayStoppedServerChanged);
+		expect(hintToast().options?.action).toBeUndefined();
+		expect(push.forgetRelay).not.toHaveBeenCalled();
+		expect(push.unregisterRelay).not.toHaveBeenCalled();
+		expect(push.enableRelay).not.toHaveBeenCalled();
+
+		await module.reconcileNotifications();
+
+		expect(push.maintainRelay).toHaveBeenCalledTimes(2);
+		expect(sonner.toast.error).toHaveBeenCalledOnce();
+	});
+
 	it("opens the app update from the outdated toast", async () => {
 		push.maintainRelay.mockResolvedValue({
 			...unpaired,

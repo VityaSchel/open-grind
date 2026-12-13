@@ -47,19 +47,26 @@ pub const PUSH_SERVER: ServerConfig<'static> = ServerConfig {
 #[serde(rename_all = "camelCase")]
 pub struct PushServerLinks {
 	pub host: String,
-	pub privacy_policy: String,
+	pub official: bool,
+	pub privacy_policy: Option<String>,
 }
 
 pub fn links(server: &ServerConfig<'_>) -> PushServerLinks {
 	let root = server.url.trim_end_matches('/');
-	PushServerLinks {
-		host: Url::parse(root)
-			.ok()
-			.and_then(|url| url.host_str().map(str::to_owned))
-			.unwrap_or_else(|| root.to_owned()),
-		privacy_policy: match server.anchors {
-			Anchors::Official(_) => OFFICIAL_PRIVACY_POLICY.to_owned(),
-			Anchors::Custom(_) => format!("{root}/privacy"),
+	let host = Url::parse(root)
+		.ok()
+		.and_then(|url| url.host_str().map(str::to_owned))
+		.unwrap_or_else(|| root.to_owned());
+	match server.anchors {
+		Anchors::Official(_) => PushServerLinks {
+			host,
+			official: true,
+			privacy_policy: Some(OFFICIAL_PRIVACY_POLICY.to_owned()),
+		},
+		Anchors::Custom(_) => PushServerLinks {
+			host,
+			official: false,
+			privacy_policy: None,
 		},
 	}
 }
@@ -92,9 +99,11 @@ mod tests {
 			links(&PUSH_SERVER),
 			PushServerLinks {
 				host: "push.opengrind.org".to_owned(),
-				privacy_policy:
+				official: true,
+				privacy_policy: Some(
 					"https://opengrind.org/privacy#push-opengrind-org"
-						.to_owned(),
+						.to_owned()
+				),
 			}
 		);
 	}
@@ -129,11 +138,10 @@ mod tests {
 
 	#[cfg(feature = "push-e2e")]
 	#[test]
-	fn the_e2e_build_links_the_policy_on_its_own_server() {
-		assert_eq!(
-			links(&PUSH_SERVER).privacy_policy,
-			format!("{}/privacy", PUSH_SERVER.url.trim_end_matches('/'))
-		);
+	fn the_e2e_build_names_its_own_server_and_links_no_policy() {
+		let links = links(&PUSH_SERVER);
+		assert!(!links.official);
+		assert_eq!(links.privacy_policy, None);
 	}
 
 	#[cfg(feature = "push-e2e")]
@@ -146,14 +154,27 @@ mod tests {
 	}
 
 	#[test]
-	fn a_custom_server_shows_its_bare_host_and_keeps_its_path_for_the_policy() {
+	fn a_custom_server_shows_its_bare_host_and_links_no_privacy_policy() {
 		assert_eq!(
 			links(&custom("https://relay.example.net:8443/push/")),
 			PushServerLinks {
 				host: "relay.example.net".to_owned(),
-				privacy_policy: "https://relay.example.net:8443/push/privacy"
-					.to_owned(),
+				official: false,
+				privacy_policy: None,
 			}
+		);
+	}
+
+	#[test]
+	fn the_frontend_reads_a_custom_server_without_a_policy() {
+		assert_eq!(
+			serde_json::to_value(links(&custom("https://relay.example.net")))
+				.unwrap(),
+			serde_json::json!({
+				"host": "relay.example.net",
+				"official": false,
+				"privacyPolicy": null,
+			})
 		);
 	}
 
@@ -164,6 +185,7 @@ mod tests {
 			serde_json::to_value(links(&PUSH_SERVER)).unwrap(),
 			serde_json::json!({
 				"host": "push.opengrind.org",
+				"official": true,
 				"privacyPolicy":
 					"https://opengrind.org/privacy#push-opengrind-org",
 			})

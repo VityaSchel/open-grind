@@ -106,6 +106,18 @@ class ProofWaitsTest {
 	}
 
 	@Test(timeout = 20_000)
+	fun `a skipped code is passed over until another one arrives`() {
+		val signer = RelayFixtures.boots.first()
+		val later = "AAECAwQFBgcICQoLDA0ODw"
+		val skipping = setOf(RelayFixtures.PROOF_CODE)
+		waits.proofKeys = setOf(signer.relayKey)
+		assertTrue(waits.proofArrived(proof(signer, RelayFixtures.PROOF_CODE)))
+		assertNull(waits.proof(20, skipping))
+		assertTrue(waits.proofArrived(proof(signer, later)))
+		assertEquals(later, waits.proof(0L, skipping)?.code)
+	}
+
+	@Test(timeout = 20_000)
 	fun `an alarm of an earlier server is never taken for a proof`() {
 		val signer = RelayFixtures.boots.first()
 		val json = """{"type":"alarm","ts":1793000000,"reason":"policy:key","code":"${RelayFixtures.PROOF_CODE}"}"""

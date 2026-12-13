@@ -30,6 +30,7 @@ class RelayStopCrashTest(private val attested: Boolean) {
 			val paired = RelayLedger(pairing, nowSeconds = { NOW })
 			paired.commit(
 				RelayCommitment(
+					server = RelayFixtures.SERVER,
 					instance = "relay-a",
 					relayKeyHex = RelayFixtures.REFERENCE_PUBLIC,
 					vapidKey = RelayFixtures.VAPID,
@@ -61,7 +62,7 @@ class RelayStopCrashTest(private val attested: Boolean) {
 			}
 		}
 		val registrar = RelayRegistrar(ledger, grindr, settled = { killSwitch.settled() })
-		val killSwitch = RelayKillSwitch(ledger, Effects())
+		val killSwitch = RelayKillSwitch(ledger, Effects(), RelayFixtures.SERVER)
 
 		private fun step() {
 			steps++

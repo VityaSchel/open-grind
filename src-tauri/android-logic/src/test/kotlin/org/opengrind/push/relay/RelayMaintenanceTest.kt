@@ -482,7 +482,7 @@ class RelayMaintenanceTest(private val attested: Boolean) {
 				ServerReply(ServerOutcome.Done)
 			}
 			val process = ReenrollProcess(ReenrollDevice(attested))
-			val killSwitch = RelayKillSwitch(ledger, process.shutdown)
+			val killSwitch = RelayKillSwitch(ledger, process.shutdown, RelayFixtures.SERVER)
 			val gated = RelayMaintenance(ledger, StopGate(server, killSwitch), settled = killSwitch::settled)
 			assertEquals(RelayOutcome.Failed, gated.unenrollOrphans())
 			assertEquals(listOf("unenroll"), server.calls)

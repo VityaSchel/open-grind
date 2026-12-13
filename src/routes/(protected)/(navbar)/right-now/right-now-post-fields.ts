@@ -3,7 +3,6 @@ import type {
 	RightNowModeratedText,
 	RightNowPostDetails,
 	RightNowPostDetailsMedia,
-	RightNowPostRequest,
 } from "#lib/model/right-now/post.ts";
 
 const textRejectReasonKeys: Readonly<Record<string, PlainMessageKey>> = {
@@ -80,25 +79,4 @@ export function rejectionKeys(post: RightNowPostDetails | null): string[] {
 		...(text === null ? [] : [`text-${text.id}`]),
 		...photos.map(({ mediaId }) => `photo-${mediaId}`),
 	];
-}
-
-export function repostRequest(post: RightNowPostDetails): RightNowPostRequest {
-	const text = submittedPostText({ post, status: "AWAITING_MODERATION" });
-	const photo = post.media.find(
-		({ state }) => state !== "REJECTED" && state !== "DELETED",
-	);
-	const shareLocation = post.shareLocation ?? "NONE";
-	return {
-		...(text !== "" && { text }),
-		shareLocation,
-		...(shareLocation !== "NONE" &&
-			post.locationRadius !== null && {
-				locationRadius: post.locationRadius,
-			}),
-		media:
-			photo === undefined
-				? []
-				: [{ type: "image_v1", data: { id: photo.mediaId } }],
-		hosting: post.hosting,
-	};
 }

@@ -162,6 +162,7 @@ internal class ReenrollDevice(attested: Boolean) {
 		relayKeyHex: String = server.serverKeys.relayKey.hex,
 		vapidKey: String = server.serverKeys.vapidKey,
 	) = RelayCommitment(
+		server = RelayFixtures.SERVER,
 		instance = instance,
 		relayKeyHex = relayKeyHex,
 		vapidKey = vapidKey,
@@ -199,7 +200,7 @@ internal class ReenrollProcess(
 	val plan = ReenrollPlan(ledger, nowSeconds = { device.now }, random = { 0.5 })
 	val shutdown: RelayShutdown = Shutdown()
 	val killSwitch: RelayKillSwitch =
-		RelayKillSwitch(ledger, shutdown, onUnfinished = { unfinished += it })
+		RelayKillSwitch(ledger, shutdown, RelayFixtures.SERVER, onUnfinished = { unfinished += it })
 	val server: AttestablePushServer = StopGate(SteppedServer(), killSwitch)
 	val reenroller = RelayReenroller(
 		ledger = ledger,

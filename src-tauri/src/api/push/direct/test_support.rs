@@ -40,6 +40,8 @@ pub(super) const OTHER_DEVICE_TOKEN: &str =
 	"7a1b2c3d7a1b2c3d7a1b2c3d7a1b2c3d7a1b2c3d7a1b2c3d7a1b2c3d7a1b2c3d";
 pub(super) const FCM_TOKEN: &str = "fid:APA91bX";
 pub(super) const PROOF_CODE: &str = "q83vEjRWeJCrze8SNFZ4kA";
+pub(super) const OFFICIAL_SERVER: &str = "https://push.opengrind.org";
+pub(super) const CUSTOM_SERVER: &str = "https://push.example.net";
 
 pub(super) fn locked<T>(mutex: &Mutex<T>) -> MutexGuard<'_, T> {
 	mutex.lock().unwrap_or_else(PoisonError::into_inner)
@@ -298,6 +300,8 @@ pub(super) struct Inner {
 	pub(super) now: AtomicI64,
 	pub(super) choices: Mutex<Choices>,
 	pub(super) wake_notice: Mutex<Option<WakeNotice>>,
+	server_url: &'static str,
+	server_change_notice: AtomicBool,
 	pub(super) notices_shown: AtomicU64,
 	pub(super) notices_withdrawn: AtomicU64,
 	pub(super) cleared: AtomicU64,
@@ -356,6 +360,35 @@ impl FakeDevice {
 				..Choices::default()
 			}),
 			wake_notice: Mutex::new(None),
+			server_url: OFFICIAL_SERVER,
+			server_change_notice: AtomicBool::new(false),
+			notices_shown: AtomicU64::new(0),
+			notices_withdrawn: AtomicU64::new(0),
+			cleared: AtomicU64::new(0),
+			submitted: Mutex::new(Vec::new()),
+			started: tokio::time::Instant::now(),
+		}))
+	}
+
+	pub(super) fn relaunched(&self, server_url: &'static str) -> FakeDevice {
+		let before = &self.0;
+		FakeDevice(Arc::new(Inner {
+			home: Box::leak(Box::new(Home::new())),
+			directory: before.directory.clone(),
+			vault: before.vault.clone(),
+			preferences: before.preferences.clone(),
+			script: Arc::clone(&before.script),
+			tokens: Arc::clone(&before.tokens),
+			applicable: AtomicBool::new(true),
+			device_token: Mutex::new(locked(&before.device_token).clone()),
+			signed_in: Mutex::new(locked(&before.signed_in).clone()),
+			now: AtomicI64::new(before.now.load(Ordering::SeqCst)),
+			choices: Mutex::new(*locked(&before.choices)),
+			wake_notice: Mutex::new(*locked(&before.wake_notice)),
+			server_url,
+			server_change_notice: AtomicBool::new(
+				before.server_change_notice.load(Ordering::SeqCst),
+			),
 			notices_shown: AtomicU64::new(0),
 			notices_withdrawn: AtomicU64::new(0),
 			cleared: AtomicU64::new(0),
@@ -437,6 +470,10 @@ impl Device for FakeDevice {
 		})
 	}
 
+	fn server_url(&self) -> &'static str {
+		self.0.server_url
+	}
+
 	fn spawner(&self) -> TokioSpawner {
 		TokioSpawner
 	}
@@ -491,6 +528,14 @@ impl Device for FakeDevice {
 
 	fn show_wake_notice(&self) {
 		self.0.notices_shown.fetch_add(1, Ordering::SeqCst);
+	}
+
+	fn server_change_notice(&self) -> bool {
+		self.0.server_change_notice.load(Ordering::SeqCst)
+	}
+
+	fn save_server_change_notice(&self, pending: bool) {
+		self.0.server_change_notice.store(pending, Ordering::SeqCst);
 	}
 
 	fn withdraw_wake_notice(&self) {

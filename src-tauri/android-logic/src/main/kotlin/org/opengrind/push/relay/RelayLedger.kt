@@ -102,6 +102,7 @@ class RelayLedger(
 			val previous = store.string(INSTANCE)
 			val retired = everyToken() - setOfNotNull(commitment.fcmToken)
 			store.edit {
+				putString(SERVER, commitment.server)
 				putString(INSTANCE, commitment.instance)
 				putString(RELAY_KEY, commitment.relayKeyHex)
 				putString(VAPID_KEY, commitment.vapidKey)
@@ -440,6 +441,19 @@ class RelayLedger(
 
 	fun beginStop(stop: RelayStop) = synchronized(lock) { store.edit { putString(UNFINISHED_STOP, stop.wire) } }
 
+	fun beginStopOnServerChange(server: String): Boolean {
+		synchronized(lock) {
+			if (INSTANCE !in store || UNFINISHED_STOP in store) return false
+			val pairedWith = store.string(SERVER) ?: LEGACY_SERVER
+			if (pairedWith.trimEnd('/') == server.trimEnd('/')) return false
+			store.edit {
+				putString(UNFINISHED_STOP, RelayStop.ServerChanged.wire)
+				remove(ORPHANED_RECORDS)
+			}
+			return true
+		}
+	}
+
 	fun unfinishedStop(): RelayStop? = synchronized(lock) { store.string(UNFINISHED_STOP)?.let(::stopOf) }
 
 	fun endStop() = synchronized(lock) { store.edit { remove(UNFINISHED_STOP) } }
@@ -570,6 +584,8 @@ class RelayLedger(
 	}
 
 	private companion object {
+		const val SERVER = "server"
+		const val LEGACY_SERVER = "https://push.opengrind.org"
 		const val INSTANCE = "instance"
 		const val RELAY_KEY = "relay_key"
 		const val VAPID_KEY = "vapid_key"

@@ -213,7 +213,7 @@ class RelayPauseTest {
 
 	@Test
 	fun `a failed check after a pause stops as usual, ends the pause and is told once`() {
-		val killSwitch = RelayKillSwitch(ledger = ledger, shutdown = NoShutdown)
+		val killSwitch = RelayKillSwitch(ledger = ledger, shutdown = NoShutdown, server = RelayFixtures.SERVER)
 		for ((outcome, stop) in listOf(
 			ServerOutcome.Unverified to RelayStop.Unverified,
 			ServerOutcome.Outdated to RelayStop.Outdated,

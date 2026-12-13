@@ -16,6 +16,15 @@ use super::{
 use crate::push_server::PUSH_SERVER;
 
 #[no_mangle]
+pub extern "system" fn Java_org_opengrind_push_PushServer_nativeUrl<'local>(
+	env: JNIEnv<'local>,
+	_class: JClass<'local>,
+) -> jstring {
+	env.new_string(PUSH_SERVER.url)
+		.map_or(std::ptr::null_mut(), JString::into_raw)
+}
+
+#[no_mangle]
 pub extern "system" fn Java_org_opengrind_push_PushServer_nativeAttested<
 	'local,
 >(

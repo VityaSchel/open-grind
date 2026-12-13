@@ -236,7 +236,7 @@ class AttestedRestartTest {
 		assertPaired(boot = 0, token = OLD)
 		assertEquals(setOf(record), server.pending)
 		assertEquals(emptyMap<RelayRecord, String>(), server.records)
-		assertEquals(listOf("lookup", "lookup", "enroll"), server.calls)
+		assertEquals(listOf("lookup", "lookup") + List(5) { "enroll" }, server.calls)
 		process().jobRuns()
 		assertPaired(boot = 2, token = "id:new1")
 	}

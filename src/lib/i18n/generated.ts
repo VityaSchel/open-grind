@@ -144,13 +144,10 @@ export interface Messages {
 	"browse.rightNow.join.running.active": { time: string };
 	"browse.rightNow.join.running.off": { time: string };
 	"browse.rightNow.ownPost.alreadyRunning": undefined;
-	"browse.rightNow.ownPost.ended": undefined;
 	"browse.rightNow.ownPost.errors.joinFailed": undefined;
-	"browse.rightNow.ownPost.errors.restartFailed": undefined;
 	"browse.rightNow.ownPost.errors.saveFailed": undefined;
 	"browse.rightNow.ownPost.errors.turnOffFailed": undefined;
 	"browse.rightNow.ownPost.errors.turnOnFailed": undefined;
-	"browse.rightNow.ownPost.goAgain": undefined;
 	"browse.rightNow.ownPost.noFreePosts": undefined;
 	"browse.rightNow.ownPost.rejected": undefined;
 	"browse.rightNow.ownPost.why": undefined;
@@ -1081,8 +1078,15 @@ export interface Messages {
 	"settings.notifications.categories.unavailableInSlowMode": undefined;
 	"settings.notifications.consent.agree": undefined;
 	"settings.notifications.consent.apple.body": undefined;
+	"settings.notifications.consent.apple.selfHostedBody": { host: string };
 	"settings.notifications.consent.body": undefined;
 	"settings.notifications.consent.privacyPolicy": undefined;
+	"settings.notifications.consent.progress.checkingServer": undefined;
+	"settings.notifications.consent.progress.sendingProof": undefined;
+	"settings.notifications.consent.progress.waitingForDistributor": undefined;
+	"settings.notifications.consent.progress.waitingForProof": undefined;
+	"settings.notifications.consent.progress.waitingForToken": undefined;
+	"settings.notifications.consent.selfHostedBody": { host: string };
 	"settings.notifications.consent.title": undefined;
 	"settings.notifications.enable": undefined;
 	"settings.notifications.helper.actions.pairAgain": undefined;
@@ -1102,6 +1106,7 @@ export interface Messages {
 	"settings.notifications.mode.recommended": undefined;
 	"settings.notifications.mode.relay.apple.description": undefined;
 	"settings.notifications.mode.relay.description": undefined;
+	"settings.notifications.mode.relay.selfHostedDescription": undefined;
 	"settings.notifications.mode.relay.title": { host: string };
 	"settings.notifications.mode.slow.description": undefined;
 	"settings.notifications.mode.slow.title": undefined;
@@ -1411,6 +1416,7 @@ export interface Messages {
 	"updates.push.errors.relayStopped": undefined;
 	"updates.push.errors.relayStoppedAction": undefined;
 	"updates.push.errors.relayStoppedOutdated": undefined;
+	"updates.push.errors.relayStoppedServerChanged": undefined;
 	"updates.push.errors.relayStoppedUnverified": undefined;
 	"updates.push.errors.relayUpdateAction": undefined;
 	"updates.push.errors.switchToSlowModeFailed": undefined;
@@ -1563,6 +1569,8 @@ export interface RichMessages {
 	"settings.credits.license": { license: "placeholder" };
 	"settings.credits.licenseWithVersions": { license: "placeholder"; versions: "placeholder" };
 	"settings.credits.sections.platformLibraries": { platform: "placeholder" };
+	"settings.notifications.consent.apple.selfHostedBody": { host: "placeholder" };
+	"settings.notifications.consent.selfHostedBody": { host: "placeholder" };
 	"settings.notifications.mode.relay.title": { host: "placeholder" };
 	"settings.privacy.showDistance.description": { distance: "placeholder" };
 	"settings.profile.combo.a11y.remove": { label: "placeholder" };
