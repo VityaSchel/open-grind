@@ -12,7 +12,7 @@ titleTemplate: ':title — free & open source Grindr client'
 # Download Open Grind
 
 > [!Warning] Never download Open Grind from unofficial sources.
-> The only official sources of Open Grind are https://git.opengrind.org/open-grind/open-grind/releases, [Google Play](https://play.google.com/store/apps/details?id=org.opengrind), [F-Droid](https://f-droid.org/packages/org.opengrind/) and the [TestFlight beta](#testflight). All releases are [signed](https://git.opengrind.org/open-grind/open-grind/src/branch/main/KEYS.md) and [reproducible](https://git.opengrind.org/open-grind/open-grind/src/branch/main/REPRODUCIBILITY.md).
+> The only official sources of Open Grind are https://git.opengrind.org/open-grind/open-grind/releases, [Google Play](https://play.google.com/store/apps/details?id=org.opengrind), [F-Droid](https://f-droid.org/packages/org.opengrind/) and the [TestFlight beta](#ios). All releases are [signed](https://git.opengrind.org/open-grind/open-grind/src/branch/main/KEYS.md) and [reproducible](https://git.opengrind.org/open-grind/open-grind/src/branch/main/REPRODUCIBILITY.md).
 
 ## Android
 
