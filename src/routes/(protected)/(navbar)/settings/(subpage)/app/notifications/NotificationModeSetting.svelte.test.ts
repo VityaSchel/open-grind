@@ -111,6 +111,21 @@ describe("the delivery options", () => {
 		).toBeTruthy();
 	});
 
+	it("describes a self-hosted server only by the UnifiedPush app it needs", () => {
+		notificationState.pushServer = {
+			host: "push.example.net",
+			official: false,
+			privacyPolicy: null,
+		};
+		render(NotificationModeSetting);
+
+		const server = option(/^push\.example\.net \+ UnifiedPush/);
+		expect(
+			server.querySelector('[data-slot="item-description"]')?.textContent,
+		).toBe("Needs a UnifiedPush app, such as ntfy.");
+		expect(server.textContent).not.toContain("Open Grind");
+	});
+
 	it("offers no push server row until the app knows which server it is built for", () => {
 		notificationState.pushServer = null;
 		render(NotificationModeSetting);
@@ -211,6 +226,22 @@ describe("the delivery options of an iOS build that delivers directly", () => {
 			"Free, secure, private service by Open Grind.",
 		);
 		expect(server.textContent).not.toContain("UnifiedPush");
+	});
+
+	it("lists a self-hosted server by its host alone, without a description", () => {
+		notificationState.pushServer = {
+			host: "push.example.net",
+			official: false,
+			privacyPolicy: null,
+		};
+		render(NotificationModeSetting);
+
+		const server = option(/^push\.example\.net/);
+		expect(screen.getAllByRole("option")).toEqual([server]);
+		expect(server.textContent.trim()).toBe("push.example.net");
+		expect(
+			server.querySelector('[data-slot="item-description"]'),
+		).toBeNull();
 	});
 
 	it("asks for consent with the wording that names Apple in the US", async () => {

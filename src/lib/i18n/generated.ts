@@ -1097,6 +1097,7 @@ export interface Messages {
 	"settings.notifications.mode.recommended": undefined;
 	"settings.notifications.mode.relay.apple.description": undefined;
 	"settings.notifications.mode.relay.description": undefined;
+	"settings.notifications.mode.relay.selfHostedDescription": undefined;
 	"settings.notifications.mode.relay.title": { host: string };
 	"settings.notifications.mode.slow.description": undefined;
 	"settings.notifications.mode.slow.title": undefined;

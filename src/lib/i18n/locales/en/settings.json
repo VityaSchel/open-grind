@@ -206,6 +206,7 @@
 			"relay": {
 				"title": "{{host}} + UnifiedPush",
 				"description": "Free, secure, private service by Open Grind. Needs a UnifiedPush app, such as ntfy.",
+				"selfHostedDescription": "Needs a UnifiedPush app, such as ntfy.",
 				"apple": {
 					"description": "Free, secure, private service by Open Grind."
 				}

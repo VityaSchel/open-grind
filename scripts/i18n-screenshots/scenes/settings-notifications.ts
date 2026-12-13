@@ -187,12 +187,17 @@ export const relayConsentSheetSelfHosted: Scene = {
 	preferences: ONBOARDED,
 	views: [
 		{
-			id: "settings/notifications/relay-consent-self-hosted",
-			screen: "settings/notifications",
+			id: "settings/notifications/self-hosted",
 			drive: async (page) => {
 				await enableAndroidNotifications(page);
-				await askRelayConsent({ page, host: SELF_HOSTED_SERVER.host });
+				await page.getByText("Not available in Slow Mode").waitFor();
 			},
+		},
+		{
+			id: "settings/notifications/relay-consent-self-hosted",
+			screen: "settings/notifications/self-hosted",
+			drive: (page) =>
+				askRelayConsent({ page, host: SELF_HOSTED_SERVER.host }),
 		},
 	],
 };

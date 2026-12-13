@@ -18,15 +18,22 @@
 	import RelayConsentSheet from "./RelayConsentSheet.svelte";
 
 	const host = $derived(notificationSettings.pushServer?.host ?? "");
+	const selfHosted = $derived(
+		notificationSettings.pushServer?.official === false,
+	);
 
 	const platformCopy = $derived.by(
-		(): { relayTitle: string; relayDescription: PlainMessageKey } => {
+		(): {
+			relayTitle: string;
+			relayDescription: PlainMessageKey | null;
+		} => {
 			switch (currentPlatform()) {
 				case "ios":
 					return {
 						relayTitle: host,
-						relayDescription:
-							"settings.notifications.mode.relay.apple.description",
+						relayDescription: selfHosted
+							? null
+							: "settings.notifications.mode.relay.apple.description",
 					};
 				case "android":
 				case "linux":
@@ -37,8 +44,9 @@
 							"settings.notifications.mode.relay.title",
 							{ host },
 						),
-						relayDescription:
-							"settings.notifications.mode.relay.description",
+						relayDescription: selfHosted
+							? "settings.notifications.mode.relay.selfHostedDescription"
+							: "settings.notifications.mode.relay.description",
 					};
 			}
 		},
@@ -48,7 +56,7 @@
 		addon: "settings.notifications.mode.addon.description",
 		relay: platformCopy.relayDescription,
 		slow: "settings.notifications.mode.slow.description",
-	} as const satisfies Record<DeliveryOption, PlainMessageKey>);
+	} as const satisfies Record<DeliveryOption, PlainMessageKey | null>);
 
 	const options = $derived<DeliveryOption[]>([
 		...fastModeOptions().filter((source) =>
@@ -98,6 +106,7 @@
 	{#each options as option (option)}
 		{@const enabling = notificationSettings.enabling === option}
 		{@const selected = notificationSettings.delivery === option}
+		{@const descriptionKey = descriptionKeys[option]}
 		<button
 			type="button"
 			role="option"
@@ -125,9 +134,11 @@
 						</Badge>
 					{/if}
 				</Item.Title>
-				<Item.Description class="line-clamp-none text-wrap">
-					{t(descriptionKeys[option])}
-				</Item.Description>
+				{#if descriptionKey !== null}
+					<Item.Description class="line-clamp-none text-wrap">
+						{t(descriptionKey)}
+					</Item.Description>
+				{/if}
 			</Item.Content>
 			<Item.Actions class="self-start pt-0.5">
 				{#if enabling}
