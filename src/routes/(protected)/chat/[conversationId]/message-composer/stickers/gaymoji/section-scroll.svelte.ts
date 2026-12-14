@@ -13,6 +13,14 @@ type Jump = {
 	release: () => void;
 };
 
+function coveredBy(strip: HTMLElement): number {
+	const stuckAt = Number.parseFloat(getComputedStyle(strip).top);
+	return (
+		(Number.isFinite(stuckAt) ? stuckAt : 0) +
+		strip.getBoundingClientRect().height
+	);
+}
+
 export class SectionScroll {
 	current = $state<string | null>(null);
 	readonly headers = new ElementRegistry<HTMLElement>();
@@ -110,7 +118,7 @@ export class SectionScroll {
 					scroller.scrollTop +
 						header.getBoundingClientRect().top -
 						scroller.getBoundingClientRect().top -
-						strip.getBoundingClientRect().height,
+						coveredBy(strip),
 				),
 			),
 			scroller.scrollHeight - scroller.clientHeight,

@@ -172,12 +172,13 @@
 	data-slot="sheet-scroller"
 	data-at-top={fullsize && atTop ? "" : undefined}
 	style:--sheet-peek-height={fullsize ? `${observedPeekHeight}px` : undefined}
+	style:--sheet-sticky-top={fullsize ? "1.875rem" : undefined}
 	onscroll={onScroll}
 	{@attach holdSizeWhileTouched}
 	class={[
 		"group/sheet no-scrollbar overflow-x-hidden overscroll-contain select-none",
 		{
-			"h-full scroll-pb-(--sheet-actions-clearance) overflow-y-auto":
+			"h-full scroll-pb-(--sheet-actions-clearance) overflow-y-auto rounded-t-4xl":
 				fullsize,
 			"h-fit": !fullsize,
 			"touch-pan-down": fullsize && atTop,
@@ -212,7 +213,7 @@
 							? "media.sheet.a11y.collapse"
 							: "media.sheet.a11y.expand",
 					)}
-					class="flex h-7.5 w-25 cursor-pointer items-center justify-center rounded-full"
+					class="flex h-(--sheet-sticky-top) w-25 cursor-pointer items-center justify-center rounded-full"
 					onclick={toggleSize}
 				>
 					<span

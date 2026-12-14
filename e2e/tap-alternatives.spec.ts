@@ -234,6 +234,16 @@ test("a full-height sticker sheet keeps its handle on top, and a tap on it bring
 		(handle) => handle.getBoundingClientRect().top,
 	);
 	expect(handleTop).toBeLessThan(80);
+	const uncovered = await collapse.evaluate((handle) => {
+		const box = handle.getBoundingClientRect();
+		return handle.contains(
+			document.elementFromPoint(
+				box.left + box.width / 2,
+				box.top + box.height / 2,
+			),
+		);
+	});
+	expect(uncovered).toBe(true);
 
 	await collapse.tap();
 	await expect(
