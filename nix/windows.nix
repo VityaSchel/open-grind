@@ -2,6 +2,7 @@
   pkgs,
   lib,
   common,
+  cargoXwin,
   arch,
 }:
 let
@@ -54,7 +55,7 @@ let
     ++ common.frontendInputs
     ++ common.nativeCcInputs
     ++ [
-      pkgs.cargo-xwin
+      cargoXwin
       makensisPinned
       nsis
       pkgs.llvmPackages.bintools-unwrapped # lld-link, llvm-lib, llvm-rc, on PATH for writeShellApplication too

@@ -3,6 +3,8 @@
 
   inputs = {
     nixpkgs.url = "github:NixOS/nixpkgs/nixos-unstable";
+    # cargo-xwin 0.22 cannot find the Windows SDK 10.0.26100 headers in Microsoft's current package manifest
+    nixpkgs-xwin.url = "github:NixOS/nixpkgs/5845f98838c97f955775009bea141c8e442b692c";
     flake-utils.url = "github:numtide/flake-utils";
     rust-overlay = {
       url = "github:oxalica/rust-overlay";
@@ -14,6 +16,7 @@
     {
       self,
       nixpkgs,
+      nixpkgs-xwin,
       flake-utils,
       rust-overlay,
     }:
@@ -55,10 +58,12 @@
           // {
             windows-x64 = import ./nix/windows.nix {
               inherit pkgs lib common;
+              cargoXwin = nixpkgs-xwin.legacyPackages.${system}.cargo-xwin;
               arch = "x86_64";
             };
             windows-arm64 = import ./nix/windows.nix {
               inherit pkgs lib common;
+              cargoXwin = nixpkgs-xwin.legacyPackages.${system}.cargo-xwin;
               arch = "aarch64";
             };
           }
