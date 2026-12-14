@@ -1,7 +1,7 @@
 <script lang="ts">
 	import { Combobox as ComboboxPrimitive } from "bits-ui";
 
-	import { safeArea } from "#lib/util/safe-area.ts";
+	import { overlayCollisionPadding } from "#lib/util/overlay-collision-padding.svelte.ts";
 	import { cn } from "#lib/util/utils.ts";
 	import { getComboboxCtx } from "./combobox.svelte";
 
@@ -21,13 +21,13 @@
 	<ComboboxPrimitive.Content
 		bind:ref
 		{sideOffset}
-		collisionPadding={collisionPadding ?? safeArea.current}
+		collisionPadding={collisionPadding ?? overlayCollisionPadding()}
 		data-slot="combobox-content"
 		data-kb-nav={ctx.keyboardNav ? "" : undefined}
 		onpointerdown={() => ctx.setKeyboardNav(false)}
 		onpointermove={() => ctx.setKeyboardNav(false)}
 		class={cn(
-			"z-popover max-h-72 w-(--bits-floating-anchor-width) overflow-y-auto rounded-xl bg-popover p-1.5 text-popover-foreground shadow-lg ring-1 ring-foreground/5 outline-none dark:ring-foreground/10",
+			"z-popover max-h-[min(18rem,var(--bits-floating-available-height))] w-(--bits-floating-anchor-width) overflow-y-auto rounded-xl bg-popover p-1.5 text-popover-foreground shadow-lg ring-1 ring-foreground/5 outline-none dark:ring-foreground/10",
 			className,
 		)}
 		{...restProps}
