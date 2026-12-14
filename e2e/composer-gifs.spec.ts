@@ -457,7 +457,7 @@ test.describe("GIF feed scrolling", () => {
 		);
 	});
 
-	test("the search bar stays stuck to the top of the sheet", async ({
+	test("the search bar stays stuck right below the sheet handle", async ({
 		page,
 	}) => {
 		await openStickers(page, { platform: "macos", stretchPanel: false });
@@ -473,7 +473,13 @@ test.describe("GIF feed scrolling", () => {
 		await scrollSheetBy(page, { pixels: 600 });
 		await page.waitForTimeout(300);
 		const stuck = (await bar.boundingBox())!;
-		expect(Math.abs(stuck.y - full)).toBeLessThanOrEqual(1);
+		const handle = (await page
+			.locator('button:has([data-slot="drawer-handle"])')
+			.boundingBox())!;
+		expect(Math.abs(handle.y - full)).toBeLessThanOrEqual(1);
+		expect(
+			Math.abs(stuck.y - (handle.y + handle.height)),
+		).toBeLessThanOrEqual(1);
 		const firstTile = (await gifTiles(page).first().boundingBox())!;
 		expect(
 			firstTile.y + firstTile.height,
