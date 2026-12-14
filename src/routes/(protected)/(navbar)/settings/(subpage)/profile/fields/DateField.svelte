@@ -27,6 +27,7 @@
 
 	const today = toInput(Date.now());
 	const replacesNativeArrow = currentPlatform() === "android";
+	const shrinksNativeControl = currentPlatform() === "ios";
 </script>
 
 <Field {label}>
@@ -36,7 +37,10 @@
 				{id}
 				type="date"
 				max={today}
-				class={{ "peer appearance-none pe-9": replacesNativeArrow }}
+				class={{
+					"peer appearance-none pe-9": replacesNativeArrow,
+					"native-date appearance-none": shrinksNativeControl,
+				}}
 				bind:value={
 					() => toInput(value),
 					(newValue: string) => (value = fromInput(newValue))
@@ -54,5 +58,9 @@
 <style>
 	.own-arrow :global(input::-webkit-calendar-picker-indicator) {
 		display: none;
+	}
+
+	:global(input.native-date::-webkit-date-and-time-value) {
+		text-align: start;
 	}
 </style>
