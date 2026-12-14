@@ -1,0 +1,13 @@
+- Right Now ajouté
+- Messages vocaux ajoutés
+- Traduit en français et en russe
+- Prise en charge d’UnifiedPush
+- Date approximative de création du profil
+- Icônes d’application discrètes
+- Mode rapide sans les services Google Play
+- Dates, heures, nombres et unités selon le système
+- Paramètres repensés
+- Accessibilité améliorée
+- Erreur « Échec de l’envoi » corrigée pour les premiers messages
+
+Tous les changements : https://s.opengrind.org/changelogs/v0.1.0-rc.2
