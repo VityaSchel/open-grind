@@ -174,26 +174,4 @@ Always tap with the URL above. To uninstall, run `brew uninstall --cask open-gri
 
 Requires an iPhone with iOS 16.4 or later. There is no iPad build.
 
-<div class="vpbuttons-row">
-    <VPButton href="https://altstore.io/source/git.opengrind.org/open-grind/altstore/source.pal.json?app=org.opengrind.app" size="medium">Get it from AltStore PAL (EU, Brazil, Japan only)</VPButton>
-    <VPButton href="https://testflight.apple.com/join/TESTFLIGHT-PUBLIC-LINK-PLACEHOLDER" size="medium" theme="alt">Get it from TestFlight</VPButton>
-</div>
-
-- TestFlight builds expire 90 days after they're uploaded
-- Sideloaded builds expire every 7 days
-
-<details>
-<summary>Sideload the IPA</summary>
-
-<div class="vpbuttons-row">
-    <VPButton href="https://altstore.io/source/git.opengrind.org/open-grind/altstore/source.json?app=org.opengrind.app" size="medium">Sideload with AltStore</VPButton>
-    <VPButton href="https://git.opengrind.org/open-grind/open-grind/releases/download/v0.1.0-rc.1.1/open-grind-v0.1.0-rc.1.1-ios.ipa" size="medium" theme="alt">Download for iPhone (ipa)</VPButton>
-</div>
-
-The IPA isn't signed by Apple, so iOS doesn't install it as is. Install it with [AltStore Classic](https://altstore.io), [SideStore](https://sidestore.io) or [Sideloadly](https://sideloadly.io), which sign it with your own Apple ID.
-
-- **With a free Apple ID**, refresh Open Grind in AltStore, SideStore or Sideloadly every 7 days, or it stops opening. With a paid Apple Developer account, it lasts a year.
-- **To verify the download**, follow [Reproducibility → iOS](https://git.opengrind.org/open-grind/open-grind/src/branch/main/REPRODUCIBILITY.md#ios).
-
-
-</details>
+The first iPhone builds come with v0.1.0-rc.2, from TestFlight and as an IPA to sideload.

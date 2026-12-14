@@ -1,6 +1,6 @@
 # Privacy Policy
 
-Effective date: LAUNCH-DATE-PLACEHOLDER
+Effective date: 2026-12-14
 
 Open Grind Governance, an unregistered project represented by Viktor Shchelochkov, makes the Open Grind app and runs the servers below. Contact: [admin@opengrind.org](mailto:admin@opengrind.org)
 

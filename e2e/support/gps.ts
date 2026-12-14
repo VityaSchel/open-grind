@@ -17,8 +17,11 @@ export const profileTile = (page: Page) => page.locator('a[href^="/profile/"]');
 export const toast = (page: Page) => page.locator("[data-sonner-toast]");
 export const PAST_INTERACTIVE_REUSE_MS = 11_000;
 
-export async function installGpsHarness(page: Page): Promise<void> {
-	await installTauriShim(page, { platform: "android" });
+export async function installGpsHarness(
+	page: Page,
+	{ demoImages = true }: { demoImages?: boolean } = {},
+): Promise<void> {
+	await installTauriShim(page, { platform: "android", demoImages });
 	await installPersistentAppData(page);
 	await installGeolocationShim(page);
 }

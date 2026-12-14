@@ -1,0 +1,16 @@
+Open Grind est un client non officiel multiplateforme et gratuit du réseau social queer Grindr. Libre, sans publicité ni traqueur, il est conçu dans le respect de la vie privée et porté par la communauté.
+
+• <b>Grille sans restriction</b>
+Profils illimités gratuitement, publicités supprimées de la grille et tous les filtres débloqués
+
+• <b>Modification de la localisation</b>
+Modification native de la position géographique avec OpenStreetMap et recherche de lieux intégrée
+
+• <b>Zéro publicité</b>
+Aucune publicité, qu'elle soit interne, tierce ou autopromotionnelle. Aucun pop-up intrusif
+
+• <b>Respect de la vie privée par défaut</b>
+Aucune analyse statistique, aucun traqueur et aucune donnée collectée par les développeurs d'Open Grind
+
+• <b>La sécurité avant tout</b>
+Revue de code humaine, audits, sécurité de la chaîne d'approvisionnement logicielle et tests de bout en bout
