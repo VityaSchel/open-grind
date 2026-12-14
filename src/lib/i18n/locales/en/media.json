@@ -1,5 +1,8 @@
 {
 	"lightbox": {
+		"a11y": {
+			"label": "Media Viewer"
+		},
 		"zoom": "Zoom",
 		"previous": "Previous",
 		"next": "Next",
@@ -53,6 +56,10 @@
 				"photo": "Photo {{position}}",
 				"video": "Video {{position}}"
 			}
+		},
+		"a11y": {
+			"collapse": "Collapse panel",
+			"expand": "Expand panel"
 		},
 		"tileMenu": {
 			"deletePermanently": "Delete permanently",

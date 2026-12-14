@@ -1,9 +1,10 @@
-import { voiceOverRunning } from "#lib/platform/voice-over.svelte.ts";
+import { screenReaderRunning } from "#lib/platform/screen-reader.svelte.ts";
 
 export class RestingButtonModel {
 	shown = $state(false);
 
 	#offered = $state(false);
+	#offeredToTouch = $state(false);
 	#sawPull = false;
 	#probe: ReturnType<typeof setTimeout> | undefined;
 	#probeMs: number;
@@ -11,7 +12,7 @@ export class RestingButtonModel {
 
 	constructor({
 		probeMs,
-		alwaysOffered = voiceOverRunning,
+		alwaysOffered = screenReaderRunning,
 	}: {
 		probeMs: number;
 		alwaysOffered?: () => boolean;
@@ -21,7 +22,7 @@ export class RestingButtonModel {
 	}
 
 	get offered(): boolean {
-		return this.#offered || this.#alwaysOffered();
+		return this.#offered || this.#offeredToTouch || this.#alwaysOffered();
 	}
 
 	probePointer(): void {
@@ -40,6 +41,10 @@ export class RestingButtonModel {
 		this.#offered = true;
 	}
 
+	offerToTouch(): void {
+		this.#offeredToTouch = true;
+	}
+
 	withdraw(): void {
 		this.cancelProbe();
 		this.#offered = false;
@@ -49,7 +54,7 @@ export class RestingButtonModel {
 	leaveBoundary(): void {
 		this.#sawPull = true;
 		this.#offered = false;
-		this.shown = false;
+		if (!this.offered) this.shown = false;
 	}
 
 	destroy(): void {

@@ -25,6 +25,7 @@ vi.mock("svelte-sonner", () => ({
 
 import { runningOn } from "#lib/test/platform.ts";
 
+const { LASTING_TOAST_CLASS } = await import("./persistent-error-toast");
 const { noticeStorageBackend } = await import("./storage-notice");
 
 beforeEach(() => {
@@ -52,7 +53,11 @@ const notices = [
 		toast: toastErrorMock,
 		english:
 			"This device can’t keep you signed in. You’ll be signed out when the app closes.",
-		options: { id: "storage-backend", duration: Number.POSITIVE_INFINITY },
+		options: {
+			id: "storage-backend",
+			duration: Number.POSITIVE_INFINITY,
+			class: LASTING_TOAST_CLASS,
+		},
 	},
 ];
 

@@ -87,7 +87,9 @@
 				</Tooltip.Provider>
 			</div>
 		</div>
-		<Empty.Title>{t("shell.error.pageNotFound")}</Empty.Title>
+		<Empty.Title role="heading" aria-level={1}>
+			{t("shell.error.pageNotFound")}
+		</Empty.Title>
 		<Empty.Description>
 			{t("shell.notFound.description")}
 		</Empty.Description>

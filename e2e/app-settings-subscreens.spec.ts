@@ -13,8 +13,7 @@ const TOAST = "[data-sonner-toast]";
 
 test.describe.configure({ timeout: 180_000 });
 
-const subpageTitle = (page: Page) =>
-	page.getByRole("navigation", { name: "Page" }).locator("span");
+const subpageTitle = (page: Page) => page.getByRole("heading", { level: 1 });
 
 const subscreen = (row: string) =>
 	APP_SUBSCREENS.find((candidate) => candidate.row === row)!;

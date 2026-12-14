@@ -59,6 +59,7 @@ export function showStage({
 				if (actionable) onActivate();
 			},
 			onCancel,
+			onClose: offered ? () => dismissStage(component) : undefined,
 		},
 	});
 }

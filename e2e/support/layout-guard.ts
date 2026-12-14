@@ -15,34 +15,17 @@ const UNDER_BAR_MARK = "data-layout-guard-under";
 const SCROLLED_MARK = "data-layout-guard-scrolled";
 const SHOWS_THROUGH = 0.1;
 
-const STRUCTURE_RULES = [
-	"landmark-one-main",
-	"landmark-no-duplicate-main",
-	"landmark-unique",
-	"landmark-main-is-top-level",
-	"region",
-	"heading-order",
-	"empty-heading",
-	"nested-interactive",
-	"button-name",
-	"link-name",
-	"aria-command-name",
-	"aria-input-field-name",
-	"aria-toggle-field-name",
-	"input-button-name",
-	"label",
-	"select-name",
-	"aria-allowed-attr",
-	"aria-required-attr",
-	"aria-required-children",
-	"aria-required-parent",
-	"aria-valid-attr",
-	"aria-valid-attr-value",
-	"aria-hidden-focus",
-	"duplicate-id-aria",
-	"list",
-	"listitem",
+const AXE_TAGS = [
+	"wcag2a",
+	"wcag2aa",
+	"wcag21a",
+	"wcag21aa",
+	"wcag22aa",
+	"best-practice",
 ];
+// Faint text stays by design and the system's high contrast brightens it
+// (system-contrast.spec.ts); zoom stays off because text follows the system size.
+const KNOWN_AXE_FAILURES = ["color-contrast", "meta-viewport"];
 
 type Box = { x: number; y: number; width: number; height: number };
 
@@ -530,9 +513,10 @@ export async function scrollsMovedByBarInput(
 	return moved;
 }
 
-export async function structureViolations(page: Page): Promise<string[]> {
+export async function accessibilityViolations(page: Page): Promise<string[]> {
 	const { violations } = await new AxeBuilder({ page })
-		.withRules(STRUCTURE_RULES)
+		.withTags(AXE_TAGS)
+		.disableRules(KNOWN_AXE_FAILURES)
 		.analyze();
 	return violations.map(
 		(violation) =>

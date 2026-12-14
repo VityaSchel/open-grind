@@ -85,7 +85,12 @@
 	>
 		<ArrowLeftIcon size={32} />
 	</BackLink>
-	<span class="min-w-0 flex-1 truncate">{title}</span>
+	<svelte:element
+		this={title === "" ? "div" : "h1"}
+		class="min-w-0 flex-1 truncate"
+	>
+		{title}
+	</svelte:element>
 	{@render actions.snippet?.()}
 </ProgressiveBlur>
 <main class="screen-nav-host">

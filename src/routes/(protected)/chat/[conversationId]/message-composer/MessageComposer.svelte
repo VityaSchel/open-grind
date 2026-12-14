@@ -231,7 +231,7 @@
 		<div class={fadedWhileRecording}>
 			<MessageTextInput
 				placeholder={t("common.chat.writeMessage")}
-				padding="pr-10 pl-10"
+				padding="pr-[calc(--spacing(5)+var(--icon-unit)*5)] pl-[calc(--spacing(4.5)+var(--icon-unit)*5.5)] placeholder-shown:pr-[calc(--spacing(7)+var(--icon-unit)*10.5)]"
 				filled={false}
 				tabindex={recording ? -1 : undefined}
 				aria-disabled={recording ? true : undefined}

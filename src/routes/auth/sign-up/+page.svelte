@@ -5,4 +5,5 @@
 </script>
 
 <PageTitle page={t("auth.signUp.title")} />
+<h1 class="sr-only">{t("auth.signUp.title")}</h1>
 <RegisterForm />

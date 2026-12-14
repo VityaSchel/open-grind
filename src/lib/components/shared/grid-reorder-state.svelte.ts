@@ -76,6 +76,7 @@ export class GridReorderState {
 	to = $state(-1);
 	#offset = $state<Point>({ x: 0, y: 0 });
 	#heldByKeyboard = $state(false);
+	#heldByTap = $state(false);
 
 	constructor({
 		onReorder,
@@ -91,6 +92,10 @@ export class GridReorderState {
 
 	get heldByKeyboard(): boolean {
 		return this.#heldByKeyboard;
+	}
+
+	get heldByTap(): boolean {
+		return this.#heldByTap;
 	}
 
 	grid: Attachment<HTMLElement> = (node) => {
@@ -165,6 +170,7 @@ export class GridReorderState {
 		this.#releaseTouch?.();
 		this.#releaseTouch = null;
 		this.#heldByKeyboard = false;
+		this.#heldByTap = false;
 		this.from = -1;
 		this.to = -1;
 	}
@@ -177,6 +183,11 @@ export class GridReorderState {
 		this.#heldByKeyboard = true;
 		this.from = index;
 		this.to = index;
+	}
+
+	liftByTap(index: number): void {
+		this.lift(index);
+		if (this.#heldByKeyboard) this.#heldByTap = true;
 	}
 
 	aim(to: number): void {

@@ -116,31 +116,37 @@ for (const { trigger, url, edge } of MENUS_REACHING_A_TOAST) {
 	});
 }
 
-test("the safe-area strips stay in front of an open menu and of toasts on both edges", async ({
-	page,
-}) => {
-	await page.setViewportSize(TOO_SHORT_FOR_THE_MENU);
-	await page.goto(DEMO_PROFILE);
-	const menu = await openMenu({ page, trigger: "Profile menu" });
-	await showRestingToast({ page, edge: "top", label: "Top probe" });
-	await showRestingToast({ page, edge: "bottom", label: "Bottom probe" });
-	const strips = page.locator(SAFE_AREA_STRIP);
+test.describe("with a mouse", () => {
+	test.use({ hasTouch: false });
 
-	const stripLevels = await stackLevels(strips);
-	const toasterLevels = await stackLevels(page.locator(TOASTER));
-	expect(stripLevels).toHaveLength(2);
-	expect(toasterLevels).toHaveLength(2);
-	expect(Math.max(...toasterLevels)).toBeLessThan(Math.min(...stripLevels));
+	test("the safe-area strips stay in front of an open menu and of toasts on both edges", async ({
+		page,
+	}) => {
+		await page.setViewportSize(TOO_SHORT_FOR_THE_MENU);
+		await page.goto(DEMO_PROFILE);
+		const menu = await openMenu({ page, trigger: "Profile menu" });
+		await showRestingToast({ page, edge: "top", label: "Top probe" });
+		await showRestingToast({ page, edge: "bottom", label: "Bottom probe" });
+		const strips = page.locator(SAFE_AREA_STRIP);
 
-	const clip = await overlap({ first: menu, second: strips.last() });
-	const withMenu = await page.screenshot({ clip, caret: "hide" });
-	await page.keyboard.press("Escape");
-	await expect(menu).toHaveCount(0);
-	const withoutMenu = await page.screenshot({ clip, caret: "hide" });
-	expect(
-		withMenu.equals(withoutMenu),
-		"the strip paints over the part of the menu that reaches it",
-	).toBe(true);
+		const stripLevels = await stackLevels(strips);
+		const toasterLevels = await stackLevels(page.locator(TOASTER));
+		expect(stripLevels).toHaveLength(2);
+		expect(toasterLevels).toHaveLength(2);
+		expect(Math.max(...toasterLevels)).toBeLessThan(
+			Math.min(...stripLevels),
+		);
+
+		const clip = await overlap({ first: menu, second: strips.last() });
+		const withMenu = await page.screenshot({ clip, caret: "hide" });
+		await page.keyboard.press("Escape");
+		await expect(menu).toHaveCount(0);
+		const withoutMenu = await page.screenshot({ clip, caret: "hide" });
+		expect(
+			withMenu.equals(withoutMenu),
+			"the strip paints over the part of the menu that reaches it",
+		).toBe(true);
+	});
 });
 
 test("a toast over the report sheet stays in front and takes a tap", async ({

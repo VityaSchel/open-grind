@@ -38,9 +38,8 @@ function focusedCell(page: Page): Promise<FocusedCell | null> {
 		const focused = document.activeElement;
 		const row = focused?.closest(rowSelector);
 		if (!focused || !row) return null;
-		const rows = [...document.querySelectorAll(rowSelector)];
 		return {
-			row: rows.indexOf(row),
+			row: Number(row.getAttribute("aria-rowindex")) - 1,
 			cell: focused.matches("a")
 				? "link"
 				: focused.matches("button")
@@ -206,7 +205,7 @@ test.describe("the blocked list from the keyboard", () => {
 		await expect(page.locator(ROWS)).toHaveCSS("padding-bottom", "0px");
 		await expect
 			.poll(async () => (await focusedCell(page))?.row)
-			.toBe((await page.locator(ROW).count()) - 1);
+			.toBe(BLOCKED_ROWS - 1);
 		await expect.poll(() => focusedInsideBand(page)).toBe(true);
 
 		await page.keyboard.press("PageUp");

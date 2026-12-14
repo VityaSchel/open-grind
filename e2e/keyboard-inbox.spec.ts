@@ -14,6 +14,8 @@ import {
 	measureFocusedElement,
 } from "./support/focus";
 
+test.use({ hasTouch: false });
+
 const DESKTOP = { width: 1280, height: 800 };
 const SCROLLER = '[data-slot="conversations-scroller"]';
 const CONVERSATION_LINK = '[data-slot="profile-item-link"]';

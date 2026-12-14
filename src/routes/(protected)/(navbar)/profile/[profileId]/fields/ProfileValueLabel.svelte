@@ -6,6 +6,9 @@
 </script>
 
 <div class="gap-1">
-	<span class="font-light text-neutral-500">{label}</span>
+	<span
+		class="font-light text-neutral-500 contrast-more:text-muted-foreground"
+		>{label}</span
+	>
 	{@render children?.()}
 </div>

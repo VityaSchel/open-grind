@@ -711,8 +711,8 @@ mod frontend_method_pins {
 		include_str!("../../src/lib/platform/ios-system-back.ts");
 	const SCROLL_MOMENTUM: &str =
 		include_str!("../../src/lib/platform/scroll-momentum.ts");
-	const VOICE_OVER: &str =
-		include_str!("../../src/lib/platform/voice-over.svelte.ts");
+	const SCREEN_READER: &str =
+		include_str!("../../src/lib/platform/screen-reader.svelte.ts");
 	const APP_LIFECYCLE: &str =
 		include_str!("../../src/lib/api/app-lifecycle.svelte.ts");
 	const APP_SETTINGS: &str =
@@ -786,7 +786,7 @@ mod frontend_method_pins {
 			(KEYBOARD_FOLLOW, &["set_keyboard_follow"]),
 			(KEYBOARD_DRAG_DISMISS, &["set_keyboard_drag_dismiss"]),
 			(IOS_SYSTEM_BACK, &["set_back_swipe_armed"]),
-			(VOICE_OVER, &["voice_over_running"]),
+			(SCREEN_READER, &["voice_over_running"]),
 			(SCROLL_MOMENTUM, &["stop_scroll_momentum"]),
 			(APP_LIFECYCLE, &["allow_suspension"]),
 			(

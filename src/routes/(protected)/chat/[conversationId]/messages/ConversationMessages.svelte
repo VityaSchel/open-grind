@@ -17,6 +17,7 @@
 	import { getConversationState } from "../conversation-state.svelte";
 	import ConversationError from "./ConversationError.svelte";
 	import ConversationPaginationSentinel from "./ConversationPaginationSentinel.svelte";
+	import MessageAnnouncements from "./MessageAnnouncements.svelte";
 	import MessagesList from "./MessagesList.svelte";
 	import MessagesListSkeleton from "./MessagesListSkeleton.svelte";
 	import ScrollToBottomButton from "./ScrollToBottomButton.svelte";
@@ -289,7 +290,7 @@
 <div class="relative flex min-h-0 max-w-full flex-1 flex-col">
 	<div
 		data-slot="messages-scroller"
-		class="flex min-h-0 max-w-full flex-1 scroll-pt-20 scroll-pb-(--composer-clearance) flex-col gap-1 overflow-auto overscroll-contain p-2 pt-20 pb-(--composer-clearance) *:first:mt-auto"
+		class="flex min-h-0 max-w-full flex-1 scroll-pt-[calc(var(--chat-header-height)+--spacing(1))] scroll-pb-(--composer-clearance) flex-col gap-1 overflow-auto overscroll-contain p-2 pt-[calc(var(--chat-header-height)+--spacing(1))] pb-(--composer-clearance) *:first:mt-auto"
 		bind:this={container}
 		style:overflow-anchor="none"
 		style:--composer-clearance="calc({composerHeight}px + var(--spacing) *
@@ -334,6 +335,9 @@
 			onrefresh={() => void conversationState.refresh()}
 			oninsetchange={retargetRestScroll}
 		/>
+		{#key conversationState.conversationId}
+			<MessageAnnouncements />
+		{/key}
 		<div class="contents" style:--composer-height="{composerHeight}px">
 			{#if !atFloor && !lockHintShowing}
 				<ScrollToBottomButton

@@ -82,7 +82,7 @@
 	<AlbumNameField bind:value={albumName} />
 	<Button
 		variant="ghost"
-		class="mt-1 h-11 w-full justify-between"
+		class="mt-1 h-[max(--spacing(11),1lh+--spacing(2))] w-full justify-between"
 		onclick={onOpenShares}
 	>
 		<span class="truncate">

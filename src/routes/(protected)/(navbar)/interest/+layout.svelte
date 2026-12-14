@@ -77,6 +77,7 @@
 				contentClass="w-full max-w-120 mx-auto"
 				{@attach topChrome}
 			>
+				<h1 class="sr-only">{t("common.sections.interest")}</h1>
 				<Tabs.List class="flex w-full items-center *:flex-1">
 					<span
 						data-slot="interest-tab-chip"

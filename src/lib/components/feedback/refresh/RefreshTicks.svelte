@@ -25,7 +25,7 @@
 	data-spinning={spinning || undefined}
 	class="grid size-9 place-items-center rounded-full transition-[background-color,box-shadow] duration-150 ease-[ease-out] data-spinning:bg-card data-spinning:shadow-refresh-disc"
 >
-	<svg viewBox="0 0 24 24" class="size-6 text-muted-foreground">
+	<svg viewBox="0 0 24 24" class="size-2/3 text-muted-foreground">
 		<g class="turn">
 			{#each { length: TICKS }, index (index)}
 				<line

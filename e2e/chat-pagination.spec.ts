@@ -103,7 +103,7 @@ test("the start of the thread stays put when paging runs out", async ({
 	const scroller = await openLongConversation(page);
 	await scroller.evaluate(
 		(element, { oldest, messageSelector }) => {
-			const exactly = new RegExp(`^${oldest}(?!\\d)`);
+			const exactly = new RegExp(`(?:^|\\n)${oldest}(?!\\d)`);
 			const offsets: number[] = [];
 			const sample = () => {
 				const message = Array.from(

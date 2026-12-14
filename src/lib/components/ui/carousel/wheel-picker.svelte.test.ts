@@ -1,6 +1,6 @@
 // @vitest-environment jsdom
 
-import { cleanup, render, screen } from "@testing-library/svelte";
+import { cleanup, fireEvent, render, screen } from "@testing-library/svelte";
 import { afterEach, describe, expect, it, vi } from "vitest";
 
 vi.mock("embla-carousel-svelte", () => ({ default: () => {} }));
@@ -49,5 +49,27 @@ describe("wheel picker numbers", () => {
 		expect(screen.getByText(bracketed(range.min))).toBeTruthy();
 		expect(screen.getByText(bracketed(range.max))).toBeTruthy();
 		expect(valueText()).toBe(`${bracketed(range.value)} ${range.unit}`);
+	});
+});
+
+describe("wheel picker taps", () => {
+	it("chooses the number that was tapped", async () => {
+		render(WheelPicker, { props: range });
+
+		await fireEvent.click(screen.getByText("29"));
+
+		expect(screen.getByRole("slider").getAttribute("aria-valuenow")).toBe(
+			"29",
+		);
+	});
+
+	it("ignores taps while disabled", async () => {
+		render(WheelPicker, { props: { ...range, disabled: true } });
+
+		await fireEvent.click(screen.getByText("29"));
+
+		expect(screen.getByRole("slider").getAttribute("aria-valuenow")).toBe(
+			"30",
+		);
 	});
 });

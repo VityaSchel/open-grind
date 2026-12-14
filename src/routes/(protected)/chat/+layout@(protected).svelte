@@ -46,6 +46,7 @@
 
 	const CONVERSATIONS_LIST_MIN_WIDTH_PX = 200;
 	const PAGE_CONTENT_MIN_WIDTH_PX = 280;
+	const DOUBLE_TAP_MS = 400;
 	const SEPARATOR_KEY_ACTIONS: Record<
 		string,
 		(pane: Resizable.Pane) => void
@@ -86,7 +87,7 @@
 
 	const mobile = below("split");
 
-	const sizeListFromSeparatorKeys: Attachment<HTMLElement> = (group) => {
+	const sizeListFromSeparator: Attachment<HTMLElement> = (group) => {
 		const onKeydown = (event: KeyboardEvent) => {
 			const action = SEPARATOR_KEY_ACTIONS[event.key];
 			const unmodified = !(
@@ -109,10 +110,25 @@
 			event.preventDefault();
 			action(conversationsListPane);
 		};
+		let lastTapAt = Number.NEGATIVE_INFINITY;
+		const onClick = (event: MouseEvent) => {
+			const onSeparator =
+				event.target instanceof Element &&
+				event.target.closest("[data-pane-resizer]") !== null;
+			if (!onSeparator || conversationsListPane === undefined) return;
+			if (event.timeStamp - lastTapAt > DOUBLE_TAP_MS) {
+				lastTapAt = event.timeStamp;
+				return;
+			}
+			lastTapAt = Number.NEGATIVE_INFINITY;
+			SEPARATOR_KEY_ACTIONS.Enter?.(conversationsListPane);
+		};
 		const releaseTabOrder = keepOutOfSequentialFocus(group);
 		group.addEventListener("keydown", onKeydown, { capture: true });
+		group.addEventListener("click", onClick);
 		return () => {
 			group.removeEventListener("keydown", onKeydown, { capture: true });
+			group.removeEventListener("click", onClick);
 			releaseTabOrder();
 		};
 	};
@@ -140,6 +156,7 @@
 		>
 			{#snippet base({ covered, uncovering })}
 				<main class="flex min-h-0 flex-1 flex-col">
+					<h1 class="sr-only">{t("shell.navBar.tabs.inbox")}</h1>
 					<ConversationsList {covered} filtersLocked={uncovering} />
 				</main>
 				<NavBar ourProfileId={data.ourProfileId} />
@@ -153,13 +170,16 @@
 	</div>
 {:else}
 	<main class="flex h-dvh w-full flex-1 p-safe">
+		{#if conversationId === null}
+			<h1 class="sr-only">{t("shell.navBar.tabs.inbox")}</h1>
+		{/if}
 		<Resizable.PaneGroup
 			direction="horizontal"
 			class="mx-auto h-auto! max-h-full max-w-300"
 			bind:ref={paneGroup}
 			autoSaveId="/(protected)/chat/layout"
 			keyboardResizeBy={5}
-			{@attach sizeListFromSeparatorKeys}
+			{@attach sizeListFromSeparator}
 		>
 			<Resizable.Pane
 				bind:this={conversationsListPane}
@@ -190,7 +210,9 @@
 					>
 						{#if conversationId === null}
 							<Card.Content class="m-auto flex p-6">
-								<span class="text-center text-xl text-muted">
+								<span
+									class="text-center text-xl text-muted-foreground"
+								>
 									{t("chat.layout.selectConversation")}
 								</span>
 							</Card.Content>

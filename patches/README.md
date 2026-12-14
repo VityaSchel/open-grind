@@ -26,6 +26,8 @@ A press on a toast that can't be dismissed still set `swiping`, and `pointerup` 
 
 The toast region's accessible name was `containerAriaLabel` followed by the hotkey in sonner's own spelling ("Notifications alt+T"), so a translated name still ended in English. The patch makes `containerAriaLabel` the whole name and moves the hotkey to `aria-keyshortcuts` in ARIA's spelling ("Alt+T"), built from the `hotkey` prop.
 
+A toast ran out while keyboard focus was inside it, which dropped focus to the page, and a toaster opened with the hotkey never let its toasts run out again. The patch holds the timers while a toast has keyboard focus, lets them go once focus leaves, and hands focus back to where it was when the focused toast closes. A window in the background keeps its toast until the reader returns.
+
 Per-position stacking, which this patch used to carry, is upstream since 1.2.0.
 
 ## `bits-ui`

@@ -2,7 +2,7 @@
 
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
-import { installVoiceOverWatch } from "#lib/platform/voice-over.svelte.ts";
+import { installScreenReaderWatch } from "#lib/platform/screen-reader.svelte.ts";
 import { resetPlatform, runningOn } from "#lib/test/platform.ts";
 import {
 	MIN_REFRESHING_MS,
@@ -33,7 +33,7 @@ const voiceOver = (running: boolean) => window.__iosVoiceOver?.(running);
 beforeEach(() => {
 	runningOn("ios");
 	invoke.mockResolvedValue(false);
-	installVoiceOverWatch();
+	installScreenReaderWatch();
 	voiceOver(false);
 });
 
@@ -54,7 +54,7 @@ describe("the refresh control on iOS", () => {
 		expect(view.ticks()).not.toBeNull();
 		expect(view.ticks()!.hasAttribute("data-spinning")).toBe(false);
 		expect(view.disc()).toBeNull();
-		expect(view.bandText()).toBe("");
+		expect(view.bandText()).not.toMatch(/pull/i);
 
 		await view.moveBandTo({ px: IOS_ARM_PX + 6, pulledByWheel: false });
 		expect(view.phase()).toBe("armed");

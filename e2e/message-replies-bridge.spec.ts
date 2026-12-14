@@ -88,22 +88,28 @@ test("a vertical scroll with sideways drift still scrolls the conversation", asy
 	expect(travelled).toBeGreaterThan(20);
 });
 
-test("replying near the floor never conjures the Refresh button", async ({
-	page,
-}) => {
-	await openConversation(page);
-	await hoverIncomingMessage(page);
+test.describe("with a mouse", () => {
+	test.use({ hasTouch: false });
 
-	await emitGesture(page, { state: "fingers", dx: 0, dy: 0 });
-	// the reply gesture's wheels carry a few pixels toward the boundary —
-	// exactly the crumbs the mouse probe used to misread as a bandless wheel
-	for (let step = 0; step < 3; step++) await page.mouse.wheel(-30, 2);
-	await page.waitForTimeout(80);
-	for (let step = 0; step < 3; step++)
-		await emitGesture(page, { dx: 30, dy: -2 });
-	await emitGesture(page, { state: "released" });
-	await page.getByLabel("Cancel reply").click();
+	test("replying near the floor never conjures the Refresh button", async ({
+		page,
+	}) => {
+		await openConversation(page);
+		await hoverIncomingMessage(page);
 
-	await page.waitForTimeout(600);
-	await expect(page.getByRole("button", { name: "Refresh" })).toHaveCount(0);
+		await emitGesture(page, { state: "fingers", dx: 0, dy: 0 });
+		// the reply gesture's wheels carry a few pixels toward the boundary —
+		// exactly the crumbs the mouse probe used to misread as a bandless wheel
+		for (let step = 0; step < 3; step++) await page.mouse.wheel(-30, 2);
+		await page.waitForTimeout(80);
+		for (let step = 0; step < 3; step++)
+			await emitGesture(page, { dx: 30, dy: -2 });
+		await emitGesture(page, { state: "released" });
+		await page.getByLabel("Cancel reply").click();
+
+		await page.waitForTimeout(600);
+		await expect(page.getByRole("button", { name: "Refresh" })).toHaveCount(
+			0,
+		);
+	});
 });

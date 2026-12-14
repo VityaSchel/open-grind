@@ -63,3 +63,29 @@ test("focuses the toaster on its hotkey", async ({ page }) => {
 
 	await expect(page.locator("[data-sonner-toaster]")).toBeFocused();
 });
+
+test("a touch screen hides the close button from sight and taps but not from screen readers", async ({
+	page,
+}) => {
+	await openLanguagePage(page);
+	await page.touchscreen.tap(1, 1);
+	const toast = await showRestingToast({
+		page,
+		edge: "bottom",
+		label: TOAST_LABEL,
+	});
+	const close = toast.getByRole("button", { name: "Close notification" });
+
+	await expect(close).toHaveCSS("clip-path", "inset(50%)");
+	const takesTaps = await close.evaluate((button) => {
+		const { left, top, width, height } = button.getBoundingClientRect();
+		return button.contains(
+			document.elementFromPoint(left + width / 2, top + height / 2),
+		);
+	});
+	expect(takesTaps).toBe(false);
+
+	await close.evaluate((button: HTMLElement) => button.click());
+
+	await expect(toast).toHaveAttribute("data-removed", "true");
+});

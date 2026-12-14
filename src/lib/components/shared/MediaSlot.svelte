@@ -15,6 +15,7 @@
 		video = false,
 		pending = false,
 		held = false,
+		cover,
 		deleteFocusable = true,
 		onDelete,
 	}: {
@@ -26,6 +27,7 @@
 		video?: boolean;
 		pending?: boolean;
 		held?: boolean;
+		cover?: { label: string; onclick: () => void };
 		deleteFocusable?: boolean;
 		onDelete?: () => void;
 	} = $props();
@@ -60,6 +62,16 @@
 		>
 			<VideoIcon weight="fill" class="size-3.5" />
 		</div>
+	{/if}
+	{#if cover !== undefined}
+		<button
+			type="button"
+			data-slot="media-slot-cover"
+			class="absolute inset-0 size-full rounded-xl"
+			tabindex={-1}
+			aria-label={cover.label}
+			onclick={cover.onclick}
+		></button>
 	{/if}
 	{#if onDelete !== undefined}
 		<Button

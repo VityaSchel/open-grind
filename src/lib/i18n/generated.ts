@@ -296,6 +296,8 @@ export interface Messages {
 	"chat.conversations.errors.unmuteFailed": { count: number };
 	"chat.conversations.errors.unpinFailed": { count: number };
 	"chat.conversations.row.a11y.actions": undefined;
+	"chat.conversations.row.a11y.muted": undefined;
+	"chat.conversations.row.a11y.pinned": undefined;
 	"chat.conversations.row.actions.mute": undefined;
 	"chat.conversations.row.actions.pin": undefined;
 	"chat.conversations.row.actions.unmute": undefined;
@@ -327,6 +329,8 @@ export interface Messages {
 	"chat.layout.a11y.resizeList": undefined;
 	"chat.layout.selectConversation": undefined;
 	"chat.message.a11y.actions": undefined;
+	"chat.message.a11y.inReplyTo": undefined;
+	"chat.message.a11y.you": undefined;
 	"chat.message.albumContent.a11y.openReacted": undefined;
 	"chat.message.albumContent.a11y.openReplied": undefined;
 	"chat.message.albumContent.a11y.unavailable": undefined;
@@ -497,10 +501,13 @@ export interface Messages {
 	"common.media.errors.unsupportedFile": undefined;
 	"common.media.errors.videoUnreadable": undefined;
 	"common.media.errors.videosNotAllowed": undefined;
+	"common.media.slots.a11y.cancelMove": undefined;
 	"common.media.slots.a11y.cancelled": undefined;
 	"common.media.slots.a11y.dropped": { position: string; total: string };
 	"common.media.slots.a11y.lifted": { position: string; total: string };
+	"common.media.slots.a11y.move": { label: string };
 	"common.media.slots.a11y.moved": { position: string; total: string };
+	"common.media.slots.a11y.place": { position: string; total: string };
 	"common.media.slots.a11y.removed": { label: string };
 	"common.media.slots.a11y.reorderHint": undefined;
 	"common.media.uploadPhotosOrVideos": undefined;
@@ -607,6 +614,7 @@ export interface Messages {
 	"feedback.appError.webPage": undefined;
 	"feedback.appError.withCode": { code: string; detail: string };
 	"feedback.autoLocationToast.message": { menuIcon: string };
+	"feedback.copyErrorConfirm.a11y.preview": undefined;
 	"feedback.copyErrorConfirm.copy": undefined;
 	"feedback.copyErrorConfirm.description": undefined;
 	"feedback.copyErrorConfirm.redact": undefined;
@@ -716,6 +724,7 @@ export interface Messages {
 	"media.albums.uploads.errors.videoLimit": { count: number };
 	"media.albums.uploads.errors.videosFull": { count: number };
 	"media.grid.a11y.maxSelected": { count: number };
+	"media.lightbox.a11y.label": undefined;
 	"media.lightbox.errors.loadFailed": undefined;
 	"media.lightbox.errors.playFailed": undefined;
 	"media.lightbox.next": undefined;
@@ -732,6 +741,8 @@ export interface Messages {
 	"media.picker.filters.image": undefined;
 	"media.picker.filters.media": undefined;
 	"media.picker.filters.video": undefined;
+	"media.sheet.a11y.collapse": undefined;
+	"media.sheet.a11y.expand": undefined;
 	"media.sheet.deleteDialog.description": undefined;
 	"media.sheet.deleteDialog.photoTitle": undefined;
 	"media.sheet.deleteDialog.videoTitle": undefined;
@@ -1217,7 +1228,9 @@ export interface Messages {
 	"shell.menuBar.zoom": undefined;
 	"shell.navBar.a11y.me": undefined;
 	"shell.navBar.a11y.navigation": undefined;
+	"shell.navBar.a11y.newTaps": undefined;
 	"shell.navBar.a11y.sections": undefined;
+	"shell.navBar.a11y.unreadMessages": undefined;
 	"shell.navBar.tabs.browse": undefined;
 	"shell.navBar.tabs.inbox": undefined;
 	"shell.navBar.tabs.rightNow": undefined;
@@ -1490,7 +1503,9 @@ export interface RichMessages {
 	"common.media.errors.photoTooLarge": { megabytes: "placeholder" };
 	"common.media.slots.a11y.dropped": { position: "placeholder"; total: "placeholder" };
 	"common.media.slots.a11y.lifted": { position: "placeholder"; total: "placeholder" };
+	"common.media.slots.a11y.move": { label: "placeholder" };
 	"common.media.slots.a11y.moved": { position: "placeholder"; total: "placeholder" };
+	"common.media.slots.a11y.place": { position: "placeholder"; total: "placeholder" };
 	"common.media.slots.a11y.removed": { label: "placeholder" };
 	"common.profileList.a11y.profileId": { id: "placeholder" };
 	"common.profileList.a11y.toggle": { label: "placeholder"; name: "placeholder" };

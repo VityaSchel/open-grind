@@ -25,7 +25,7 @@ test("switching interest tabs never grows history", async ({ page }) => {
 	await expect(page).toHaveURL(/\/interest\/views$/);
 	const atViews = await historyDepth(page);
 
-	await page.getByRole("link", { name: "Interest", exact: true }).click();
+	await page.getByRole("link", { name: /^Interest/ }).click();
 	await expect(page).toHaveURL(new RegExp(`${TAPS}$`));
 	const afterTab = await historyDepth(page);
 

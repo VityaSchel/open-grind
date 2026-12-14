@@ -35,6 +35,7 @@ const STAGES = [
 	"ready",
 	"installing",
 ] as const satisfies readonly StageCopy.UpdateStage[];
+const UNLABELLED_STAGES = new Set<(typeof STAGES)[number]>(["ready"]);
 const INSTALLS: readonly {
 	component: ComponentKey;
 	kind: StageCopy.InstallKind;
@@ -154,7 +155,9 @@ test("the update toasts render only pseudo-translated text", async ({
 	const toaster = page.locator(TOASTER);
 	const scanToasts = async (title: string) => {
 		await toaster.getByText(title, { exact: true }).waitFor();
-		const { messages, labels, leaks } = await readPseudoText(toaster);
+		const { messages, labels, leaks } = await readPseudoText(
+			toaster.locator("[data-sonner-toast]", { hasText: title }),
+		);
 		expect(messages).toBeGreaterThan(0);
 		expect(leaks).toEqual([]);
 		return labels;
@@ -164,7 +167,7 @@ test("the update toasts render only pseudo-translated text", async ({
 		for (const stage of STAGES) {
 			const title = await showStageToast(page, { ...install, stage });
 			const labels = await scanToasts(title);
-			expect(labels > 0, title).toBe(stage === "downloading");
+			expect(labels > 0, title).toBe(!UNLABELLED_STAGES.has(stage));
 		}
 	}
 	for (const toast of RESULT_TOASTS) {

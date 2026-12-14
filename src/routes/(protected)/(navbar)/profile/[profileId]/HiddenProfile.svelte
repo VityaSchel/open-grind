@@ -26,7 +26,9 @@
 		<Empty.Media variant="icon">
 			<EyeSlashIcon />
 		</Empty.Media>
-		<Empty.Title>{t("profile.hidden.title")}</Empty.Title>
+		<Empty.Title role="heading" aria-level={1}>
+			{t("profile.hidden.title")}
+		</Empty.Title>
 		<Empty.Description>
 			<Button
 				variant="secondary"

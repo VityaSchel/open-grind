@@ -339,7 +339,10 @@ function sendingScene({
 				drive: async (page) => {
 					await openConversation({ page, withId: QUOTES_ID });
 					await sendText(page);
-					await page.getByText(status).waitFor();
+					await page
+						.locator(MESSAGES_SCROLLER)
+						.getByText(status)
+						.waitFor();
 				},
 			},
 		],

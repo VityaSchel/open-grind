@@ -47,6 +47,7 @@ function harness({
 	const wheel = (deltaX: number, deltaY: number) =>
 		target.dispatchEvent(new WheelEvent("wheel", { deltaX, deltaY }));
 	return {
+		target,
 		model,
 		restingButton,
 		row,
@@ -415,6 +416,21 @@ describe("a rubber band at the boundary", () => {
 		},
 	);
 
+	it("offers the button for a key pressed while nothing has focus and the list is in front", () => {
+		const h = harness({ position: "top" });
+		const inFront = vi.spyOn(document, "elementFromPoint");
+
+		h.pressOutsideList("ArrowUp");
+		expect(h.restingButton.offered).toBe(false);
+
+		inFront.mockReturnValue(h.target);
+		h.pressOutsideList("ArrowUp");
+		expect(h.restingButton.offered).toBe(true);
+
+		inFront.mockRestore();
+		h.detach();
+	});
+
 	it("counts the release of a scroll key as fresh evidence", () => {
 		const h = harness({ position: "top" });
 		h.pressOutsideList("ArrowUp");
@@ -526,6 +542,16 @@ describe("the pull inputs on iOS", () => {
 });
 
 describe("the pull inputs on Android", () => {
+	it("offer the Refresh button once a finger touches the list", () => {
+		runningOn("android");
+		const h = harness({ position: "top" });
+
+		h.touchRow();
+
+		expect(h.restingButton.offered).toBe(true);
+		h.detach();
+	});
+
 	it("start a touch pull from the finger's travel at the boundary", () => {
 		runningOn("android");
 		const h = harness({ position: "top" });

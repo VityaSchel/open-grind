@@ -11,6 +11,7 @@
 		previewLabel,
 	} from "#lib/model/messaging/message-preview.ts";
 	import { type ApiResponseMessage } from "#lib/model/messaging/messages.ts";
+	import { activatesWithoutPointer } from "#lib/util/activate-without-pointer.ts";
 
 	let {
 		conversationId,
@@ -29,6 +30,11 @@
 	let press: AbortController | null = null;
 
 	onDestroy(() => press?.abort());
+
+	function openChat() {
+		void goto(`/chat/${conversationId}`);
+		toast.dismiss(conversationId);
+	}
 
 	function pressed(down: PointerEvent) {
 		press?.abort();
@@ -50,9 +56,7 @@
 			"pointerup",
 			() => {
 				held.abort();
-				if (movedOff) return;
-				void goto(`/chat/${conversationId}`);
-				toast.dismiss(conversationId);
+				if (!movedOff) openChat();
 			},
 			{ signal },
 		);
@@ -67,6 +71,7 @@
 	tabindex={0}
 	class="flex h-14 w-full items-center gap-2 rounded-2xl border border-border bg-popover p-2 pe-3 text-start"
 	onpointerdown={pressed}
+	{...activatesWithoutPointer(openChat)}
 >
 	<UserAvatar
 		mediaHash={sender?.avatarMediaHash ?? null}

@@ -7,16 +7,22 @@ import { setLocale, SOURCE_LOCALE, t } from "#lib/i18n/index.ts";
 
 type ShownToast = { componentProps: Record<string, unknown> };
 
-const { custom, getVersion } = vi.hoisted(() => ({
+const { custom, dismiss, getVersion } = vi.hoisted(() => ({
+	dismiss: vi.fn(),
 	custom: vi.fn<(component: unknown, toast: ShownToast) => void>(),
 	getVersion: vi.fn<() => Promise<string>>(),
 }));
 
-vi.mock("svelte-sonner", () => ({ toast: { custom, dismiss: vi.fn() } }));
+vi.mock("svelte-sonner", () => ({ toast: { custom, dismiss } }));
 vi.mock("@tauri-apps/api/app", () => ({ getVersion }));
 vi.mock("#lib/platform/link-opener.ts", () => ({ openExternalLink: vi.fn() }));
 
-import { showAddonInstalled, showInstalled, showManualInstall } from "./toasts";
+import {
+	showAddonInstalled,
+	showInstalled,
+	showManualInstall,
+	showStage,
+} from "./toasts";
 
 const VERSION = "1.2.0";
 const TAG = `v${VERSION}`;
@@ -30,7 +36,38 @@ function shownCard(): Record<string, unknown> {
 
 beforeEach(() => {
 	custom.mockReset();
+	dismiss.mockReset();
 	getVersion.mockReset().mockResolvedValue(VERSION);
+});
+
+describe("the update stage toast", () => {
+	function closeOf(stage: "available" | "downloading" | "paused" | "ready") {
+		showStage({
+			component: "fcm",
+			view: { stage, received: 0, total: 0 },
+			kind: "update",
+			onActivate: vi.fn(),
+			onCancel: vi.fn(),
+			onDismiss: vi.fn(),
+		});
+		return shownCard().onClose as (() => void) | undefined;
+	}
+
+	it.each(["available", "paused"] as const)(
+		"can be closed while the update is %s, like a swipe does",
+		(stage) => {
+			closeOf(stage)?.();
+
+			expect(dismiss).toHaveBeenCalledExactlyOnceWith("update:fcm");
+		},
+	);
+
+	it.each(["downloading", "ready"] as const)(
+		"offers no way out while the update is %s",
+		(stage) => {
+			expect(closeOf(stage)).toBeUndefined();
+		},
+	);
 });
 
 describe("the add-on installed toast", () => {

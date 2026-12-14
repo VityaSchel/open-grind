@@ -14,9 +14,13 @@ const READY_HINT = "Tap to update";
 const DOWNLOADING_TITLE = "Downloading the Open Grind FCM service update…";
 const STOP_DOWNLOAD = "Stop the download";
 
-function mountToast(stage: UpdateStage): void {
+function mountToast(
+	stage: UpdateStage,
+	{ onClose }: { onClose?: () => void } = {},
+): void {
 	render(UpdateToast, {
 		props: {
+			onClose,
 			component: "fcm",
 			kind: "update",
 			stage,
@@ -44,6 +48,41 @@ describe("the update stage toast", () => {
 
 		expect(screen.getByText(READY_TITLE)).toBeTruthy();
 		expect(screen.getByText(READY_HINT)).toBeTruthy();
+	});
+
+	it("names the progress bar after the download", () => {
+		mountToast("downloading");
+
+		expect(
+			screen.getByRole("progressbar", { name: DOWNLOADING_TITLE }),
+		).toBeTruthy();
+	});
+
+	it("closes from a button of its own without starting the update", () => {
+		const onClose = vi.fn();
+		mountToast("ready", { onClose });
+
+		screen.getByRole("button", { name: "Close notification" }).click();
+
+		expect(onClose).toHaveBeenCalledOnce();
+	});
+
+	it("shows its close button to touch and mouse alike", () => {
+		mountToast("ready", { onClose: () => {} });
+
+		const close = screen.getByRole("button", {
+			name: "Close notification",
+		});
+
+		expect(close.className).not.toContain("sr-only");
+	});
+
+	it("has no close button where it cannot be dismissed", () => {
+		mountToast("downloading");
+
+		expect(
+			screen.queryByRole("button", { name: "Close notification" }),
+		).toBeNull();
 	});
 
 	it("names the button that stops the download", () => {

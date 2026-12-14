@@ -36,7 +36,10 @@
 <div
 	class={[
 		"flex items-center gap-1.5",
-		{ "whitespace-nowrap": online, "text-gray-500": !online },
+		{
+			"whitespace-nowrap": online,
+			"text-gray-500 contrast-more:text-muted-foreground": !online,
+		},
 	]}
 >
 	{#if isVisiting}
@@ -50,7 +53,7 @@
 	{:else if online}
 		<span
 			data-slot="online-status-dot"
-			class="ms-0.5 inline-block size-2 shrink-0 rounded-full bg-green-500"
+			class="ms-0.5 inline-block size-2 shrink-0 rounded-full bg-green-500 forced-color-adjust-none"
 		>
 		</span>
 	{/if}

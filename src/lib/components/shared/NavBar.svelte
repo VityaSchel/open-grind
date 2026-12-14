@@ -26,6 +26,7 @@
 	import { RovingFocusState } from "#lib/util/roving-focus-state.svelte.ts";
 	import { bottomChrome } from "#lib/util/screen-chrome.svelte.ts";
 	import type { Profile } from "#lib/model/users/profiles.ts";
+	import { TabLabelFitState } from "./tab-label-fit.svelte";
 
 	let {
 		ourProfileId,
@@ -136,6 +137,11 @@
 		restingKey: () => currentSection ?? TABS[0],
 	});
 
+	const labels = new TabLabelFitState({
+		label: '[data-slot="navbar-tab-label"]',
+		linePx: 16,
+	});
+
 	function tabNavigation({
 		href,
 		landsOn = href,
@@ -167,6 +173,12 @@
 	</span>
 {/snippet}
 
+{#snippet dot(meaning: string)}
+	<Badge class="absolute inset-e-2 top-1 size-2.5 rounded-full p-0">
+		<span class="sr-only">{meaning}</span>
+	</Badge>
+{/snippet}
+
 <ProgressiveBlur
 	{...attachments}
 	data-slot="navbar"
@@ -192,7 +204,14 @@
 				tabsListVariants({ variant: "default" }),
 				"links min-w-0 [&>a>svg]:size-5!",
 			]}
+			data-labels={labels.fit}
+			{@attach labels.tabs}
 		>
+			<span
+				class="invisible absolute text-xs"
+				aria-hidden="true"
+				{@attach labels.gauge}>0</span
+			>
 			<a
 				href="/"
 				data-active={currentTab === "browse"}
@@ -230,9 +249,7 @@
 				<FireIcon weight="fill" />
 				{@render label(t("common.sections.interest"))}
 				{#if hasUnseenTaps}
-					<Badge
-						class="absolute inset-e-2 top-1 size-2.5 rounded-full p-0"
-					/>
+					{@render dot(t("shell.navBar.a11y.newTaps"))}
 				{/if}
 			</a>
 			<a
@@ -245,9 +262,7 @@
 				<ChatCircleIcon weight="fill" />
 				{@render label(t("shell.navBar.tabs.inbox"))}
 				{#if hasUnread}
-					<Badge
-						class="absolute inset-e-2 top-1 size-2.5 rounded-full p-0"
-					/>
+					{@render dot(t("shell.navBar.a11y.unreadMessages"))}
 				{/if}
 			</a>
 		</div>
@@ -292,6 +307,14 @@
 
 	.links[data-compact] a {
 		@apply px-2;
+	}
+
+	.links[data-labels="tight"] a {
+		@apply px-1;
+	}
+
+	.links[data-labels="currentOnly"] a:not([data-active="true"]) .label {
+		@apply sr-only;
 	}
 
 	.label {

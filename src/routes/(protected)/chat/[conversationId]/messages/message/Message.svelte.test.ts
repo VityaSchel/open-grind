@@ -209,7 +209,7 @@ describe("message translation boundary", () => {
 	it("keeps an unsupported wire type out of page translation", () => {
 		const row = renderMessage({ type: "SomethingNew", body: {} });
 
-		expect(row.textContent?.trim()).toBe(
+		expect(row.textContent).toContain(
 			"Unsupported message type: SomethingNew",
 		);
 		expect(untranslatableTexts(row)).toEqual(["SomethingNew"]);
@@ -434,7 +434,7 @@ describe("message actions button", () => {
 		expect(
 			within(row).getByRole("button", {
 				name: "Message actions",
-				description: "hello there 9:05 AM",
+				description: "Someone hello there 9:05 AM",
 			}),
 		).toBe(actionsButton(row));
 	});

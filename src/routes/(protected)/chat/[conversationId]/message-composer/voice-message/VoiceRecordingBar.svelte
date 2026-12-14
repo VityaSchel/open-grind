@@ -86,7 +86,7 @@
 		></span>
 		<span
 			role="timer"
-			class="shrink-0 text-sm leading-5 font-bold tabular-nums"
+			class="shrink-0 text-sm leading-[calc(1.25rem*var(--text-scale,1))] font-bold tabular-nums"
 		>
 			{formatStopwatch(elapsedMs)}
 		</span>

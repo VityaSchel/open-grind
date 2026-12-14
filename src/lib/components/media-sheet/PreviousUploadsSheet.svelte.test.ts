@@ -257,7 +257,9 @@ describe("previous uploads sheet", () => {
 
 		await setLocale({ locale: "en-XA" });
 
-		const tiles = getAllByRole("button", { name: PSEUDO_MESSAGE });
+		const tiles = getAllByRole("button", { name: PSEUDO_MESSAGE }).filter(
+			(button) => button.dataset.slot === "media-tile",
+		);
 		expect(tiles).toHaveLength(2);
 		await rightClick(tiles[1]!);
 		expect(await findByRole("menu", { name: PSEUDO_MESSAGE })).toBeTruthy();

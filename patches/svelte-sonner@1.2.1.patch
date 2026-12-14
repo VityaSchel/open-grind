@@ -30,11 +30,15 @@ index a15126a..5a3a7de 100644
  >
  	{#if closeButton && !toast.component && toastType !== 'loading' && closeIcon !== null}
 diff --git a/dist/Toaster.svelte b/dist/Toaster.svelte
-index 51385c9..36319e7 100644
+index 51385c9..dbeb867 100644
 --- a/dist/Toaster.svelte
 +++ b/dist/Toaster.svelte
-@@ -199,8 +199,14 @@
+@@ -197,10 +197,18 @@
+ 	let listRef = $state<HTMLOListElement>();
+ 	let lastFocusedElementRef = $state<HTMLElement | null>(null);
  	let isFocusWithin = $state(false);
++	let keyboardFocusWithin = $state(false);
++	let focusBeforeToasts: HTMLElement | null = null;
  	let lastMousePosition: { x: number; y: number } | null = null;
  
 -	const hotkeyLabel = $derived(
@@ -50,7 +54,50 @@ index 51385c9..36319e7 100644
  	);
  
  	$effect(() => {
-@@ -386,7 +392,8 @@
+@@ -209,6 +217,16 @@
+ 		}
+ 	});
+ 
++	// A toast that closes while focused takes focus along without a focusout.
++	$effect(() => {
++		void filteredToasts.length;
++		if (!keyboardFocusWithin || listRef?.contains(document.activeElement)) return;
++		keyboardFocusWithin = false;
++		expanded = false;
++		if (document.activeElement === document.body && focusBeforeToasts?.isConnected)
++			focusBeforeToasts.focus({ preventScroll: true });
++	});
++
+ 	// Check for dismissed toasts and remove them. We need to do this to have dismiss animation.
+ 	$effect(() => {
+ 		const toastsToDismiss = filteredToasts.filter(
+@@ -328,6 +346,25 @@
+ 		}
+ 	};
+ 
++	const handleFocusIn: FocusEventHandler<HTMLOListElement> = (event) => {
++		const { target, relatedTarget, currentTarget } = event;
++		if (!(relatedTarget instanceof Node && currentTarget.contains(relatedTarget)))
++			focusBeforeToasts = relatedTarget instanceof HTMLElement ? relatedTarget : null;
++		keyboardFocusWithin =
++			target instanceof Element && target.matches(':focus-visible');
++	};
++
++	// Waits for focus to land. The document keeps no focus while the window is in
++	// the background, and the toast stays until the reader is back.
++	const handleFocusOut = () => {
++		setTimeout(() => {
++			if (!document.hasFocus() || listRef?.contains(document.activeElement))
++				return;
++			keyboardFocusWithin = false;
++			expanded = false;
++		});
++	};
++
+ 	const handlePointerDown: PointerEventHandler<HTMLOListElement> = (
+ 		event
+ 	) => {
+@@ -386,7 +423,8 @@
  <!-- eslint-disable-next-line svelte/valid-compile -->
  <!-- svelte-ignore a11y_no_noninteractive_tabindex -->
  <section
@@ -60,3 +107,21 @@ index 51385c9..36319e7 100644
  	tabindex={-1}
  	aria-live="polite"
  	aria-relevant="additions text"
+@@ -432,6 +470,8 @@
+ 				style={restProps.style}
+ 				onblur={handleBlur}
+ 				onfocus={handleFocus}
++				onfocusin={handleFocusIn}
++				onfocusout={handleFocusOut}
+ 				onmouseenter={handleMouseEnter}
+ 				onmousemove={handleMouseMove}
+ 				onmouseleave={handleMouseLeave}
+@@ -451,7 +491,7 @@
+ 						{invert}
+ 						{visibleToasts}
+ 						closeButton={toastOptions?.closeButton ?? closeButton}
+-						{interacting}
++						interacting={interacting || keyboardFocusWithin}
+ 						{position}
+ 						{gap}
+ 						style={toastOptions?.style ?? ''}

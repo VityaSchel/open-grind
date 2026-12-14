@@ -70,6 +70,7 @@
 		? `${joinEndClearance}px`
 		: null}
 >
+	<h1 class="sr-only">{t("shell.navBar.tabs.rightNow")}</h1>
 	<QuickFiltersBar contentClass="mx-auto w-full max-w-160">
 		<LocationChange />
 		<QuickFilters filters={feed.filters} />

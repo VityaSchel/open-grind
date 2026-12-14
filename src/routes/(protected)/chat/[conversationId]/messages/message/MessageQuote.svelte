@@ -1,6 +1,7 @@
 <script lang="ts">
 	import type { Snippet } from "svelte";
 
+	import { t } from "#lib/i18n/index.ts";
 	import {
 		previewFromMessage,
 		quoteIsUserText,
@@ -44,9 +45,12 @@
 			{ "p-2": !!children, "px-3 py-1.5": !children },
 		]}
 	>
-		{#if label}<span
-				class="line-clamp-1"
-				translate={userText ? "no" : undefined}>{label}</span
+		{#if label}
+			<span class="sr-only select-none"
+				>{t("chat.message.a11y.inReplyTo")}</span
+			>
+			<span class="line-clamp-1" translate={userText ? "no" : undefined}
+				>{label}</span
 			>{/if}
 		{@render children?.()}
 	</div>

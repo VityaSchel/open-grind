@@ -3,14 +3,23 @@
 import { cleanup, render, screen } from "@testing-library/svelte";
 import { tick } from "svelte";
 import { createAttachmentKey } from "svelte/attachments";
-import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import {
+	afterEach,
+	beforeEach,
+	describe,
+	expect,
+	it,
+	onTestFinished,
+	vi,
+} from "vitest";
 
 import type { Profile } from "#lib/model/users/profiles.ts";
 
 const OUR_ID = 100;
 const OTHER_ID = 200;
 
-const { getProfileMock, page } = vi.hoisted(() => ({
+const { getProfileMock, page, unseen } = vi.hoisted(() => ({
+	unseen: { messages: false, taps: false },
 	getProfileMock: vi.fn<(profileId: number) => Promise<Profile>>(),
 	page: {
 		url: new URL("https://app.test/settings"),
@@ -25,10 +34,10 @@ vi.mock("#lib/api/users/profiles.ts", async (importOriginal) => ({
 	getProfile: getProfileMock,
 }));
 vi.mock("#lib/chat/conversations-context.svelte.ts", () => ({
-	getOrCreateConversationsState: () => ({ hasUnread: false }),
+	getOrCreateConversationsState: () => ({ hasUnread: unseen.messages }),
 }));
 vi.mock("#lib/interest/taps-state.svelte.ts", () => ({
-	getTapsState: () => ({ hasUnseen: false }),
+	getTapsState: () => ({ hasUnseen: unseen.taps }),
 }));
 vi.mock("#lib/util/media.ts", async (importOriginal) => ({
 	...(await importOriginal<typeof import("#lib/util/media.ts")>()),
@@ -115,6 +124,21 @@ describe("NavBar", () => {
 			navigation: "Main",
 			links: ["Browse", "Right Now", "Interest", "Inbox", "Me"],
 		});
+	});
+
+	it("says what the dots on its tabs mean", () => {
+		Object.assign(unseen, { messages: true, taps: true });
+		onTestFinished(() => {
+			Object.assign(unseen, { messages: false, taps: false });
+		});
+		render(NavBar, { props: { ourProfileId: OUR_ID } });
+
+		expect(
+			screen.getByRole("link", { name: /^Interest\s+New taps$/ }),
+		).toBeTruthy();
+		expect(
+			screen.getByRole("link", { name: /^Inbox\s+Unread messages$/ }),
+		).toBeTruthy();
 	});
 
 	it("hands the attachments it is given to the navigation it renders", () => {

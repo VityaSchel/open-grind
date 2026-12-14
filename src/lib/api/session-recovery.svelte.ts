@@ -6,7 +6,10 @@ import {
 	callMethod,
 	markRequestBlocked,
 } from "#lib/api/methods.ts";
-import { showPersistentErrorToast } from "#lib/api/persistent-error-toast.ts";
+import {
+	LASTING_TOAST_CLASS,
+	showPersistentErrorToast,
+} from "#lib/api/persistent-error-toast.ts";
 import { requestBlockedAlertState } from "#lib/api/request-blocked-state.svelte.ts";
 import {
 	clearSessionError,
@@ -93,6 +96,7 @@ class SessionRecovery {
 				toast.error(report.message, {
 					id: TRANSPORT_TOAST_ID,
 					duration: Number.POSITIVE_INFINITY,
+					class: LASTING_TOAST_CLASS,
 				});
 			}
 			return;

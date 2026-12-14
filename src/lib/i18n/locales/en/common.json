@@ -145,7 +145,10 @@
 				"lifted": "Picked up at {{position}} of {{total}}",
 				"moved": "Moved to {{position}} of {{total}}",
 				"dropped": "Dropped at {{position}} of {{total}}",
-				"cancelled": "Move cancelled"
+				"cancelled": "Move cancelled",
+				"move": "Move: {{label}}",
+				"place": "Place at {{position}} of {{total}}",
+				"cancelMove": "Cancel move"
 			}
 		}
 	},

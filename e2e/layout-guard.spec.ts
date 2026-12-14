@@ -8,13 +8,13 @@ import {
 	sendInsets,
 } from "./support/keyboard";
 import {
+	accessibilityViolations,
 	BLUR_MODES,
 	scanLayout,
 	scrollsMovedByBarInput,
 	seeThroughDepth,
 	setBlurMode,
 	settle,
-	structureViolations,
 } from "./support/layout-guard";
 import { SURFACES } from "./support/surfaces";
 
@@ -48,7 +48,7 @@ for (const screen of SCREENS) {
 		});
 
 		for (const surface of SURFACES) {
-			test(`${surface.name} fits the screen, keeps clear of the cutouts, keeps its bars still and see-through, and has a sound structure`, async ({
+			test(`${surface.name} fits the screen, keeps clear of the cutouts, keeps its bars still and see-through, and passes axe`, async ({
 				page,
 			}) => {
 				await installTauriShim(page, { platform: "macos" });
@@ -123,7 +123,7 @@ for (const screen of SCREENS) {
 				await setBlurMode(page, "max");
 
 				expect
-					.soft(await structureViolations(page), "structure rules")
+					.soft(await accessibilityViolations(page), "axe rules")
 					.toEqual([]);
 
 				for (const bar of scan.bars) {

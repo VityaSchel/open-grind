@@ -10,7 +10,7 @@
 	href="/settings/profile"
 	variant="default"
 	aria-label={t("profile.topNav.editProfile")}
-	class="h-12 text-base"
+	class="h-[max(--spacing(12),1lh+--spacing(2))] text-base"
 >
 	<PencilIcon class="size-6" />
 	{t("profile.topNav.editProfile")}

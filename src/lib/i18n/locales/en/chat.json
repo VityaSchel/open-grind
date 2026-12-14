@@ -69,7 +69,9 @@
 	},
 	"message": {
 		"a11y": {
-			"actions": "Message actions"
+			"actions": "Message actions",
+			"you": "You",
+			"inReplyTo": "In reply to"
 		},
 		"status": {
 			"sending": "Sending…",
@@ -186,7 +188,9 @@
 				"unmute": "Unmute"
 			},
 			"a11y": {
-				"actions": "Conversation actions"
+				"actions": "Conversation actions",
+				"muted": "Muted",
+				"pinned": "Pinned"
 			}
 		},
 		"selectionBar": {

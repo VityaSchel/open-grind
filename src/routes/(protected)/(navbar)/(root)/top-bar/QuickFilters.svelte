@@ -53,7 +53,7 @@
 >
 	{t("common.filters.position.label")}
 </QuickFilterButton>
-<div class="flex h-9 w-fit items-center">
+<div class="flex w-fit items-center">
 	<QuickFilterToggle
 		bind:pressed={
 			() => filters.isOnline,

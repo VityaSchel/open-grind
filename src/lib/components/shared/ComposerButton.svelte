@@ -20,10 +20,14 @@
 	variant="ghost"
 	size="icon"
 	class={[
-		"absolute bottom-0 h-11 w-fit cursor-pointer rounded-none px-2",
+		"absolute bottom-0 h-(--composer-line-height) w-fit cursor-pointer rounded-none px-2",
 		className,
 	]}
 	{...props}
 >
-	{@render icon({ color: "var(--muted-foreground)", class: "size-5" })}
+	{@render icon({
+		color: "var(--muted-foreground)",
+		class: "size-5",
+		"aria-hidden": true,
+	})}
 </Button>

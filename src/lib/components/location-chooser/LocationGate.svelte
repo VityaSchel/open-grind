@@ -8,7 +8,10 @@
 	import ApiErrorDisplay from "#lib/components/feedback/ApiErrorDisplay.svelte";
 	import LocationEmpty from "#lib/components/location-chooser/LocationEmpty.svelte";
 
-	let { children }: { children: Snippet<[{ geohash: string }]> } = $props();
+	let {
+		heading,
+		children,
+	}: { heading: string; children: Snippet<[{ geohash: string }]> } = $props();
 
 	let preferencesHydrated = $state(hydratePreferences());
 	const geohash = $derived(preferencesSnapshot().geohash);
@@ -16,6 +19,7 @@
 
 {#snippet fallback(failure: { error: unknown } | null)}
 	<main class="screen-nav-host">
+		<h1 class="sr-only">{heading}</h1>
 		<div class="size-full overflow-y-auto overscroll-none">
 			<div class="flex min-h-full w-full pb-nav-clear">
 				<div class="m-auto flex max-w-full">

@@ -51,7 +51,7 @@
 	bind:this={ref}
 	data-slot="gaymoji-section-strip"
 	aria-label={t("chat.composer.stickers.gaymoji.a11y.categories")}
-	class="sticky top-0 z-10 bg-popover"
+	class="sticky top-[var(--sheet-sticky-top,0px)] z-10 bg-popover"
 >
 	<div
 		bind:this={row}

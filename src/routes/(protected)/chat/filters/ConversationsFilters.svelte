@@ -61,7 +61,7 @@
 		inert={locked}
 		{@attach chips.container}
 	>
-		<div class="flex h-9 w-fit items-center">
+		<div class="flex w-fit items-center">
 			<QuickFilterToggle
 				aria-label={t("chat.filters.a11y.favoritesOnly")}
 				bind:pressed={
@@ -73,7 +73,7 @@
 				<StarIcon weight={values.favorites ? "fill" : "bold"} />
 			</QuickFilterToggle>
 		</div>
-		<div class="flex h-9 w-fit items-center">
+		<div class="flex w-fit items-center">
 			<QuickFilterToggle
 				bind:pressed={
 					() => values.unread, (unread) => onchange({ unread })

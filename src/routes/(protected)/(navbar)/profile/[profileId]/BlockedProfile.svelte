@@ -28,7 +28,7 @@
 		<Empty.Media variant="icon">
 			<ProhibitIcon />
 		</Empty.Media>
-		<Empty.Title>
+		<Empty.Title role="heading" aria-level={1}>
 			{#if blockedByUs}
 				{t("profile.blocked.byUs")}
 			{:else}

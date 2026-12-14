@@ -349,7 +349,9 @@ test.describe("the list a conversation covers on a phone", () => {
 
 		const late = row(page, { href: `/chat/${QUIET_CONVERSATION_ID}` });
 		await expect(late).toContainText(LATE_TEXT);
-		await expect(late.locator('[data-slot="badge"]')).toHaveText("1");
+		await expect(late.locator('[data-slot="badge"]')).toHaveText(
+			"1 unread message",
+		);
 		expect(
 			await rows(page).nth(1).getAttribute("href"),
 			"the row moved up to under the pinned one",

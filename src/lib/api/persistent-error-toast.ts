@@ -2,6 +2,8 @@ import { toast } from "svelte-sonner";
 
 import { followLocale } from "#lib/i18n/index.ts";
 
+export const LASTING_TOAST_CLASS = "toast-lasting";
+
 const followers = new Map<string, () => void>();
 
 function isShowing({ id, title }: { id: string; title: string }): boolean {
@@ -17,7 +19,11 @@ export function showPersistentErrorToast({
 	id: string;
 	message: () => string;
 }): void {
-	const options = { id, duration: Number.POSITIVE_INFINITY };
+	const options = {
+		id,
+		duration: Number.POSITIVE_INFINITY,
+		class: LASTING_TOAST_CLASS,
+	};
 	let shown = message();
 	followers.get(id)?.();
 	toast.error(shown, options);

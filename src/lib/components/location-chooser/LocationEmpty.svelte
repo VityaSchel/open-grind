@@ -64,6 +64,9 @@
 			});
 		}
 	}
+
+	const WRAPPING_BUTTON =
+		"h-auto min-h-9 max-w-full py-1.5 whitespace-normal";
 </script>
 
 <Empty.Root class="max-md:p-6">
@@ -81,6 +84,7 @@
 			{#if geoApiSupported}
 				<Button
 					variant="default"
+					class={WRAPPING_BUTTON}
 					onclick={handleDetectLocation}
 					{disabled}
 				>
@@ -90,6 +94,7 @@
 			{/if}
 			<Button
 				variant={geoApiSupported ? "outline" : "default"}
+				class={WRAPPING_BUTTON}
 				onclick={() => (geoMapPickerOpen = true)}
 			>
 				<MagnifyingGlassIcon color="currentColor" weight="fill" />
