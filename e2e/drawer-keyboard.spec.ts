@@ -60,6 +60,6 @@ test("a sheet is as tall after the Android keyboard closes as before it opened",
 		);
 
 		await switchKeyboardAtOnce(page, KEYBOARD_CLOSED);
-		expect(await sheetBounds(page)).toEqual(before);
+		await expect.poll(() => sheetBounds(page)).toEqual(before);
 	}
 });
