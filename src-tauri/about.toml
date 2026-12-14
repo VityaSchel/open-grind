@@ -70,17 +70,17 @@ checksum = "a78d37138db9a43843736b2973284b61af19cd5384cf3c752e922171b0d4fc56"
 
 # build.rs compiles vendored zstd (BSD-3-Clause OR GPL-2.0, we take BSD) into the binary.
 [zstd-sys.clarify]
-license = "(MIT OR Apache-2.0) AND BSD-3-Clause"
+license = "BSD-3-Clause AND BSD-2-Clause"
 
 [[zstd-sys.clarify.files]]
-path = "LICENSE.Apache-2.0"
-license = "Apache-2.0"
-checksum = "0d542e0c8804e39aa7f37eb00da5a762149dc682d7829451287e11b938e94594"
+path = "LICENSE"
+license = "BSD-3-Clause"
+checksum = "ce4868c8e4ebe47a7d4b3c93dbf6b802033e5ae2fa7638098173f80836daac60"
 
 [[zstd-sys.clarify.files]]
-path = "LICENSE.Mit"
-license = "MIT"
-checksum = "129e8edef29e9abcd2ebabe252f4ef1b1289cdca356bf0040284a2fbccfb96c8"
+path = "LICENSE.BSD-2-Clause"
+license = "BSD-2-Clause"
+checksum = "982cd76c8a6b5c597aa999be672c4f16b953eb6d074fe29c0a931d7aae2c8fc2"
 
 [[zstd-sys.clarify.files]]
 path = "zstd/LICENSE"

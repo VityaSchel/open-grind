@@ -47,8 +47,8 @@ const pinnedByClarifyStanza: Record<
 		texts: ["8e1c6bd583a7e67b", "943312cc53d8eb84"],
 	},
 	"zstd-sys": {
-		ids: ["BSD-3-Clause", "MIT"],
-		texts: ["2caa041c7859b01c", "84b7e1b767becaf1"],
+		ids: ["BSD-3-Clause", "BSD-2-Clause"],
+		texts: ["2caa041c7859b01c", "769153f04f135a5b", "f4a2109ed3f80782"],
 	},
 };
 

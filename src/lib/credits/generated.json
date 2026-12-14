@@ -1860,7 +1860,7 @@
 			"name": "anyhow",
 			"ecosystem": "rust",
 			"versions": [
-				"1.0.102"
+				"1.0.105"
 			],
 			"spdx": "MIT OR Apache-2.0",
 			"shipped": "MIT",
@@ -3543,7 +3543,7 @@
 			"name": "ecdsa",
 			"ecosystem": "rust",
 			"versions": [
-				"0.17.0"
+				"0.17.1"
 			],
 			"spdx": "Apache-2.0 OR MIT",
 			"shipped": "MIT",
@@ -3776,7 +3776,7 @@
 			"ecosystem": "rust",
 			"platform": "linux",
 			"versions": [
-				"5.4.1"
+				"5.4.2"
 			],
 			"spdx": "Apache-2.0 OR MIT",
 			"shipped": "MIT",
@@ -6930,7 +6930,7 @@
 			"name": "rand",
 			"ecosystem": "rust",
 			"versions": [
-				"0.7.3, 0.8.5, 0.9.3, 0.10.1"
+				"0.7.3, 0.8.8, 0.9.3, 0.10.1"
 			],
 			"spdx": "MIT OR Apache-2.0",
 			"shipped": "MIT",
@@ -7184,7 +7184,7 @@
 			"name": "rustix",
 			"ecosystem": "rust",
 			"versions": [
-				"1.1.4"
+				"1.1.6"
 			],
 			"spdx": "Apache-2.0 WITH LLVM-exception OR Apache-2.0 OR MIT",
 			"shipped": "MIT",
@@ -7466,7 +7466,7 @@
 			"name": "serde_json",
 			"ecosystem": "rust",
 			"versions": [
-				"1.0.149"
+				"1.0.157"
 			],
 			"spdx": "MIT OR Apache-2.0",
 			"shipped": "MIT",
@@ -7522,7 +7522,7 @@
 			"name": "serde_with",
 			"ecosystem": "rust",
 			"versions": [
-				"3.18.0"
+				"3.21.0"
 			],
 			"spdx": "MIT OR Apache-2.0",
 			"shipped": "MIT",
@@ -7536,7 +7536,7 @@
 			"name": "serde_with_macros",
 			"ecosystem": "rust",
 			"versions": [
-				"3.18.0"
+				"3.21.0"
 			],
 			"spdx": "MIT OR Apache-2.0",
 			"shipped": "MIT",
@@ -9404,7 +9404,6 @@
 			"id": "windows-core",
 			"name": "windows-core",
 			"ecosystem": "rust",
-			"platform": "windows",
 			"versions": [
 				"0.61.2"
 			],
@@ -9521,7 +9520,6 @@
 			"id": "windows-result",
 			"name": "windows-result",
 			"ecosystem": "rust",
-			"platform": "windows",
 			"versions": [
 				"0.3.4"
 			],
@@ -9536,7 +9534,6 @@
 			"id": "windows-strings",
 			"name": "windows-strings",
 			"ecosystem": "rust",
-			"platform": "windows",
 			"versions": [
 				"0.4.2"
 			],
@@ -9552,7 +9549,7 @@
 			"name": "windows-sys",
 			"ecosystem": "rust",
 			"versions": [
-				"0.45.0, 0.52.0, 0.59.0, 0.60.2, 0.61.2"
+				"0.45.0, 0.48.0, 0.52.0, 0.59.0, 0.60.2, 0.61.2"
 			],
 			"spdx": "MIT OR Apache-2.0",
 			"shipped": "MIT",
@@ -9566,7 +9563,7 @@
 			"name": "windows-targets",
 			"ecosystem": "rust",
 			"versions": [
-				"0.42.2, 0.52.6, 0.53.5"
+				"0.42.2, 0.48.5, 0.52.6, 0.53.5"
 			],
 			"spdx": "MIT OR Apache-2.0",
 			"shipped": "MIT",
@@ -9610,7 +9607,7 @@
 			"name": "windows_aarch64_msvc",
 			"ecosystem": "rust",
 			"versions": [
-				"0.42.2, 0.52.6, 0.53.1"
+				"0.42.2, 0.48.5, 0.52.6, 0.53.1"
 			],
 			"spdx": "MIT OR Apache-2.0",
 			"shipped": "MIT",
@@ -9624,7 +9621,7 @@
 			"name": "windows_x86_64_gnu",
 			"ecosystem": "rust",
 			"versions": [
-				"0.52.6, 0.53.1"
+				"0.48.5, 0.52.6, 0.53.1"
 			],
 			"spdx": "MIT OR Apache-2.0",
 			"shipped": "MIT",
@@ -9638,7 +9635,7 @@
 			"name": "windows_x86_64_msvc",
 			"ecosystem": "rust",
 			"versions": [
-				"0.42.2, 0.52.6, 0.53.1"
+				"0.42.2, 0.48.5, 0.52.6, 0.53.1"
 			],
 			"spdx": "MIT OR Apache-2.0",
 			"shipped": "MIT",
@@ -10024,13 +10021,13 @@
 			"name": "zstd",
 			"ecosystem": "rust",
 			"versions": [
-				"0.13.3"
+				"0.13.6"
 			],
-			"spdx": "MIT",
-			"shipped": "MIT",
+			"spdx": "BSD-3-Clause",
+			"shipped": "BSD-3-Clause",
 			"url": "https://github.com/gyscos/zstd-rs",
 			"textHashes": [
-				"84b7e1b767becaf1"
+				"769153f04f135a5b"
 			]
 		},
 		{
@@ -10038,13 +10035,13 @@
 			"name": "zstd-safe",
 			"ecosystem": "rust",
 			"versions": [
-				"7.2.4"
+				"7.4.2"
 			],
-			"spdx": "MIT OR Apache-2.0",
-			"shipped": "MIT",
+			"spdx": "BSD-3-Clause",
+			"shipped": "BSD-3-Clause",
 			"url": "https://github.com/gyscos/zstd-rs",
 			"textHashes": [
-				"84b7e1b767becaf1"
+				"769153f04f135a5b"
 			]
 		},
 		{
@@ -10052,14 +10049,15 @@
 			"name": "zstd-sys",
 			"ecosystem": "rust",
 			"versions": [
-				"2.0.16+zstd.1.5.7"
+				"2.2.0+zstd.1.6.0"
 			],
-			"spdx": "(MIT OR Apache-2.0) AND BSD-3-Clause",
-			"shipped": "BSD-3-Clause AND MIT",
+			"spdx": "BSD-3-Clause AND BSD-2-Clause",
+			"shipped": "BSD-2-Clause AND BSD-3-Clause",
 			"url": "https://github.com/gyscos/zstd-rs",
 			"textHashes": [
 				"2caa041c7859b01c",
-				"84b7e1b767becaf1"
+				"769153f04f135a5b",
+				"f4a2109ed3f80782"
 			]
 		},
 		{
@@ -10821,6 +10819,10 @@
 			"text": "Copyright (c) 2023 The swift-rs Developers\n\nPermission is hereby granted, free of charge, to any person obtaining a copy\nof this software and associated documentation files (the \"Software\"), to deal\nin the Software without restriction, including without limitation the rights\nto use, copy, modify, merge, publish, distribute, sublicense, and/or sell\ncopies of the Software, and to permit persons to whom the Software is\nfurnished to do so, subject to the following conditions:\n\nThe above copyright notice and this permission notice shall be included in all\ncopies or substantial portions of the Software.\n\nTHE SOFTWARE IS PROVIDED \"AS IS\", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR\nIMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,\nFITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE\nAUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER\nLIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,\nOUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE\nSOFTWARE."
 		},
 		{
+			"hash": "769153f04f135a5b",
+			"text": "BSD 3-Clause License\n\nCopyright (c) 2026, Alexandre Bury\n\nRedistribution and use in source and binary forms, with or without\nmodification, are permitted provided that the following conditions are met:\n\n1. Redistributions of source code must retain the above copyright notice, this\n   list of conditions and the following disclaimer.\n\n2. Redistributions in binary form must reproduce the above copyright notice,\n   this list of conditions and the following disclaimer in the documentation\n   and/or other materials provided with the distribution.\n\n3. Neither the name of the copyright holder nor the names of its\n   contributors may be used to endorse or promote products derived from\n   this software without specific prior written permission.\n\nTHIS SOFTWARE IS PROVIDED BY THE COPYRIGHT HOLDERS AND CONTRIBUTORS \"AS IS\"\nAND ANY EXPRESS OR IMPLIED WARRANTIES, INCLUDING, BUT NOT LIMITED TO, THE\nIMPLIED WARRANTIES OF MERCHANTABILITY AND FITNESS FOR A PARTICULAR PURPOSE ARE\nDISCLAIMED. IN NO EVENT SHALL THE COPYRIGHT HOLDER OR CONTRIBUTORS BE LIABLE\nFOR ANY DIRECT, INDIRECT, INCIDENTAL, SPECIAL, EXEMPLARY, OR CONSEQUENTIAL\nDAMAGES (INCLUDING, BUT NOT LIMITED TO, PROCUREMENT OF SUBSTITUTE GOODS OR\nSERVICES; LOSS OF USE, DATA, OR PROFITS; OR BUSINESS INTERRUPTION) HOWEVER\nCAUSED AND ON ANY THEORY OF LIABILITY, WHETHER IN CONTRACT, STRICT LIABILITY,\nOR TORT (INCLUDING NEGLIGENCE OR OTHERWISE) ARISING IN ANY WAY OUT OF THE USE\nOF THIS SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE."
+		},
+		{
 			"hash": "771ca29c102d605a",
 			"text": "MIT License\n\nCopyright (c) David Jerleke.\n\nPermission is hereby granted, free of charge, to any person obtaining a copy\nof this software and associated documentation files (the \"Software\"), to deal\nin the Software without restriction, including without limitation the rights\nto use, copy, modify, merge, publish, distribute, sublicense, and/or sell\ncopies of the Software, and to permit persons to whom the Software is\nfurnished to do so, subject to the following conditions:\n\nThe above copyright notice and this permission notice shall be included in all\ncopies or substantial portions of the Software.\n\nTHE SOFTWARE IS PROVIDED \"AS IS\", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR\nIMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,\nFITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE\nAUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER\nLIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,\nOUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE\nSOFTWARE."
 		},
@@ -10907,10 +10909,6 @@
 		{
 			"hash": "818df39e5cd52e83",
 			"text": "Copyright (c) 2014-2016 Simon Sapin\n\nPermission is hereby granted, free of charge, to any\nperson obtaining a copy of this software and associated\ndocumentation files (the \"Software\"), to deal in the\nSoftware without restriction, including without\nlimitation the rights to use, copy, modify, merge,\npublish, distribute, sublicense, and/or sell copies of\nthe Software, and to permit persons to whom the Software\nis furnished to do so, subject to the following\nconditions:\n\nThe above copyright notice and this permission notice\nshall be included in all copies or substantial portions\nof the Software.\n\nTHE SOFTWARE IS PROVIDED \"AS IS\", WITHOUT WARRANTY OF\nANY KIND, EXPRESS OR IMPLIED, INCLUDING BUT NOT LIMITED\nTO THE WARRANTIES OF MERCHANTABILITY, FITNESS FOR A\nPARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT\nSHALL THE AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY\nCLAIM, DAMAGES OR OTHER LIABILITY, WHETHER IN AN ACTION\nOF CONTRACT, TORT OR OTHERWISE, ARISING FROM, OUT OF OR\nIN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER\nDEALINGS IN THE SOFTWARE."
-		},
-		{
-			"hash": "84b7e1b767becaf1",
-			"text": "The MIT License (MIT)\nCopyright (c) 2016 Alexandre Bury\n\nPermission is hereby granted, free of charge, to any person obtaining a copy of this software and associated documentation files (the \"Software\"), to deal in the Software without restriction, including without limitation the rights to use, copy, modify, merge, publish, distribute, sublicense, and/or sell copies of the Software, and to permit persons to whom the Software is furnished to do so, subject to the following conditions:\n\nThe above copyright notice and this permission notice shall be included in all copies or substantial portions of the Software.\n\nTHE SOFTWARE IS PROVIDED \"AS IS\", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY, FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM, OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE SOFTWARE."
 		},
 		{
 			"hash": "84e1bbfebd74e419",
@@ -11539,6 +11537,10 @@
 		{
 			"hash": "f47894ff9c86dc7e",
 			"text": "Copyright (c) 2017 http-rs authors\n\nPermission is hereby granted, free of charge, to any\nperson obtaining a copy of this software and associated\ndocumentation files (the \"Software\"), to deal in the\nSoftware without restriction, including without\nlimitation the rights to use, copy, modify, merge,\npublish, distribute, sublicense, and/or sell copies of\nthe Software, and to permit persons to whom the Software\nis furnished to do so, subject to the following\nconditions:\n\nThe above copyright notice and this permission notice\nshall be included in all copies or substantial portions\nof the Software.\n\nTHE SOFTWARE IS PROVIDED \"AS IS\", WITHOUT WARRANTY OF\nANY KIND, EXPRESS OR IMPLIED, INCLUDING BUT NOT LIMITED\nTO THE WARRANTIES OF MERCHANTABILITY, FITNESS FOR A\nPARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT\nSHALL THE AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY\nCLAIM, DAMAGES OR OTHER LIABILITY, WHETHER IN AN ACTION\nOF CONTRACT, TORT OR OTHERWISE, ARISING FROM, OUT OF OR\nIN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER\nDEALINGS IN THE SOFTWARE."
+		},
+		{
+			"hash": "f4a2109ed3f80782",
+			"text": "The decoders for legacy formats, in zstd/lib/legacy/, include code under the\n2-clause BSD license:\n\nBSD 2-Clause License\n\nCopyright (C) 2013-2016, Yann Collet.\n\nRedistribution and use in source and binary forms, with or without\nmodification, are permitted provided that the following conditions are\nmet:\n\n    * Redistributions of source code must retain the above copyright\nnotice, this list of conditions and the following disclaimer.\n    * Redistributions in binary form must reproduce the above\ncopyright notice, this list of conditions and the following disclaimer\nin the documentation and/or other materials provided with the\ndistribution.\n\nTHIS SOFTWARE IS PROVIDED BY THE COPYRIGHT HOLDERS AND CONTRIBUTORS\n\"AS IS\" AND ANY EXPRESS OR IMPLIED WARRANTIES, INCLUDING, BUT NOT\nLIMITED TO, THE IMPLIED WARRANTIES OF MERCHANTABILITY AND FITNESS FOR\nA PARTICULAR PURPOSE ARE DISCLAIMED. IN NO EVENT SHALL THE COPYRIGHT\nOWNER OR CONTRIBUTORS BE LIABLE FOR ANY DIRECT, INDIRECT, INCIDENTAL,\nSPECIAL, EXEMPLARY, OR CONSEQUENTIAL DAMAGES (INCLUDING, BUT NOT\nLIMITED TO, PROCUREMENT OF SUBSTITUTE GOODS OR SERVICES; LOSS OF USE,\nDATA, OR PROFITS; OR BUSINESS INTERRUPTION) HOWEVER CAUSED AND ON ANY\nTHEORY OF LIABILITY, WHETHER IN CONTRACT, STRICT LIABILITY, OR TORT\n(INCLUDING NEGLIGENCE OR OTHERWISE) ARISING IN ANY WAY OUT OF THE USE\nOF THIS SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE."
 		},
 		{
 			"hash": "f4bc3f3c5bfd943c",
