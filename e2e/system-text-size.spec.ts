@@ -235,6 +235,39 @@ test("the Refresh button and its row grow with the text at 200%", async ({
 		.toBe(true);
 });
 
+for (const percent of [200, 300]) {
+	test(`the profile's message and Tap buttons stay on screen in Russian at ${percent}% text`, async ({
+		page,
+	}) => {
+		await installTauriShim(page, { platform: "android" });
+		await page.goto("/profile/100001?locale=ru");
+		const bar = page.locator("nav:has(a[href^='/chat/'])");
+		await bar.waitFor({ timeout: FIRST_ROUTE_COMPILE_MS });
+		await page.evaluate((size) => {
+			document.documentElement.style.setProperty(
+				"text-size-adjust",
+				`${size}%`,
+			);
+		}, percent);
+
+		await expect
+			.poll(() =>
+				bar.evaluate(
+					(nav) => nav.getAnimations({ subtree: true }).length,
+				),
+			)
+			.toBe(0);
+
+		const overflow = await bar.evaluate((nav) =>
+			[...nav.querySelectorAll("a, button")]
+				.map((control) => control.getBoundingClientRect())
+				.filter((box) => box.width > 2)
+				.map((box) => Math.max(0, box.right - innerWidth, -box.left)),
+		);
+		expect(Math.max(...overflow)).toBe(0);
+	});
+}
+
 test.describe("on the dev server", () => {
 	test.use({ baseURL: DEV_SERVER_URL });
 

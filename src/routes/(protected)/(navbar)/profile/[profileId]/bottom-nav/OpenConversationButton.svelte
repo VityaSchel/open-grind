@@ -16,10 +16,10 @@
 <Button
 	variant="outline"
 	size="lg"
-	class="flex-1 justify-start bg-input/20!"
+	class="min-w-0 flex-1 justify-start bg-input/20!"
 	href="/chat/{conversationId}"
 >
-	<span class="font-normal text-muted-foreground"
+	<span class="truncate font-normal text-muted-foreground"
 		>{t("common.chat.writeMessage")}</span
 	>
 </Button>
