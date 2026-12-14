@@ -8,6 +8,7 @@ import { showRestingToast } from "./support/toast";
 
 const ROOM_FOR_THE_MENU_BELOW = { width: 420, height: 900 };
 const TOO_SHORT_FOR_THE_MENU = { width: 420, height: 300 };
+const ROOM_FOR_THE_MENU_ABOVE_THE_PROFILE_BAR = { width: 420, height: 700 };
 
 test.use({ baseURL: DEV_SERVER_URL, viewport: ROOM_FOR_THE_MENU_BELOW });
 
@@ -15,8 +16,18 @@ const DEMO_PROFILE = "/profile/100001";
 const SHARED_ALBUM = `/settings/albums/${SHARED_ALBUM_ID}`;
 const TOAST_LABEL = "Stacking probe";
 const MENUS_REACHING_A_TOAST = [
-	{ trigger: "Profile menu", url: DEMO_PROFILE, edge: "bottom" },
-	{ trigger: "Album menu", url: SHARED_ALBUM, edge: "top" },
+	{
+		trigger: "Profile menu",
+		url: DEMO_PROFILE,
+		edge: "bottom",
+		viewport: ROOM_FOR_THE_MENU_ABOVE_THE_PROFILE_BAR,
+	},
+	{
+		trigger: "Album menu",
+		url: SHARED_ALBUM,
+		edge: "top",
+		viewport: ROOM_FOR_THE_MENU_BELOW,
+	},
 ] as const;
 const MENU = '[data-slot="dropdown-menu-content"]';
 const TOAST = "[data-sonner-toast]";
@@ -96,10 +107,11 @@ test.beforeEach(async ({ page }) => {
 	await installTauriShim(page, { platform: "macos" });
 });
 
-for (const { trigger, url, edge } of MENUS_REACHING_A_TOAST) {
+for (const { trigger, url, edge, viewport } of MENUS_REACHING_A_TOAST) {
 	test(`the open "${trigger}" covers the ${edge} toast it reaches`, async ({
 		page,
 	}) => {
+		await page.setViewportSize(viewport);
 		await page.goto(url);
 		const menu = await openMenu({ page, trigger });
 		const toast = await showRestingToast({
