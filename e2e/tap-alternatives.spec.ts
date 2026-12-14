@@ -214,3 +214,29 @@ test.describe("on the dev server", () => {
 		).toHaveCount(0);
 	});
 });
+
+test("a full-height sticker sheet keeps its handle on top, and a tap on it brings the sheet down", async ({
+	page,
+}) => {
+	await open(page, "/chat/100006:123456000");
+	await page.getByRole("button", { name: "GIFs and stickers" }).tap();
+	await page.getByRole("tab", { name: "Gaymoji" }).tap();
+	const expand = page.getByRole("button", { name: "Expand panel" });
+	await expand.tap();
+	const collapse = page.getByRole("button", { name: "Collapse panel" });
+	await expect(collapse).toBeVisible();
+
+	await page
+		.locator('[data-slot="sheet-scroller"]')
+		.evaluate((scroller) => scroller.scrollBy(0, 600));
+	await expect(collapse).toBeInViewport();
+	const handleTop = await collapse.evaluate(
+		(handle) => handle.getBoundingClientRect().top,
+	);
+	expect(handleTop).toBeLessThan(80);
+
+	await collapse.tap();
+	await expect(
+		page.getByRole("button", { name: "Expand panel" }),
+	).toBeVisible();
+});

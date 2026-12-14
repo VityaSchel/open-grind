@@ -741,6 +741,8 @@ export interface Messages {
 	"media.picker.filters.image": undefined;
 	"media.picker.filters.media": undefined;
 	"media.picker.filters.video": undefined;
+	"media.sheet.a11y.collapse": undefined;
+	"media.sheet.a11y.expand": undefined;
 	"media.sheet.deleteDialog.description": undefined;
 	"media.sheet.deleteDialog.photoTitle": undefined;
 	"media.sheet.deleteDialog.videoTitle": undefined;

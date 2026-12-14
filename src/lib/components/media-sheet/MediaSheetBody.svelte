@@ -2,6 +2,7 @@
 	import type { Snippet } from "svelte";
 	import type { Attachment } from "svelte/attachments";
 
+	import { t } from "#lib/i18n/index.ts";
 	import { preferredScrollBehavior } from "#lib/util/reduced-motion.ts";
 
 	let {
@@ -73,6 +74,14 @@
 		const top = expandedScrollTop();
 		if (sheet && sheet.scrollTop < top)
 			sheet.scrollTo({ top, behavior: preferredScrollBehavior() });
+	}
+
+	function toggleSize() {
+		if (!expanded) {
+			expand();
+			return;
+		}
+		sheet?.scrollTo({ top: 0, behavior: preferredScrollBehavior() });
 	}
 
 	export function holdSize(): () => void {
@@ -190,9 +199,34 @@
 		]}
 	>
 		<div
-			data-slot="drawer-handle"
-			class="mx-auto my-3 h-1.5 w-25 rounded-full bg-muted"
-		></div>
+			class={[
+				"sticky top-0 z-10 -mx-4 flex justify-center",
+				{ "rounded-t-4xl bg-popover": fullsize && expanded },
+			]}
+		>
+			{#if fullsize}
+				<button
+					type="button"
+					aria-label={t(
+						expanded
+							? "media.sheet.a11y.collapse"
+							: "media.sheet.a11y.expand",
+					)}
+					class="flex h-7.5 w-25 cursor-pointer items-center justify-center rounded-full"
+					onclick={toggleSize}
+				>
+					<span
+						data-slot="drawer-handle"
+						class="h-1.5 w-25 rounded-full bg-muted"
+					></span>
+				</button>
+			{:else}
+				<div
+					data-slot="drawer-handle"
+					class="my-3 h-1.5 w-25 rounded-full bg-muted"
+				></div>
+			{/if}
+		</div>
 		{@render children()}
 	</div>
 </div>
