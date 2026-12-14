@@ -33,7 +33,9 @@
 		"a11y": {
 			"me": "Я",
 			"navigation": "Главная",
-			"sections": "Секции"
+			"sections": "Секции",
+			"newTaps": "Новые тапы",
+			"unreadMessages": "Непрочитанные сообщения"
 		},
 		"tabs": {
 			"browse": "Сетка",

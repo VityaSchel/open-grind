@@ -67,7 +67,9 @@
 	},
 	"message": {
 		"a11y": {
-			"actions": "Actions du message"
+			"actions": "Actions du message",
+			"you": "Vous",
+			"inReplyTo": "En réponse à :"
 		},
 		"status": {
 			"sending": "Envoi en cours…",
@@ -189,7 +191,9 @@
 				"unmute": "Activer les notifications"
 			},
 			"a11y": {
-				"actions": "Actions de la conversation"
+				"actions": "Actions de la conversation",
+				"muted": "Notifications désactivées",
+				"pinned": "Épinglée"
 			}
 		},
 		"selectionBar": {

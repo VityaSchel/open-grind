@@ -51,7 +51,9 @@
 		"a11y": {
 			"navigation": "Principal",
 			"me": "Moi",
-			"sections": "Sections"
+			"sections": "Sections",
+			"newTaps": "Nouveaux taps",
+			"unreadMessages": "Messages non lus"
 		},
 		"tabs": {
 			"browse": "Explorer",
