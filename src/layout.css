@@ -652,6 +652,22 @@ textarea,
 	color: var(--popover) !important;
 	border-radius: 1.25rem !important;
 	border: 1px solid var(--color-border) !important;
+	font-size: calc(13px * var(--text-scale, 1)) !important;
+	flex-wrap: wrap;
+}
+
+.toast[data-styled="true"] [data-content] {
+	flex-basis: 8em !important;
+}
+
+.toast[data-styled="true"] [data-button] {
+	height: auto !important;
+	min-height: calc(24px * var(--text-scale, 1));
+	font-size: calc(12px * var(--text-scale, 1)) !important;
+}
+
+.toast[data-styled="true"] [data-button] + [data-button] {
+	margin-inline-start: 0 !important;
 }
 
 .toast[data-styled="true"]:dir(rtl) {

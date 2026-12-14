@@ -1,5 +1,6 @@
 import { expect, type Page, test } from "@playwright/test";
 
+import { DEV_SERVER_URL } from "../playwright.config";
 import {
 	DEMO_CONVERSATION,
 	FIRST_ROUTE_COMPILE_MS,
@@ -232,4 +233,52 @@ test("the Refresh button and its row grow with the text at 200%", async ({
 			}),
 		)
 		.toBe(true);
+});
+
+test.describe("on the dev server", () => {
+	test.use({ baseURL: DEV_SERVER_URL });
+
+	test("toasts grow with the iOS text size and put their buttons below the message", async ({
+		page,
+	}) => {
+		await installTauriShim(page, { platform: "ios" });
+		await page.goto("/settings");
+		await page
+			.getByRole("navigation")
+			.first()
+			.waitFor({ timeout: FIRST_ROUTE_COMPILE_MS });
+		await page.evaluate(async () => {
+			document.documentElement.style.setProperty("--text-scale", "2");
+			const sonnerUrl = performance
+				.getEntriesByType("resource")
+				.map(({ name }) => name)
+				.find((name) => name.includes("/svelte-sonner.js"))!;
+			const { toast } = await import(/* @vite-ignore */ sonnerUrl);
+			toast.error("Couldn’t refresh profiles", {
+				duration: 60_000,
+				action: { label: "Retry", onClick: () => {} },
+				cancel: { label: "Copy details", onClick: () => {} },
+			});
+		});
+		const toast = page.locator("[data-sonner-toast]");
+		await expect(toast).toBeVisible();
+
+		const layout = await toast.evaluate((element) => {
+			const message = element
+				.querySelector("[data-content]")!
+				.getBoundingClientRect();
+			const [copy, retry] = [
+				...element.querySelectorAll("[data-button]"),
+			].map((button) => button.getBoundingClientRect());
+			return {
+				fontSize: getComputedStyle(element).fontSize,
+				buttonsTop: Math.min(copy!.top, retry!.top),
+				messageBottom: message.bottom,
+				buttonGap: retry!.left - copy!.right,
+			};
+		});
+		expect(layout.fontSize).toBe("26px");
+		expect(layout.buttonsTop).toBeGreaterThanOrEqual(layout.messageBottom);
+		expect(layout.buttonGap).toBeLessThanOrEqual(8);
+	});
 });

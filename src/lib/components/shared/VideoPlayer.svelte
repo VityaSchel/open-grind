@@ -179,7 +179,9 @@
 						<PauseIcon size={22} weight="fill" aria-hidden="true" />
 					{/if}
 				</Button>
-				<span class="shrink-0 text-[13px] tracking-tight tabular-nums">
+				<span
+					class="shrink-0 text-[calc(13px*var(--text-scale,1))] tracking-tight tabular-nums"
+				>
 					{formatMediaDuration(queuedSeek ?? currentTime)}
 				</span>
 				<VideoScrubber
@@ -188,7 +190,9 @@
 					{buffered}
 					onseek={seek}
 				/>
-				<span class="shrink-0 text-[13px] tracking-tight tabular-nums">
+				<span
+					class="shrink-0 text-[calc(13px*var(--text-scale,1))] tracking-tight tabular-nums"
+				>
 					{formatMediaDuration(duration)}
 				</span>
 				<Button
