@@ -1,3 +1,24 @@
+open-grind (0.1.0-rc.2) beta; urgency=medium
+
+  Second release candidate for v0.1.0, and the first release on iPhone.
+
+  - Right Now added
+  - Voice messages added
+  - Translated to French and Russian
+  - UnifiedPush support added
+  - Approximate profile creation date added
+  - Discreet app icons added
+  - Fast mode notifications can now work without Google Play services
+  - Dates, time, numbers and units now follow system settings
+  - Settings redesigned
+  - Accessibility improvements
+  - "Failed to send" error on first messages fixed
+
+  Full changelog:
+  https://s.opengrind.org/changelogs/v0.1.0-rc.2
+
+ -- Open Grind Governance <https://opengrind.org/governance>  Mon, 14 Dec 2026 22:26:30 +0100
+
 open-grind (0.1.0-rc.1.1) beta; urgency=medium
 
   Follow-up update to v0.1.0-rc.1 that restores sign-in after Grindr
