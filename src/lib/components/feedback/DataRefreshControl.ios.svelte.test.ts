@@ -54,7 +54,7 @@ describe("the refresh control on iOS", () => {
 		expect(view.ticks()).not.toBeNull();
 		expect(view.ticks()!.hasAttribute("data-spinning")).toBe(false);
 		expect(view.disc()).toBeNull();
-		expect(view.bandText()).not.toMatch(/pull/i);
+		expect(view.bandText()).toBe("");
 
 		await view.moveBandTo({ px: IOS_ARM_PX + 6, pulledByWheel: false });
 		expect(view.phase()).toBe("armed");

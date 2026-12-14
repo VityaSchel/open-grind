@@ -72,7 +72,7 @@ test.describe("in split view", () => {
 	});
 });
 
-test("a touch screen gets a Refresh button above the list, and a pull still refreshes", async ({
+test("a touch screen refreshes with a pull and shows no Refresh button", async ({
 	page,
 }) => {
 	await open(page, "/interest/taps");
@@ -80,14 +80,6 @@ test("a touch screen gets a Refresh button above the list, and a pull still refr
 	await row.waitFor();
 	const refresh = page.getByRole("button", { name: "Refresh", exact: true });
 	const phase = page.locator("[data-refresh-phase]").first();
-
-	await expect(refresh).toBeVisible();
-	await refresh.tap();
-	await expect(phase).toHaveAttribute("data-refresh-phase", "refreshing");
-	await expect(phase).toHaveAttribute("data-refresh-phase", "idle", {
-		timeout: 10_000,
-	});
-	await expect(refresh).toBeVisible();
 
 	const box = (await row.boundingBox())!;
 	const touch = await TrustedTouch.attach(page);
@@ -101,7 +93,10 @@ test("a touch screen gets a Refresh button above the list, and a pull still refr
 	await expect(phase).toHaveAttribute("data-refresh-phase", "armed");
 	await touch.end();
 	await expect(phase).toHaveAttribute("data-refresh-phase", "refreshing");
-	await expect(refresh).toBeVisible({ timeout: 10_000 });
+	await expect(phase).toHaveAttribute("data-refresh-phase", "idle", {
+		timeout: 10_000,
+	});
+	await expect(refresh).toHaveCount(0);
 });
 
 test("a tap picks a profile photo up and another tap places it, and a drag leaves nothing picked up", async ({

@@ -203,9 +203,12 @@ test("the message box keeps its text clear of its icons at 200%", async ({
 	expect(attach!.x).toBeGreaterThanOrEqual(end);
 });
 
-test("the Refresh button and its row grow with the text at 200%", async ({
+test("the Refresh button and its row grow with the text at 200% while TalkBack runs", async ({
 	page,
 }) => {
+	await page.addInitScript(() => {
+		window.__AndroidTalkBack = { running: () => true };
+	});
 	await openWithText(page, { path: "/chat", percent: 200 });
 	const refresh = page.getByRole("button", { name: "Refresh", exact: true });
 	await expect(refresh).toBeVisible();

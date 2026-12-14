@@ -225,15 +225,6 @@ export async function mountAtRest(
 			content.dispatchEvent(touchEvent("touchend"));
 			await settle();
 		},
-		async dragFingerDown(px: number) {
-			const startY = 100;
-			content.dispatchEvent(touchEvent("touchstart", { y: startY }));
-			for (let step = 1; step <= 10; step += 1)
-				content.dispatchEvent(
-					touchEvent("touchmove", { y: startY + (px * step) / 10 }),
-				);
-			await settle();
-		},
 		async pressInsideList(key: string) {
 			scroller.dispatchEvent(
 				new KeyboardEvent("keydown", { key, bubbles: true }),
@@ -298,22 +289,10 @@ export async function mountAtRest(
 
 export function useRefreshControlHarness({
 	reducedMotion,
-	hoverPointer = true,
 }: {
 	reducedMotion: { current: boolean };
-	hoverPointer?: boolean;
 }) {
 	beforeEach(() => {
-		vi.stubGlobal("matchMedia", (query: string) => ({
-			matches: query === "(hover: hover)" && hoverPointer,
-			media: query,
-			onchange: null,
-			addEventListener: () => {},
-			removeEventListener: () => {},
-			addListener: () => {},
-			removeListener: () => {},
-			dispatchEvent: () => false,
-		}));
 		vi.useFakeTimers({
 			toFake: [
 				"requestAnimationFrame",

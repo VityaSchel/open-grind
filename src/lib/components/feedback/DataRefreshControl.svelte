@@ -68,7 +68,6 @@
 	const restRow = new RestRow();
 
 	const restingButton = new RestingButtonModel({ probeMs: MOUSE_PROBE_MS });
-	if (!matchMedia("(hover: hover)").matches) restingButton.offerToTouch();
 	restRow.follow(() => restingButton.offered || restingButton.shown);
 
 	const reveal = new Tween(0, REVEAL_TRANSITION);
