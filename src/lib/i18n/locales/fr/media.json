@@ -16,6 +16,9 @@
 				"albumItem": "Répondre à l’élément de l’album",
 				"profilePhoto": "Répondre à la photo de profil"
 			}
+		},
+		"a11y": {
+			"label": "Visionneuse de médias"
 		}
 	},
 	"album": {
@@ -80,6 +83,10 @@
 			"empty": {
 				"title": "Aucun média importé"
 			}
+		},
+		"a11y": {
+			"collapse": "Réduire le panneau",
+			"expand": "Agrandir le panneau"
 		}
 	},
 	"videoPlayer": {

@@ -10,7 +10,10 @@
 		"warning": "Attention à ce que vous partagez sur internet !",
 		"description": "Les détails d’erreur peuvent contenir des informations personnelles. Copiez-les sans les masquer uniquement si un développeur vous le demande.",
 		"redact": "Masquer les données personnelles (recommandé)",
-		"copy": "Copier"
+		"copy": "Copier",
+		"a11y": {
+			"preview": "Détails d’erreur"
+		}
 	},
 	"apiError": {
 		"connect": "Impossible de se connecter à Grindr",
