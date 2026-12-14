@@ -136,6 +136,7 @@ const voiceMessage = {
 	type: "Audio",
 	target: { type: "Direct", targetId: 2 },
 	body: { mediaId: UPLOADED.mediaId },
+	ref: expect.any(String),
 };
 
 describe("a voice message", () => {

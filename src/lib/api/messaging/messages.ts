@@ -93,10 +93,12 @@ export async function sendMessage({
 	toUserId,
 	message: outbound,
 	replyToMessageId,
+	ref = crypto.randomUUID(),
 }: {
 	toUserId: number;
 	message: MessageDraft["outbound"];
 	replyToMessageId?: string;
+	ref?: string;
 }) {
 	const message =
 		typeof outbound === "function" ? await outbound() : outbound;
@@ -104,14 +106,16 @@ export async function sendMessage({
 		type: message.type,
 		target: { type: "Direct", targetId: toUserId },
 		body: message.body,
+		ref,
 		...(replyToMessageId !== undefined ? { replyToMessageId } : {}),
 	};
 	// The HTTP endpoint 400s when `replyToMessageId` is set — it's only
 	// accepted by the websocket command variant of this same request.
-	if (replyToMessageId !== undefined) {
+	if (replyToMessageId !== undefined || ws.status === "connected") {
 		return await ws.sendCommand({
 			type: "chat.v1.message.send",
 			payload: body,
+			refId: ref,
 			responseSchema: apiResponseMessageSchema,
 		});
 	}

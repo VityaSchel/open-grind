@@ -139,6 +139,10 @@ describe("a message that could not be sent", () => {
 		expect(state.resendable(messageId)).toBeUndefined();
 		await flush();
 		expect(sendMessageMock.mock.calls).toHaveLength(2);
+		expect(sendMessageMock.mock.calls[0]?.[0]).toHaveProperty(
+			"ref",
+			expect.stringMatching(/^[0-9a-f-]{36}$/),
+		);
 		expect(sendMessageMock.mock.calls[1]).toEqual(
 			sendMessageMock.mock.calls[0],
 		);

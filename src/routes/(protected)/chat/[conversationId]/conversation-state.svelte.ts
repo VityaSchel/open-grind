@@ -449,6 +449,7 @@ export class ConversationState {
 				toUserId: this.profile!.profileId,
 				message: outbound,
 				replyToMessageId,
+				ref: tempId.replace(/^pending-/, ""),
 			});
 			this.#deliveries.delivered(tempId);
 			if (this.#destroyed) return;

@@ -1,16 +1,20 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
-const { fetchRestMock, sendCommandMock } = vi.hoisted(() => ({
-	fetchRestMock: vi.fn(),
-	sendCommandMock: vi.fn(),
-}));
+const { fetchRestMock, sendCommandMock, wsMock } = vi.hoisted(() => {
+	const sendCommandMock = vi.fn();
+	return {
+		fetchRestMock: vi.fn(),
+		sendCommandMock,
+		wsMock: { sendCommand: sendCommandMock, status: "disconnected" },
+	};
+});
 
 vi.mock("#lib/api/transport.ts", async (importOriginal) => ({
 	...(await importOriginal<typeof import("#lib/api/transport.ts")>()),
 	fetchRest: fetchRestMock,
 }));
 
-vi.mock("#lib/ws.svelte.ts", () => ({ ws: { sendCommand: sendCommandMock } }));
+vi.mock("#lib/ws.svelte.ts", () => ({ ws: wsMock }));
 
 import {
 	ConversationUnavailableError,
@@ -69,6 +73,8 @@ function response({
 
 beforeEach(() => {
 	fetchRestMock.mockReset();
+	sendCommandMock.mockReset();
+	wsMock.status = "disconnected";
 });
 
 afterEach(() => {
@@ -190,7 +196,35 @@ describe("message API wrappers", () => {
 		);
 	});
 
-	it("sends direct messages through the expected request shape", async () => {
+	it("sends over the websocket with the message's ref as the command ref, like the official app", async () => {
+		wsMock.status = "connected";
+		const message = apiMessage();
+		sendCommandMock.mockResolvedValue(message);
+
+		await expect(
+			sendMessage({
+				toUserId: 99,
+				message: { type: "Text", body: { text: "hello" } },
+				ref: "ref-1",
+			}),
+		).resolves.toEqual(message);
+
+		expect(fetchRestMock).not.toHaveBeenCalled();
+		expect(sendCommandMock).toHaveBeenCalledWith(
+			expect.objectContaining({
+				type: "chat.v1.message.send",
+				refId: "ref-1",
+				payload: {
+					type: "Text",
+					target: { type: "Direct", targetId: 99 },
+					body: { text: "hello" },
+					ref: "ref-1",
+				},
+			}),
+		);
+	});
+
+	it("falls back to the HTTP endpoint with the same ref while the websocket is down", async () => {
 		const message = apiMessage();
 		fetchRestMock.mockResolvedValue(response({ data: message }));
 
@@ -198,6 +232,7 @@ describe("message API wrappers", () => {
 			sendMessage({
 				toUserId: 99,
 				message: { type: "Text", body: { text: "hello" } },
+				ref: "ref-1",
 			}),
 		).resolves.toEqual(message);
 
@@ -207,9 +242,30 @@ describe("message API wrappers", () => {
 				type: "Text",
 				target: { type: "Direct", targetId: 99 },
 				body: { text: "hello" },
+				ref: "ref-1",
 			},
 		});
 		expect(sendCommandMock).not.toHaveBeenCalled();
+	});
+
+	it("gives every message a fresh ref when the caller has none", async () => {
+		wsMock.status = "connected";
+		sendCommandMock.mockResolvedValue(apiMessage());
+
+		await sendMessage({
+			toUserId: 99,
+			message: { type: "Text", body: { text: "hello" } },
+		});
+		await sendMessage({
+			toUserId: 99,
+			message: { type: "Text", body: { text: "again" } },
+		});
+
+		const refs = sendCommandMock.mock.calls.map(
+			([command]) => (command as { refId: string }).refId,
+		);
+		expect(refs[0]).toMatch(/^[0-9a-f-]{36}$/);
+		expect(refs[1]).not.toBe(refs[0]);
 	});
 
 	it("sends a reply over the websocket, which is the only transport that takes one", async () => {
@@ -221,6 +277,7 @@ describe("message API wrappers", () => {
 				toUserId: 99,
 				message: { type: "Text", body: { text: "hello" } },
 				replyToMessageId: "msg-quoted",
+				ref: "ref-2",
 			}),
 		).resolves.toEqual(message);
 
@@ -228,10 +285,12 @@ describe("message API wrappers", () => {
 		expect(sendCommandMock).toHaveBeenCalledWith(
 			expect.objectContaining({
 				type: "chat.v1.message.send",
+				refId: "ref-2",
 				payload: {
 					type: "Text",
 					target: { type: "Direct", targetId: 99 },
 					body: { text: "hello" },
+					ref: "ref-2",
 					replyToMessageId: "msg-quoted",
 				},
 			}),
@@ -254,6 +313,7 @@ describe("message API wrappers", () => {
 		await expect(
 			sendMessage({
 				toUserId: 99,
+				ref: "ref-1",
 				message: { type: "Image", body: { mediaId: 910_001 } },
 			}),
 		).resolves.toEqual(responseMessage);
@@ -263,6 +323,7 @@ describe("message API wrappers", () => {
 			body: {
 				type: "Image",
 				target: { type: "Direct", targetId: 99 },
+				ref: "ref-1",
 				body: { mediaId: 910_001 },
 			},
 		});
@@ -286,6 +347,7 @@ describe("message API wrappers", () => {
 
 		const sending = sendMessage({
 			toUserId: 99,
+			ref: "ref-1",
 			message: async () => ({
 				type: "Image",
 				body: { mediaId: await upload.promise },
@@ -304,6 +366,7 @@ describe("message API wrappers", () => {
 			body: {
 				type: "Image",
 				target: { type: "Direct", targetId: 99 },
+				ref: "ref-1",
 				body: { mediaId: 910_002 },
 			},
 		});
@@ -326,6 +389,7 @@ describe("message API wrappers", () => {
 		await expect(
 			sendMessage({
 				toUserId: 99,
+				ref: "ref-1",
 				message: {
 					type: "ExpiringImage",
 					body: { mediaId: 910_002, expiring: true },
@@ -338,6 +402,7 @@ describe("message API wrappers", () => {
 			body: {
 				type: "ExpiringImage",
 				target: { type: "Direct", targetId: 99 },
+				ref: "ref-1",
 				body: { mediaId: 910_002, expiring: true },
 			},
 		});

@@ -165,16 +165,18 @@ class WsState {
 		payload,
 		responseSchema,
 		timeoutMs = 10_000,
+		refId,
 	}: {
 		type: string;
 		payload: unknown;
 		responseSchema: z.ZodType<T>;
 		timeoutMs?: number;
+		refId?: string;
 	}): Promise<T> {
 		if (__DEMO__) {
 			return responseSchema.parse(demoSendCommand({ type, payload }));
 		}
-		const ref_id = crypto.randomUUID();
+		const ref_id = refId ?? crypto.randomUUID();
 
 		return new Promise<T>((resolve, reject) => {
 			let unlisten: (() => void) | undefined;
