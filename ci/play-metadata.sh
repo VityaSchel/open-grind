@@ -11,6 +11,11 @@ cp -R "$root/fastlane/metadata/android" "$out"
 
 for dir in "$out"/*/; do
 	locale=$(basename "$dir")
+	if [ ! -s "$dir/full_description.txt" ]; then
+		echo "Play keeps no $locale listing until it has listing text" >&2
+		rm -rf "$dir"
+		continue
+	fi
 	case "$locale" in
 		en-US)
 			short="Unofficial Grindr client. Open source, libre, privacy-centered, by the community"
