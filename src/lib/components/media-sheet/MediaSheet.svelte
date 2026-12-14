@@ -49,7 +49,7 @@
 	});
 </script>
 
-<Drawer.Root bind:open repositionInputs={false}>
+<Drawer.Root bind:open>
 	<Drawer.Content
 		bind:ref={content}
 		class={[

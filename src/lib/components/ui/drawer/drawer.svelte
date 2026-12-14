@@ -5,6 +5,7 @@
 		shouldScaleBackground = true,
 		open = $bindable(false),
 		activeSnapPoint = $bindable(null),
+		repositionInputs = false,
 		...restProps
 	}: DrawerPrimitive.RootProps = $props();
 </script>
@@ -13,5 +14,6 @@
 	{shouldScaleBackground}
 	bind:open
 	bind:activeSnapPoint
+	{repositionInputs}
 	{...restProps}
 />
