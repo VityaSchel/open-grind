@@ -19,7 +19,7 @@ export const scenes: {
 }[] = [
 	{ file: "1.jpeg", open: openGrid },
 	{ file: "2.jpeg", open: openConversationWithTheo },
-	{ file: "3.jpeg", open: openTaps },
+	{ file: "3.jpeg", open: openRightNow },
 	{ file: "4.jpeg", open: openFilters },
 	{ file: "5.jpeg", open: openPabloProfile },
 	{ file: "6.jpeg", open: openLocationPicker },
@@ -99,6 +99,10 @@ async function openConversationWithTheo(page: Page): Promise<void> {
 
 async function openTaps(page: Page): Promise<void> {
 	await visit({ page, path: "/interest/taps", ready: profileRows(page) });
+}
+
+async function openRightNow(page: Page): Promise<void> {
+	await visit({ page, path: "/right-now", ready: page.getByRole("article") });
 }
 
 async function setMinimumAge(slider: Locator): Promise<void> {
