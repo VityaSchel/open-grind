@@ -99,9 +99,9 @@ jobs:
             409) echo "the registry already has this build" ;;
             *) cat response >&2; echo "the upload failed with HTTP $code" >&2; exit 1 ;;
           esac
-          curl -sS --fail-with-body -X PUT \
+          curl -sS --fail-with-body \
             -H "Authorization: token $PACKAGES_TOKEN" \
-            --data-binary @source.json \
+            --upload-file source.json \
             "$REGISTRY/source.json"
       - name: Check the published source
         run: |
