@@ -4485,7 +4485,7 @@
 			"name": "grindr",
 			"ecosystem": "rust",
 			"versions": [
-				"0.37.0+26.27.0.200178"
+				"0.38.1+26.28.0.201109"
 			],
 			"spdx": "MIT",
 			"shipped": "MIT",
