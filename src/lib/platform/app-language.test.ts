@@ -2,12 +2,19 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import type { LanguageSettings } from "./language-sync";
 
-const { invokeMock, listenMock, preferences, catalogs } = vi.hoisted(() => {
+const {
+	invokeMock,
+	listenMock,
+	publishApiLanguageMock,
+	preferences,
+	catalogs,
+} = vi.hoisted(() => {
 	const stored: LanguageSettings = { language: null, languageSync: null };
 	const saves: Partial<LanguageSettings>[] = [];
 	return {
 		invokeMock: vi.fn(),
 		listenMock: vi.fn(),
+		publishApiLanguageMock: vi.fn<(catalog: string) => Promise<void>>(),
 		preferences: { stored, readable: true, writable: true, saves },
 		catalogs: { failing: new Set<string>(), loads: [] as string[] },
 	};
@@ -21,6 +28,10 @@ vi.mock("@tauri-apps/api/core", async (importOriginal) => ({
 vi.mock("@tauri-apps/api/event", () => ({ listen: listenMock }));
 
 vi.mock("@tauri-apps/plugin-os", () => ({ platform: () => "macos" }));
+
+vi.mock("./api-language", () => ({
+	publishApiLanguage: publishApiLanguageMock,
+}));
 
 vi.mock("#lib/app-data/preferences.svelte.ts", () => ({
 	getPreferences: () =>
@@ -121,6 +132,7 @@ function shown(): { locale: string; catalog: string; lang: string } {
 beforeEach(() => {
 	invokeMock.mockReset().mockResolvedValue(null);
 	listenMock.mockReset().mockResolvedValue(() => {});
+	publishApiLanguageMock.mockReset().mockResolvedValue();
 	preferences.stored = { language: null, languageSync: null };
 	preferences.readable = true;
 	preferences.writable = true;
@@ -458,6 +470,27 @@ describe("startLanguage with a native answer", () => {
 
 		answer({ tier: "none", app: null, system: ["fr-FR"] });
 		await vi.waitFor(() => expect(getLocale()).toBe("fr-FR"));
+	});
+});
+
+describe("the language Grindr answers in", () => {
+	it("is set even when the interface already shows it", async () => {
+		await startLanguage();
+		expect(publishApiLanguageMock).toHaveBeenCalledExactlyOnceWith("en");
+	});
+
+	it("changes before the interface does", async () => {
+		await startLanguage();
+		const shownWhenPublished: string[] = [];
+		publishApiLanguageMock.mockImplementation((catalog) => {
+			shownWhenPublished.push(`${catalog} over ${getCatalogLocale()}`);
+			return Promise.resolve();
+		});
+
+		await chooseLanguage({ tag: "fr" });
+
+		expect(shownWhenPublished).toEqual(["fr over en"]);
+		expect(getCatalogLocale()).toBe("fr");
 	});
 });
 

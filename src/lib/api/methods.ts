@@ -196,6 +196,10 @@ export const methods = {
 			"l-device-info": z.string(),
 		}),
 	},
+	set_api_language: {
+		request: z.object({ language: z.string(), region: z.string() }),
+		response: z.null(),
+	},
 	sign_out: {
 		request: z
 			.object({

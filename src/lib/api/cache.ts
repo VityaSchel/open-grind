@@ -3,6 +3,7 @@ import {
 	isAccountEpochCurrent,
 	registerAccountCache,
 } from "#lib/api/account-caches.ts";
+import { getCatalogLocale } from "#lib/i18n/index.ts";
 import { now } from "#lib/util/clock.ts";
 import { Generation } from "#lib/util/generation.ts";
 
@@ -104,4 +105,11 @@ export function cachedFetch<V extends CachedValue>(
 ): () => Promise<V> {
 	const cache = new FetchCache<null, V>(fetch, options);
 	return () => cache.fetch(null);
+}
+
+export function cachedFetchPerLanguage<V extends CachedValue>(
+	fetch: () => Promise<V>,
+): () => Promise<V> {
+	const cache = new FetchCache<string, V>(fetch);
+	return () => cache.fetch(getCatalogLocale());
 }

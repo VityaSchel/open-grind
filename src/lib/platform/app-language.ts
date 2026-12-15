@@ -14,6 +14,7 @@ import {
 } from "#lib/i18n/index.ts";
 import { normalizeTag } from "#lib/i18n/matcher.ts";
 import { everyLanguageOffered } from "#lib/i18n/offered.ts";
+import { publishApiLanguage } from "./api-language";
 import {
 	LANGUAGE_SYNC_TIERS,
 	type LanguagePlan,
@@ -115,7 +116,11 @@ function followNativeText(): void {
 }
 
 async function showLanguage(choice: string | null): Promise<void> {
-	const { locale } = resolveLanguage({ choice, system: current.system });
+	const { locale, catalog } = resolveLanguage({
+		choice,
+		system: current.system,
+	});
+	await publishApiLanguage(catalog);
 	if (locale !== getLocale()) await setLocale({ locale });
 }
 
@@ -260,7 +265,7 @@ export function chooseLanguage({ tag }: { tag: string }): Promise<void> {
 				languageSync: plan.languageSync,
 			});
 		} catch (error) {
-			await setLocale({ locale: shown }).catch(console.error);
+			await showLanguage(shown).catch(console.error);
 			followNativeText();
 			throw error;
 		}

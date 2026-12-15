@@ -74,6 +74,8 @@ Should be set along with `Accept-Language` to a language.
 
 Note the hyphen/underscore.
 
+`/v1/tags`, `/public/v2/genders` and `/v1/pronouns` are translated by `Accept-Language` alone and come back in English when Grindr has no translation. Always include the region: the official app sends `fr-FR`, not `fr`.
+
 ## `L-Grindr-Roles`
 
 Should be a square-bracketed set of uppercased subscription tiers separated by comma without spaces or quotes, e.g. `[FREE]`. Only when the user is already authorized.
