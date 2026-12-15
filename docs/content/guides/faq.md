@@ -16,7 +16,7 @@ title: "FAQ"
 
 ::: details Is Open Grind available on iPhone?
 
-Soon, for iOS 16.4 or later: the first iPhone builds come with v0.1.0-rc.2, see [Download → iOS](/guides/download#ios). There is no iPad build. To get notifications, see [Notifications → iOS](/guides/notifications#ios).
+Yes, on iPhone with iOS 16.4 or later. Install the beta from TestFlight or sideload the IPA, see [Download → iOS](/guides/download#ios). There is no iPad build. To get notifications, see [Notifications → iOS](/guides/notifications#ios).
 
 :::
 
