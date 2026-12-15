@@ -1,9 +1,10 @@
-import { globSync, readdirSync, readFileSync } from "node:fs";
+import { readdirSync, readFileSync } from "node:fs";
 import path from "node:path";
 
 import { describe, expect, it } from "vitest";
 
 import { SOURCE_LOCALE } from "../../src/lib/i18n/syntax";
+import { posixGlob } from "../lib/posix-glob";
 import {
 	ANDROID_MANIFEST,
 	ANDROID_RES,
@@ -516,7 +517,7 @@ describe("the Android app", () => {
 		JSON.parse(read(path.join(root, ANDROID_MANIFEST))) as object,
 	);
 	const handWritten = declaredStrings(
-		globSync("values/*.xml", { cwd: path.join(root, ANDROID_RES) })
+		posixGlob("values/*.xml", { cwd: path.join(root, ANDROID_RES) })
 			.filter((relative) => relative !== "values/strings.xml")
 			.map((relative) => ({
 				file: relative,
@@ -536,13 +537,13 @@ describe("the Android app", () => {
 			),
 		);
 	const kotlin = namesIn({
-		files: globSync("java/**/*.kt", { cwd: main }),
+		files: posixGlob("java/**/*.kt", { cwd: main }),
 		pattern: /(?<!android\.)\bR\.string\.(\w+)/g,
 	});
 	const xml = namesIn({
 		files: [
 			"AndroidManifest.xml",
-			...globSync("res/layout/*.xml", { cwd: main }),
+			...posixGlob("res/layout/*.xml", { cwd: main }),
 		],
 		pattern: /@string\/(\w+)/g,
 	});

@@ -1,3 +1,6 @@
+import { cp, mkdir, mkdtemp, readdir, rm } from "node:fs/promises";
+import { tmpdir } from "node:os";
+import path from "node:path";
 import { $ } from "bun";
 
 const CRATES = [
@@ -95,19 +98,10 @@ const CRATES = [
 ];
 
 const BUILD_OUTPUT = [
-	"(",
-	"-name",
-	".build",
-	"-o",
-	"-name",
-	".tauri",
-	"-o",
-	"-path",
-	"*/android/build",
-	"-o",
-	"-name",
-	"Package.resolved",
-	")",
+	"/.build",
+	"/.tauri",
+	"/android/build",
+	"/Package.resolved",
 ];
 
 const DOWNLOAD_ATTEMPTS = 3;
@@ -165,11 +159,30 @@ async function download({ name, version, sha256 }: Crate, into: string) {
 	return `${into}/${name}-${version}`;
 }
 
+const copy = (from: string, to: string) => cp(from, to, { recursive: true });
+
+async function inTemporaryFolder<T>(run: (folder: string) => Promise<T>) {
+	const folder = await mkdtemp(path.join(tmpdir(), "patch-deps-"));
+	try {
+		return await run(folder);
+	} finally {
+		await rm(folder, { recursive: true, force: true });
+	}
+}
+
+async function removeBuildOutput(folder: string) {
+	for (const entry of await readdir(folder, { withFileTypes: true })) {
+		const found = `${folder}/${entry.name}`;
+		if (BUILD_OUTPUT.some((output) => found.endsWith(output)))
+			await rm(found, { recursive: true });
+		else if (entry.isDirectory()) await removeBuildOutput(found);
+	}
+}
+
 async function pristine(crate: Crate, work: string) {
 	const extracted = await download(crate, work);
-	await $`mkdir -p ${work}/a`;
 	for (const entry of crate.keep)
-		await $`cp -R ${extracted}/${entry} ${work}/a/${entry}`;
+		await copy(`${extracted}/${entry}`, `${work}/a/${entry}`);
 	return `${work}/a`;
 }
 
@@ -181,38 +194,32 @@ async function apply(crate: Crate) {
 		.catch(() => null);
 	if (current === stamp) return `${crate.name} up to date`;
 
-	const work = (await $`mktemp -d`.text()).trim();
-	try {
+	return inTemporaryFolder(async (work) => {
 		const source = await pristine(crate, work);
-		await $`rm -rf ${dest}`;
-		await $`mkdir -p ${outDir}`;
-		await $`cp -R ${source} ${dest}`;
+		await rm(dest, { recursive: true, force: true });
+		await mkdir(outDir, { recursive: true });
+		await copy(source, dest);
 		await $`git apply -p1 --directory=${`${OUT_REL}/${crate.name}`} ${patchOf(crate)}`.cwd(
 			repoRoot,
 		);
 		await Bun.write(`${dest}/.stamp`, stamp);
 		return `${crate.name} ${crate.version} patched`;
-	} finally {
-		await $`rm -rf ${work}`;
-	}
+	});
 }
 
 async function rediff(crate: Crate) {
-	const work = (await $`mktemp -d`.text()).trim();
-	try {
+	return inTemporaryFolder(async (work) => {
 		await pristine(crate, work);
-		await $`cp -R ${outDir}/${crate.name} ${work}/b`;
-		await $`rm -f ${work}/b/.stamp`;
-		await $`find ${work} ${BUILD_OUTPUT} -prune -exec rm -rf ${"{}"} +`;
+		await copy(`${outDir}/${crate.name}`, `${work}/b`);
+		await rm(`${work}/b/.stamp`, { force: true });
+		await removeBuildOutput(work);
 		const diff = await $`git diff --no-index --no-color --no-prefix a b`
 			.cwd(work)
 			.nothrow()
 			.text();
 		await Bun.write(patchOf(crate), diff);
 		return `${crate.name}@${crate.version}.patch rewritten`;
-	} finally {
-		await $`rm -rf ${work}`;
-	}
+	});
 }
 
 const rewrite = Bun.argv.includes("--diff");

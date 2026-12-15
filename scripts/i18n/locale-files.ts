@@ -1,7 +1,8 @@
-import { globSync, readFileSync } from "node:fs";
+import { readFileSync } from "node:fs";
 import path from "node:path";
 
 import { parseLocalePath } from "../../src/lib/i18n/syntax";
+import { posixGlob } from "../lib/posix-glob";
 import type { SourceFile } from "./source-messages";
 
 const I18N = path.join(import.meta.dirname, "../../src/lib/i18n");
@@ -20,11 +21,9 @@ export const sourceFile = (json: unknown): SourceFile => ({
 });
 
 export function readLocaleFiles(directory: string): Map<string, SourceFile[]> {
-	const files = globSync("*/*.json", { cwd: directory })
-		.sort()
-		.map((relative) => ({
-			...parseLocalePath(relative),
-			text: readFileSync(path.join(directory, relative), "utf8"),
-		}));
+	const files = posixGlob("*/*.json", { cwd: directory }).map((relative) => ({
+		...parseLocalePath(relative),
+		text: readFileSync(path.join(directory, relative), "utf8"),
+	}));
 	return Map.groupBy(files, ({ locale }) => locale);
 }

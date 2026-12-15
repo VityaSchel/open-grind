@@ -1,4 +1,4 @@
-import { globSync, readdirSync, rmdirSync, rmSync } from "node:fs";
+import { readdirSync, rmdirSync, rmSync } from "node:fs";
 import path from "node:path";
 
 import { SOURCE_LOCALE } from "../src/lib/i18n/syntax";
@@ -68,6 +68,7 @@ import {
 	checkTranslation,
 	collectMessages,
 } from "./i18n/source-messages";
+import { posixGlob } from "./lib/posix-glob";
 
 const ROOT = path.join(import.meta.dir, "..");
 
@@ -121,12 +122,12 @@ const readText = (file: string) =>
 
 const readFiles = (pattern: string) =>
 	Promise.all(
-		globSync(pattern, { cwd: path.join(ROOT, ANDROID_RES) })
-			.sort()
-			.map(async (relative) => {
+		posixGlob(pattern, { cwd: path.join(ROOT, ANDROID_RES) }).map(
+			async (relative) => {
 				const file = `${ANDROID_RES}/${relative}`;
 				return { file, text: await readText(file) };
-			}),
+			},
+		),
 	);
 
 const android = checkAndroidManifest({
@@ -336,22 +337,18 @@ const ownedLocalizableStrings = new Set(
 	pushTexts.map(({ locale }) => localizableStringsFileOf(locale)),
 );
 
-const staleLocalizableStrings = globSync(
+const staleLocalizableStrings = posixGlob(
 	`${IOS_LOCALIZATIONS}/*.lproj/Localizable.strings`,
 	{ cwd: ROOT },
-)
-	.sort()
-	.filter((file) => !ownedLocalizableStrings.has(file));
+).filter((file) => !ownedLocalizableStrings.has(file));
 
 const iosFiles = iosDrift({
 	translated: iosStrings,
 	existing: new Map(
 		await Promise.all(
-			globSync(`${IOS_LOCALIZATIONS}/*.lproj/InfoPlist.strings`, {
+			posixGlob(`${IOS_LOCALIZATIONS}/*.lproj/InfoPlist.strings`, {
 				cwd: ROOT,
-			})
-				.sort()
-				.map(async (file) => [file, await readText(file)] as const),
+			}).map(async (file) => [file, await readText(file)] as const),
 		),
 	),
 	release,
