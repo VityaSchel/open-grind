@@ -17,20 +17,20 @@ titleTemplate: ':title — free & open source Grindr client'
 ## Android
 
 <div class="vpbuttons-row">
-    <VPButton href="https://git.opengrind.org/open-grind/open-grind/releases/download/v0.1.0-rc.1.1/open-grind-v0.1.0-rc.1.1-android.apk" size="medium">Download for Android (apk)</VPButton>
+    <VPButton href="https://git.opengrind.org/open-grind/open-grind/releases/download/v0.1.0-rc.2/open-grind-v0.1.0-rc.2-android.apk" size="medium">Download for Android (apk)</VPButton>
     <VPButton href="https://f-droid.org/packages/org.opengrind/" size="medium" theme="alt">Get it on F-Droid</VPButton>
     <VPButton href="https://play.google.com/store/apps/details?id=org.opengrind" size="medium" theme="alt">Install from Google Play</VPButton>
 </div>
 
-- Optionally download a smaller APK for your processor type: [arm64-v8a](https://git.opengrind.org/open-grind/open-grind/releases/download/v0.1.0-rc.1.1/open-grind-v0.1.0-rc.1.1-android-arm64-v8a.apk), [armeabi-v7a](https://git.opengrind.org/open-grind/open-grind/releases/download/v0.1.0-rc.1.1/open-grind-v0.1.0-rc.1.1-android-armeabi-v7a.apk), [x86_64](https://git.opengrind.org/open-grind/open-grind/releases/download/v0.1.0-rc.1.1/open-grind-v0.1.0-rc.1.1-android-x86_64.apk), [x86](https://git.opengrind.org/open-grind/open-grind/releases/download/v0.1.0-rc.1.1/open-grind-v0.1.0-rc.1.1-android-x86.apk).
+- Optionally download a smaller APK for your processor type: [arm64-v8a](https://git.opengrind.org/open-grind/open-grind/releases/download/v0.1.0-rc.2/open-grind-v0.1.0-rc.2-android-arm64-v8a.apk), [armeabi-v7a](https://git.opengrind.org/open-grind/open-grind/releases/download/v0.1.0-rc.2/open-grind-v0.1.0-rc.2-android-armeabi-v7a.apk), [x86_64](https://git.opengrind.org/open-grind/open-grind/releases/download/v0.1.0-rc.2/open-grind-v0.1.0-rc.2-android-x86_64.apk), [x86](https://git.opengrind.org/open-grind/open-grind/releases/download/v0.1.0-rc.2/open-grind-v0.1.0-rc.2-android-x86.apk).
 - F-Droid and APK releases are signed with the same key. Google Play releases are signed with Google's key ([Verify Google Play install](https://git.opengrind.org/open-grind/open-grind/src/branch/main/BUILDING.md#verify-google-play-install)). You can't switch between differently-signed releases without uninstalling from both main and work profile/secure folder.
 - Add-ons can't be installed by the Google Play version. Install them from their pages: [Sign in with Google](/guides/sign-in-with-google#installed-from-google-play), [Notifications](/guides/notifications), [reCAPTCHA helper](/guides/recaptcha-helper#installed-from-google-play).
 
 ## Windows
 
 <div class="vpbuttons-row">
-    <VPButton href="https://git.opengrind.org/open-grind/open-grind/releases/download/v0.1.0-rc.1.1/open-grind-v0.1.0-rc.1.1-windows-x86_64.exe" size="medium">Download for Windows x86_64</VPButton>
-    <VPButton href="https://git.opengrind.org/open-grind/open-grind/releases/download/v0.1.0-rc.1.1/open-grind-v0.1.0-rc.1.1-windows-arm64.exe" size="medium">Download for Windows arm64</VPButton>
+    <VPButton href="https://git.opengrind.org/open-grind/open-grind/releases/download/v0.1.0-rc.2/open-grind-v0.1.0-rc.2-windows-x86_64.exe" size="medium">Download for Windows x86_64</VPButton>
+    <VPButton href="https://git.opengrind.org/open-grind/open-grind/releases/download/v0.1.0-rc.2/open-grind-v0.1.0-rc.2-windows-arm64.exe" size="medium">Download for Windows arm64</VPButton>
 </div>
 
 - **To uninstall**, use the bundled uninstall.exe. Check "delete app data" to delete the session and preferences.
@@ -52,8 +52,8 @@ The AppImage runs on any distribution that has WebKitGTK 4.1:
 | openSUSE       | `libwebkit2gtk-4_1-0` |
 
 <div class="vpbuttons-row">
-    <VPButton href="https://git.opengrind.org/open-grind/open-grind/releases/download/v0.1.0-rc.1.1/open-grind-v0.1.0-rc.1.1-linux-x86_64.AppImage" size="medium">Download for Linux x86_64 (AppImage)</VPButton>
-    <VPButton href="https://git.opengrind.org/open-grind/open-grind/releases/download/v0.1.0-rc.1.1/open-grind-v0.1.0-rc.1.1-linux-arm64.AppImage" size="medium">Download for Linux arm64 (AppImage)</VPButton>
+    <VPButton href="https://git.opengrind.org/open-grind/open-grind/releases/download/v0.1.0-rc.2/open-grind-v0.1.0-rc.2-linux-x86_64.AppImage" size="medium">Download for Linux x86_64 (AppImage)</VPButton>
+    <VPButton href="https://git.opengrind.org/open-grind/open-grind/releases/download/v0.1.0-rc.2/open-grind-v0.1.0-rc.2-linux-arm64.AppImage" size="medium">Download for Linux arm64 (AppImage)</VPButton>
 </div>
 
 Make the AppImage executable before running it: `chmod +x open-grind-*.AppImage` or in GNOME Files: Properties &rarr; Permissions &rarr; "Executable as Program".
@@ -71,8 +71,8 @@ Make the AppImage executable before running it: `chmod +x open-grind-*.AppImage`
 Auto-updater is not available for deb releases, update via apt repository.
 
 <div class="vpbuttons-row">
-    <VPButton href="https://git.opengrind.org/open-grind/open-grind/releases/download/v0.1.0-rc.1.1/open-grind-v0.1.0-rc.1.1-linux-x86_64.deb" size="medium">Download for Debian/Ubuntu x86_64 (deb)</VPButton>
-    <VPButton href="https://git.opengrind.org/open-grind/open-grind/releases/download/v0.1.0-rc.1.1/open-grind-v0.1.0-rc.1.1-linux-arm64.deb" size="medium">Download for Debian/Ubuntu arm64 (deb)</VPButton>
+    <VPButton href="https://git.opengrind.org/open-grind/open-grind/releases/download/v0.1.0-rc.2/open-grind-v0.1.0-rc.2-linux-x86_64.deb" size="medium">Download for Debian/Ubuntu x86_64 (deb)</VPButton>
+    <VPButton href="https://git.opengrind.org/open-grind/open-grind/releases/download/v0.1.0-rc.2/open-grind-v0.1.0-rc.2-linux-arm64.deb" size="medium">Download for Debian/Ubuntu arm64 (deb)</VPButton>
 </div>
 
 - **To uninstall**, manually clear all secrets from your Secret Service, then run `apt purge`.
@@ -144,7 +144,7 @@ When you [report a rendering problem](https://git.opengrind.org/open-grind/open-
 ## macOS
 
 <div class="vpbuttons-row">
-    <VPButton href="https://git.opengrind.org/open-grind/open-grind/releases/download/v0.1.0-rc.1.1/open-grind-v0.1.0-rc.1.1-macos.zip" size="medium">Download for macOS (universal)</VPButton>
+    <VPButton href="https://git.opengrind.org/open-grind/open-grind/releases/download/v0.1.0-rc.2/open-grind-v0.1.0-rc.2-macos.zip" size="medium">Download for macOS (universal)</VPButton>
 </div>
 
 Requires macOS 11.6 or later. Extract Open&nbsp;Grind.app from the zip archive and move it to the Applications folder. Open Grind updates itself in place, so it only runs from Applications.
@@ -174,4 +174,25 @@ Always tap with the URL above. To uninstall, run `brew uninstall --cask open-gri
 
 Requires an iPhone with iOS 16.4 or later. There is no iPad build.
 
-The first iPhone builds come with v0.1.0-rc.2, from TestFlight and as an IPA to sideload.
+<div class="vpbuttons-row">
+    <!-- <VPButton href="https://altstore.io/source/git.opengrind.org/api/packages/open-grind/altstore/source.pal.json?app=org.opengrind.app" size="medium">Get it from AltStore PAL (EU, Brazil, Japan only)</VPButton> -->
+    <VPButton href="https://testflight.apple.com/join/UGpCX6BC" size="medium">Get it from TestFlight</VPButton>
+</div>
+
+- TestFlight builds expire 90 days after they're uploaded
+- Sideloaded builds expire every 7 days
+
+<details>
+<summary>Sideload the IPA</summary>
+
+<div class="vpbuttons-row">
+    <VPButton href="https://altstore.io/source/git.opengrind.org/api/packages/open-grind/altstore/source.json?app=org.opengrind.app" size="medium">Sideload with AltStore</VPButton>
+    <VPButton href="https://git.opengrind.org/open-grind/open-grind/releases/download/v0.1.0-rc.2/open-grind-v0.1.0-rc.2-ios.ipa" size="medium" theme="alt">Download for iPhone (ipa)</VPButton>
+</div>
+
+The IPA isn't signed by Apple, so iOS doesn't install it as is. Install it with [AltStore Classic](https://altstore.io), [SideStore](https://sidestore.io) or [Sideloadly](https://sideloadly.io), which sign it with your own Apple ID.
+
+- **With a free Apple ID**, refresh Open Grind in AltStore, SideStore or Sideloadly every 7 days, or it stops opening. With a paid Apple Developer account, it lasts a year.
+- **To verify the download**, follow [Reproducibility → iOS](https://git.opengrind.org/open-grind/open-grind/src/branch/main/REPRODUCIBILITY.md#ios).
+
+</details>
