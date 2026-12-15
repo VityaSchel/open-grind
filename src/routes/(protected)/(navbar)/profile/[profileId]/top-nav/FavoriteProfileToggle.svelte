@@ -7,6 +7,7 @@
 		removeFavoriteUser,
 	} from "#lib/api/users/favorites.ts";
 	import { Button } from "#lib/components/ui/button/index.ts";
+	import { reachingProfile } from "#lib/grid/profile-reach.ts";
 	import { t } from "#lib/i18n/index.ts";
 
 	let {
@@ -33,7 +34,10 @@
 				await removeFavoriteUser({ profileId });
 				onFavorite(false);
 			} else {
-				await addFavoriteUser({ profileId });
+				await reachingProfile({
+					profileId,
+					request: () => addFavoriteUser({ profileId }),
+				});
 				onFavorite(true);
 			}
 		} catch (error) {

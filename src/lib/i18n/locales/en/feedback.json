@@ -20,7 +20,8 @@
 		"http": "Couldn’t get a response from Grindr",
 		"requestBlocked": "Grindr is blocking your requests",
 		"networkBlocked": "Something is blocking your requests to Grindr",
-		"sessionStale": "Couldn’t refresh your session"
+		"sessionStale": "Couldn’t refresh your session",
+		"outOfReach": "This profile is too far away for a free Grindr account"
 	},
 	"apiErrorDisplay": {
 		"retryableFailure": "Grindr ran into a problem"

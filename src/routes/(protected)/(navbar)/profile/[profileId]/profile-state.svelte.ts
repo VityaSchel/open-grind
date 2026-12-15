@@ -23,7 +23,12 @@ import {
 } from "#lib/api/users/profiles.ts";
 import { conversationIdFor } from "#lib/chat/conversation-id.ts";
 import { getOrCreateConversationsState } from "#lib/chat/conversations-context.svelte.ts";
+import {
+	getUnlockedProfile,
+	reachingProfile,
+} from "#lib/grid/profile-reach.ts";
 import { t } from "#lib/i18n/index.ts";
+import { staysOnline } from "#lib/presence/presence-gate.ts";
 import { Generation } from "#lib/util/generation.ts";
 import type { TapType } from "#lib/model/interest/taps.ts";
 import type { RightNowPostDetails } from "#lib/model/right-now/post.ts";
@@ -78,6 +83,7 @@ export class ProfileState {
 	#destroyed = false;
 	#active = false;
 	#rightNowPostGeneration = -1;
+	#unlockGeneration = -1;
 
 	constructor({
 		profileId,
@@ -119,12 +125,16 @@ export class ProfileState {
 		const send = async () => {
 			if (!this.#current) return;
 			try {
-				await sendMessage({
-					toUserId: this.profileId,
-					message: {
-						type: "ProfilePhotoReply",
-						body: { imageHash, photoContentReply: text },
-					},
+				await reachingProfile({
+					profileId: this.profileId,
+					request: () =>
+						sendMessage({
+							toUserId: this.profileId,
+							message: {
+								type: "ProfilePhotoReply",
+								body: { imageHash, photoContentReply: text },
+							},
+						}),
 				});
 				if (!this.#current) return;
 				const conversations = getOrCreateConversationsState(
@@ -161,7 +171,9 @@ export class ProfileState {
 		if (this.#active) return;
 		this.#active = true;
 		if (this.profile?.isFavorite && !this.note) void this.#loadNote();
-		if (!this.refreshing) void this.#loadRightNowPost();
+		if (this.refreshing) return;
+		void this.#loadRightNowPost();
+		void this.#unlock();
 	}
 
 	deactivate(): void {
@@ -279,6 +291,7 @@ export class ProfileState {
 			if (this.error === errorBeforeLoad) this.error = null;
 			if (profile.isFavorite) void this.#loadNote();
 			void this.#loadRightNowPost();
+			void this.#unlock();
 		} catch (error) {
 			if (this.#superseded(generation)) return;
 			this.refreshFailed = true;
@@ -300,6 +313,26 @@ export class ProfileState {
 				this.loading = false;
 				this.refreshing = false;
 			}
+		}
+	}
+
+	// The grid request behind this marks the user online
+	async #unlock(): Promise<void> {
+		const generation = this.#generation.current;
+		if (
+			!this.#active ||
+			this.profile?.profileType !== "PARTIAL" ||
+			!staysOnline() ||
+			this.#unlockGeneration === generation
+		)
+			return;
+		this.#unlockGeneration = generation;
+		try {
+			const profile = await getUnlockedProfile(this.profileId);
+			if (profile === null || this.#superseded(generation)) return;
+			this.profile = profile;
+		} catch (error) {
+			console.error(error);
 		}
 	}
 

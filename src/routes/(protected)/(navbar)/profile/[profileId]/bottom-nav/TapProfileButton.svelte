@@ -6,6 +6,7 @@
 	import TapIcon from "#lib/components/profile/TapIcon.svelte";
 	import Button from "#lib/components/ui/button/button.svelte";
 	import * as DropdownMenu from "#lib/components/ui/dropdown-menu/index.ts";
+	import { reachingProfile } from "#lib/grid/profile-reach.ts";
 	import { type MessageKey, t } from "#lib/i18n/index.ts";
 	import { TapType } from "#lib/model/interest/taps.ts";
 	import {
@@ -49,7 +50,11 @@
 		sending = true;
 		try {
 			onTap(reaction);
-			await sendTap({ recipientId: profileId, tapType: reaction });
+			await reachingProfile({
+				profileId,
+				request: () =>
+					sendTap({ recipientId: profileId, tapType: reaction }),
+			});
 		} catch (error) {
 			console.error(error);
 			showErrorToast({

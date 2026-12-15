@@ -10,7 +10,7 @@ import {
 } from "./chat-drive";
 import { PREVIEWS_INBOX, QUOTES_ID } from "./chat-fixtures";
 import { changeScene } from "./drive";
-import { failClipboard, failing } from "./faults";
+import { failClipboard, failing, outOfReach } from "./faults";
 import { press } from "./press";
 import {
 	chooseProfileAction,
@@ -110,6 +110,25 @@ export const favoriteFailures: Scene = {
 			id: "remove",
 			profileId: FAVORITE_ID,
 			toggle: "Remove from favorites",
+		}),
+	],
+};
+
+export const favoriteOutOfReach: Scene = {
+	platform: "phone",
+	demo: {
+		restFaults: [
+			outOfReach({
+				method: "POST",
+				path: `/v3/me/favorites/${OTHER_ID}`,
+			}),
+		],
+	},
+	views: [
+		favoriteToggleFailure({
+			id: "add-out-of-reach",
+			profileId: OTHER_ID,
+			toggle: "Add to favorites",
 		}),
 	],
 };

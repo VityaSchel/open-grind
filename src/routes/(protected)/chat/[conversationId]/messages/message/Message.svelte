@@ -49,6 +49,7 @@
 		stackLength,
 		dayStart,
 		status,
+		outOfReach = false,
 		onReact,
 		onDelete,
 		onVisible,
@@ -67,6 +68,7 @@
 		stackLength: number;
 		dayStart?: number;
 		status?: "sent" | "pending" | "error";
+		outOfReach?: boolean;
 		onReact?: (reactionId: number) => void;
 		onDelete?: (handoff: { fromKeyboard: boolean }) => void;
 		onVisible?: () => void;
@@ -508,7 +510,9 @@
 				{t("chat.message.status.sending")}
 			{:else if status === "error"}
 				<span class="text-destructive">
-					{t("chat.message.status.notSent")}
+					{outOfReach
+						? t("chat.message.status.notSentOutOfReach")
+						: t("chat.message.status.notSent")}
 				</span>
 			{:else if isRead === null}
 				{time}

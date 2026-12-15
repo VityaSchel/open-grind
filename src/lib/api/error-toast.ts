@@ -1,6 +1,6 @@
 import { toast } from "svelte-sonner";
 
-import { ApiError } from "#lib/api/api-error.ts";
+import { ApiError, ProfileOutOfReachError } from "#lib/api/api-error.ts";
 import { promptCopyError } from "#lib/api/error-copy.ts";
 import { t } from "#lib/i18n/index.ts";
 
@@ -20,6 +20,10 @@ export function showErrorToast({
 	id?: string;
 }) {
 	if (error instanceof ApiError && isSessionGone(error)) return;
+	if (error instanceof ProfileOutOfReachError) {
+		toast.error(t("feedback.apiError.outOfReach"), { id });
+		return;
+	}
 	const copyDetails = {
 		label: t("common.actions.copyError"),
 		onClick: () => void promptCopyError(error).catch(() => {}),

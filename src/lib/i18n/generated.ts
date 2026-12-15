@@ -354,6 +354,7 @@ export interface Messages {
 	"chat.message.profilePhotoReply.errors.openFailed": undefined;
 	"chat.message.reaction.a11y.fire": undefined;
 	"chat.message.status.notSent": undefined;
+	"chat.message.status.notSentOutOfReach": undefined;
 	"chat.message.status.readAt": { time: string };
 	"chat.message.status.sending": undefined;
 	"chat.message.status.sentAt": { time: string };
@@ -601,6 +602,7 @@ export interface Messages {
 	"feedback.apiError.connect": undefined;
 	"feedback.apiError.http": undefined;
 	"feedback.apiError.networkBlocked": undefined;
+	"feedback.apiError.outOfReach": undefined;
 	"feedback.apiError.requestBlocked": undefined;
 	"feedback.apiError.sessionStale": undefined;
 	"feedback.apiErrorDisplay.retryableFailure": undefined;

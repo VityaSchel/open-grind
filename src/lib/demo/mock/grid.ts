@@ -110,6 +110,7 @@ export function buildFullProfile(seed: DemoSeed): Profile {
 		isInAList: demoFavoriteOf({ profileId: seed.id, seed: seed.favorite }),
 		tribesImInto: seed.tribesImInto,
 		showVipBadge: false,
+		profileType: "FULL",
 		rightNowShareLocation: null,
 		rightNowMedias: [],
 	};
