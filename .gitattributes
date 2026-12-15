@@ -1,3 +1,6 @@
+* text=auto eol=lf
+*.bat text eol=crlf
+
 src-tauri/gen/android/app/src/main/res/*/disguise_* linguist-generated
 src-tauri/gen/android/app/src/main/res/values/disguise.xml linguist-generated
 src-tauri/gen/apple/DisguiseIcons/* linguist-generated
