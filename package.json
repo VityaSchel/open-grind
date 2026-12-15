@@ -30,6 +30,7 @@
 		"gen:screenshot-grids": "bun scripts/store-screenshots/grids.ts",
 		"gen:hero": "bun scripts/store-screenshots/hero.ts",
 		"gen:feature-graphic": "bun scripts/store-screenshots/feature-graphic.ts",
+		"gen:guide-screenshots": "bun scripts/store-screenshots/guides.ts",
 		"gen:credits": "bun scripts/gen-credits.ts",
 		"check:credits": "bun scripts/gen-credits.ts --check",
 		"check:credits-sync": "bun scripts/check-credits-sync.ts",
