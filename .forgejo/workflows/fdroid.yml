@@ -23,7 +23,7 @@ jobs:
         run: |
           git init -q .
           git remote add origin "$FORGEJO_SERVER_URL/$FORGEJO_REPOSITORY.git"
-          git fetch --depth 1 origin "$FORGEJO_REF_NAME"
+          git fetch --depth 1 origin "$FORGEJO_SHA"
           git checkout -q "$FORGEJO_SHA"
           [ -z "$FDROID_TAG" ] || git fetch -q --depth 1 origin tag "$FDROID_TAG" 2>/dev/null \
             || git fetch -q --depth 1 origin "$FDROID_TAG"

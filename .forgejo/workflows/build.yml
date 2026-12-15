@@ -67,7 +67,7 @@ jobs:
           cd "$BUILD_ROOT"
           git init -q .
           git remote add origin "$FORGEJO_SERVER_URL/$FORGEJO_REPOSITORY.git"
-          git fetch -q --depth 1 origin "$FORGEJO_REF_NAME"
+          git fetch -q --depth 1 origin "$FORGEJO_SHA"
           git checkout -q "$FORGEJO_SHA"
           git submodule update --init --recursive
       - name: Check the version
@@ -131,7 +131,7 @@ jobs:
           cd "$BUILD_ROOT"
           git init -q .
           git remote add origin "$FORGEJO_SERVER_URL/$FORGEJO_REPOSITORY.git"
-          git fetch -q --depth 1 origin "$FORGEJO_REF_NAME"
+          git fetch -q --depth 1 origin "$FORGEJO_SHA"
           git checkout -q "$FORGEJO_SHA"
           git submodule update --init --recursive
       - name: Check the version
@@ -186,7 +186,7 @@ jobs:
           cd "$BUILD_ROOT"
           git init -q .
           git remote add origin "$FORGEJO_SERVER_URL/$FORGEJO_REPOSITORY.git"
-          git fetch -q --depth 1 origin "$FORGEJO_REF_NAME"
+          git fetch -q --depth 1 origin "$FORGEJO_SHA"
           git checkout -q "$FORGEJO_SHA"
           git submodule update --init --recursive
       - name: Check the version
@@ -243,7 +243,7 @@ jobs:
           cd "$BUILD_ROOT"
           git init -q .
           git remote add origin "$FORGEJO_SERVER_URL/$FORGEJO_REPOSITORY.git"
-          git fetch -q --depth 1 origin "$FORGEJO_REF_NAME"
+          git fetch -q --depth 1 origin "$FORGEJO_SHA"
           git checkout -q "$FORGEJO_SHA"
           git submodule update --init --recursive
       - name: Check the version
@@ -295,7 +295,7 @@ jobs:
           cd "$BUILD_ROOT"
           git init -q .
           git remote add origin "$FORGEJO_SERVER_URL/$FORGEJO_REPOSITORY.git"
-          git fetch -q --depth 1 origin "$FORGEJO_REF_NAME"
+          git fetch -q --depth 1 origin "$FORGEJO_SHA"
           git checkout -q "$FORGEJO_SHA"
           git submodule update --init --recursive
       - name: Check the version
@@ -344,7 +344,7 @@ jobs:
         run: |
           git init -q .
           git remote add origin "$FORGEJO_SERVER_URL/$FORGEJO_REPOSITORY.git"
-          git fetch -q --depth 1 origin "$FORGEJO_REF_NAME"
+          git fetch -q --depth 1 origin "$FORGEJO_SHA"
           git checkout -q "$FORGEJO_SHA"
       - name: Download builds
         uses: https://code.forgejo.org/forgejo/download-artifact@d8d0a99033603453ad2255e58720b460a0555e1e # v4
