@@ -1,6 +1,10 @@
 import sharp from "sharp";
 
-const AVIF = { quality: 70, effort: 6, chromaSubsampling: "4:4:4" } as const;
+export const AVIF = {
+	quality: 70,
+	effort: 6,
+	chromaSubsampling: "4:4:4",
+} as const;
 const WEBP = { quality: 85, effort: 6, smartSubsample: true } as const;
 
 export async function writeEncodings({
