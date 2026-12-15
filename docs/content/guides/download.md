@@ -26,6 +26,33 @@ titleTemplate: ':title — free & open source Grindr client'
 - F-Droid and APK releases are signed with the same key. Google Play releases are signed with Google's key ([Verify Google Play install](https://git.opengrind.org/open-grind/open-grind/src/branch/main/BUILDING.md#verify-google-play-install)). You can't switch between differently-signed releases without uninstalling from both main and work profile/secure folder.
 - Add-ons can't be installed by the Google Play version. Install them from their pages: [Sign in with Google](/guides/sign-in-with-google#installed-from-google-play), [Notifications](/guides/notifications), [reCAPTCHA helper](/guides/recaptcha-helper#installed-from-google-play).
 
+## iOS
+
+Requires an iPhone with iOS 16.4 or later. There is no iPad build.
+
+<div class="vpbuttons-row">
+    <!-- <VPButton href="https://altstore.io/source/git.opengrind.org/api/packages/open-grind/altstore/source.pal.json?app=org.opengrind.app" size="medium">Get it from AltStore PAL (EU, Brazil, Japan only)</VPButton> -->
+    <VPButton href="https://testflight.apple.com/join/UGpCX6BC" size="medium">Get it from TestFlight</VPButton>
+</div>
+
+- TestFlight builds expire 90 days after they're uploaded
+- Sideloaded builds expire every 7 days
+
+<details>
+<summary>Sideload the IPA</summary>
+
+<div class="vpbuttons-row">
+    <VPButton href="https://altstore.io/source/git.opengrind.org/api/packages/open-grind/altstore/source.json?app=org.opengrind.app" size="medium">Sideload with AltStore</VPButton>
+    <VPButton href="https://git.opengrind.org/open-grind/open-grind/releases/download/v0.1.0-rc.2/open-grind-v0.1.0-rc.2-ios.ipa" size="medium" theme="alt">Download for iPhone (ipa)</VPButton>
+</div>
+
+The IPA isn't signed by Apple, so iOS doesn't install it as is. Install it with [AltStore Classic](https://altstore.io), [SideStore](https://sidestore.io) or [Sideloadly](https://sideloadly.io), which sign it with your own Apple ID.
+
+- **With a free Apple ID**, refresh Open Grind in AltStore, SideStore or Sideloadly every 7 days, or it stops opening. With a paid Apple Developer account, it lasts a year.
+- **To verify the download**, follow [Reproducibility → iOS](https://git.opengrind.org/open-grind/open-grind/src/branch/main/REPRODUCIBILITY.md#ios).
+
+</details>
+
 ## Windows
 
 <div class="vpbuttons-row">
@@ -167,32 +194,5 @@ brew install --cask open-grind
 ```
 
 Always tap with the URL above. To uninstall, run `brew uninstall --cask open-grind` (add `--zap` to also delete your data, except the keychain items), then `brew untap open-grind/tap`.
-
-</details>
-
-## iOS
-
-Requires an iPhone with iOS 16.4 or later. There is no iPad build.
-
-<div class="vpbuttons-row">
-    <!-- <VPButton href="https://altstore.io/source/git.opengrind.org/api/packages/open-grind/altstore/source.pal.json?app=org.opengrind.app" size="medium">Get it from AltStore PAL (EU, Brazil, Japan only)</VPButton> -->
-    <VPButton href="https://testflight.apple.com/join/UGpCX6BC" size="medium">Get it from TestFlight</VPButton>
-</div>
-
-- TestFlight builds expire 90 days after they're uploaded
-- Sideloaded builds expire every 7 days
-
-<details>
-<summary>Sideload the IPA</summary>
-
-<div class="vpbuttons-row">
-    <VPButton href="https://altstore.io/source/git.opengrind.org/api/packages/open-grind/altstore/source.json?app=org.opengrind.app" size="medium">Sideload with AltStore</VPButton>
-    <VPButton href="https://git.opengrind.org/open-grind/open-grind/releases/download/v0.1.0-rc.2/open-grind-v0.1.0-rc.2-ios.ipa" size="medium" theme="alt">Download for iPhone (ipa)</VPButton>
-</div>
-
-The IPA isn't signed by Apple, so iOS doesn't install it as is. Install it with [AltStore Classic](https://altstore.io), [SideStore](https://sidestore.io) or [Sideloadly](https://sideloadly.io), which sign it with your own Apple ID.
-
-- **With a free Apple ID**, refresh Open Grind in AltStore, SideStore or Sideloadly every 7 days, or it stops opening. With a paid Apple Developer account, it lasts a year.
-- **To verify the download**, follow [Reproducibility → iOS](https://git.opengrind.org/open-grind/open-grind/src/branch/main/REPRODUCIBILITY.md#ios).
 
 </details>
