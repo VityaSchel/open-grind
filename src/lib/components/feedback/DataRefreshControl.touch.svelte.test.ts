@@ -26,7 +26,7 @@ afterEach(() => {
 });
 
 describe("the refresh control on a touch screen", () => {
-	useRefreshControlHarness({ reducedMotion, hoverPointer: false });
+	useRefreshControlHarness({ reducedMotion });
 
 	it.each(["android", "ios"] as const)(
 		"leaves refreshing to a pull on %s without a screen reader",
