@@ -53,10 +53,10 @@ source_aarch64=(
 )
 
 sha256sums=('18b347191b86bde3646ab8c21910f01fda8d3d2caca5ebc8fe402a62f3425f5e')
-sha256sums_x86_64=('7e57453683990935ebe03c3af853d23db10df3a1e5aff3254217cd2599c53a42'
-                   'f078cb265527e9e34257bc5c91ecfdc28198e54d4fb3591c17f89669940fef64')
-sha256sums_aarch64=('c2cdd01482ee7c8363edc132f5982a853afe4736fd8dfdc8992218593d1772ef'
-                    'eed1e541778e902a889a870bd4588e0ab1bc6d6ac38a35a89fba03b025f4aedc')
+sha256sums_x86_64=('021abd9b01fb86086a4dc3ec21d1fa89d5612f3a849ff0c19c41840542990f52'
+                   'a273b8545a3718efb37c7c6328756124e99694e204881722f5a0b62217b5d18b')
+sha256sums_aarch64=('7ac6e3f616a18dbc62910b6f2437ce8effe7c84fb897eb106adfc86b0beeb867'
+                    '34fd21afe3925122748f609808a1e9803d1664a229c14e5679b1aaafea6a19f9')
 
 # Published in the project's KEYS.md.
 _minisign_key='RWReleaseOpenGrindurRQcmR+NovOaU5IEU3LM5l6TcXJvOGYw2m4O+'
