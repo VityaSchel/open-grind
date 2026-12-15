@@ -362,6 +362,7 @@ pub fn run() {
             api::ws::ws_reconnect,
             api::ws::ws_send,
             api::client::rotate_api_params,
+            api::client::set_api_language,
             api::session_recovery::set_app_active,
             api::session_recovery::current_session,
             #[cfg(target_os = "ios")]

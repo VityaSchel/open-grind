@@ -11,6 +11,7 @@ import { clearAccountCaches } from "#lib/api/account-caches.ts";
 import { getGenders } from "#lib/api/users/genders.ts";
 import { getPronouns } from "#lib/api/users/pronouns.ts";
 import { getTags } from "#lib/api/users/tags.ts";
+import { setLocale } from "#lib/i18n/index.ts";
 import { gendersSchema } from "#lib/model/users/genders.ts";
 
 const reference = [
@@ -26,6 +27,15 @@ beforeEach(() => {
 });
 
 describe.each(reference)("$path", ({ path, get }) => {
+	it("is fetched again in another language", async () => {
+		await get();
+		await setLocale({ locale: "fr" });
+		await get();
+		await setLocale({ locale: "en-US" });
+		await get();
+		expect(fetchRestMock).toHaveBeenCalledTimes(2);
+	});
+
 	it("is fetched once and then served from the cache", async () => {
 		await get();
 		await get();
