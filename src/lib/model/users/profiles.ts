@@ -499,6 +499,7 @@ export const profileSchema = profileShortSchema
 		isInAList: serverDefault({ value: z.boolean(), fallback: false }),
 		tribesImInto: z.array(z.int()).nullable().default(null),
 		showVipBadge: serverDefault({ value: z.boolean(), fallback: false }),
+		profileType: z.string().nullish().default(null),
 		rightNowShareLocation: knownValueOrNull({
 			value: rightNowShareLocationSchema,
 			label: "profile rightNowShareLocation",

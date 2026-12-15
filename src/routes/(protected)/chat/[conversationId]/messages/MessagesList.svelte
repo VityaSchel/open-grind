@@ -1,6 +1,7 @@
 <script lang="ts">
 	import { tick } from "svelte";
 
+	import { ProfileOutOfReachError } from "#lib/api/api-error.ts";
 	import { promptCopyError } from "#lib/api/error-copy.ts";
 	import { showErrorToast } from "#lib/api/error-toast.ts";
 	import { tieredFeature } from "#lib/api/error-urn.ts";
@@ -172,6 +173,7 @@
 			{stackLength}
 			{dayStart}
 			status={message.status}
+			outOfReach={message.sendError instanceof ProfileOutOfReachError}
 			{isRead}
 			onVisible={!isOut
 				? () => {

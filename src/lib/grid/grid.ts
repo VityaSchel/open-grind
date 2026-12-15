@@ -88,7 +88,7 @@ function gridProfile({
 	};
 }
 
-export async function getGrid(query: Parameters<typeof getCascadeV4>[0]) {
+export async function loadCascade(query: Parameters<typeof getCascadeV4>[0]) {
 	const response = await atHomeLocation(async () => {
 		if (query.favorites && !query.pageNumber) {
 			await storeLocation({ geohash: query.nearbyGeoHash });
@@ -96,6 +96,11 @@ export async function getGrid(query: Parameters<typeof getCascadeV4>[0]) {
 		return getCascadeV4(query);
 	});
 	if (!query.favorites) recordStoredLocation(query.nearbyGeoHash);
+	return response;
+}
+
+export async function getGrid(query: Parameters<typeof getCascadeV4>[0]) {
+	const response = await loadCascade(query);
 	const items: GridProfile[] = [];
 
 	for (const item of response.items) {

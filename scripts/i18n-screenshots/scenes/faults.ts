@@ -22,6 +22,16 @@ export function failing({
 	return { method, path, error: CONNECT_FAILED };
 }
 
+export function outOfReach({
+	method,
+	path,
+}: {
+	method: string;
+	path: RestFault["path"];
+}): RestFault {
+	return { method, path, status: 403, body: {} };
+}
+
 export function failClipboard(page: Page): Promise<void> {
 	return overrideNative({
 		page,

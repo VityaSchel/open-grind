@@ -76,6 +76,7 @@
 		"status": {
 			"sending": "Sending…",
 			"notSent": "Not sent",
+			"notSentOutOfReach": "Not sent: too far away for a free Grindr account",
 			"readAt": "Read {{time}}",
 			"sentAt": "Sent {{time}}"
 		},

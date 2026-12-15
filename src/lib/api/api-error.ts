@@ -77,3 +77,16 @@ export function apiErrorMessage(kind: ApiErrorKind): string | undefined {
 	const key = keys[kind];
 	return key === undefined ? undefined : t(key);
 }
+
+export class ProfileOutOfReachError extends ApiError {
+	constructor(refusal: ApiError) {
+		super({
+			message: refusal.message,
+			request: refusal.request,
+			response: refusal.response,
+			kind: refusal.kind,
+			cause: refusal,
+		});
+		this.name = "ProfileOutOfReachError";
+	}
+}

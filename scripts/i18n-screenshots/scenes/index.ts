@@ -86,6 +86,7 @@ import {
 	touchMessageMenu,
 	unavailableConversation,
 	unsentMessage,
+	unsentOutOfReach,
 } from "./chat-conversation";
 import {
 	collapsedSelection,
@@ -171,6 +172,7 @@ import { profile } from "./profile";
 import {
 	copyProfileId,
 	favoriteFailures,
+	favoriteOutOfReach,
 	favoriteNote,
 	favoriteNoteFailure,
 	profileRefreshFailure,
@@ -427,6 +429,7 @@ export const scenes: Scene[] = [
 	conversationRefreshFailures,
 	sendingMessage,
 	unsentMessage,
+	unsentOutOfReach,
 	markReadFailure,
 	syncFailure,
 	mediaReplies,
@@ -463,6 +466,7 @@ export const scenes: Scene[] = [
 	hiddenProfile,
 	viewabilityFailures,
 	favoriteFailures,
+	favoriteOutOfReach,
 	favoriteNote,
 	favoriteNoteFailure,
 	reportFlow,
