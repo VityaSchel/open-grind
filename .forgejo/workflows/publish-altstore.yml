@@ -1,0 +1,113 @@
+name: publish-altstore
+
+on:
+  release:
+    types: [published]
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: Release tag to publish
+        type: string
+        required: true
+
+concurrency:
+  group: open-grind-publish-altstore
+  cancel-in-progress: false
+
+jobs:
+  publish:
+    runs-on: ["debian", "2c4g", "hetzner"]
+    timeout-minutes: 20
+    env:
+      TAG: ${{ forgejo.event.inputs.tag || forgejo.event.release.tag_name }}
+      REPOSITORY: ${{ forgejo.server_url }}/${{ forgejo.repository }}
+      API: ${{ forgejo.server_url }}/api/v1/repos/${{ forgejo.repository }}
+      REGISTRY: ${{ forgejo.server_url }}/api/packages/open-grind/altstore
+      PACKAGES_TOKEN: ${{ secrets.PACKAGES_TOKEN }}
+    steps:
+      - name: Install the verification tools
+        run: |
+          if command -v jq >/dev/null && command -v minisign >/dev/null; then
+            exit 0
+          fi
+          export DEBIAN_FRONTEND=noninteractive
+          apt-get -qq update </dev/null >/tmp/apt.log 2>&1 || true
+          apt-get -qq install -y --no-install-recommends jq minisign \
+            </dev/null >>/tmp/apt.log 2>&1 || true
+          if ! command -v jq >/dev/null || ! command -v minisign >/dev/null; then
+            cat /tmp/apt.log >&2
+            exit 1
+          fi
+      - name: Check the token
+        run: |
+          echo "==> check-token"
+          test -n "$PACKAGES_TOKEN" || {
+            echo "PACKAGES_TOKEN is unset; create a token with write:package scope" >&2
+            exit 1
+          }
+      - name: Download and verify
+        run: |
+          echo "==> download-verify"
+          ipa="open-grind-$TAG-ios.ipa"
+          curl -fsSL "$API/releases/tags/$TAG" -o release.json
+          url=$(jq -r --arg name "$ipa" '.assets[] | select(.name == $name) | .browser_download_url' release.json)
+          test -n "$url" || { echo "release $TAG publishes no $ipa" >&2; exit 1; }
+          curl -fsSL "$API/raw/KEYS.md" -o KEYS.md
+          key=$(awk '{ sub(/\r$/, "") } /^RW/ && length($0) == 56 { print; exit }' KEYS.md)
+          test -n "$key" || { echo "KEYS.md publishes no minisign key" >&2; exit 1; }
+          curl -fsSL "$url" -o "$ipa"
+          curl -fsSL "$url.minisig" -o "$ipa.minisig"
+          minisign -Vm "$ipa" -P "$key"
+          sha256sum "$ipa" | cut -d ' ' -f 1 > sha256
+      - name: Write the listing
+        run: |
+          echo "==> listing"
+          listing="fastlane/metadata/android/en-US"
+          curl -fsSL "$API/raw/$listing/short_description.txt?ref=$TAG" -o subtitle.txt
+          curl -fsSL "$API/raw/$listing/full_description.txt?ref=$TAG" | sed -E 's#</?b>##g' > description.txt
+          jq -n \
+            --rawfile subtitle subtitle.txt \
+            --arg icon "$REPOSITORY/raw/branch/main/$listing/images/icon.png" \
+            '{
+              name: "Open Grind",
+              subtitle: ($subtitle | rtrimstr("\n")),
+              iconURL: $icon,
+              tintColor: "#FFCC01"
+            }' > common.json
+          jq '. + { website: "https://opengrind.org" }' common.json > source.json
+          jq \
+            --rawfile description description.txt \
+            --arg version "${TAG#v}" \
+            --arg changelog "$REPOSITORY/releases/tag/$TAG" \
+            '. + {
+              developerName: "Open Grind",
+              localizedDescription: ($description | rtrimstr("\n")),
+              category: "social",
+              marketingVersion: $version,
+              versionDescription: "Changelog: \($changelog)"
+            }' common.json > metadata.json
+      - name: Upload to the AltStore registry
+        run: |
+          echo "==> upload"
+          code=$(curl -sS -o response -w '%{http_code}' -X PUT \
+            -H "Authorization: token $PACKAGES_TOKEN" \
+            -F "file=@open-grind-$TAG-ios.ipa" \
+            -F "metadata=@metadata.json" \
+            "$REGISTRY/upload")
+          case "$code" in
+            201) echo "published $TAG" ;;
+            409) echo "the registry already has this build" ;;
+            *) cat response >&2; echo "the upload failed with HTTP $code" >&2; exit 1 ;;
+          esac
+          curl -sS --fail-with-body -X PUT \
+            -H "Authorization: token $PACKAGES_TOKEN" \
+            --data-binary @source.json \
+            "$REGISTRY/source.json"
+      - name: Check the published source
+        run: |
+          echo "==> check-source"
+          curl -fsSL "$REGISTRY/source.json" -o published.json
+          url=$(jq -r --arg sha256 "$(cat sha256)" '[.apps[].versions[] | select(.sha256 == $sha256) | .downloadURL][0] // empty' published.json)
+          test -n "$url" || { echo "the source does not list the IPA of $TAG" >&2; exit 1; }
+          curl -fsSL "$url" | sha256sum | grep -q "^$(cat sha256) " || { echo "$url serves another file" >&2; exit 1; }
+          echo "$REGISTRY/source.json lists $TAG"
