@@ -232,7 +232,13 @@ pub async fn updater_install(
 	.await
 	.map_err(|e| UpdateError::Storage(e.to_string()))??;
 
-	install::install(&app, &stage.payload(), component.install_target()).await
+	install::install(
+		&app,
+		&stage.payload(),
+		&staged.payload_name,
+		component.install_target(),
+	)
+	.await
 }
 
 fn unchanged_since_verification(
