@@ -1,6 +1,7 @@
 import { chromium } from "@playwright/test";
 import sharp from "sharp";
 
+import { AVIF } from "./encoding";
 import { STORE_LOCALES } from "./messages";
 
 const WIDTH = 1024;
@@ -31,6 +32,10 @@ const PHONES = [
 	{ file: "2.jpeg", left: 277, top: 84 },
 ];
 
+const BANNER = Bun.fileURLToPath(
+	new URL("../../contrib/banner.avif", import.meta.url),
+);
+const BANNER_STORE = "en-US";
 const METADATA_DIR = Bun.fileURLToPath(
 	new URL("../../fastlane/metadata/android/", import.meta.url),
 );
@@ -107,6 +112,10 @@ try {
 				.toBuffer(),
 		);
 		console.log(out);
+		if (store === BANNER_STORE) {
+			await sharp(image).avif(AVIF).toFile(BANNER);
+			console.log(BANNER);
+		}
 	}
 } finally {
 	await browser.close();

@@ -1,110 +1,86 @@
 import sharp from "sharp";
 import { writeEncodings } from "./encoding";
 
+const SCREENSHOTS_DIR = Bun.fileURLToPath(
+	new URL(
+		"../../fastlane/metadata/android/en-US/images/phoneScreenshots/",
+		import.meta.url,
+	),
+);
 const CONTRIB_DIR = Bun.fileURLToPath(
 	new URL("../../contrib/", import.meta.url),
 );
-const SOURCE = `${CONTRIB_DIR}hero-source.png`;
 const HERO_NAME = "hero";
+
+const SCREENSHOT = { width: 1080, height: 1920 };
+const PHONE = { width: 374, height: 665 };
+const GAP = 32;
+const CORNER_RADIUS = 26;
+const RIM_WIDTH = 2;
+const RIM_COLOR = "#232323";
 const TRANSPARENT = { r: 0, g: 0, b: 0, alpha: 0 };
 
-const PHONES = 3;
-const LAYOUTS = { "1x3": [0, 1, 2], "1x2": [0, 2] };
+const BROWSE = 1;
+const CHAT = 2;
+const FILTERS = 4;
+const LAYOUTS = { "1x3": [BROWSE, FILTERS, CHAT], "1x2": [BROWSE, CHAT] };
 
-type Span = { start: number; end: number };
+const CORNER_MASK = Buffer.from(
+	`<svg xmlns="http://www.w3.org/2000/svg" width="${PHONE.width}" height="${PHONE.height}">` +
+		`<rect width="${PHONE.width}" height="${PHONE.height}" rx="${CORNER_RADIUS}" fill="#fff"/>` +
+		`</svg>`,
+);
+const RIM = Buffer.from(
+	`<svg xmlns="http://www.w3.org/2000/svg" width="${PHONE.width}" height="${PHONE.height}">` +
+		`<rect x="${RIM_WIDTH / 2}" y="${RIM_WIDTH / 2}" width="${PHONE.width - RIM_WIDTH}" height="${PHONE.height - RIM_WIDTH}" ` +
+		`rx="${CORNER_RADIUS - RIM_WIDTH / 2}" fill="none" stroke="${RIM_COLOR}" stroke-width="${RIM_WIDTH}"/>` +
+		`</svg>`,
+);
 
-const spanLength = ({ start, end }: Span) => end - start + 1;
-
-function opaqueSpans(opaque: boolean[]): Span[] {
-	const spans: Span[] = [];
-	opaque.forEach((isOpaque, index) => {
-		if (!isOpaque) return;
-		const last = spans.at(-1);
-		if (last?.end === index - 1) last.end = index;
-		else spans.push({ start: index, end: index });
-	});
-	return spans;
-}
-
-const { data: alpha, info } = await sharp(SOURCE)
-	.ensureAlpha()
-	.extractChannel("alpha")
-	.raw()
-	.toBuffer({ resolveWithObject: true });
-const opaqueColumns = new Array<boolean>(info.width).fill(false);
-const opaqueRows = new Array<boolean>(info.height).fill(false);
-for (let y = 0; y < info.height; y++) {
-	for (let x = 0; x < info.width; x++) {
-		if (alpha[y * info.width + x] === 0) continue;
-		opaqueColumns[x] = true;
-		opaqueRows[y] = true;
-	}
-}
-
-const phones = opaqueSpans(opaqueColumns);
-if (phones.length !== PHONES) {
-	throw new Error(
-		`${SOURCE} has ${phones.length} phones separated by transparent columns, not ${PHONES}`,
-	);
-}
-const rows = {
-	start: opaqueRows.indexOf(true),
-	end: opaqueRows.lastIndexOf(true),
-};
-
-function phoneAt(index: number): Span {
-	const phone = phones[index];
-	if (!phone) {
+async function phone(scene: number): Promise<Buffer> {
+	const path = `${SCREENSHOTS_DIR}${scene}.jpeg`;
+	const screenshot = sharp(path);
+	const { width, height } = await screenshot.metadata();
+	if (width !== SCREENSHOT.width || height !== SCREENSHOT.height) {
 		throw new Error(
-			`${SOURCE} has no phone ${index}, only ${phones.length}`,
+			`${path} is ${width}x${height}, not the ${SCREENSHOT.width}x${SCREENSHOT.height} every phone screenshot must be`,
 		);
 	}
-	return phone;
-}
-
-function gapBefore(index: number): number {
-	const [left, right] =
-		index > 0
-			? [phoneAt(index - 1), phoneAt(index)]
-			: [phoneAt(0), phoneAt(1)];
-	return right.start - left.end - 1;
-}
-
-async function compose(indices: number[]): Promise<Buffer> {
-	let width = 0;
-	const placements = indices.map((index, position) => {
-		const phone = phoneAt(index);
-		if (position > 0) width += gapBefore(index);
-		const placement = { phone, left: width };
-		width += spanLength(phone);
-		return placement;
-	});
-	const height = spanLength(rows);
-	const strips = await Promise.all(
-		placements.map(async ({ phone, left }) => ({
-			input: await sharp(SOURCE)
-				.extract({
-					left: phone.start,
-					top: rows.start,
-					width: spanLength(phone),
-					height,
-				})
-				.toBuffer(),
-			left,
-			top: 0,
-		})),
-	);
-	return sharp({
-		create: { width, height, channels: 4, background: TRANSPARENT },
-	})
-		.composite(strips)
+	const rounded = await screenshot
+		.resize(PHONE.width, PHONE.height, { kernel: "lanczos3" })
+		.composite([{ input: CORNER_MASK, blend: "dest-in" }])
+		.png()
+		.toBuffer();
+	return sharp(rounded)
+		.composite([{ input: RIM }])
 		.png()
 		.toBuffer();
 }
 
-for (const [name, indices] of Object.entries(LAYOUTS)) {
+async function compose(scenes: number[]): Promise<Buffer> {
+	const phones = await Promise.all(
+		scenes.map(async (scene, position) => ({
+			input: await phone(scene),
+			left: position * (PHONE.width + GAP),
+			top: 0,
+		})),
+	);
+	return sharp({
+		create: {
+			width: scenes.length * PHONE.width + (scenes.length - 1) * GAP,
+			height: PHONE.height,
+			channels: 4,
+			background: TRANSPARENT,
+		},
+	})
+		.composite(phones)
+		.png()
+		.toBuffer();
+}
+
+for (const [name, scenes] of Object.entries(LAYOUTS)) {
 	await writeEncodings({
-		image: await compose(indices),
+		image: await compose(scenes),
 		basePath: `${CONTRIB_DIR}${HERO_NAME}-${name}`,
 	});
 }

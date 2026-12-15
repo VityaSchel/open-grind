@@ -37,7 +37,7 @@ To the extent possible under law, Open Grind Governance has waived all copyright
 
 These files contain work owned by others, so no license is granted for them:
 
-- `fastlane/metadata/android/en-US/images/phoneScreenshots/` `1.jpeg`, `2.jpeg`, `3.jpeg` and the images made from them: `contrib/app-screenshots-*`, `contrib/hero-*`, `contrib/banner.avif`, `fastlane/metadata/android/en-US/images/featureGraphic.png` and their copies in `docs/content/public/`; they show Apple's emoji
+- The screenshots in `fastlane/metadata/android/*/images/phoneScreenshots/` and the images made from them: `contrib/app-screenshots-*`, `contrib/hero-*`, `contrib/banner.avif`, `fastlane/metadata/android/*/images/featureGraphic.png` and their copies in `docs/content/public/`; they show Apple's emoji
 - The Twinkies discreet icon (`twinkies.svg` in `src-tauri/disguise/` and `disguise_twinkies*`): Hostess's Twinkies wordmark
 - The Ultra Calculator 2.0 2027 discreet icon (`ultra-calculator.svg` in `src-tauri/disguise/` and `disguise_ultra_calculator*`): an AI-generated image that shows TikTok's logo
 - `src/lib/assets/clippy.avif`: Microsoft's Clippy
