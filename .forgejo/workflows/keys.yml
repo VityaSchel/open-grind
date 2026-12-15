@@ -22,7 +22,7 @@ jobs:
         run: |
           git init -q .
           git remote add origin "$FORGEJO_SERVER_URL/$FORGEJO_REPOSITORY.git"
-          git fetch -q --depth 1 origin "$FORGEJO_REF_NAME"
+          git fetch -q --depth 1 origin "$FORGEJO_SHA"
           git checkout -q "$FORGEJO_SHA"
       - name: Verify the KEYS.md signature
         run: bun ci/verify-keys.ts

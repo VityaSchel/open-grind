@@ -87,7 +87,7 @@ jobs:
           if [ -n "${PR_NUMBER:-}" ]; then
             git fetch -q --depth 1 origin "refs/pull/${PR_NUMBER}/head"
           else
-            git fetch -q --depth 1 origin "$FORGEJO_REF_NAME"
+            git fetch -q --depth 1 origin "$FORGEJO_SHA"
           fi
           git checkout -q FETCH_HEAD
           [ -z "${EXPECTED_SHA:-}" ] || [ "$(git rev-parse HEAD)" = "$EXPECTED_SHA" ] \
