@@ -104,6 +104,7 @@ pub fn verdict(
 pub async fn install(
 	app: &AppHandle,
 	payload: &Path,
+	_release_name: &str,
 	package_name: &str,
 ) -> Result<(), UpdateError> {
 	let path = payload.to_str().ok_or_else(|| {

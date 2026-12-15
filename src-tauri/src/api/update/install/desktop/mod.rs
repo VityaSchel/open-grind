@@ -62,12 +62,14 @@ pub fn verdict(
 pub async fn install(
 	app: &AppHandle,
 	payload: &Path,
+	#[cfg_attr(not(target_os = "windows"), allow(unused_variables))]
+	release_name: &str,
 	_package_name: &str,
 ) -> Result<(), UpdateError> {
 	#[cfg(target_os = "macos")]
 	bundle::install(payload)?;
 	#[cfg(target_os = "windows")]
-	installer::install(payload)?;
+	installer::install(payload, release_name)?;
 	#[cfg(target_os = "linux")]
 	binary::install(payload)?;
 
