@@ -2,7 +2,7 @@
 	"openapi": "3.0.3",
 	"info": {
 		"title": "Grindr API",
-		"version": "26.27.0.200178 (2026-12-09)"
+		"version": "26.28.0.201109 (2026-12-15)"
 	},
 	"servers": [
 		{
@@ -7519,6 +7519,15 @@
 							"type": "boolean"
 						},
 						"description": "boolean, `true` adds `tapped` to each profile"
+					},
+					{
+						"name": "unseenOnly",
+						"in": "query",
+						"required": false,
+						"schema": {
+							"type": "boolean"
+						},
+						"description": "boolean, `true` returns only taps that are not [acknowledged](#acknowledge-received-taps) yet"
 					}
 				],
 				"responses": {
@@ -7555,8 +7564,17 @@
 																	"tapped": {
 																		"type": "boolean",
 																		"description": "boolean, appears to be `true` when we tapped the sender; present only with `withTappedSent=true`"
+																	},
+																	"seenAt": {
+																		"type": "integer",
+																		"format": "int64",
+																		"nullable": true,
+																		"description": "unix timestamp in milliseconds, the `seenAt` the tap was [acknowledged](#acknowledge-received-taps) with, or `null` until then"
 																	}
-																}
+																},
+																"required": [
+																	"seenAt"
+																]
 															}
 														]
 													}
@@ -7572,6 +7590,49 @@
 				},
 				"summary": "Get received taps",
 				"description": "Fetching received taps also marks our profile online by setting `onlineUntil` to current time + 600 s, like Get Cascade."
+			}
+		},
+		"/v1/taps/ack": {
+			"post": {
+				"tags": [
+					"interest/taps"
+				],
+				"operationId": "acknowledgeReceivedTaps",
+				"security": [
+					{
+						"Grindr3Auth": []
+					}
+				],
+				"requestBody": {
+					"required": true,
+					"content": {
+						"application/json": {
+							"schema": {
+								"type": "object",
+								"required": [
+									"seenAt"
+								],
+								"properties": {
+									"seenAt": {
+										"type": "integer",
+										"format": "int64",
+										"description": "unix timestamp in milliseconds, `timestamp` of the newest tap to mark as seen"
+									}
+								}
+							}
+						}
+					}
+				},
+				"responses": {
+					"200": {
+						"description": "Empty"
+					},
+					"400": {
+						"description": "`urn:gr:err:bad_request` when `seenAt` is missing."
+					}
+				},
+				"summary": "Acknowledge received taps",
+				"description": "Marks received taps up to `seenAt` as seen. An older `seenAt` does not make taps unseen again. Does not mark our profile online, and `readOn` in [Get sent taps](#get-sent-taps) stays `null` for the sender."
 			}
 		},
 		"/v2/taps/add": {
@@ -8978,6 +9039,16 @@
 				"responses": {
 					"200": {
 						"description": "Empty"
+					},
+					"403": {
+						"description": "The album cannot be shared, e.g. `urn:gr:err:unauthorized_action` when it does not exist. The body is a [ChatSendProblemResponse](/grindr-api/messaging/messages#chatsendproblemresponse).",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ChatSendProblemResponse"
+								}
+							}
+						}
 					}
 				},
 				"summary": "Share an album",
@@ -22811,7 +22882,7 @@
 			},
 			"ChatSendProblemResponse": {
 				"type": "object",
-				"description": "RFC-7807 problem body returned on a `403` when a message cannot be sent.",
+				"description": "RFC-7807 problem body returned on a `403` when a message cannot be sent or an album cannot be shared.",
 				"properties": {
 					"type": {
 						"type": "string",
