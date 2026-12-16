@@ -20,20 +20,20 @@ body:
         - [Can't tap other profiles (error 403 "nonJson": "text")](https://git.opengrind.org/open-grind/open-grind/issues/612)
         - [Can't favorite profiles (error 403 "nonJson": "text")](https://git.opengrind.org/open-grind/open-grind/issues/612)
 
-        \
+        \\
 
         - [Honduras bypass stopped working](https://git.opengrind.org/open-grind/open-grind/issues/619)
         - [Can no longer send expiring photos](https://git.opengrind.org/open-grind/open-grind/issues/619)
 
-        \
+        \\
 
         - [iOS: app closes after tapping "Add a photo or a video"](https://git.opengrind.org/open-grind/open-grind/issues/620)
 
-        \
+        \\
 
         - [Google Play: "Error 8: The client version is deprecated"](https://git.opengrind.org/open-grind/open-grind/issues/606#issuecomment-5982)
 
-        \
+        \\
 
         Do not put "Something went wrong" in the title**, instead paste redacted error details and describe what happened.
 
