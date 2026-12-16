@@ -1,12 +1,8 @@
 (config) => {
 	"use strict";
 
-	const gis = window.__grindrGis;
-	const ui = window.__grindrOauthUi;
-
-	const HELPER_ORIGIN = "https://web.grindr.com";
 	const GOOGLE_ORIGIN = "https://accounts.google.com";
-	const RESULT_URL = `${HELPER_ORIGIN}/__open_grind_oauth__`;
+	const RESULT_URL = "https://web.grindr.com/__open_grind_oauth__";
 
 	const reportToRust = (query) => {
 		try {
@@ -106,10 +102,11 @@
 		const handle = (data) => {
 			if (captured) return;
 			const token = extractAccessToken(data);
-			if (token) {
-				captured = true;
-				reportToken(token);
-			}
+			const refused = !token && JSON.stringify(data)?.includes("access_denied");
+			if (!token && !refused) return;
+			captured = true;
+			if (token) reportToken(token);
+			else reportError("Sign-in canceled");
 		};
 
 		const openerStub = {
@@ -147,97 +144,6 @@
 		} catch {}
 	};
 
-	let navigated = false;
-	const navigateTop = (url) => {
-		if (navigated || !url) return;
-		url = String(url);
-		if (!url || url === "about:blank") return;
-		navigated = true;
-		try {
-			location.assign(url);
-		} catch (error) {
-			reportError(error);
-		}
-	};
-
-	const installPopupPolyfill = () => {
-		window.open = (url) => {
-			navigateTop(url);
-			const fakeLocation = { assign: navigateTop, replace: navigateTop };
-			try {
-				Object.defineProperty(fakeLocation, "href", {
-					get: () => "",
-					set: navigateTop,
-				});
-			} catch {}
-			return {
-				closed: false,
-				focus: () => {},
-				blur: () => {},
-				close: () => {},
-				postMessage: () => {},
-				get location() {
-					return fakeLocation;
-				},
-				set location(value) {
-					navigateTop(value);
-				},
-			};
-		};
-	};
-
-	const requestToken = async () => {
-		try {
-			ui.setPhase("signing-in");
-			const token = await gis.requestAccessToken();
-			reportToken(token);
-		} catch (error) {
-			reportError(error?.message || error);
-		}
-	};
-
-	const injectStyles = () => {
-		try {
-			if (!config.css) return;
-			const style = document.createElement("style");
-			style.textContent = config.css;
-			(document.head || document.documentElement).appendChild(style);
-		} catch {}
-	};
-
-	const startGoogleSignIn = () => {
-		try {
-			window.stop();
-		} catch {}
-		installPopupPolyfill();
-		try {
-			document.documentElement.innerHTML =
-				'<head><meta charset="utf-8" />' +
-				'<meta name="viewport" content="width=device-width,initial-scale=1" />' +
-				"<title>Sign In with Google</title></head><body></body>";
-		} catch {}
-		injectStyles();
-		ui.mount();
-		ui.setPhase("ready");
-		const button = document.querySelector(".grindr-oauth-button");
-		button?.addEventListener("click", requestToken);
-	};
-
 	maskRequestedWithHeader();
-	if (location.origin === GOOGLE_ORIGIN) {
-		captureTokenFromGoogleRelay();
-	} else if (location.origin === HELPER_ORIGIN) {
-		if (document.documentElement) {
-			startGoogleSignIn();
-		} else {
-			// WebView2 runs this before the document is parsed, WebKit after
-			// <html> exists: https://learn.microsoft.com/en-us/microsoft-edge/webview2/reference/win32/icorewebview2#addscripttoexecuteondocumentcreated
-			const observer = new MutationObserver(() => {
-				if (!document.documentElement) return;
-				observer.disconnect();
-				startGoogleSignIn();
-			});
-			observer.observe(document, { childList: true });
-		}
-	}
+	if (location.origin === GOOGLE_ORIGIN) captureTokenFromGoogleRelay();
 }
