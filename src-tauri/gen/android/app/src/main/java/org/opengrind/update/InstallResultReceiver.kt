@@ -3,6 +3,7 @@ package org.opengrind.update
 import android.content.Context
 import android.content.Intent
 import android.content.pm.PackageInstaller
+import org.opengrind.Extras
 
 class InstallResultReceiver : android.content.BroadcastReceiver() {
 	private val hiddenPackageManagerStatusExtra =
@@ -21,7 +22,7 @@ class InstallResultReceiver : android.content.BroadcastReceiver() {
 		val target = intent.getStringExtra(ApkInstaller.EXTRA_INSTALL_TARGET) ?: context.packageName
 
 		if (status == PackageInstaller.STATUS_PENDING_USER_ACTION) {
-			if (live) confirmationIntent(intent)?.let(PendingConfirmation::offer)
+			if (live) Extras.intent(intent, Intent.EXTRA_INTENT)?.let(PendingConfirmation::offer)
 			return
 		}
 		if (ApkInstaller.replacesThisApp(context, target)) {
@@ -43,14 +44,6 @@ class InstallResultReceiver : android.content.BroadcastReceiver() {
 			)
 		}
 	}
-
-	private fun confirmationIntent(intent: Intent): Intent? =
-		if (android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.TIRAMISU) {
-			intent.getParcelableExtra(Intent.EXTRA_INTENT, Intent::class.java)
-		} else {
-			@Suppress("DEPRECATION")
-			intent.getParcelableExtra<Intent>(Intent.EXTRA_INTENT)
-		}
 }
 
 object PendingConfirmation : Handoff<Intent>()
