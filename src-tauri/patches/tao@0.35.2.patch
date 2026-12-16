@@ -344,10 +344,49 @@ index 0000000..fccfe9f
 +  }
 +}
 diff --git a/src/platform_impl/ios/scene.rs b/src/platform_impl/ios/scene.rs
-index 23414f0..60f2d5f 100644
+index 23414f0..7a68f41 100644
 --- a/src/platform_impl/ios/scene.rs
 +++ b/src/platform_impl/ios/scene.rs
-@@ -67,6 +67,11 @@ define_class!(
+@@ -3,8 +3,7 @@
+ 
+ use objc2::{define_class, rc::Retained, MainThreadMarker, MainThreadOnly};
+ use objc2_foundation::{
+-  NSBundle, NSDictionary, NSError, NSNumber, NSObject, NSObjectProtocol, NSSet, NSString,
+-  NSUserActivity,
++  NSBundle, NSError, NSObject, NSObjectProtocol, NSSet, NSString, NSUserActivity,
+ };
+ use objc2_ui_kit::{
+   UIApplication, UIOpenURLContext, UIScene, UISceneConnectionOptions, UISceneDelegate,
+@@ -25,7 +24,7 @@ pub unsafe fn app_supports_multiple_scenes() -> bool {
+   application.supportsMultipleScenes()
+ }
+ 
+-// check whether the app's Info.plist enabled multiple scenes
++// check whether the app's Info.plist declares the scene life cycle, with one scene or several
+ pub unsafe fn multiple_scenes_enabled() -> bool {
+   let bundle = NSBundle::mainBundle();
+   let Some(info) = bundle.infoDictionary() else {
+@@ -33,18 +32,7 @@ pub unsafe fn multiple_scenes_enabled() -> bool {
+   };
+ 
+   let key = NSString::from_str("UIApplicationSceneManifest");
+-  let Some(manifest) = (*info).objectForKey(&key) else {
+-    return false;
+-  };
+-
+-  let manifest_dict = Retained::cast_unchecked::<NSDictionary<NSString, NSObject>>(manifest);
+-  let supports_key = NSString::from_str("UIApplicationSupportsMultipleScenes");
+-  let Some(value) = (*manifest_dict).objectForKey(&supports_key) else {
+-    return false;
+-  };
+-
+-  let num = Retained::cast_unchecked::<NSNumber>(value);
+-  (*num).as_bool()
++  (*info).objectForKey(&key).is_some()
+ }
+ 
+ define_class!(
+@@ -67,6 +55,11 @@ define_class!(
        unsafe {
          app_state::connect_scene(scene, connection_options);
        }
@@ -359,7 +398,7 @@ index 23414f0..60f2d5f 100644
      }
  
      #[unsafe(method(sceneDidDisconnect:))]
-@@ -108,6 +113,7 @@ define_class!(
+@@ -108,6 +101,7 @@ define_class!(
  
      #[unsafe(method(scene:openURLContexts:))]
      fn scene_openURLContexts(&self, _scene: &UIScene, url_contexts: &NSSet<UIOpenURLContext>) {
