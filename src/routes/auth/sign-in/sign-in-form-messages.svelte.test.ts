@@ -25,6 +25,7 @@ const { callMethodMock, gotoMock, toastMock } = vi.hoisted(() => ({
 	toastMock: { success: vi.fn(), error: vi.fn(), dismiss: vi.fn() },
 }));
 
+vi.mock("@tauri-apps/plugin-os", () => ({ platform: () => "macos" }));
 vi.mock("$app/navigation", () => ({ goto: gotoMock }));
 vi.mock("#lib/api/methods.ts", async (importOriginal) => ({
 	...(await importOriginal<typeof import("#lib/api/methods.ts")>()),
@@ -270,7 +271,7 @@ describe("SignInForm in the active locale", () => {
 		expect(screen.getAllByLabelText(PSEUDO_MESSAGE)).toHaveLength(2);
 		expect(
 			screen.getAllByRole("button", { name: PSEUDO_MESSAGE }),
-		).toHaveLength(3);
+		).toHaveLength(4);
 		expect(
 			screen.getByLabelText(PSEUDO_MESSAGE, { selector: "#email" }),
 		).toHaveProperty("placeholder", expect.stringMatching(PSEUDO_MESSAGE));

@@ -1,3 +1,5 @@
+#[cfg(not(target_os = "android"))]
+pub mod apple_oauth;
 pub mod auth;
 pub mod client;
 pub mod facebook_oauth;

@@ -23,6 +23,9 @@ import {
 } from "./sign-in-form-test-helpers";
 import SignInForm from "./SignInForm.svelte";
 
+vi.mock("@tauri-apps/plugin-os", async () => ({
+	platform: (await import("./sign-in-form-test-helpers")).platformMock,
+}));
 vi.mock("$app/navigation", async () => ({
 	goto: (await import("./sign-in-form-test-helpers")).gotoMock,
 }));

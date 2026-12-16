@@ -38,6 +38,7 @@ pub enum NativeText {
 	LocationQuit,
 	GoogleSignInTitle,
 	FacebookSignInTitle,
+	AppleSignInTitle,
 	#[cfg_attr(not(target_os = "ios"), allow(dead_code))]
 	PushWakeNotice,
 }
@@ -58,6 +59,7 @@ impl NativeText {
 			Self::LocationQuit => "location_quit",
 			Self::GoogleSignInTitle => "google_sign_in_title",
 			Self::FacebookSignInTitle => "facebook_sign_in_title",
+			Self::AppleSignInTitle => "apple_sign_in_title",
 			Self::PushWakeNotice => "push_paused",
 		}
 	}
@@ -159,7 +161,7 @@ mod tests {
 
 	use super::*;
 
-	const ALL: [NativeText; 14] = [
+	const ALL: [NativeText; 15] = [
 		NativeText::WebViewWarningTitle,
 		NativeText::WebView2Description,
 		NativeText::WebView2Update,
@@ -173,6 +175,7 @@ mod tests {
 		NativeText::LocationQuit,
 		NativeText::GoogleSignInTitle,
 		NativeText::FacebookSignInTitle,
+		NativeText::AppleSignInTitle,
 		NativeText::PushWakeNotice,
 	];
 

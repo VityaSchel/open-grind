@@ -1,4 +1,5 @@
 <script lang="ts">
+	import SiApple from "@icons-pack/svelte-simple-icons/icons/SiApple";
 	import SiFacebook from "@icons-pack/svelte-simple-icons/icons/SiFacebook";
 	import SiGoogle from "@icons-pack/svelte-simple-icons/icons/SiGoogle";
 	import { goto } from "$app/navigation";
@@ -27,6 +28,7 @@
 	import { Spinner } from "#lib/components/ui/spinner/index.ts";
 	import { type PlainMessageKey, t } from "#lib/i18n/index.ts";
 	import { openExternalLink } from "#lib/platform/link-opener.ts";
+	import { currentPlatform } from "#lib/platform/os.ts";
 	import {
 		addonInstallerAvailable,
 		addonPublishedHere,
@@ -39,12 +41,15 @@
 	} from "#lib/updates/manual-install.ts";
 	import RecaptchaHelperDialog from "./RecaptchaHelperDialog.svelte";
 
-	type OauthProvider = "google" | "facebook";
+	type OauthProvider = "google" | "facebook" | "apple";
 
 	const oauthProviders: Record<
 		OauthProvider,
 		{
-			method: "sign_in_with_google" | "sign_in_with_facebook";
+			method:
+				| "sign_in_with_google"
+				| "sign_in_with_facebook"
+				| "sign_in_with_apple";
 			label: string;
 			failures: Record<string, () => void>;
 		}
@@ -78,6 +83,16 @@
 					),
 				"facebook-unverified": () =>
 					toast.error(t("auth.signIn.facebook.errors.unverified")),
+			},
+		},
+		apple: {
+			method: "sign_in_with_apple",
+			label: "Apple",
+			failures: {
+				"apple-dialog-error": () =>
+					toast.error(t("auth.signIn.apple.errors.dialogError")),
+				"apple-unverified": () =>
+					toast.error(t("auth.signIn.apple.errors.unverified")),
 			},
 		},
 	};
@@ -368,6 +383,23 @@
 				{/if}
 				{t("auth.signIn.withFacebook")}
 			</Button>
+			{#if currentPlatform() !== "android"}
+				<Button
+					type="button"
+					variant="outline"
+					class="w-full"
+					disabled={submitting !== false}
+					aria-busy={submitting === "apple"}
+					onclick={() => signInWith("apple")}
+				>
+					{#if submitting === "apple"}
+						<Spinner aria-hidden="true" />
+					{:else}
+						<SiApple class="size-4" aria-hidden="true" />
+					{/if}
+					{t("auth.signIn.withApple")}
+				</Button>
+			{/if}
 		</Card.Footer>
 	</Card.Root>
 </form>

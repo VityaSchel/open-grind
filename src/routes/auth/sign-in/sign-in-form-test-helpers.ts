@@ -4,6 +4,7 @@ import { expect, vi } from "vitest";
 export const callMethodMock = vi.fn();
 export const fetchRestMock = vi.fn();
 export const gotoMock = vi.fn();
+export const platformMock = vi.fn(() => "macos");
 export const openExternalLinkMock = vi.fn();
 export const toastMock = { success: vi.fn(), error: vi.fn(), dismiss: vi.fn() };
 export const addonMock = {
@@ -20,6 +21,7 @@ export const invalidCredentials = {
 export const settle = () => new Promise((resolve) => setTimeout(resolve, 0));
 
 export function resetSignInMocks() {
+	platformMock.mockReturnValue("macos");
 	callMethodMock.mockReset();
 	fetchRestMock.mockReset();
 	gotoMock.mockReset();

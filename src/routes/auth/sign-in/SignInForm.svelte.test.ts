@@ -21,6 +21,7 @@ import {
 	fetchRestMock,
 	gotoMock,
 	invalidCredentials,
+	platformMock,
 	resetSignInMocks,
 	settle,
 	submitSignIn,
@@ -28,6 +29,9 @@ import {
 } from "./sign-in-form-test-helpers";
 import SignInForm from "./SignInForm.svelte";
 
+vi.mock("@tauri-apps/plugin-os", async () => ({
+	platform: (await import("./sign-in-form-test-helpers")).platformMock,
+}));
 vi.mock("$app/navigation", async () => ({
 	goto: (await import("./sign-in-form-test-helpers")).gotoMock,
 }));
@@ -424,5 +428,31 @@ describe("SignInForm", () => {
 		expect(toastMock.error).toHaveBeenCalledExactlyOnceWith(
 			"Incorrect email or password",
 		);
+	});
+});
+
+describe("Sign in with Apple", () => {
+	afterEach(() => {
+		cleanup();
+		platformMock.mockReturnValue("macos");
+	});
+
+	it.each(["ios", "macos", "windows", "linux"])(
+		"is offered on %s",
+		(platform) => {
+			platformMock.mockReturnValue(platform);
+			render(SignInForm);
+			expect(
+				screen.getByRole("button", { name: "Sign in with Apple" }),
+			).toBeTruthy();
+		},
+	);
+
+	it("is not offered on Android, where Apple's sign-in page can't be shown", () => {
+		platformMock.mockReturnValue("android");
+		render(SignInForm);
+		expect(
+			screen.queryByRole("button", { name: "Sign in with Apple" }),
+		).toBeNull();
 	});
 });

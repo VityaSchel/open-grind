@@ -171,6 +171,7 @@
 	},
 	"catalogs": {
 		"en": {
+			"apple_sign_in_title": "Sign In with Apple",
 			"facebook_sign_in_title": "Sign In with Facebook",
 			"google_sign_in_title": "Sign In with Google",
 			"location_description": "Open Grind updates itself in place, so it has to run from {{folder}}.",
