@@ -133,6 +133,7 @@ class UpdatePlugin(private val activity: Activity) : Plugin(activity) {
 		PendingConfirmation.onNext { confirmation ->
 			activity.runOnUiThread {
 				runCatching { activity.startActivity(confirmation) }
+					.onSuccess { ApkInstaller.markPrompted() }
 					.onFailure { failure ->
 						InstallEvents.deliver(
 							InstallStatus.outcomeOf(

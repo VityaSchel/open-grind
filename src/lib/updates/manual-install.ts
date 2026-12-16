@@ -1,6 +1,7 @@
 import { isPlayBuild } from "#lib/platform/store.ts";
 import {
 	COMPONENT_REPO,
+	type ComponentKey,
 	FCM_COMPONENT,
 	GOOGLE_OAUTH_COMPONENT,
 	RECAPTCHA_COMPONENT,
@@ -27,4 +28,15 @@ const MANUAL_INSTALL = {
 export function manualInstallHref(addon: keyof typeof MANUAL_INSTALL): string {
 	const { releases, guide } = MANUAL_INSTALL[addon];
 	return isPlayBuild() ? guide : releases;
+}
+
+export function releasePageHref({
+	component,
+	tag,
+}: {
+	component: ComponentKey;
+	tag: string | null;
+}): string {
+	const releases = `${COMPONENT_REPO[component]}/releases`;
+	return tag ? `${releases}/tag/${tag}` : releases;
 }

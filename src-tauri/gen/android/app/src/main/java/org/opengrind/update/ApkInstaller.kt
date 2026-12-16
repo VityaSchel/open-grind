@@ -20,6 +20,10 @@ object ApkInstaller {
 
 	fun isLive(sessionId: Int): Boolean = live.isLive(sessionId)
 
+	fun markPrompted() = live.markPrompted()
+
+	fun wasPrompted(sessionId: Int): Boolean = live.wasPrompted(sessionId)
+
 	fun installPending(context: Context): Boolean {
 		val sessionId = live.current() ?: return false
 		return context.packageManager.packageInstaller.getSessionInfo(sessionId) != null

@@ -501,13 +501,14 @@ export class UpdateFlow {
 				return;
 			}
 			if (!outcome.canceled) {
-				this.#presenter.problem(
-					installFailedText({
+				this.#presenter.installFailed({
+					title: installFailedText({
 						code: outcome.code,
 						component: this.component,
 						kind: this.#readyKind,
 					}),
-				);
+					tag: this.#readyTag,
+				});
 			}
 			this.#show(ready);
 			void this.#settle();
@@ -556,13 +557,14 @@ export class UpdateFlow {
 			return;
 		}
 		if (outcome.canceled) return;
-		this.#presenter.problem(
-			installFailedText({
+		this.#presenter.installFailed({
+			title: installFailedText({
 				code: outcome.code,
 				component: this.component,
 				kind: "update",
 			}),
-		);
+			tag: null,
+		});
 	}
 
 	#show(next: StageView): void {

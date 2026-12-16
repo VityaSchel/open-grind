@@ -13,7 +13,7 @@ class InstallResultReceiver : android.content.BroadcastReceiver() {
 		context: Context,
 		intent: Intent,
 	) {
-		val status = intent.getIntExtra(PackageInstaller.EXTRA_STATUS, PackageInstaller.STATUS_FAILURE)
+		val reported = intent.getIntExtra(PackageInstaller.EXTRA_STATUS, PackageInstaller.STATUS_FAILURE)
 		val packageManagerStatus =
 			intent.getIntExtra(hiddenPackageManagerStatusExtra, 0)
 		val message = intent.getStringExtra(PackageInstaller.EXTRA_STATUS_MESSAGE)
@@ -21,9 +21,22 @@ class InstallResultReceiver : android.content.BroadcastReceiver() {
 		val live = ApkInstaller.isLive(sessionId)
 		val target = intent.getStringExtra(ApkInstaller.EXTRA_INSTALL_TARGET) ?: context.packageName
 
-		if (status == PackageInstaller.STATUS_PENDING_USER_ACTION) {
-			if (live) Extras.intent(intent, Intent.EXTRA_INTENT)?.let(PendingConfirmation::offer)
-			return
+		if (reported == PackageInstaller.STATUS_PENDING_USER_ACTION) {
+			if (!live) return
+			val confirmation = Extras.intent(intent, Intent.EXTRA_INTENT)
+			if (confirmation != null) {
+				PendingConfirmation.offer(confirmation)
+				return
+			}
+			ApkInstaller.abandonAll(context)
+		}
+		val status = if (reported == PackageInstaller.STATUS_PENDING_USER_ACTION) {
+			InstallStatus.FAILURE
+		} else {
+			InstallStatus.settled(
+				status = reported,
+				prompted = !live || ApkInstaller.wasPrompted(sessionId),
+			)
 		}
 		if (ApkInstaller.replacesThisApp(context, target)) {
 			UpdateLedger.record(

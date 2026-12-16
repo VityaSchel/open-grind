@@ -149,6 +149,17 @@ export const appProblemToasts: Scene[] = [
 		platform: "desktop",
 	}),
 	updateToastScene({
+		id: "updates/app-install-failed",
+		toasts: [
+			{
+				type: "installFailed",
+				component: "app",
+				key: "updates.errors.installFailed",
+				tag: "v0.1.0-rc.3",
+			},
+		],
+	}),
+	updateToastScene({
 		id: "updates/app-installed",
 		toasts: [
 			{ type: "installed", component: "app", kind: "update", tag: null },

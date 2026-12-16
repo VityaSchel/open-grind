@@ -26,6 +26,7 @@ vi.mock("./toasts", () => toasts);
 type Shown = { view: StageView; onActivate: () => void };
 
 const RELEASE_TAG = "v0.2.0";
+const RELEASES = "https://git.opengrind.org/open-grind/open-grind/releases";
 const RAW_REFUSAL =
 	"INSTALL_FAILED_VERIFICATION_FAILURE: Package Verification Result";
 const nothingStaged = { state: "nothingStaged" } as const;
@@ -282,8 +283,9 @@ describe("an install outcome recorded before this launch", () => {
 
 		await startAppWatch();
 
-		expect(toasts.showProblem).toHaveBeenCalledExactlyOnceWith({
+		expect(toasts.showInstallFailed).toHaveBeenCalledExactlyOnceWith({
 			title: "Couldn’t install the update",
+			href: RELEASES,
 		});
 	});
 
@@ -297,8 +299,9 @@ describe("an install outcome recorded before this launch", () => {
 
 		await startAppWatch();
 
-		expect(toasts.showProblem).toHaveBeenCalledExactlyOnceWith({
+		expect(toasts.showInstallFailed).toHaveBeenCalledExactlyOnceWith({
 			title: "Not enough storage to install the update",
+			href: RELEASES,
 		});
 	});
 });
@@ -320,8 +323,9 @@ describe("an install outcome delivered while the app is alive", () => {
 		});
 		await settled();
 
-		expect(toasts.showProblem).toHaveBeenCalledExactlyOnceWith({
+		expect(toasts.showInstallFailed).toHaveBeenCalledExactlyOnceWith({
 			title: "Couldn’t install the update",
+			href: `${RELEASES}/tag/${RELEASE_TAG}`,
 		});
 		expect(api.takeInstallOutcome.mock.calls.length).toBe(consumed + 1);
 	});
@@ -341,5 +345,6 @@ describe("an install outcome delivered while the app is alive", () => {
 
 		expect(api.takeInstallOutcome).not.toHaveBeenCalled();
 		expect(toasts.showProblem).not.toHaveBeenCalled();
+		expect(toasts.showInstallFailed).not.toHaveBeenCalled();
 	});
 });

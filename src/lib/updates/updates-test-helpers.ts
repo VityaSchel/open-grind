@@ -218,6 +218,7 @@ export function toastsFake() {
 		dismissStage: vi.fn<typeof Toasts.dismissStage>(),
 		showAddonInstalled: vi.fn<typeof Toasts.showAddonInstalled>(),
 		showInstalled: vi.fn<typeof Toasts.showInstalled>(),
+		showInstallFailed: vi.fn<typeof Toasts.showInstallFailed>(),
 		showManualInstall: vi.fn<typeof Toasts.showManualInstall>(),
 		showProblem: vi.fn<typeof Toasts.showProblem>(),
 		showStage: vi.fn<typeof Toasts.showStage>(),
@@ -239,6 +240,8 @@ export function recorder() {
 			queueMicrotask(() => dismissed?.onDismiss());
 		},
 		problem: (title) => events.push(`problem:${title}`),
+		installFailed: ({ title, tag }) =>
+			events.push(`problem:${title}`, `release:${tag}`),
 		manualInstall: (body) => events.push(`manual:${body}`),
 		installed: ({ tag, kind }) => events.push(`installed:${kind}:${tag}`),
 		upToDate: () => events.push("upToDate"),
