@@ -12,8 +12,14 @@ use crate::native_strings::NativeText;
 
 use super::GoogleOauthBridge;
 
-const HELPER_URL: &str = "https://web.grindr.com/";
-const HELPER_HOST: &str = "web.grindr.com";
+const AUTHORIZE_URL: &str = "https://accounts.google.com/o/oauth2/v2/auth";
+/// Grindr Web's client. Google hands its tokens to a page of this origin, so
+/// asking Google directly needs nothing from Grindr's website.
+const CLIENT_ID: &str =
+	"1036042917246-htcnf9mm3qnis86l47ngp0a9ncqsll7j.apps.googleusercontent.com";
+const RELAY_URI: &str = "storagerelay://https/web.grindr.com";
+const RESULT_HOST: &str = "web.grindr.com";
+const RESULT_PATH: &str = "/__open_grind_oauth__";
 const WINDOW_LABEL: &str = "google-oauth";
 
 #[cfg(desktop)]
@@ -21,34 +27,42 @@ const WINDOW_INNER_SIZE: (f64, f64) = (800.0, 500.0);
 #[cfg(target_os = "ios")]
 const WINDOW_INNER_SIZE: (f64, f64) = (500.0, 720.0);
 
-const RESULT_PATH: &str = "/__open_grind_oauth__";
-
-const OAUTH_UI_CSS: &str = include_str!(concat!(
-	env!("CARGO_MANIFEST_DIR"),
-	"/vendor/grindr-google-oauth-webextension/shared/oauth-ui.css"
-));
-
-const PRELUDE: &str = concat!(
-	include_str!(concat!(
-		env!("CARGO_MANIFEST_DIR"),
-		"/vendor/grindr-google-oauth-webextension/shared/gis-core.js"
-	)),
-	"\n",
-	include_str!(concat!(
-		env!("CARGO_MANIFEST_DIR"),
-		"/vendor/grindr-google-oauth-webextension/shared/oauth-ui.js"
-	))
-);
-
 const OAUTH_INIT: &str = include_str!("oauth_init.js");
 
+fn authorize_url(request_id: u32) -> Result<Url, AppError> {
+	Url::parse_with_params(
+		AUTHORIZE_URL,
+		&[
+			("client_id", CLIENT_ID),
+			("redirect_uri", &format!("{RELAY_URI}?id=auth{request_id}")),
+			("response_type", "token"),
+			("scope", "email profile"),
+			("prompt", "select_account"),
+			("include_granted_scopes", "true"),
+			("enable_granular_consent", "true"),
+			("gsiwebsdk", "3"),
+			("service", "lso"),
+			("o2v", "2"),
+			("flowName", "GeneralOAuthFlow"),
+		],
+	)
+	.map_err(|e| AppError::Http(format!("invalid authorize URL: {e}")))
+}
+
+/// Six digits, as Google's own script sends; it refuses any other shape.
+fn new_request_id() -> u32 {
+	let mut bytes = [0u8; 4];
+	getrandom::fill(&mut bytes).expect("system randomness unavailable");
+	100_000 + u32::from_le_bytes(bytes) % 900_000
+}
+
 fn init_script(nonce: &str) -> String {
-	let config = serde_json::json!({ "css": OAUTH_UI_CSS, "nonce": nonce });
-	format!("{PRELUDE}\n({OAUTH_INIT})({config});")
+	let config = serde_json::json!({ "nonce": nonce });
+	format!("({OAUTH_INIT})({config});")
 }
 
 fn is_result_url(url: &Url) -> bool {
-	url.host_str() == Some(HELPER_HOST) && url.path() == RESULT_PATH
+	url.host_str() == Some(RESULT_HOST) && url.path() == RESULT_PATH
 }
 
 fn result_from_query(url: &Url, nonce: &str) -> Option<Result<String, String>> {
@@ -84,10 +98,8 @@ async fn run_flow(
 		let _ = existing.close();
 	}
 
-	let url = Url::parse(HELPER_URL)
-		.map_err(|e| AppError::Http(format!("invalid helper URL: {e}")))?;
-
 	let nonce = new_nonce();
+	let url = authorize_url(new_request_id())?;
 	let (window_width, window_height) = WINDOW_INNER_SIZE;
 	let bridge_for_nav = bridge.clone();
 	let nonce_for_nav = nonce.clone();
@@ -225,10 +237,19 @@ mod tests {
 	}
 
 	#[test]
-	fn the_init_script_never_parks_the_nonce_on_window() {
-		let script = init_script("s3cret");
-		assert!(script.contains("\"nonce\":\"s3cret\""));
-		assert!(!script.contains("window.__grindrOauthCss"));
+	fn the_sign_in_starts_at_google_for_grindr_web() {
+		let url = authorize_url(123_456).unwrap();
+		assert_eq!(url.host_str(), Some("accounts.google.com"));
+		let field = |name: &str| {
+			url.query_pairs()
+				.find(|(key, _)| key == name)
+				.map(|(_, value)| value.into_owned())
+		};
+		assert_eq!(field("client_id").as_deref(), Some(CLIENT_ID));
+		assert_eq!(
+			field("redirect_uri").as_deref(),
+			Some("storagerelay://https/web.grindr.com?id=auth123456")
+		);
 	}
 
 	#[test]
