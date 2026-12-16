@@ -70,6 +70,8 @@
 		F1EE87C54CC72A8945F1B68E /* disguise-blow-today@2x.png in Resources */ = {isa = PBXBuildFile; fileRef = 8E2ABC80EC83FA1AB9ADCDE9 /* disguise-blow-today@2x.png */; };
 		F2F463F00B7A9FC668A29567 /* disguise-pasact@2x.png in Resources */ = {isa = PBXBuildFile; fileRef = C5A0232B99BDE08D6BE1BED0 /* disguise-pasact@2x.png */; };
 		F6B3441FE45B1E54BA09CFB9 /* WebKit.framework in Frameworks */ = {isa = PBXBuildFile; fileRef = 04C410E122DCFD78C7B7D5CD /* WebKit.framework */; };
+		8F24DAD4E6E71CBB917EC8A4 /* PhotosUI.framework in Frameworks */ = {isa = PBXBuildFile; fileRef = C1611CD6AC95CE4395C461B6 /* PhotosUI.framework */; };
+		97995908DE48C48A3A3F573F /* UserNotifications.framework in Frameworks */ = {isa = PBXBuildFile; fileRef = 3012C03D8DD9F2E116FB6CDB /* UserNotifications.framework */; };
 		F8B006C1A6DA759FAEC25D16 /* UIKit.framework in Frameworks */ = {isa = PBXBuildFile; fileRef = 8E9207576D4E967417A5DBBB /* UIKit.framework */; };
 		FA5F59AC5F994AE17BB296C1 /* disguise-picdictionary@2x.png in Resources */ = {isa = PBXBuildFile; fileRef = 0153669A278614B903D43502 /* disguise-picdictionary@2x.png */; };
 		FAE5C5CB87D035B614707620 /* disguise-twinkies@2x.png in Resources */ = {isa = PBXBuildFile; fileRef = 001AC837BB2E913FB9C38781 /* disguise-twinkies@2x.png */; };
@@ -106,6 +108,7 @@
 		0153669A278614B903D43502 /* disguise-picdictionary@2x.png */ = {isa = PBXFileReference; lastKnownFileType = image.png; path = "disguise-picdictionary@2x.png"; sourceTree = "<group>"; };
 		01A1250E4B14039D39F6E079 /* disguise-pasact@3x.png */ = {isa = PBXFileReference; lastKnownFileType = image.png; path = "disguise-pasact@3x.png"; sourceTree = "<group>"; };
 		04C410E122DCFD78C7B7D5CD /* WebKit.framework */ = {isa = PBXFileReference; lastKnownFileType = wrapper.framework; name = WebKit.framework; path = System/Library/Frameworks/WebKit.framework; sourceTree = SDKROOT; };
+		C1611CD6AC95CE4395C461B6 /* PhotosUI.framework */ = {isa = PBXFileReference; lastKnownFileType = wrapper.framework; name = PhotosUI.framework; path = System/Library/Frameworks/PhotosUI.framework; sourceTree = SDKROOT; };
 		08E9DDDFB8717272A931AB81 /* disguise-greener@3x.png */ = {isa = PBXFileReference; lastKnownFileType = image.png; path = "disguise-greener@3x.png"; sourceTree = "<group>"; };
 		0AAA67D1D41A01231D04EDAD /* disguise-papizza@2x.png */ = {isa = PBXFileReference; lastKnownFileType = image.png; path = "disguise-papizza@2x.png"; sourceTree = "<group>"; };
 		0F019EAEFE8385158A1004F8 /* Info.plist */ = {isa = PBXFileReference; lastKnownFileType = text.plist; path = Info.plist; sourceTree = "<group>"; };
@@ -199,7 +202,9 @@
 				35728B2BDB32585945B88172 /* MetalKit.framework in Frameworks */,
 				263006267A68CC4624675FC5 /* QuartzCore.framework in Frameworks */,
 				477958747936332C1C0EF88A /* Security.framework in Frameworks */,
+				8F24DAD4E6E71CBB917EC8A4 /* PhotosUI.framework in Frameworks */,
 				F8B006C1A6DA759FAEC25D16 /* UIKit.framework in Frameworks */,
+				97995908DE48C48A3A3F573F /* UserNotifications.framework in Frameworks */,
 				F6B3441FE45B1E54BA09CFB9 /* WebKit.framework in Frameworks */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
@@ -349,6 +354,7 @@
 				1B783D6A49BB78418922B11B /* libapp.a */,
 				111884E929AAAB5FCEAF142B /* Metal.framework */,
 				470B8D1ABF84FE4B2C3E5179 /* MetalKit.framework */,
+				C1611CD6AC95CE4395C461B6 /* PhotosUI.framework */,
 				EEC93743796E4ECF80423973 /* QuartzCore.framework */,
 				47BE5BC480CEE626C983CE29 /* Security.framework */,
 				8E9207576D4E967417A5DBBB /* UIKit.framework */,
