@@ -324,6 +324,19 @@
 		"errors": {
 			"sendFailed": "Couldn’t send report"
 		},
+		"childSafety": {
+			"button": "Report child safety concern",
+			"guide": {
+				"title": "Report a Child Safety Concern",
+				"howTo": "To report a user, open their profile or your chat with them and tap “{{button}}”. Grindr’s safety team reviews every report.",
+				"danger": "If a child is in immediate danger, contact your local police or emergency services.",
+				"contact": "Open Grind’s child safety contact:",
+				"standards": "Open Grind’s child safety standards",
+				"a11y": {
+					"description": "How to report a child safety concern in Open Grind."
+				}
+			}
+		},
 		"rightNowPost": {
 			"title": "Report Post",
 			"a11y": {

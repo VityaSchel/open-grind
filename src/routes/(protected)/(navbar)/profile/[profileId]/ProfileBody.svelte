@@ -8,6 +8,9 @@
 	import UsersIcon from "phosphor-svelte/lib/UsersIcon";
 	import UsersThreeIcon from "phosphor-svelte/lib/UsersThreeIcon";
 
+	import { childSafetyReportShown } from "#lib/components/report/child-safety.ts";
+	import ChildSafetyReportButton from "#lib/components/report/ChildSafetyReportButton.svelte";
+	import ReportSheet from "#lib/components/report/ReportSheet.svelte";
 	import { t } from "#lib/i18n/index.ts";
 	import {
 		acceptNSFWPics,
@@ -44,6 +47,8 @@
 
 	const profile = $derived(profileState.profile);
 	const ourProfile = $derived(profileState.isOurProfile);
+
+	let childSafetyReportOpen = $state(false);
 </script>
 
 {#if profile}
@@ -107,6 +112,17 @@
 				{/if}
 				<Height {height} {weight} {bodyType} />
 			</div>
+		{/if}
+		{#if !ourProfile && childSafetyReportShown()}
+			<ChildSafetyReportButton
+				class="mt-4"
+				onclick={() => (childSafetyReportOpen = true)}
+			/>
+			<ReportSheet
+				bind:open={childSafetyReportOpen}
+				target={{ kind: "profile", profileId: profile.profileId }}
+				initialReason="UNDERAGE"
+			/>
 		{/if}
 		{#if profileState.rightNowPost !== null}
 			<ProfileRightNowPost

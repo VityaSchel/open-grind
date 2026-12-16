@@ -862,6 +862,13 @@ export interface Messages {
 	"profile.relationshipStatus.single": undefined;
 	"profile.report.a11y.reason": undefined;
 	"profile.report.blockHint": undefined;
+	"profile.report.childSafety.button": undefined;
+	"profile.report.childSafety.guide.a11y.description": undefined;
+	"profile.report.childSafety.guide.contact": undefined;
+	"profile.report.childSafety.guide.danger": undefined;
+	"profile.report.childSafety.guide.howTo": { button: string };
+	"profile.report.childSafety.guide.standards": undefined;
+	"profile.report.childSafety.guide.title": undefined;
 	"profile.report.details": undefined;
 	"profile.report.done": undefined;
 	"profile.report.errors.sendFailed": undefined;
@@ -1549,6 +1556,7 @@ export interface RichMessages {
 	"profile.miniCard.cappedUnreadCount": { cappedCount: "tag"; count: "count"; srOnly: "tag" };
 	"profile.miniCard.unreadCount": { count: "count"; srOnly: "tag" };
 	"profile.onlineStatus.lastOnline": { ago: "placeholder" };
+	"profile.report.childSafety.guide.howTo": { button: "placeholder" };
 	"profile.report.rightNowPost.awaitingModerationSince": { time: "placeholder" };
 	"profile.topNav.actionsMenu.idCopied": { id: "placeholder" };
 	"settings.account.unimplemented": { issueLink: "placeholder" };

@@ -339,6 +339,7 @@ export type Scene = {
 	demo?: Partial<ScreenshotScene>;
 	views: [SceneView, ...SceneView[]];
 };
+import { childSafetyReports } from "./child-safety";
 
 export const scenes: Scene[] = [
 	signIn,
@@ -467,6 +468,7 @@ export const scenes: Scene[] = [
 	viewabilityFailures,
 	favoriteFailures,
 	favoriteOutOfReach,
+	childSafetyReports,
 	favoriteNote,
 	favoriteNoteFailure,
 	reportFlow,
