@@ -6,7 +6,8 @@ const RADIUS = "17px";
 const SQUARE = "0px";
 
 const BANDS = [
-	{ width: 300, columns: 2 },
+	{ width: 280, columns: 2 },
+	{ width: 288, columns: 3 },
 	{ width: 400, columns: 3 },
 	{ width: 650, columns: 4 },
 	{ width: 800, columns: 5 },
