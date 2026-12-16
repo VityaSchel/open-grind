@@ -2,6 +2,9 @@
 	import { untrack } from "svelte";
 
 	import { getConversations } from "#lib/chat/conversations-context.svelte.ts";
+	import { childSafetyReportShown } from "#lib/components/report/child-safety.ts";
+	import ChildSafetyReportButton from "#lib/components/report/ChildSafetyReportButton.svelte";
+	import ReportSheet from "#lib/components/report/ReportSheet.svelte";
 	import PageTitle from "#lib/components/shared/PageTitle.svelte";
 	import * as Card from "#lib/components/ui/card/index.ts";
 	import { t } from "#lib/i18n/index.ts";
@@ -69,6 +72,7 @@
 	setConversationState(() => conversationState);
 
 	let composerHeight = $state(0);
+	let childSafetyReportOpen = $state(false);
 	let composer = $state<ReturnType<typeof MessageComposer>>();
 </script>
 
@@ -83,6 +87,22 @@
 	class="relative flex min-h-0 flex-1 flex-col p-0"
 	{@attach followSoftKeyboard}
 >
+	{#if childSafetyReportShown() && conversationState.profile}
+		{@const profileId = conversationState.profile.profileId}
+		<div
+			data-slot="child-safety-bar"
+			class="absolute inset-x-0 top-(--chat-header-height) z-10 px-4 pt-2"
+		>
+			<ChildSafetyReportButton
+				onclick={() => (childSafetyReportOpen = true)}
+			/>
+		</div>
+		<ReportSheet
+			bind:open={childSafetyReportOpen}
+			target={{ kind: "message", profileId }}
+			initialReason="UNDERAGE"
+		/>
+	{/if}
 	<ConversationMessages
 		{composerHeight}
 		lockHintShowing={composer?.lockHintShowing() ?? false}

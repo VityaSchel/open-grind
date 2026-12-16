@@ -31,9 +31,11 @@
 		target,
 		onBlock,
 		onCloseAutoFocus,
+		initialReason = null,
 	}: {
 		open: boolean;
 		target: ReportTarget;
+		initialReason?: ReportReason | null;
 		onBlock?: () => void;
 		onCloseAutoFocus?: (event: Event) => void;
 	} = $props();
@@ -111,7 +113,7 @@
 	$effect(() => {
 		if (!open) return;
 		untrack(() => {
-			reason = null;
+			reason = initialReason;
 			locations = [...(presetLocations[target.kind] ?? [])];
 			comment = "";
 			submitted = false;
