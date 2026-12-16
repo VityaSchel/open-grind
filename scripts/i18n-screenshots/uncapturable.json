@@ -1,4 +1,8 @@
 {
+	"auth.signIn.apple.title": {
+		"reason": "Only the title of the native window that the desktop apps open, and of the sheet that the iOS app shows, for signing in with Apple, which the system draws outside the page, so no page screenshot shows it.",
+		"explanation": "Title of the window that the desktop apps open, and of the sheet that the iOS app shows, for signing in with Apple; the system draws the title bar, so no screenshot shows it."
+	},
 	"auth.signIn.facebook.title": {
 		"reason": "Only the title of the native window that the desktop apps open, and of the sheet that the iOS app shows, for signing in with Facebook, which the system draws outside the page, so no page screenshot shows it.",
 		"explanation": "Title of the window that the desktop apps open, and of the sheet that the iOS app shows, for signing in with Facebook; the system draws the title bar, so no screenshot shows it."

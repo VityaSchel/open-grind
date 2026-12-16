@@ -180,6 +180,19 @@ pub async fn sign_in_with_facebook(
 	Ok(SignInResult::from(result))
 }
 
+#[cfg(not(target_os = "android"))]
+#[tauri::command]
+pub async fn sign_in_with_apple(
+	app: tauri::AppHandle,
+	state: tauri::State<'_, AppState>,
+	media: tauri::State<'_, MediaProxy>,
+) -> Result<SignInResult, AppError> {
+	let code = super::apple_oauth::fetch_apple_authorization_code(&app).await?;
+	let _one_at_a_time = end_existing_session(&app, &state, &media).await?;
+	let result = state.client()?.sign_in_with_apple(&code).await?;
+	Ok(SignInResult::from(result))
+}
+
 #[tauri::command]
 pub async fn refresh_session(
 	state: tauri::State<'_, AppState>,

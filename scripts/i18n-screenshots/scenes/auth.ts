@@ -11,7 +11,7 @@ import { fillSignIn } from "./session";
 import { addingToast } from "./toast";
 import { visit } from "./visit";
 
-type SignInButton = "email" | "google" | "facebook";
+type SignInButton = "email" | "google" | "facebook" | "apple";
 
 type SignInAttempt = { button: SignInButton; faults: MethodFault[] };
 
@@ -19,6 +19,7 @@ const SIGN_IN_COMMANDS = {
 	email: "sign_in_with_email",
 	google: "sign_in_with_google",
 	facebook: "sign_in_with_facebook",
+	apple: "sign_in_with_apple",
 } as const satisfies Record<SignInButton, string>;
 
 const UNAUTHORIZED: NativeError = { kind: "Unauthorized" };
@@ -48,6 +49,8 @@ function signInButton({
 			return page.getByRole("button", { name: "Sign in with Google" });
 		case "facebook":
 			return page.getByRole("button", { name: "Sign in with Facebook" });
+		case "apple":
+			return page.getByRole("button", { name: "Sign in with Apple" });
 	}
 }
 
@@ -197,6 +200,32 @@ export const signInRefusals: Scene = {
 				}),
 			],
 		}),
+	],
+};
+
+export const appleSignInFailures: Scene = {
+	platform: "desktop",
+	demo: { signedOut: true },
+	views: [
+		{
+			id: "auth/sign-in/apple-failures",
+			survivesLocaleSwitch: false,
+			drive: async (page) => {
+				await visit({
+					page,
+					path: "/auth/sign-in",
+					ready: page.getByRole("button", {
+						name: "Sign in with Apple",
+					}),
+				});
+				await failSignIns({
+					page,
+					attempts: ["apple-dialog-error", "apple-unverified"].map(
+						(message) => authFailing({ button: "apple", message }),
+					),
+				});
+			},
+		},
 	],
 };
 

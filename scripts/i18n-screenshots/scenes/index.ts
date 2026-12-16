@@ -21,6 +21,7 @@ import {
 } from "./album-uploads";
 import { albums } from "./albums";
 import {
+	appleSignInFailures,
 	captchaRefusals,
 	linuxOnboarding,
 	onboarding,
@@ -580,6 +581,7 @@ export const scenes: Scene[] = [
 	interestRefreshFailures,
 	locationCopy,
 	signInRefusals,
+	appleSignInFailures,
 	captchaRefusals,
 	googleInstall,
 	googlePlayInstall,

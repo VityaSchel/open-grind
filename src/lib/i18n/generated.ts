@@ -5,6 +5,9 @@ export interface Messages {
 	"auth.passwordReset.signIn": undefined;
 	"auth.passwordReset.title": undefined;
 	"auth.passwordReset.unimplemented": { issueLink: string };
+	"auth.signIn.apple.errors.dialogError": undefined;
+	"auth.signIn.apple.errors.unverified": undefined;
+	"auth.signIn.apple.title": undefined;
 	"auth.signIn.captcha.errors.addonDisabled": undefined;
 	"auth.signIn.captcha.errors.addonUntrusted": undefined;
 	"auth.signIn.captcha.errors.credentialsOrRejected": undefined;
@@ -51,6 +54,7 @@ export interface Messages {
 	"auth.signIn.signUp": undefined;
 	"auth.signIn.submit": undefined;
 	"auth.signIn.title": undefined;
+	"auth.signIn.withApple": undefined;
 	"auth.signIn.withFacebook": undefined;
 	"auth.signIn.withGoogle": undefined;
 	"auth.signUp.signIn": undefined;
