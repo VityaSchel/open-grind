@@ -13,12 +13,19 @@ body:
         There is a good chance it has already been reported and being worked on. If that's the case, please give the existing issue a 👍 or add a comment instead of creating a new one.
 
         **Known issues:**
+
         - [Messages "Not sent"](https://git.opengrind.org/open-grind/open-grind/issues/612)
         - [Most profiles don't load (empty profile picture e.g. after clicking in the grid)](https://git.opengrind.org/open-grind/open-grind/issues/612)
         - [Blank profiles (e.g. after unblocking, or clicking from grid or taps)](https://git.opengrind.org/open-grind/open-grind/issues/612)
         - [Can't tap other profiles (error 403 "nonJson": "text")](https://git.opengrind.org/open-grind/open-grind/issues/612)
         - [Can't favorite profiles (error 403 "nonJson": "text")](https://git.opengrind.org/open-grind/open-grind/issues/612)
+
+        - [Honduras bypass stopped working](https://git.opengrind.org/open-grind/open-grind/issues/619)
+        - [Can no longer send expiring photos](https://git.opengrind.org/open-grind/open-grind/issues/619)
+
         - [iOS: app closes after tapping "Add a photo or a video"](https://git.opengrind.org/open-grind/open-grind/issues/620)
+
+        - [Google Play: "Error 8: The client version is deprecated"](https://git.opengrind.org/open-grind/open-grind/issues/606#issuecomment-5982)
 
         **Do NOT put "Something went wrong" in the title**, instead paste redacted error details and describe what happened.
 
