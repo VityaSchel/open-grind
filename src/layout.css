@@ -163,12 +163,12 @@
 }
 
 /* .photo-grid column-count thresholds, queried against the nearest
-   @container/photo-grid ancestor. Values are the former viewport breakpoints
-   (360/640/768/1024/1280) minus 2rem page padding (p-4) so full-page grids
-   keep the same column counts (modulo a classic scrollbar's width, which
+   @container/photo-grid ancestor. Values are viewport widths
+   (320/640/768/1024/1280) minus 2rem page padding (p-4) so full-page grids
+   change their column counts there (modulo a classic scrollbar's width, which
    viewport queries included but a container's content box does not). */
 @theme {
-	--container-grid3: 328px;
+	--container-grid3: 288px;
 	--container-grid4: 608px;
 	--container-grid5: 736px;
 	--container-grid6: 992px;
