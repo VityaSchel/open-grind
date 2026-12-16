@@ -114,6 +114,11 @@ export type ScreenshotHooks = {
 		component: UpdateComponent;
 		key: PlainMessageKey;
 	}) => void;
+	updateInstallFailed: (failure: {
+		component: UpdateComponent;
+		key: PlainMessageKey;
+		tag: string | null;
+	}) => void;
 	scan: () => ViewScan;
 	recordSourceLayout: () => void;
 	matchSourceLayout: () => boolean;

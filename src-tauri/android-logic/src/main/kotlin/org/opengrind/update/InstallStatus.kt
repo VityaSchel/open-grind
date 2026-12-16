@@ -33,6 +33,11 @@ object InstallStatus {
 		packageName = packageName,
 	)
 
+	fun settled(
+		status: Int,
+		prompted: Boolean,
+	): Int = if (status == FAILURE_ABORTED && !prompted) FAILURE else status
+
 	fun describe(status: Int): String = when (status) {
 		SUCCESS -> "installed"
 		FAILURE_ABORTED -> "canceled"

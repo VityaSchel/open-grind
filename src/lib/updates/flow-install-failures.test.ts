@@ -46,6 +46,31 @@ describe("an install that does not go through", () => {
 		},
 	);
 
+	it("offers the release page of the version the system refused", async () => {
+		readiness.app = ready("update");
+		const { flow, view } = await flowFor("app");
+		await flow.installNow();
+
+		emitOutcome(outcomeOf("app", { succeeded: false, code: 1 }));
+		await settled();
+
+		expect(view.events).toContain("release:v1.2.0");
+	});
+
+	it("stays quiet when the user cancels the install screen", async () => {
+		readiness.app = ready("update");
+		const { flow, view } = await flowFor("app");
+		await flow.installNow();
+
+		emitOutcome(
+			outcomeOf("app", { succeeded: false, canceled: true, code: 3 }),
+		);
+		await settled();
+
+		expect(view.problems()).toEqual([]);
+		expect(view.events.at(-1)).toBe("show:ready");
+	});
+
 	it.each<[ComponentKey, InstallKind, string]>([
 		[
 			"google-oauth",

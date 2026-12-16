@@ -73,5 +73,44 @@ class LiveSessionTest {
 
 		assertNull(session.current())
 	}
-}
 
+	@Test
+	fun `a session is unprompted until its install screen opens`() {
+		session.claim(4242)
+
+		assertFalse(session.wasPrompted(4242))
+
+		session.markPrompted()
+
+		assertTrue(session.wasPrompted(4242))
+	}
+
+	@Test
+	fun `a prompt belongs only to the session it opened for`() {
+		session.claim(4242)
+		session.markPrompted()
+		session.claim(4243)
+
+		assertFalse(
+			"the next install must not inherit the last one's prompt",
+			session.wasPrompted(4243),
+		)
+	}
+
+	@Test
+	fun `a released session forgets its prompt`() {
+		session.claim(4242)
+		session.markPrompted()
+		session.release()
+		session.claim(4242)
+
+		assertFalse(session.wasPrompted(4242))
+	}
+
+	@Test
+	fun `a prompt without a session marks nothing`() {
+		session.markPrompted()
+
+		assertFalse(session.wasPrompted(-1))
+	}
+}

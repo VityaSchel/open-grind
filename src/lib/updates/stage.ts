@@ -25,6 +25,7 @@ export type StagePresenter = {
 	}): void;
 	dismiss(): void;
 	problem(title: string): void;
+	installFailed(args: { title: string; tag: string | null }): void;
 	manualInstall(body: string): void;
 	installed(args: { tag: string | null; kind: InstallKind }): void;
 	upToDate(): void;

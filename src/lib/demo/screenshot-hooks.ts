@@ -17,6 +17,9 @@ export function installScreenshotHooks(): ScreenshotHooks {
 		updateProblem: ({ component, key }) => {
 			toastPresenter(component).problem(t(key));
 		},
+		updateInstallFailed: ({ component, key, tag }) => {
+			toastPresenter(component).installFailed({ title: t(key), tag });
+		},
 		scan: scanView,
 		recordSourceLayout,
 		matchSourceLayout,

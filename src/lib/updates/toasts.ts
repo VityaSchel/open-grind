@@ -77,6 +77,27 @@ export function showProblem({ title, body }: { title: string; body?: string }) {
 	});
 }
 
+export function showInstallFailed({
+	title,
+	href,
+}: {
+	title: string;
+	href: string;
+}): void {
+	toast.custom(ToastCard, {
+		...PLACEMENT,
+		duration: 30000,
+		class: CARD_CLASS,
+		componentProps: {
+			icon: SealWarningIcon,
+			tone: "error",
+			title,
+			body: t("updates.toasts.downloadFromRelease"),
+			onActivate: () => openExternalLink(href),
+		},
+	});
+}
+
 export function showManualInstall(body: string): void {
 	toast.custom(ToastCard, {
 		...PLACEMENT,

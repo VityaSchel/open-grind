@@ -46,6 +46,7 @@ const HOOK_NAMES = [
 	"setLocale",
 	"setScene",
 	"showErrorToast",
+	"updateInstallFailed",
 	"updateProblem",
 	"updateToasts",
 ];
@@ -250,6 +251,28 @@ describe("with OPEN_GRIND_SCREENSHOTS=1", FRESH_IMPORTS, () => {
 				body: undefined,
 				tone: "error",
 			},
+		]);
+	});
+
+	it("titles a refused install by key and offers its release page", async () => {
+		const hooks = await startHookedApp();
+		const { t } = await import("#lib/i18n/index.ts");
+		hooks.updateInstallFailed({
+			component: "app",
+			key: "updates.errors.installFailed",
+			tag: "v0.1.0-rc.3",
+		});
+		expect(
+			toast.custom.mock.calls.map(
+				([, { componentProps }]) => componentProps,
+			),
+		).toEqual([
+			expect.objectContaining({
+				title: t("updates.errors.installFailed"),
+				body: t("updates.toasts.downloadFromRelease"),
+				tone: "error",
+				onActivate: expect.any(Function),
+			}),
 		]);
 	});
 

@@ -25,6 +25,12 @@ export type UpdateToast =
 	  }
 	| { type: "problem"; component: UpdateComponent; key: PlainMessageKey }
 	| {
+			type: "installFailed";
+			component: UpdateComponent;
+			key: PlainMessageKey;
+			tag: string | null;
+	  }
+	| {
 			type: "installed";
 			component: UpdateComponent;
 			kind: InstallKind;
@@ -100,6 +106,9 @@ export async function showUpdateToasts({
 					break;
 				case "problem":
 					hooks.updateProblem(toast);
+					break;
+				case "installFailed":
+					hooks.updateInstallFailed(toast);
 					break;
 				case "installed":
 					presenter.installed(toast);

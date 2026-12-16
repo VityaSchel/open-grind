@@ -1456,6 +1456,7 @@ export interface Messages {
 	"updates.stage.verifying": undefined;
 	"updates.toasts.a11y.stopDownload": undefined;
 	"updates.toasts.changelog": undefined;
+	"updates.toasts.downloadFromRelease": undefined;
 	"updates.toasts.manualInstall": undefined;
 	"updates.toasts.upToDate": undefined;
 	"updates.toasts.updatedTo": { tag: string };

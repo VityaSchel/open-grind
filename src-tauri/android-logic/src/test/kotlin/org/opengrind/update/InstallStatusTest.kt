@@ -35,6 +35,34 @@ class InstallStatusTest {
 	}
 
 	@Test
+	fun `an abort after the install screen opened stays a cancel`() {
+		assertEquals(
+			InstallStatus.FAILURE_ABORTED,
+			InstallStatus.settled(InstallStatus.FAILURE_ABORTED, prompted = true),
+		)
+	}
+
+	@Test
+	fun `an abort before the install screen opened is a failure`() {
+		val status = InstallStatus.settled(InstallStatus.FAILURE_ABORTED, prompted = false)
+
+		assertEquals(InstallStatus.FAILURE, status)
+		assertFalse(
+			"the system stopping the install is no user cancel",
+			InstallStatus.outcomeOf(status).canceled,
+		)
+	}
+
+	@Test
+	fun `settling leaves every other status alone`() {
+		for (status in FAILURES + InstallStatus.SUCCESS) {
+			if (status == InstallStatus.FAILURE_ABORTED) continue
+			assertEquals(status, InstallStatus.settled(status, prompted = false))
+			assertEquals(status, InstallStatus.settled(status, prompted = true))
+		}
+	}
+
+	@Test
 	fun `the package manager status wins over the installer status`() {
 		val detailed = InstallStatus.outcomeOf(
 			status = InstallStatus.FAILURE,
