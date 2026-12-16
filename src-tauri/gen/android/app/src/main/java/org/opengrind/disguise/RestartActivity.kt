@@ -2,26 +2,18 @@ package org.opengrind.disguise
 
 import android.app.Activity
 import android.content.Intent
-import android.os.Build
 import android.os.Bundle
 import android.os.Process
+import org.opengrind.Extras
 
 class RestartActivity : Activity() {
 	override fun onCreate(savedInstanceState: Bundle?) {
 		super.onCreate(savedInstanceState)
 		Process.killProcess(intent.getIntExtra(EXTRA_PID, -1))
-		target()?.let(::startActivity)
+		Extras.intent(intent, EXTRA_TARGET)?.let(::startActivity)
 		finish()
 		Runtime.getRuntime().exit(0)
 	}
-
-	private fun target(): Intent? =
-		if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
-			intent.getParcelableExtra(EXTRA_TARGET, Intent::class.java)
-		} else {
-			@Suppress("DEPRECATION")
-			intent.getParcelableExtra(EXTRA_TARGET)
-		}
 
 	companion object {
 		private const val EXTRA_TARGET = "org.opengrind.disguise.extra.TARGET"
