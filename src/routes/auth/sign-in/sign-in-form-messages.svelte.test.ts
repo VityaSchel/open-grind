@@ -16,7 +16,11 @@ import {
 } from "#lib/api/sign-in.ts";
 import { PSEUDO_MESSAGE } from "#lib/i18n/fixtures/pseudo-message.ts";
 import { setLocale, SOURCE_LOCALE } from "#lib/i18n/index.ts";
-import { resetPlatform, runningOn } from "#lib/test/platform.ts";
+import {
+	currentPlatform,
+	resetPlatform,
+	runningOn,
+} from "#lib/test/platform.ts";
 import SignInForm from "./SignInForm.svelte";
 
 const { callMethodMock, gotoMock, toastMock } = vi.hoisted(() => ({
@@ -25,7 +29,9 @@ const { callMethodMock, gotoMock, toastMock } = vi.hoisted(() => ({
 	toastMock: { success: vi.fn(), error: vi.fn(), dismiss: vi.fn() },
 }));
 
-vi.mock("@tauri-apps/plugin-os", () => ({ platform: () => "macos" }));
+vi.mock("@tauri-apps/plugin-os", () => ({
+	platform: () => currentPlatform("macos"),
+}));
 vi.mock("$app/navigation", () => ({ goto: gotoMock }));
 vi.mock("#lib/api/methods.ts", async (importOriginal) => ({
 	...(await importOriginal<typeof import("#lib/api/methods.ts")>()),

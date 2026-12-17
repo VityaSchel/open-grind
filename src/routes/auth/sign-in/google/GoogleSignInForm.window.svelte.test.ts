@@ -1,7 +1,15 @@
 // @vitest-environment jsdom
 
 import { cleanup, fireEvent, render, screen } from "@testing-library/svelte";
-import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import {
+	afterEach,
+	beforeAll,
+	beforeEach,
+	describe,
+	expect,
+	it,
+	vi,
+} from "vitest";
 
 import { resetPlatform, runningOn } from "#lib/test/platform.ts";
 import {
@@ -49,6 +57,10 @@ function textOf(element: HTMLElement) {
 }
 
 describe("GoogleSignInForm on desktop", () => {
+	beforeAll(async () => {
+		await import("./GoogleSignInForm.svelte");
+	}, 30_000);
+
 	beforeEach(() => {
 		vi.clearAllMocks();
 		fake.reset();

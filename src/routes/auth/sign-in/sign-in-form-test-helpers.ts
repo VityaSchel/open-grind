@@ -1,12 +1,12 @@
 import { fireEvent, screen } from "@testing-library/svelte";
 import { expect, vi } from "vitest";
 
-import { runningOn } from "#lib/test/platform.ts";
+import { currentPlatform, runningOn } from "#lib/test/platform.ts";
 
 export const callMethodMock = vi.fn();
 export const fetchRestMock = vi.fn();
 export const gotoMock = vi.fn();
-export const platformMock = vi.fn(() => "macos");
+export const platformMock = vi.fn(() => currentPlatform("android"));
 export const openExternalLinkMock = vi.fn();
 export const toastMock = { success: vi.fn(), error: vi.fn(), dismiss: vi.fn() };
 export const addonMock = {
@@ -23,8 +23,8 @@ export const invalidCredentials = {
 export const settle = () => new Promise((resolve) => setTimeout(resolve, 0));
 
 export function resetSignInMocks() {
-	platformMock.mockReturnValue("macos");
 	runningOn("android");
+	platformMock.mockImplementation(() => currentPlatform("android"));
 	callMethodMock.mockReset();
 	fetchRestMock.mockReset();
 	gotoMock.mockReset();
