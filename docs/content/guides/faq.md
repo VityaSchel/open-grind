@@ -20,7 +20,7 @@ Yes, on iPhone with iOS 16.4 or later. Install the beta from TestFlight or sidel
 
 :::
 
-::: details When will an “X” feature be available? When does the next update come out?
+::: details When will an "X" feature be available? When does the next update come out?
 
 Visit [issues tracker](https://git.opengrind.org/open-grind/open-grind/issues) to search for a specific feature and track its status.
 
