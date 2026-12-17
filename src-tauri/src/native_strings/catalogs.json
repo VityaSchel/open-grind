@@ -188,6 +188,7 @@
 			"webview_warning_title": "WebView may be too old"
 		},
 		"fr": {
+			"apple_sign_in_title": "Se connecter avec Apple",
 			"facebook_sign_in_title": "Se connecter avec Facebook",
 			"google_sign_in_title": "Connexion avec Google",
 			"location_description": "Open Grind se met à jour sur place ; il doit donc être exécuté à partir de {{folder}}.",
@@ -204,6 +205,7 @@
 			"webview_warning_title": "WebView est peut-être obsolète"
 		},
 		"ru": {
+			"apple_sign_in_title": "Вход с помощью Apple",
 			"facebook_sign_in_title": "Вход с помощью Facebook",
 			"google_sign_in_title": "Вход с помощью Google",
 			"location_description": "Open Grind обновляется автоматически, поэтому приложение необходимо запускать из {{folder}}.",
