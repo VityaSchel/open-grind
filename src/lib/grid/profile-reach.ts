@@ -4,6 +4,7 @@ import {
 	ProfileOutOfReachError,
 } from "#lib/api/api-error.ts";
 import { FetchCache } from "#lib/api/cache.ts";
+import { errorUrnFromBody } from "#lib/api/error-urn.ts";
 import { getProfile, refreshProfile } from "#lib/api/users/profiles.ts";
 import { preferencesSnapshot } from "#lib/app-data/preferences.svelte.ts";
 import { isFilterableGenderId } from "#lib/model/browse/grid/filters.ts";
@@ -12,11 +13,14 @@ import { loadCascade } from "./grid.ts";
 
 const RETRY_LOCKED_AFTER_MS = 5 * 60_000;
 
+// Favorites over HTTP are refused with an empty body, messages over the websocket with an unauthorized action
 function isOutOfReachRefusal(error: unknown): error is ApiError {
+	if (!(error instanceof ApiError) || httpStatusOf(error) !== 403)
+		return false;
+	const body = error.response?.body.trim() ?? "";
 	return (
-		error instanceof ApiError &&
-		httpStatusOf(error) === 403 &&
-		["", "{}"].includes(error.response?.body.trim() ?? "")
+		["", "{}"].includes(body) ||
+		errorUrnFromBody(body) === "urn:gr:err:unauthorized_action"
 	);
 }
 
