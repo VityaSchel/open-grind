@@ -103,3 +103,10 @@ For builds signed by the project, such as the TestFlight beta:
 For copies you sign yourself, for example with AltStore Classic, SideStore or Sideloadly, [install Open Grind Notifications](/guides/open-grind-notifications).
 
 This also applies if you sign with a paid Apple developer account. The paid account keeps your copy working for a year instead of 7 days, but the downloadable IPA has no notification permission of its own, so notifications still come through Open Grind Notifications.
+
+### Your own push server {#ios-your-own-push-server}
+
+You can also [run your own push server](/guides/self-hosted-push) and build Open Grind for it:
+
+- [With Open Grind Notifications](/guides/self-hosted-push#iphone-with-open-grind-notifications): push.opengrind.org still passes your notifications to Apple, but can't read them
+- [With your own Apple developer account](/guides/self-hosted-push#iphone-with-your-own-apple-developer-account): notifications go from your server to Apple, without any Open Grind server

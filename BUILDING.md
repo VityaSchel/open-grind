@@ -335,6 +335,18 @@ Two targets fall back to a file store: `credentials/` in the app data directory,
 > [!IMPORTANT]
 > A macOS build that is distributed must be code-signed and built with the `keychain` feature, which swaps the file store for the Keychain. [`nix run .#build-macos`](#build-macos-app) does both.
 
+## Your own push server
+
+Builds talk to push.opengrind.org unless these are set at build time, to the values your [fcm-relay](https://git.opengrind.org/open-grind/fcm-relay) serves at `/v1/keys`:
+
+- `OPEN_GRIND_PUSH_URL`: the server's `https://` origin, with no path
+- `OPEN_GRIND_PUSH_RELAY_KEY`: its `relayKey`
+- `OPEN_GRIND_PUSH_VAPID_KEY`: its `vapidKey`
+
+The build stops if only some are set or one is malformed. `nix run .#build-*` keeps them, like every `OPEN_GRIND_*` variable. Such a build doesn't reproduce the release, and `bun run package:ios -- --testflight` refuses them for the project's bundle ID.
+
+For iPhone builds signed by your own paid Apple developer account, `bun scripts/ios-own-team.ts <bundle-id> <team-id>` switches the app, its notification service extension and its app group to your bundle ID and team. A copy that runs under the bundle ID it was built with gets pushes directly from your server; a copy re-signed under another bundle ID, as AltStore does, uses Open Grind Notifications. An iOS build with a bundle ID other than `org.opengrind.app` needs your own push server. [Run your own push server](https://opengrind.org/guides/self-hosted-push) walks through both.
+
 ## Reproducibility
 
 What is pinned, which builds reproduce, and how CI proves it: [REPRODUCIBILITY.md](./REPRODUCIBILITY.md).
