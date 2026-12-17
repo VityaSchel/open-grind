@@ -242,6 +242,8 @@
 	"location": {
 		"title": "Déplacer Open Grind dans Applications",
 		"description": "Open Grind se met à jour sur place ; il doit donc être exécuté à partir de {{folder}}.",
-		"quit": "Quitter"
+		"quit": "Quitter",
+		"move": "Déplacer dans Applications",
+		"failed": "Open Grind n’a pas pu se déplacer. Dans le Finder, faites-le glisser dans le dossier Applications."
 	}
 }
