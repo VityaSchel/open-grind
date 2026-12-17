@@ -11,9 +11,9 @@ Starting with v0.1.0-beta.2 it's possible to authenticate if your account in Gri
 ## Windows, Linux, macOS
 
 1. Click "Sign in with Google" on the sign-in screen
-2. Click "Continue" and sign in on Google's page in the new window
+2. Either click "Continue" and sign in on Google's page in the new window, or click "paste the OAuth token manually" under the form and follow the [browser extension steps](#manually-paste-google-oauth-token)
 
-Google sometimes refuses to sign in from an app window. If it does, click "paste the OAuth token manually" under the form and follow the [browser extension steps](#manually-paste-google-oauth-token).
+Google refuses sign-in from the app window on Windows, so use the pasted token there.
 
 ## iOS
 
