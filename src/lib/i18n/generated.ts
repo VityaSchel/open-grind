@@ -1418,6 +1418,8 @@ export interface Messages {
 	"updates.flow.errors.stopDownloadFailed": undefined;
 	"updates.flow.finishOtherInstall": undefined;
 	"updates.location.description": { folder: string };
+	"updates.location.failed": undefined;
+	"updates.location.move": undefined;
 	"updates.location.quit": undefined;
 	"updates.location.title": undefined;
 	"updates.push.errors.apnsRegistrationFailed": undefined;

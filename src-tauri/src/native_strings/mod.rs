@@ -36,6 +36,10 @@ pub enum NativeText {
 	LocationDescription,
 	#[cfg_attr(not(target_os = "macos"), allow(dead_code))]
 	LocationQuit,
+	#[cfg_attr(not(target_os = "macos"), allow(dead_code))]
+	LocationMove,
+	#[cfg_attr(not(target_os = "macos"), allow(dead_code))]
+	LocationFailed,
 	GoogleSignInTitle,
 	FacebookSignInTitle,
 	AppleSignInTitle,
@@ -57,6 +61,8 @@ impl NativeText {
 			Self::LocationTitle => "location_title",
 			Self::LocationDescription => "location_description",
 			Self::LocationQuit => "location_quit",
+			Self::LocationMove => "location_move",
+			Self::LocationFailed => "location_failed",
 			Self::GoogleSignInTitle => "google_sign_in_title",
 			Self::FacebookSignInTitle => "facebook_sign_in_title",
 			Self::AppleSignInTitle => "apple_sign_in_title",
@@ -161,7 +167,7 @@ mod tests {
 
 	use super::*;
 
-	const ALL: [NativeText; 15] = [
+	const ALL: [NativeText; 17] = [
 		NativeText::WebViewWarningTitle,
 		NativeText::WebView2Description,
 		NativeText::WebView2Update,
@@ -173,6 +179,8 @@ mod tests {
 		NativeText::LocationTitle,
 		NativeText::LocationDescription,
 		NativeText::LocationQuit,
+		NativeText::LocationMove,
+		NativeText::LocationFailed,
 		NativeText::GoogleSignInTitle,
 		NativeText::FacebookSignInTitle,
 		NativeText::AppleSignInTitle,

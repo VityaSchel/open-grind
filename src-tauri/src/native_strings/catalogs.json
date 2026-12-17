@@ -175,6 +175,8 @@
 			"facebook_sign_in_title": "Sign In with Facebook",
 			"google_sign_in_title": "Sign In with Google",
 			"location_description": "Open Grind updates itself in place, so it has to run from {{folder}}.",
+			"location_failed": "Open Grind couldn’t move itself. Drag it into the Applications folder in Finder.",
+			"location_move": "Move to Applications",
 			"location_quit": "Quit",
 			"location_title": "Move Open Grind to Applications",
 			"predecessor_description": "An older version of Open Grind is still open. Quit it, then open Open Grind again.",

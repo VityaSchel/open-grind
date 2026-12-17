@@ -255,7 +255,7 @@ A macOS build needs a Mac. Nix pins the toolchain and remaps the build paths the
 nix run .#build-macos
 ```
 
-This builds a universal app, signs it ad-hoc unless `MACOS_SIGN_IDENTITY` is set, and writes the release zip to `src-tauri/target/release/artifacts/`. The ad-hoc zip [reproduces](./REPRODUCIBILITY.md#macos) byte for byte. The build always enables the `keychain` feature, ad-hoc builds therefore cannot read back credentials an earlier build wrote. A release build refuses to run from anywhere but `/Applications` or `~/Applications`. Debug builds do not reproduce; the release profile is the default, `nix run .#build-macos -- --debug` to opt out.
+This builds a universal app, signs it ad-hoc unless `MACOS_SIGN_IDENTITY` is set, and writes the release zip to `src-tauri/target/release/artifacts/`. The ad-hoc zip [reproduces](./REPRODUCIBILITY.md#macos) byte for byte. The build always enables the `keychain` feature, ad-hoc builds therefore cannot read back credentials an earlier build wrote. A release build started from anywhere but `/Applications` or `~/Applications` offers to move itself into `/Applications`, or into `~/Applications` if it can't write to `/Applications`, and otherwise quits. Debug builds do not reproduce; the release profile is the default, `nix run .#build-macos -- --debug` to opt out.
 
 ### Build for the App Store
 
@@ -263,7 +263,7 @@ This builds a universal app, signs it ad-hoc unless `MACOS_SIGN_IDENTITY` is set
 nix run .#build-macos -- --app-store
 ```
 
-The default build uses two private macOS APIs: WebKit's `_setUseSystemAppearance:` for `-apple-visual-effect`, and `drawsBackground`.
+The default build uses three private macOS APIs: WebKit's `_setUseSystemAppearance:` for `-apple-visual-effect`, `drawsBackground`, and Security's `SecTranslocateCreateOriginalPathForURL`, which finds where a downloaded copy really is when macOS runs it from a temporary folder, so moving it to Applications leaves no second copy.
 
 ### Sign and notarize macOS build
 

@@ -41,9 +41,12 @@ pub fn relaunch_after_exit() {
 	let Ok(exe) = std::env::current_exe() else {
 		return;
 	};
-	let Some(bundle) = super::enclosing_bundle(&exe) else {
-		return;
-	};
+	if let Some(bundle) = super::enclosing_bundle(&exe) {
+		open_after_exit(&bundle);
+	}
+}
+
+pub fn open_after_exit(bundle: &Path) {
 	let _ = Command::new("/bin/sh")
 		.arg("-c")
 		.arg("while kill -0 \"$1\" 2>/dev/null; do sleep 0.1; done; exec /usr/bin/open -n \"$2\"")
@@ -81,18 +84,19 @@ fn sole_bundle(staging: &Path) -> Result<PathBuf, UpdateError> {
 	Ok(bundle)
 }
 
-fn swap(fresh: &Path, current: &Path) -> Result<(), UpdateError> {
-	let from = CString::new(fresh.as_os_str().as_encoded_bytes())
-		.map_err(|_| UpdateError::Install("unusable bundle path".into()))?;
+pub fn swap(fresh: &Path, current: &Path) -> std::io::Result<()> {
+	let unusable = |_| std::io::Error::other("unusable bundle path");
+	let from =
+		CString::new(fresh.as_os_str().as_encoded_bytes()).map_err(unusable)?;
 	let to = CString::new(current.as_os_str().as_encoded_bytes())
-		.map_err(|_| UpdateError::Install("unusable bundle path".into()))?;
+		.map_err(unusable)?;
 
 	let swapped =
 		unsafe { renamex_np(from.as_ptr(), to.as_ptr(), RENAME_SWAP) };
 	if swapped == 0 {
 		return Ok(());
 	}
-	Err(std::io::Error::last_os_error().into())
+	Err(std::io::Error::last_os_error())
 }
 
 fn offer_drag(staging: &Path) -> UpdateError {

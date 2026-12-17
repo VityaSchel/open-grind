@@ -10,6 +10,8 @@
 	"location_title": "updates.location.title",
 	"location_description": "updates.location.description",
 	"location_quit": "updates.location.quit",
+	"location_move": "updates.location.move",
+	"location_failed": "updates.location.failed",
 	"google_sign_in_title": "auth.signIn.google.title",
 	"facebook_sign_in_title": "auth.signIn.facebook.title",
 	"apple_sign_in_title": "auth.signIn.apple.title",
