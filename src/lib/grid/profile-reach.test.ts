@@ -79,14 +79,32 @@ describe("reaching a profile", () => {
 		]);
 	});
 
-	it("treats a refusal over the websocket the same way", async () => {
+	it.each([
+		"{}",
+		JSON.stringify({
+			status: 403,
+			title: "Action not permitted",
+			traceId: "6b0f3c2a000000004d6e1f2a3b4c5d6e",
+			type: "urn:gr:err:unauthorized_action",
+		}),
+	])("treats a refusal over the websocket the same way: %s", async (body) => {
 		loadCascadeMock.mockResolvedValue(full);
 		const request = vi
 			.fn<() => Promise<string>>()
-			.mockRejectedValueOnce(refusal({ body: "{}" }))
+			.mockRejectedValueOnce(refusal({ body }))
 			.mockResolvedValue("sent");
 
 		await expect(act(request)).resolves.toBe("sent");
+	});
+
+	it("reports a message the websocket refuses as out of reach when the grid cannot unlock it", async () => {
+		loadCascadeMock.mockResolvedValue(locked);
+		const error = refusal({
+			body: '{"status":403,"type":"urn:gr:err:unauthorized_action"}',
+		});
+		await expect(act(() => Promise.reject(error))).rejects.toBeInstanceOf(
+			ProfileOutOfReachError,
+		);
 	});
 
 	it.each([
