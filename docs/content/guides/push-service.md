@@ -26,4 +26,4 @@ If you use [Open Grind Notifications](/guides/open-grind-notifications), open Op
 
 ## Run your own server {#self-hosting}
 
-You can [run your own server](https://git.opengrind.org/open-grind/fcm-relay) instead. It also encrypts your notifications for your phone, and only you control it. To use it, you need to build Open Grind yourself.
+You can [run your own server](/guides/self-hosted-push) instead. It also encrypts your notifications for your phone, and only you control it. To use it, you need to build Open Grind yourself.

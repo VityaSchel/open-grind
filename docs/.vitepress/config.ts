@@ -75,6 +75,10 @@ const guidesSidebar: DefaultTheme.SidebarItem[] = [
 				text: "How push.opengrind.org works",
 				link: "/guides/push-service",
 			},
+			{
+				text: "Run your own push server",
+				link: "/guides/self-hosted-push",
+			},
 		],
 	},
 	{
