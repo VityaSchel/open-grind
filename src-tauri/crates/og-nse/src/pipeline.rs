@@ -12,6 +12,7 @@ use crate::words::Words;
 const MILLISECONDS_PER_SECOND: i64 = 1000;
 const CHAT_THREAD_PREFIX: &str = "chat:";
 const TAPS_THREAD: &str = "taps";
+pub const HOUSEKEEPING_THREAD: &str = "og.housekeeping";
 
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum Outcome {
@@ -68,6 +69,28 @@ impl Dismissal {
 			}
 		}
 	}
+}
+
+pub struct DeliveredNotification<'a> {
+	pub identifier: &'a str,
+	pub delivered: Delivered<'a>,
+}
+
+/// Placeholders say nothing, so the one this push brings is the only one kept.
+pub fn to_remove<'a>(
+	delivered: &[DeliveredNotification<'a>],
+	dismissal: Option<&Dismissal>,
+) -> Vec<&'a str> {
+	delivered
+		.iter()
+		.filter(|notification| {
+			notification.delivered.thread == HOUSEKEEPING_THREAD
+				|| dismissal.is_some_and(|dismissal| {
+					dismissal.covers(&notification.delivered)
+				})
+		})
+		.map(|notification| notification.identifier)
+		.collect()
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]

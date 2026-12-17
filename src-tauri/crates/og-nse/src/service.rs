@@ -13,14 +13,14 @@ use push_store::{shared_group, Unavailable};
 use relay_protocol::PushKind;
 
 use crate::pipeline::{
-	receive, Delivered, Delivery, Dismissal, Handled, Outcome, Quiet, Shown,
+	receive, to_remove, Delivered, DeliveredNotification, Delivery, Dismissal,
+	Handled, Outcome, Quiet, Shown, HOUSEKEEPING_THREAD,
 };
 use crate::words::Words;
 
 const RECORD_KEY: &str = "c";
 const SENDER_KEY: &str = "og.sender";
 const NOTIFICATION_KEY: &str = "og.notification";
-const HOUSEKEEPING: &str = "og.housekeeping";
 const MESSAGE_CATEGORY: &str = "og.message";
 const TAP_CATEGORY: &str = "og.tap";
 
@@ -53,12 +53,11 @@ pub extern "C" fn og_nse_did_receive(
 			record: record.as_deref(),
 		}),
 	};
-	match outcome {
-		Outcome::Quiet(Quiet::Dismissed(dismissal)) => {
-			dismiss_then_deliver(dismissal, content, content_handler.copy())
-		}
-		_ => content_handler.call((NonNull::from(&*content),)),
-	}
+	let dismissal = match outcome {
+		Outcome::Quiet(Quiet::Dismissed(dismissal)) => Some(dismissal),
+		_ => None,
+	};
+	tidy_then_deliver(dismissal, content, content_handler.copy());
 }
 
 #[no_mangle]
@@ -126,8 +125,8 @@ fn quiet_content(
 ) -> Retained<UNNotificationContent> {
 	let content = original.mutableCopy();
 	content.setBody(&NSString::from_str(&words.fallback()));
-	content.setThreadIdentifier(&NSString::from_str(HOUSEKEEPING));
-	content.setCategoryIdentifier(&NSString::from_str(HOUSEKEEPING));
+	content.setThreadIdentifier(&NSString::from_str(HOUSEKEEPING_THREAD));
+	content.setCategoryIdentifier(&NSString::from_str(HOUSEKEEPING_THREAD));
 	content.setInterruptionLevel(UNNotificationInterruptionLevel::Passive);
 	content.setRelevanceScore(0.0);
 	content.setSound(None);
@@ -158,35 +157,49 @@ fn delivered_text(notification: &UNNotification, key: &str) -> Option<String> {
 	text(&notification.request().content().userInfo(), key)
 }
 
-fn dismiss_then_deliver(
-	dismissal: Dismissal,
+fn tidy_then_deliver(
+	dismissal: Option<Dismissal>,
 	content: Retained<UNNotificationContent>,
 	content_handler: RcBlock<dyn Fn(NonNull<UNNotificationContent>)>,
 ) {
 	let finish =
 		RcBlock::new(move |notifications: NonNull<NSArray<UNNotification>>| {
 			let notifications = unsafe { notifications.as_ref() };
-			let covered: Vec<Retained<NSString>> = notifications
-				.iter()
-				.filter(|notification| {
-					let request = notification.request();
-					let thread =
-						request.content().threadIdentifier().to_string();
-					let sender_id = delivered_text(notification, SENDER_KEY);
-					let notification_id =
-						delivered_text(notification, NOTIFICATION_KEY);
-					dismissal.covers(&Delivered {
-						thread: &thread,
-						sender_id: sender_id.as_deref(),
-						notification_id: notification_id.as_deref(),
+			let entries: Vec<(String, String, Option<String>, Option<String>)> =
+				notifications
+					.iter()
+					.map(|notification| {
+						let request = notification.request();
+						(
+							request.identifier().to_string(),
+							request.content().threadIdentifier().to_string(),
+							delivered_text(&notification, SENDER_KEY),
+							delivered_text(&notification, NOTIFICATION_KEY),
+						)
 					})
+					.collect();
+			let delivered: Vec<DeliveredNotification<'_>> = entries
+				.iter()
+				.map(|(identifier, thread, sender_id, notification_id)| {
+					DeliveredNotification {
+						identifier,
+						delivered: Delivered {
+							thread,
+							sender_id: sender_id.as_deref(),
+							notification_id: notification_id.as_deref(),
+						},
+					}
 				})
-				.map(|notification| notification.request().identifier())
 				.collect();
-			if !covered.is_empty() {
+			let stale: Vec<Retained<NSString>> =
+				to_remove(&delivered, dismissal.as_ref())
+					.into_iter()
+					.map(NSString::from_str)
+					.collect();
+			if !stale.is_empty() {
 				UNUserNotificationCenter::currentNotificationCenter()
 					.removeDeliveredNotificationsWithIdentifiers(
-						&NSArray::from_retained_slice(&covered),
+						&NSArray::from_retained_slice(&stale),
 					);
 			}
 			content_handler.call((NonNull::from(&*content),));

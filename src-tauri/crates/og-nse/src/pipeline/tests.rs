@@ -738,6 +738,57 @@ fn a_dismissal_covers_only_the_notifications_it_names() {
 }
 
 #[test]
+fn every_run_removes_older_placeholders_and_what_a_dismissal_covers() {
+	let delivered = [
+		DeliveredNotification {
+			identifier: "placeholder-1",
+			delivered: Delivered {
+				thread: HOUSEKEEPING_THREAD,
+				sender_id: None,
+				notification_id: None,
+			},
+		},
+		DeliveredNotification {
+			identifier: "message",
+			delivered: Delivered {
+				thread: "chat:111:222",
+				sender_id: Some("111"),
+				notification_id: Some("n-1"),
+			},
+		},
+		DeliveredNotification {
+			identifier: "tap",
+			delivered: Delivered {
+				thread: "taps",
+				sender_id: Some("333"),
+				notification_id: Some("n-2"),
+			},
+		},
+		DeliveredNotification {
+			identifier: "placeholder-2",
+			delivered: Delivered {
+				thread: HOUSEKEEPING_THREAD,
+				sender_id: None,
+				notification_id: None,
+			},
+		},
+	];
+
+	assert_eq!(
+		to_remove(&delivered, None),
+		vec!["placeholder-1", "placeholder-2"]
+	);
+	assert_eq!(
+		to_remove(
+			&delivered,
+			Some(&Dismissal::Conversation("111:222".to_owned()))
+		),
+		vec!["placeholder-1", "message", "placeholder-2"]
+	);
+	assert!(to_remove(&delivered[1..3], None).is_empty());
+}
+
+#[test]
 fn an_unfinished_stop_quiets_every_message_until_the_app_finishes_it() {
 	for stop in [Stop::Unverified, Stop::Outdated] {
 		let phone = Phone::paired();
