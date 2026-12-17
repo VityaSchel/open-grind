@@ -223,7 +223,8 @@
 			"sending": "Отправка…",
 			"notSent": "Не отправлено",
 			"readAt": "Прочитано {{time}}",
-			"sentAt": "Отправлено {{time}}"
+			"sentAt": "Отправлено {{time}}",
+			"notSentOutOfReach": "Не отправлено: слишком далеко для бесплатного аккаунта Grindr"
 		},
 		"contextMenu": {
 			"doubleTapToReact": "Нажмите дважды, чтобы оценить <fireIcon>огоньком</fireIcon>",

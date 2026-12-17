@@ -4,7 +4,8 @@
 		"connect": "Не удалось соединиться с Grindr",
 		"http": "Не удалось получить ответ от Grindr",
 		"requestBlocked": "Grindr блокирует ваши запросы",
-		"networkBlocked": "Что-то блокирует ваши запросы к Grindr"
+		"networkBlocked": "Что-то блокирует ваши запросы к Grindr",
+		"outOfReach": "Этот профиль слишком далеко для бесплатного аккаунта Grindr"
 	},
 	"accountStatus": {
 		"ageVerification": {

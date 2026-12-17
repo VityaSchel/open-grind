@@ -75,7 +75,8 @@
 			"sending": "Envoi en cours…",
 			"notSent": "Échec de l’envoi",
 			"readAt": "Lu à {{time}}",
-			"sentAt": "Envoyé à {{time}}"
+			"sentAt": "Envoyé à {{time}}",
+			"notSentOutOfReach": "Non envoyé : trop éloigné pour un compte Grindr gratuit"
 		},
 		"contextMenu": {
 			"doubleTapToReact": "Appuyer deux fois pour <fireIcon>réagir avec une flamme</fireIcon>",
