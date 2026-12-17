@@ -1,3 +1,19 @@
+open-grind (0.1.0-rc.2.1) beta; urgency=medium
+
+  Follow-up update to v0.1.0-rc.2 with fixes and Sign in with Apple.
+
+  - Sign in with Apple added
+  - Sign in with Google no longer depends on Grindr Web
+  - Added bypass for favoriting, tapping and messaging profiles that
+    Grindr now limits by distance
+  - Fixed tags, genders and pronouns always showing in English
+  - Fixed photo grids showing two columns on 320px screens
+
+  Full changelog:
+  https://s.opengrind.org/changelogs/v0.1.0-rc.2.1
+
+ -- Open Grind Governance <https://opengrind.org/governance>  Thu, 17 Dec 2026 14:34:27 +0100
+
 open-grind (0.1.0-rc.2) beta; urgency=medium
 
   Second release candidate for v0.1.0, and the first release on iPhone.
