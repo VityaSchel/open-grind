@@ -1,5 +1,3 @@
-#[cfg(target_os = "android")]
-mod android;
 mod dialog;
 mod web;
 
@@ -26,7 +24,9 @@ pub fn plugin() -> tauri::plugin::TauriPlugin<tauri::Wry> {
 					"org.opengrind.facebookoauth",
 					"FacebookOauthPlugin",
 				)?;
-				app.manage(android::AndroidFacebookOauth { handle });
+				app.manage(crate::api::oauth::android::SignInActivity::<
+					Facebook,
+				>::new(handle));
 			}
 			#[cfg(target_os = "windows")]
 			crate::api::oauth::sweep_oauth_data_dirs(app);
@@ -37,7 +37,7 @@ pub fn plugin() -> tauri::plugin::TauriPlugin<tauri::Wry> {
 
 pub async fn forget_sign_in_profile<R: Runtime>(app: &AppHandle<R>) {
 	#[cfg(target_os = "android")]
-	android::clear_profile(app).await;
+	crate::api::oauth::android::clear_profile::<Facebook, R>(app).await;
 	#[cfg(any(target_os = "ios", desktop))]
 	let _ = app;
 }

@@ -9,6 +9,8 @@ use tokio::sync::oneshot;
 use crate::app_origin::is_served_locally;
 use crate::error::AppError;
 
+#[cfg(target_os = "android")]
+pub mod android;
 #[cfg(target_os = "ios")]
 pub mod sheet;
 #[cfg(any(target_os = "ios", desktop))]
