@@ -82,9 +82,27 @@ Attempts to set Incognito server-side profile setting to `true` result in the fo
 
 Grindr API did not enforce entitlement check for Incognito until ~August 17th, 2026.
 
+## Distant profiles
+
+Since ~December 15th, 2026, Grindr only lets free accounts favorite, tap and message profiles near them. Other profiles show without photos, and acting on them fails with HTTP status 403. Messages get the following error[^distant-profiles]:
+
+```json
+{
+  "status": 403,
+  "title": "Action not permitted",
+  "traceId": "<TRACEID>",
+  "type": "urn:gr:err:unauthorized_action"
+}
+```
+
+### Grid unlock (as of December 17th, 2026)
+
+Grindr unlocks anyone its grid has shown in full. Open Grind does this for you: before acting on a distant profile, it loads a grid filtered to that person's exact age and genders. It can't reach people who hide their age.
+
 
 [^unsending-messages-gate]: https://git.opengrind.org/open-grind/open-grind/issues/319#issuecomment-2448
 [^unsending-messages-honduras-bypass]: https://git.opengrind.org/open-grind/open-grind/issues/319#issuecomment-2453
 [^expiring-images-limit-gate]: https://git.opengrind.org/open-grind/open-grind/issues/353#issuecomment-2847
 [^expiring-images-honduras-bypass]: https://git.opengrind.org/open-grind/open-grind/issues/353#issuecomment-2883
 [^incognito-gate]: https://git.opengrind.org/open-grind/open-grind/issues/247#issuecomment-2934
+[^distant-profiles]: https://git.opengrind.org/open-grind/open-grind/issues/612
