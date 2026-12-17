@@ -15,6 +15,7 @@ const EXTENSION_LIBRARIES: [&str; 4] = [
 
 fn main() {
 	declare_demo_build();
+	declare_push_server();
 	let target_os =
 		std::env::var("CARGO_CFG_TARGET_OS").expect("cargo sets the target OS");
 	disguise::generate(
@@ -38,6 +39,58 @@ fn declare_demo_build() {
 	if from_env || from_feature {
 		println!("cargo:rustc-cfg=demo");
 	}
+}
+
+const PUSH_SERVER_VALUES: [&str; 3] = [
+	"OPEN_GRIND_PUSH_URL",
+	"OPEN_GRIND_PUSH_RELAY_KEY",
+	"OPEN_GRIND_PUSH_VAPID_KEY",
+];
+
+fn declare_push_server() {
+	println!("cargo:rustc-check-cfg=cfg(custom_push)");
+	for name in PUSH_SERVER_VALUES {
+		println!("cargo:rerun-if-env-changed={name}");
+	}
+	let values = PUSH_SERVER_VALUES
+		.map(|name| std::env::var(name).ok().filter(|value| !value.is_empty()));
+	let e2e = std::env::var_os("CARGO_FEATURE_PUSH_E2E").is_some();
+	if values.iter().all(Option::is_none) && !e2e {
+		return;
+	}
+	let [Some(url), Some(relay_key), Some(vapid_key)] = values else {
+		panic!(
+			"a custom push server needs all of {}",
+			PUSH_SERVER_VALUES.join(", ")
+		);
+	};
+	let host = url
+		.strip_prefix("https://")
+		.map(|rest| rest.strip_suffix('/').unwrap_or(rest))
+		.unwrap_or_default();
+	assert!(
+		!host.is_empty() && !host.contains(['/', '?', '#', '@']),
+		"OPEN_GRIND_PUSH_URL must be your server's https:// origin with no path, like https://push.example.org"
+	);
+	assert!(
+		host != "push.opengrind.org",
+		"OPEN_GRIND_PUSH_URL is push.opengrind.org, which official builds already use; unset the OPEN_GRIND_PUSH_* values"
+	);
+	assert!(
+		relay_key.len() == 130
+			&& relay_key.starts_with("04")
+			&& relay_key.bytes().all(|byte| byte.is_ascii_hexdigit()),
+		"OPEN_GRIND_PUSH_RELAY_KEY must be the relayKey from <server>/v1/keys: 130 hex characters starting with 04"
+	);
+	assert!(
+		vapid_key.len() == 87
+			&& vapid_key.starts_with('B')
+			&& vapid_key
+				.bytes()
+				.all(|byte| byte.is_ascii_alphanumeric() || byte == b'-' || byte == b'_'),
+		"OPEN_GRIND_PUSH_VAPID_KEY must be the vapidKey from <server>/v1/keys: 87 base64url characters starting with B"
+	);
+	println!("cargo:rustc-cfg=custom_push");
 }
 
 fn build_webkit_extension() {
