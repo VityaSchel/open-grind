@@ -20,7 +20,8 @@
 		"http": "Impossible d’obtenir une réponse de Grindr",
 		"requestBlocked": "Grindr bloque vos requêtes",
 		"networkBlocked": "Quelque chose bloque vos requêtes vers Grindr",
-		"sessionStale": "Impossible d’actualiser votre session"
+		"sessionStale": "Impossible d’actualiser votre session",
+		"outOfReach": "Ce profil est trop éloigné pour un compte Grindr gratuit"
 	},
 	"apiErrorDisplay": {
 		"retryableFailure": "Une erreur s’est produite chez Grindr"

@@ -149,7 +149,8 @@
 		"manualInstall": "La mise à jour est prête dans le Finder",
 		"updatedTo": "Mis à jour vers {{tag}}",
 		"changelog": "Appuyer pour voir les notes de version",
-		"upToDate": "Open Grind est à jour"
+		"upToDate": "Open Grind est à jour",
+		"downloadFromRelease": "Appuyer pour la télécharger depuis la page de la version"
 	},
 	"errors": {
 		"network": "Impossible de joindre le serveur de mise à jour",

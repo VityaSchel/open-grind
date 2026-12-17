@@ -337,6 +337,19 @@
 			"errors": {
 				"checkFailed": "Impossible de vérifier la présence d’un signalement précédent"
 			}
+		},
+		"childSafety": {
+			"button": "Signaler un problème lié à la sécurité des enfants",
+			"guide": {
+				"title": "Signaler un problème lié à la sécurité des enfants",
+				"howTo": "Pour signaler un utilisateur, ouvrez son profil ou votre conversation avec lui, puis appuyez sur « {{button}} ». L’équipe chargée de la sécurité de Grindr examine chaque signalement.",
+				"danger": "Si un enfant se trouve en danger immédiat, contactez la police locale ou les services d’urgence.",
+				"contact": "Contact chargé de la sécurité des enfants chez Open Grind :",
+				"standards": "Règles d’Open Grind relatives à la sécurité des enfants",
+				"a11y": {
+					"description": "Comment signaler un problème lié à la sécurité des enfants sur Open Grind."
+				}
+			}
 		}
 	},
 	"rightNow": {
