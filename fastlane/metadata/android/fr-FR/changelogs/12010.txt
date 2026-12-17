@@ -1,0 +1,6 @@
+- Connexion avec Apple ajoutée
+- Contournement ajouté pour les favoris, taps et messages vers les profils que Grindr limite désormais par distance
+- Correction des tags, genres et pronoms toujours affichés en anglais
+- Correction des grilles de photos sur deux colonnes sur les écrans de 320 px
+
+Tous les changements : https://s.opengrind.org/changelogs/v0.1.0-rc.2.1
