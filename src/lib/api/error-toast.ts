@@ -3,6 +3,10 @@ import { toast } from "svelte-sonner";
 import { ApiError, ProfileOutOfReachError } from "#lib/api/api-error.ts";
 import { promptCopyError } from "#lib/api/error-copy.ts";
 import { t } from "#lib/i18n/index.ts";
+import { openExternalLink } from "#lib/platform/link-opener.ts";
+
+const DISTANT_PROFILES_GUIDE =
+	"https://opengrind.org/guides/bypasses#distant-profiles";
 
 function isSessionGone({ kind }: ApiError): boolean {
 	return kind === "SessionCleared" || kind === "NotSignedIn";
@@ -21,7 +25,13 @@ export function showErrorToast({
 }) {
 	if (error instanceof ApiError && isSessionGone(error)) return;
 	if (error instanceof ProfileOutOfReachError) {
-		toast.error(t("feedback.apiError.outOfReach"), { id });
+		toast.error(t("feedback.apiError.outOfReach"), {
+			id,
+			action: {
+				label: t("common.actions.learnMore"),
+				onClick: () => openExternalLink(DISTANT_PROFILES_GUIDE),
+			},
+		});
 		return;
 	}
 	const copyDetails = {
