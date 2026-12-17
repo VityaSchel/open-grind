@@ -1,3 +1,4 @@
+use std::collections::BTreeMap;
 use std::sync::Arc;
 
 use tauri::{AppHandle, Manager, Url, WebviewUrl, WebviewWindowBuilder};
@@ -12,12 +13,15 @@ use crate::native_strings::NativeText;
 
 use super::GoogleOauthBridge;
 
-const AUTHORIZE_URL: &str = "https://accounts.google.com/o/oauth2/v2/auth";
-/// Grindr Web's client. Google hands its tokens to a page of this origin, so
-/// asking Google directly needs nothing from Grindr's website.
-const CLIENT_ID: &str =
-	"1036042917246-htcnf9mm3qnis86l47ngp0a9ncqsll7j.apps.googleusercontent.com";
-const RELAY_URI: &str = "storagerelay://https/web.grindr.com";
+/// Grindr Web's sign-in, asked of Google directly, as the Grindr Google OAuth
+/// extension does; the extension is the one copy of these settings and of the
+/// script that catches the token.
+const AUTHORIZE_SETTINGS: &str = include_str!(
+	"../../../vendor/grindr-google-oauth-webextension/shared/google-authorize.json"
+);
+const GOOGLE_RELAY: &str = include_str!(
+	"../../../vendor/grindr-google-oauth-webextension/shared/google-relay.js"
+);
 const RESULT_HOST: &str = "web.grindr.com";
 const RESULT_PATH: &str = "/__open_grind_oauth__";
 const WINDOW_LABEL: &str = "google-oauth";
@@ -29,36 +33,51 @@ const WINDOW_INNER_SIZE: (f64, f64) = (500.0, 720.0);
 
 const OAUTH_INIT: &str = include_str!("oauth_init.js");
 
-fn authorize_url(request_id: u32) -> Result<Url, AppError> {
-	Url::parse_with_params(
-		AUTHORIZE_URL,
-		&[
-			("client_id", CLIENT_ID),
-			("redirect_uri", &format!("{RELAY_URI}?id=auth{request_id}")),
-			("response_type", "token"),
-			("scope", "email profile"),
-			("prompt", "select_account"),
-			("include_granted_scopes", "true"),
-			("enable_granular_consent", "true"),
-			("gsiwebsdk", "3"),
-			("service", "lso"),
-			("o2v", "2"),
-			("flowName", "GeneralOAuthFlow"),
-		],
-	)
-	.map_err(|e| AppError::Http(format!("invalid authorize URL: {e}")))
+#[derive(serde::Deserialize)]
+#[serde(rename_all = "camelCase")]
+struct AuthorizeSettings {
+	endpoint: String,
+	redirect_uri: String,
+	request_id_digits: u32,
+	params: BTreeMap<String, String>,
 }
 
-/// Six digits, as Google's own script sends; it refuses any other shape.
-fn new_request_id() -> u32 {
+fn authorize_settings() -> Result<AuthorizeSettings, AppError> {
+	serde_json::from_str(AUTHORIZE_SETTINGS).map_err(|e| {
+		AppError::Http(format!("invalid Google sign-in settings: {e}"))
+	})
+}
+
+fn authorize_url(
+	settings: &AuthorizeSettings,
+	request_id: u32,
+) -> Result<Url, AppError> {
+	let redirect_uri = format!("{}{request_id}", settings.redirect_uri);
+	let params = settings
+		.params
+		.iter()
+		.map(|(name, value)| (name.as_str(), value.as_str()))
+		.chain([("redirect_uri", redirect_uri.as_str())]);
+	Url::parse_with_params(&settings.endpoint, params)
+		.map_err(|e| AppError::Http(format!("invalid authorize URL: {e}")))
+}
+
+fn sign_in_url() -> Result<Url, AppError> {
+	let settings = authorize_settings()?;
+	authorize_url(&settings, new_request_id(settings.request_id_digits))
+}
+
+/// Google refuses a relay request id of any other length than its own script sends.
+fn new_request_id(digits: u32) -> u32 {
+	let floor = 10u32.pow(digits.saturating_sub(1));
 	let mut bytes = [0u8; 4];
 	getrandom::fill(&mut bytes).expect("system randomness unavailable");
-	100_000 + u32::from_le_bytes(bytes) % 900_000
+	floor + u32::from_le_bytes(bytes) % (9 * floor)
 }
 
 fn init_script(nonce: &str) -> String {
 	let config = serde_json::json!({ "nonce": nonce });
-	format!("({OAUTH_INIT})({config});")
+	format!("{GOOGLE_RELAY}\n({OAUTH_INIT})({config});")
 }
 
 fn is_result_url(url: &Url) -> bool {
@@ -99,7 +118,7 @@ async fn run_flow(
 	}
 
 	let nonce = new_nonce();
-	let url = authorize_url(new_request_id())?;
+	let url = sign_in_url()?;
 	let (window_width, window_height) = WINDOW_INNER_SIZE;
 	let bridge_for_nav = bridge.clone();
 	let nonce_for_nav = nonce.clone();
@@ -238,18 +257,41 @@ mod tests {
 
 	#[test]
 	fn the_sign_in_starts_at_google_for_grindr_web() {
-		let url = authorize_url(123_456).unwrap();
+		let settings = authorize_settings().unwrap();
+		let url = authorize_url(&settings, 123_456).unwrap();
 		assert_eq!(url.host_str(), Some("accounts.google.com"));
 		let field = |name: &str| {
 			url.query_pairs()
 				.find(|(key, _)| key == name)
 				.map(|(_, value)| value.into_owned())
 		};
-		assert_eq!(field("client_id").as_deref(), Some(CLIENT_ID));
+		assert_eq!(
+			field("client_id").as_deref(),
+			Some("1036042917246-htcnf9mm3qnis86l47ngp0a9ncqsll7j.apps.googleusercontent.com")
+		);
+		assert_eq!(field("response_type").as_deref(), Some("token"));
 		assert_eq!(
 			field("redirect_uri").as_deref(),
 			Some("storagerelay://https/web.grindr.com?id=auth123456")
 		);
+	}
+
+	#[test]
+	fn request_ids_have_as_many_digits_as_google_expects() {
+		let digits = authorize_settings().unwrap().request_id_digits;
+		for _ in 0..200 {
+			let id = new_request_id(digits).to_string();
+			assert_eq!(id.len(), digits as usize, "{id}");
+		}
+	}
+
+	#[test]
+	fn the_injected_script_carries_the_extension_relay_before_the_glue() {
+		let script = init_script("abc");
+		let relay = script.find("__grindrGoogleRelay = Object.freeze").unwrap();
+		let glue = script.find("config.nonce").unwrap();
+		assert!(relay < glue);
+		assert!(script.ends_with(r#"({"nonce":"abc"});"#));
 	}
 
 	#[test]
