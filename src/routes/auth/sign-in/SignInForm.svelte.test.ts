@@ -437,7 +437,7 @@ describe("Sign in with Apple", () => {
 		platformMock.mockReturnValue("macos");
 	});
 
-	it.each(["ios", "macos", "windows", "linux"])(
+	it.each(["android", "ios", "macos", "windows", "linux"])(
 		"is offered on %s",
 		(platform) => {
 			platformMock.mockReturnValue(platform);
@@ -447,12 +447,4 @@ describe("Sign in with Apple", () => {
 			).toBeTruthy();
 		},
 	);
-
-	it("is not offered on Android, where Apple's sign-in page can't be shown", () => {
-		platformMock.mockReturnValue("android");
-		render(SignInForm);
-		expect(
-			screen.queryByRole("button", { name: "Sign in with Apple" }),
-		).toBeNull();
-	});
 });

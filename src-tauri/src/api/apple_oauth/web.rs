@@ -7,6 +7,7 @@ use crate::api::oauth::{
 	await_sign_in, is_allowed_target, new_nonce, without_secrets, SignInWait,
 };
 use crate::error::AppError;
+#[cfg(any(desktop, target_os = "ios"))]
 use crate::native_strings::NativeText;
 
 use super::dialog::{authorize_url, is_redirect_url, result_from_redirect};
@@ -78,6 +79,14 @@ async fn run_flow(
 				.text(NativeText::AppleSignInTitle),
 		);
 
+	#[cfg(target_os = "android")]
+	let builder = builder
+		.background_color(tauri::window::Color(255, 255, 255, 255))
+		.activity_name("AppleOauthActivity")
+		.created_by_activity_name(
+			crate::api::oauth::android::creator_activity(app),
+		);
+
 	#[cfg(target_os = "windows")]
 	let builder =
 		builder.data_directory(crate::api::oauth::oauth_data_dir(app, &state)?);
@@ -98,6 +107,8 @@ async fn run_flow(
 
 	let _ = window.clear_all_browsing_data();
 	let _ = window.close();
+	#[cfg(target_os = "android")]
+	crate::api::oauth::android::dismiss::<super::Apple, _>(app).await;
 
 	result.map_err(AppError::Auth)
 }

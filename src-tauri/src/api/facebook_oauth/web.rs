@@ -90,13 +90,11 @@ async fn run_flow(
 
 	#[cfg(target_os = "android")]
 	{
-		let creator = app
-			.get_webview_window(crate::MAIN_WINDOW_LABEL)
-			.and_then(|main| main.activity_name().ok())
-			.unwrap_or_else(|| "MainActivity".to_owned());
 		builder = builder
 			.activity_name("FacebookOauthActivity")
-			.created_by_activity_name(creator);
+			.created_by_activity_name(
+				crate::api::oauth::android::creator_activity(app),
+			);
 	}
 
 	#[cfg(target_os = "windows")]
@@ -135,5 +133,5 @@ async fn dismiss_window(app: &AppHandle) {
 		let _ = window.close();
 	}
 	#[cfg(target_os = "android")]
-	super::android::dismiss(app).await;
+	crate::api::oauth::android::dismiss::<super::Facebook, _>(app).await;
 }

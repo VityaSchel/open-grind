@@ -180,7 +180,6 @@ pub async fn sign_in_with_facebook(
 	Ok(SignInResult::from(result))
 }
 
-#[cfg(not(target_os = "android"))]
 #[tauri::command]
 pub async fn sign_in_with_apple(
 	app: tauri::AppHandle,
@@ -310,6 +309,7 @@ async fn forget_session<R: tauri::Runtime>(
 ) -> Result<(), AppError> {
 	forget_account(client, media, &app.state::<VoiceRecorder>()).await?;
 	super::facebook_oauth::forget_sign_in_profile(app).await;
+	super::apple_oauth::forget_sign_in_profile(app).await;
 	crate::upload::staged::discard_all(app);
 	Ok(())
 }

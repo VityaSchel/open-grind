@@ -28,7 +28,6 @@
 	import { Spinner } from "#lib/components/ui/spinner/index.ts";
 	import { type PlainMessageKey, t } from "#lib/i18n/index.ts";
 	import { openExternalLink } from "#lib/platform/link-opener.ts";
-	import { currentPlatform } from "#lib/platform/os.ts";
 	import {
 		addonInstallerAvailable,
 		addonPublishedHere,
@@ -383,23 +382,21 @@
 				{/if}
 				{t("auth.signIn.withFacebook")}
 			</Button>
-			{#if currentPlatform() !== "android"}
-				<Button
-					type="button"
-					variant="outline"
-					class="w-full"
-					disabled={submitting !== false}
-					aria-busy={submitting === "apple"}
-					onclick={() => signInWith("apple")}
-				>
-					{#if submitting === "apple"}
-						<Spinner aria-hidden="true" />
-					{:else}
-						<SiApple class="size-4" aria-hidden="true" />
-					{/if}
-					{t("auth.signIn.withApple")}
-				</Button>
-			{/if}
+			<Button
+				type="button"
+				variant="outline"
+				class="w-full"
+				disabled={submitting !== false}
+				aria-busy={submitting === "apple"}
+				onclick={() => signInWith("apple")}
+			>
+				{#if submitting === "apple"}
+					<Spinner aria-hidden="true" />
+				{:else}
+					<SiApple class="size-4" aria-hidden="true" />
+				{/if}
+				{t("auth.signIn.withApple")}
+			</Button>
 		</Card.Footer>
 	</Card.Root>
 </form>

@@ -420,6 +420,13 @@
 			android:excludeFromRecents="true" />
 
 		<activity
+			android:configChanges="orientation|keyboardHidden|keyboard|screenSize|locale|layoutDirection|smallestScreenSize|screenLayout|uiMode"
+			android:label="@string/main_activity_title"
+			android:name=".AppleOauthActivity"
+			android:exported="false"
+			android:excludeFromRecents="true" />
+
+		<activity
 			android:name=".TokenHandoffActivity"
 			android:exported="true"
 			android:excludeFromRecents="true"
