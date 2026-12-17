@@ -41,6 +41,6 @@ Both make yours and theirs profile inaccessible and non-interactable for each ot
 
 Grindr only lets you block people you've interacted with, for example chatted with. On other profiles, the official Grindr app shows **Hide** instead of **Block**.
 
-Open Grind shows **Block user** on every profile. Grindr usually accepts these blocks, but sometimes it ignores them. After you block someone, Open Grind checks your blocked list. If the profile isn't there, the profile comes back and you'll see “Can’t block this user”.
+Open Grind shows **Block user** on every profile. Grindr usually accepts these blocks, but sometimes it ignores them. After you block someone, Open Grind checks your blocked list. If the profile isn't there, the profile comes back and you'll see “Can't block this user”.
 
 When that happens, [hide the profile](#hide) instead.
