@@ -15,7 +15,7 @@ const EXTENSION_LIBRARIES: [&str; 4] = [
 
 fn main() {
 	declare_demo_build();
-	declare_push_server();
+	let custom_push = declare_push_server();
 	let target_os =
 		std::env::var("CARGO_CFG_TARGET_OS").expect("cargo sets the target OS");
 	disguise::generate(
@@ -28,6 +28,7 @@ fn main() {
 	if target_os == "linux" {
 		build_webkit_extension();
 	}
+	declare_bundle_identifier(&target_os, custom_push);
 	tauri_build::build()
 }
 
@@ -47,7 +48,7 @@ const PUSH_SERVER_VALUES: [&str; 3] = [
 	"OPEN_GRIND_PUSH_VAPID_KEY",
 ];
 
-fn declare_push_server() {
+fn declare_push_server() -> bool {
 	println!("cargo:rustc-check-cfg=cfg(custom_push)");
 	for name in PUSH_SERVER_VALUES {
 		println!("cargo:rerun-if-env-changed={name}");
@@ -56,7 +57,7 @@ fn declare_push_server() {
 		.map(|name| std::env::var(name).ok().filter(|value| !value.is_empty()));
 	let e2e = std::env::var_os("CARGO_FEATURE_PUSH_E2E").is_some();
 	if values.iter().all(Option::is_none) && !e2e {
-		return;
+		return false;
 	}
 	let [Some(url), Some(relay_key), Some(vapid_key)] = values else {
 		panic!(
@@ -91,6 +92,26 @@ fn declare_push_server() {
 		"OPEN_GRIND_PUSH_VAPID_KEY must be the vapidKey from <server>/v1/keys: 87 base64url characters starting with B"
 	);
 	println!("cargo:rustc-cfg=custom_push");
+	true
+}
+
+const TAURI_IOS_CONF: &str = "tauri.ios.conf.json";
+const OFFICIAL_BUNDLE_IDENTIFIER: &str = "org.opengrind.app";
+
+fn declare_bundle_identifier(target_os: &str, custom_push: bool) {
+	println!("cargo:rerun-if-changed={TAURI_IOS_CONF}");
+	let conf: serde_json::Value = serde_json::from_slice(
+		&std::fs::read(TAURI_IOS_CONF).expect("read tauri.ios.conf.json"),
+	)
+	.expect("parse tauri.ios.conf.json");
+	let identifier = conf["identifier"]
+		.as_str()
+		.expect("tauri.ios.conf.json names the app's identifier");
+	println!("cargo:rustc-env=OPEN_GRIND_BUNDLE_ID={identifier}");
+	assert!(
+		target_os != "ios" || identifier == OFFICIAL_BUNDLE_IDENTIFIER || custom_push,
+		"{identifier} can't receive pushes from push.opengrind.org, which sends only to {OFFICIAL_BUNDLE_IDENTIFIER}; set OPEN_GRIND_PUSH_URL, OPEN_GRIND_PUSH_RELAY_KEY and OPEN_GRIND_PUSH_VAPID_KEY to your own push server"
+	);
 }
 
 fn build_webkit_extension() {

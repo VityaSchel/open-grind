@@ -6,7 +6,7 @@ use objc2_foundation::NSBundle;
 use serde::Serialize;
 
 #[cfg_attr(not(any(target_os = "ios", test)), allow(dead_code))]
-pub const OFFICIAL_BUNDLE_IDENTIFIER: &str = "org.opengrind.app";
+pub const BUILT_BUNDLE_IDENTIFIER: &str = env!("OPEN_GRIND_BUNDLE_ID");
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize)]
 #[serde(rename_all = "camelCase")]
@@ -17,9 +17,10 @@ pub enum IosDelivery {
 
 #[cfg_attr(not(any(target_os = "ios", test)), allow(dead_code))]
 pub fn ios_delivery(bundle_identifier: Option<&str>) -> Option<IosDelivery> {
-	match bundle_identifier? {
-		OFFICIAL_BUNDLE_IDENTIFIER => Some(IosDelivery::Direct),
-		_ => Some(IosDelivery::Helper),
+	if bundle_identifier? == BUILT_BUNDLE_IDENTIFIER {
+		Some(IosDelivery::Direct)
+	} else {
+		Some(IosDelivery::Helper)
 	}
 }
 
@@ -44,23 +45,32 @@ mod tests {
 	const TAURI_IOS_CONF: &str = include_str!("../../../tauri.ios.conf.json");
 
 	#[test]
-	fn the_official_bundle_identifier_is_the_one_the_ios_build_signs() {
+	fn the_built_bundle_identifier_is_the_one_the_ios_build_signs() {
 		let conf: serde_json::Value =
 			serde_json::from_str(TAURI_IOS_CONF).unwrap();
-		assert_eq!(conf["identifier"], OFFICIAL_BUNDLE_IDENTIFIER);
+		assert_eq!(conf["identifier"], BUILT_BUNDLE_IDENTIFIER);
 	}
 
 	#[test]
-	fn the_official_bundle_delivers_directly_and_every_other_through_the_helper(
+	fn the_built_bundle_delivers_directly_and_a_resigned_one_through_the_helper(
 	) {
 		assert_eq!(
-			ios_delivery(Some("org.opengrind.app")),
+			ios_delivery(Some(BUILT_BUNDLE_IDENTIFIER)),
 			Some(IosDelivery::Direct)
 		);
-		for other in ["com.example.opengrind", "org.opengrind.app.sideload"] {
+		let resigned = format!("{BUILT_BUNDLE_IDENTIFIER}.ABCDE12345");
+		for other in ["com.example.opengrind", resigned.as_str()] {
 			assert_eq!(ios_delivery(Some(other)), Some(IosDelivery::Helper));
 		}
 		assert_eq!(ios_delivery(None), None);
+	}
+
+	#[test]
+	fn the_app_group_follows_the_built_bundle_identifier() {
+		assert_eq!(
+			push_store::APP_GROUP,
+			format!("group.{BUILT_BUNDLE_IDENTIFIER}")
+		);
 	}
 
 	#[test]

@@ -23,7 +23,10 @@ const FALSE_INFO_PLIST_KEYS = [
 ];
 const SHARED_VERSION_KEYS = ["CFBundleShortVersionString", "CFBundleVersion"];
 const PUSH_ENVIRONMENT = "production";
-const APP_GROUP = "group.org.opengrind.app";
+const { identifier: BUNDLE_IDENTIFIER } = await Bun.file(
+	new URL("../../src-tauri/tauri.ios.conf.json", import.meta.url),
+).json();
+const APP_GROUP = `group.${BUNDLE_IDENTIFIER}`;
 
 export type IpaDistribution = "testflight" | "sideload";
 

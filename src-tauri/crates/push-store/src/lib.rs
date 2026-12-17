@@ -24,5 +24,5 @@ pub use ios::{group_container, shared_group, Keychain, Suite};
 pub use sealing::SealingKey;
 pub use settings::PushSettings;
 
-pub const APP_GROUP: &str = "group.org.opengrind.app";
+pub const APP_GROUP: &str = env!("OPEN_GRIND_APP_GROUP");
 pub const KEYCHAIN_SERVICE: &str = "org.opengrind.app.push";

@@ -32,6 +32,13 @@ const BUILD_ENVIRONMENT_LEAKS = [
 	"PUBLIC_TEST_INSETS",
 ];
 
+const OFFICIAL_BUNDLE_IDENTIFIER = "org.opengrind.app";
+const PUSH_SERVER_VALUES = [
+	"OPEN_GRIND_PUSH_URL",
+	"OPEN_GRIND_PUSH_RELAY_KEY",
+	"OPEN_GRIND_PUSH_VAPID_KEY",
+];
+
 type AppStoreConnectKey = { id: string; issuer: string; path: string };
 
 function fail(message: string): never {
@@ -88,10 +95,16 @@ if (!Bun.argv.includes("--testflight")) {
 	process.exit(await sideload.exited);
 }
 
-const key = await appStoreConnectKey();
-const { bundle } = await Bun.file(
+const { identifier, bundle } = await Bun.file(
 	`${root}/src-tauri/tauri.ios.conf.json`,
 ).json();
+const customPush = PUSH_SERVER_VALUES.filter((name) => Bun.env[name]);
+if (identifier === OFFICIAL_BUNDLE_IDENTIFIER && customPush.length > 0) {
+	fail(
+		`${OFFICIAL_BUNDLE_IDENTIFIER} builds use push.opengrind.org; unset ${customPush.join(", ")}, or switch to your own team with scripts/ios-own-team.ts`,
+	);
+}
+const key = await appStoreConnectKey();
 const bundleVersion: string = bundle.iOS.bundleVersion;
 
 await archiveWithEntitlements();
