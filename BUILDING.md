@@ -337,15 +337,21 @@ Two targets fall back to a file store: `credentials/` in the app data directory,
 
 ## Your own push server
 
-Builds talk to push.opengrind.org unless these are set at build time, to the values your [fcm-relay](https://git.opengrind.org/open-grind/fcm-relay) serves at `/v1/keys`:
+Builds connect to push.opengrind.org unless you set these at build time. Use the values your [fcm-relay](https://git.opengrind.org/open-grind/fcm-relay) shows at `/v1/keys`:
 
-- `OPEN_GRIND_PUSH_URL`: the server's `https://` origin, with no path
+- `OPEN_GRIND_PUSH_URL`: the server's `https://` address, with no path
 - `OPEN_GRIND_PUSH_RELAY_KEY`: its `relayKey`
 - `OPEN_GRIND_PUSH_VAPID_KEY`: its `vapidKey`
 
-The build stops if only some are set or one is malformed. `nix run .#build-*` keeps them, like every `OPEN_GRIND_*` variable. Such a build doesn't reproduce the release, and `bun run package:ios -- --testflight` refuses them for the project's bundle ID.
+The build stops if only some of them are set, or if one is malformed. `nix run .#build-*` keeps them, as it keeps every `OPEN_GRIND_*` variable. Such a build doesn't reproduce the release. `bun run package:ios -- --testflight` refuses them for the project's bundle ID.
 
-For iPhone builds signed by your own paid Apple developer account, `bun scripts/ios-own-team.ts <bundle-id> <team-id>` switches the app, its notification service extension and its app group to your bundle ID and team. A copy that runs under the bundle ID it was built with gets pushes directly from your server; a copy re-signed under another bundle ID, as AltStore does, uses Open Grind Notifications. An iOS build with a bundle ID other than `org.opengrind.app` needs your own push server. [Run your own push server](https://opengrind.org/guides/self-hosted-push) walks through both.
+To sign iPhone builds with your own paid Apple developer account, run `bun scripts/ios-own-team.ts <bundle-id> <team-id>`. It switches the app, its notification service extension and its app group to your bundle ID and team.
+
+- A copy that runs under the bundle ID it was built with gets notifications from your server directly.
+- A copy re-signed under another bundle ID, as AltStore does, uses Open Grind Notifications.
+- An iOS build with a bundle ID other than `org.opengrind.app` needs your own push server.
+
+[Run your own push server](https://opengrind.org/guides/self-hosted-push) walks through both ways.
 
 ## Reproducibility
 

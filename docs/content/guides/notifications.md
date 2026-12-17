@@ -106,7 +106,7 @@ This also applies if you sign with a paid Apple developer account. The paid acco
 
 ### Your own push server {#ios-your-own-push-server}
 
-You can also [run your own push server](/guides/self-hosted-push) and build Open Grind for it:
+You can also [run your own push server](/guides/self-hosted-push) and build Open Grind yourself. On iPhone, this works in two ways:
 
-- [With Open Grind Notifications](/guides/self-hosted-push#iphone-with-open-grind-notifications): push.opengrind.org still passes your notifications to Apple, but can't read them
+- [With Open Grind Notifications](/guides/self-hosted-push#iphone-with-open-grind-notifications): push.opengrind.org still passes your notifications to Apple, but it can't read them
 - [With your own Apple developer account](/guides/self-hosted-push#iphone-with-your-own-apple-developer-account): notifications go from your server to Apple, without any Open Grind server
