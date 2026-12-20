@@ -2,25 +2,26 @@ import { describe, expect, it } from "vitest";
 
 import { needsCompactTabs } from "./navbar-tab-fit.ts";
 
+const TAB_COUNT = 4;
+const PADDING_GAIN_PX = 32;
+
 describe("the navbar's tab padding", () => {
-	it("stays roomy while every label fits", () => {
+	it("stays roomy while the bar has free width", () => {
 		expect(
 			needsCompactTabs({
 				compact: false,
-				labelCut: false,
-				freeWidth: 0,
-				tabCount: 4,
+				freeWidth: 1,
+				tabCount: TAB_COUNT,
 			}),
 		).toBe(false);
 	});
 
-	it("turns compact once a label is cut", () => {
+	it("turns compact once the tabs fill the bar", () => {
 		expect(
 			needsCompactTabs({
 				compact: false,
-				labelCut: true,
 				freeWidth: 0,
-				tabCount: 4,
+				tabCount: TAB_COUNT,
 			}),
 		).toBe(true);
 	});
@@ -29,29 +30,35 @@ describe("the navbar's tab padding", () => {
 		expect(
 			needsCompactTabs({
 				compact: true,
-				labelCut: false,
-				freeWidth: 31,
-				tabCount: 4,
+				freeWidth: 32,
+				tabCount: TAB_COUNT,
 			}),
 		).toBe(true);
 		expect(
 			needsCompactTabs({
 				compact: true,
-				labelCut: false,
-				freeWidth: 32,
-				tabCount: 4,
+				freeWidth: 33,
+				tabCount: TAB_COUNT,
 			}),
 		).toBe(false);
 	});
 
-	it("stays compact while labels are cut even at the compact padding", () => {
-		expect(
-			needsCompactTabs({
-				compact: true,
-				labelCut: true,
-				freeWidth: 0,
-				tabCount: 4,
-			}),
-		).toBe(true);
+	it("settles on one padding at any width instead of switching back and forth", () => {
+		const roomyWidth = 286;
+		const next = (compact: boolean, room: number) => {
+			const wanted = roomyWidth - (compact ? PADDING_GAIN_PX : 0);
+			return needsCompactTabs({
+				compact,
+				freeWidth: room - Math.min(room, wanted),
+				tabCount: TAB_COUNT,
+			});
+		};
+
+		for (let room = 240; room <= 340; room += 1 / 64) {
+			for (const start of [false, true]) {
+				const settled = next(start, room);
+				expect(next(settled, room), `${room} px`).toBe(settled);
+			}
+		}
 	});
 });

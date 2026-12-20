@@ -61,6 +61,28 @@ for (const { percent, labels } of [
 	});
 }
 
+for (const percent of [165, 200]) {
+	test(`the tabs keep one width at ${percent}% text`, async ({ page }) => {
+		await openWithText(page, { path: "/right-now", percent });
+		await expect.poll(() => shownLabels(page)).toEqual(whole("Right Now"));
+
+		const widths = await page
+			.locator('[data-slot="navbar-tabs"]')
+			.evaluate(async (tabs) => {
+				const seen = new Set<number>();
+				for (let frame = 0; frame < 20; frame++) {
+					await new Promise((settled) =>
+						requestAnimationFrame(settled),
+					);
+					seen.add(Math.round(tabs.getBoundingClientRect().width));
+				}
+				return [...seen];
+			});
+
+		expect(widths).toHaveLength(1);
+	});
+}
+
 test("App Settings rows hold their text at 200%", async ({ page }) => {
 	await openWithText(page, { path: "/settings/app", percent: 200 });
 	const rows = page.getByRole("main").getByRole("link");

@@ -4,21 +4,20 @@ const TABS = '[data-slot="navbar-tabs"]';
 const ME = '[data-slot="navbar-me"]';
 const TAB_LABEL = '[data-slot="navbar-tab-label"]';
 const ROOMY_PADDING_GAIN_PX = 8;
-const ROUNDING_PX = 0.5;
+const FULL_ROW_PX = 0.5;
+const ROOMY_AGAIN_PX = 1;
 
 export function needsCompactTabs({
 	compact,
-	labelCut,
 	freeWidth,
 	tabCount,
 }: {
 	compact: boolean;
-	labelCut: boolean;
 	freeWidth: number;
 	tabCount: number;
 }): boolean {
-	if (!compact) return labelCut;
-	return freeWidth + ROUNDING_PX < tabCount * ROOMY_PADDING_GAIN_PX;
+	if (!compact) return freeWidth < FULL_ROW_PX;
+	return freeWidth < tabCount * ROOMY_PADDING_GAIN_PX + ROOMY_AGAIN_PX;
 }
 
 function pixels(value: string): number {
@@ -33,44 +32,27 @@ export function fitNavbarTabs({
 	setCompact: (compact: boolean) => void;
 }): Attachment<HTMLElement> {
 	return (toolbar) => {
-		const measure = () => {
-			const tabs = toolbar.querySelector<HTMLElement>(TABS);
-			const me = toolbar.querySelector<HTMLElement>(ME);
-			if (tabs === null || me === null) return;
-			const labels = [...tabs.querySelectorAll<HTMLElement>(TAB_LABEL)];
+		const tabs = toolbar.querySelector<HTMLElement>(TABS);
+		const me = toolbar.querySelector<HTMLElement>(ME);
+		if (tabs === null || me === null) return;
+		const observer = new ResizeObserver(() => {
 			const style = getComputedStyle(toolbar);
-			const freeWidth =
-				toolbar.clientWidth -
-				pixels(style.paddingInlineStart) -
-				pixels(style.paddingInlineEnd) -
-				pixels(style.columnGap) -
-				tabs.getBoundingClientRect().width -
-				me.getBoundingClientRect().width;
 			setCompact(
 				needsCompactTabs({
 					compact: compact(),
-					labelCut: labels.some(
-						(label) => label.scrollWidth > label.clientWidth,
-					),
-					freeWidth,
-					tabCount: labels.length,
+					freeWidth:
+						toolbar.getBoundingClientRect().width -
+						pixels(style.paddingInlineStart) -
+						pixels(style.paddingInlineEnd) -
+						pixels(style.columnGap) -
+						tabs.getBoundingClientRect().width -
+						me.getBoundingClientRect().width,
+					tabCount: tabs.querySelectorAll(TAB_LABEL).length,
 				}),
 			);
-		};
-		const observer = new ResizeObserver(measure);
+		});
 		observer.observe(toolbar);
-		const tabs = toolbar.querySelector<HTMLElement>(TABS);
-		if (tabs !== null) {
-			observer.observe(tabs);
-			for (const label of tabs.querySelectorAll<HTMLElement>(TAB_LABEL))
-				if (label.parentElement !== null)
-					observer.observe(label.parentElement);
-		}
-		const fonts = "fonts" in document ? document.fonts : null;
-		fonts?.addEventListener("loadingdone", measure);
-		return () => {
-			observer.disconnect();
-			fonts?.removeEventListener("loadingdone", measure);
-		};
+		observer.observe(tabs);
+		return () => observer.disconnect();
 	};
 }
