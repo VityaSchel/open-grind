@@ -6,9 +6,22 @@ on:
   workflow_dispatch:
     inputs:
       tag:
-        description: Release tag to build the Google Play app bundle for
+        description: >-
+          Release tag to build the Google Play app bundle for; leave empty to
+          build the dispatched commit as a test build
         type: string
-        required: true
+      provider:
+        description: x86_64 builders to compare
+        type: choice
+        default: all
+        options: [all, cherry, vultr, hetzner]
+      allow_dev:
+        description: allow a -dev version (test build, never release the artifact)
+        type: boolean
+        default: false
+      version_code:
+        description: replace the version code (test build, never release the artifact)
+        type: string
 
 concurrency:
   group: open-grind-play
@@ -16,13 +29,20 @@ concurrency:
 
 env:
   TAG: ${{ forgejo.event.inputs.tag || forgejo.event.release.tag_name }}
+  BOXES: >-
+    ${{ (!forgejo.event.inputs.provider || forgejo.event.inputs.provider == 'all')
+    && '["cherry","vultr","hetzner"]'
+    || format('["{0}"]', forgejo.event.inputs.provider) }}
 
 jobs:
   build:
     strategy:
       fail-fast: false
       matrix:
-        provider: ["cherry", "vultr", "hetzner"]
+        provider: >-
+          ${{ fromJson((!forgejo.event.inputs.provider || forgejo.event.inputs.provider == 'all')
+          && '["cherry","vultr","hetzner"]'
+          || format('["{0}"]', forgejo.event.inputs.provider)) }}
     runs-on: ["debian", "8c16g", "${{ matrix.provider }}"]
     timeout-minutes: 55
     env:
@@ -35,16 +55,29 @@ jobs:
     steps:
       - name: Checkout
         run: |
-          : "${BUILD_ROOT:?}" "${TAG:?}"
+          : "${BUILD_ROOT:?}"
           rm -rf "$BUILD_ROOT"
           mkdir -p "$BUILD_ROOT"
           cd "$BUILD_ROOT"
           git init -q .
           git remote add origin "$FORGEJO_SERVER_URL/$FORGEJO_REPOSITORY.git"
-          git fetch -q --depth 1 origin "refs/tags/$TAG"
+          if [ -n "${TAG:-}" ]; then ref="refs/tags/$TAG"; else ref="$FORGEJO_SHA"; fi
+          git fetch -q --depth 1 origin "$ref"
           git checkout -q FETCH_HEAD
           git submodule update --init --recursive
+      - name: Replace the version code
+        env:
+          VERSION_CODE: ${{ forgejo.event.inputs.version_code }}
+        run: |
+          [ -n "${VERSION_CODE:-}" ] || exit 0
+          case "$VERSION_CODE" in *[!0-9]*) echo "version_code must be a number" >&2; exit 1 ;; esac
+          cd "${BUILD_ROOT:?}"
+          sed -i "s/\"versionCode\": [0-9]*/\"versionCode\": $VERSION_CODE/" src-tauri/tauri.conf.json
+          grep -Fq "\"versionCode\": $VERSION_CODE" src-tauri/tauri.conf.json
+          echo "building version code $VERSION_CODE, this artifact must never be released"
       - name: Check the version
+        env:
+          ALLOW_DEV: ${{ forgejo.event.inputs.allow_dev }}
         run: cd "${BUILD_ROOT:?}" && sh ci/check-release-version.sh
       - name: Set up the build environment
         run: cd "${BUILD_ROOT:?}" && sh ci/setup-build.sh nix
@@ -91,18 +124,16 @@ jobs:
     steps:
       - name: Checkout
         run: |
-          : "${TAG:?}"
           git init -q .
           git remote add origin "$FORGEJO_SERVER_URL/$FORGEJO_REPOSITORY.git"
-          git fetch -q --depth 1 origin "refs/tags/$TAG"
+          if [ -n "${TAG:-}" ]; then ref="refs/tags/$TAG"; else ref="$FORGEJO_SHA"; fi
+          git fetch -q --depth 1 origin "$ref"
           git checkout -q FETCH_HEAD
       - name: Download the app bundles
         uses: https://code.forgejo.org/forgejo/download-artifact@d8d0a99033603453ad2255e58720b460a0555e1e # v4
         with:
           path: dl
       - name: Compare
-        env:
-          BOXES: '["cherry","vultr","hetzner"]'
         run: bun ci/verify.ts dl verified
       - name: Publish verified artifact
         uses: https://code.forgejo.org/forgejo/upload-artifact@16871d9e8cfcf27ff31822cac382bbb5450f1e1e # v4

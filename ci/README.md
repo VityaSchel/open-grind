@@ -17,7 +17,7 @@ Self-hosted Forgejo runners on rented ephemeral VMs.
 | `publish-apt.yml`      | release                  | Publishes the `.deb` to the Forgejo apt registry                                                                                                       |
 | `publish-homebrew.yml` | release                  | Publishes the cask from [homebrew/](./homebrew) to the Homebrew tap                                                                                    |
 | `publish-altstore.yml` | release                  | Publishes the sideload IPA to the Forgejo AltStore Classic registry                                                                                    |
-| `play.yml`             | release, manual          | Builds the Google Play app bundle on several providers, verifies reproducibility                                                                       |
+| `play.yml`             | release, manual          | Builds the Google Play app bundle on several providers, verifies reproducibility; a manual run without a tag is a test build                           |
 
 ## Scripts
 

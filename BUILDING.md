@@ -161,6 +161,8 @@ Code transparency covers code only. Resources, assets and the manifest are not p
 
 The Play bundle removes the in-app updater, so it is built separately from the APK. Every release runs `play.yml`, which builds the bundle on several providers and publishes the verified `open-grind-unsigned-play` artifact.
 
+A manual run with an empty tag builds the dispatched commit as a test build. Pick one provider, set `allow_dev` and give a `version_code` that no upload has used. Never release these artifacts.
+
 1. Download the artifact from the `play` workflow run.
 
 2. Add [code transparency](https://developer.android.com/guide/app-bundle/code-transparency) and sign it with the Play upload key. Each properties file has the same fields as [contrib/keystore.properties.example](./contrib/keystore.properties.example) and points at its own RSA keystore; the code transparency key needs at least 3072 bits. Signing fails unless the code transparency key is the one [KEYS.md](./KEYS.md) publishes:
