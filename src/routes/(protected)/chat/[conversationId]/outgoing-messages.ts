@@ -1,4 +1,6 @@
+import { ProfileOutOfReachError } from "#lib/api/api-error.ts";
 import { appLifecycle } from "#lib/api/app-lifecycle.svelte.ts";
+import { showErrorToast } from "#lib/api/error-toast.ts";
 import { errorUrn } from "#lib/api/error-urn.ts";
 import { sendMessage } from "#lib/api/messaging/messages.ts";
 import {
@@ -92,6 +94,10 @@ export async function deliver({
 			`Failed to send message${urn === null ? "" : ` (${urn})`}`,
 			error,
 		);
+		if (error instanceof ProfileOutOfReachError) {
+			showErrorToast({ error, id: "chat-out-of-reach" });
+			return;
+		}
 		if (
 			stillOpen() &&
 			typeof delivery.draft.outbound !== "function" &&

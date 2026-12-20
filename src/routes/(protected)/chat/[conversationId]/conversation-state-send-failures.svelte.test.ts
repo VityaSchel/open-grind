@@ -5,15 +5,19 @@ const {
 	sendMessageMock,
 	offerBypassMock,
 	reportRefusedMock,
+	showErrorToastMock,
 } = vi.hoisted(() => ({
 	getConversationMock: vi.fn(),
 	sendMessageMock: vi.fn(),
 	offerBypassMock:
 		vi.fn<(request: { reason: string }) => Promise<LocationLease | null>>(),
 	reportRefusedMock: vi.fn<(error: unknown) => void>(),
+	showErrorToastMock: vi.fn<(toast: { error: unknown }) => void>(),
 }));
 
-vi.mock("#lib/api/error-toast.ts", () => ({ showErrorToast: vi.fn() }));
+vi.mock("#lib/api/error-toast.ts", () => ({
+	showErrorToast: showErrorToastMock,
+}));
 vi.mock("#lib/entitlements/bypass.svelte.ts", () => ({
 	offerEntitlementBypass: offerBypassMock,
 	reportRefusedDespiteBypass: reportRefusedMock,
@@ -40,7 +44,7 @@ vi.mock("#lib/ws.svelte.ts", async (importOriginal) => ({
 	ws: { on: () => Promise.resolve(vi.fn()) },
 }));
 
-import { ApiError } from "#lib/api/api-error.ts";
+import { ApiError, ProfileOutOfReachError } from "#lib/api/api-error.ts";
 import { Drafts } from "#lib/chat/drafts.svelte.ts";
 import { runningOn } from "#lib/test/platform.ts";
 import type { LocationLease } from "#lib/entitlements/honduras-hold.ts";
@@ -192,6 +196,30 @@ describe("ConversationState send failures", () => {
 			"Failed to send message (urn:gr:err:unauthorized_action)",
 			rejection,
 		);
+	});
+
+	it("explains with a toast when a message can't reach a distant profile, also on retry", async () => {
+		const refusal = rejectionWithBody({
+			status: 403,
+			body: { type: "urn:gr:err:unauthorized_action" },
+		});
+		const outOfReach = new ProfileOutOfReachError(refusal);
+		sendMessageMock.mockRejectedValue(outOfReach);
+
+		const state = create();
+		await flush();
+		state.send([outbound("Text", { text: "a" })]);
+		await flush();
+
+		expect(state.messages[0]?.status).toBe("error");
+		expect(showErrorToastMock).toHaveBeenCalledExactlyOnceWith({
+			error: outOfReach,
+			id: "chat-out-of-reach",
+		});
+
+		state.resendable(state.messages[0]!.messageId)?.();
+		await flush();
+		expect(showErrorToastMock).toHaveBeenCalledTimes(2);
 	});
 
 	it("offers the bypass once per photo when the day's allowance is used up", async () => {
