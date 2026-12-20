@@ -95,8 +95,10 @@ For builds signed by the project, such as the TestFlight beta:
 
 1. Go to **App Settings → Notifications**
 2. Turn on "Enable notifications" and allow notifications
-3. Choose "push.opengrind.org" and tap "Agree and continue"
+3. Read what the server processes and tap "Agree and continue"
 4. Wait for the setup to finish, up to a few minutes
+
+Open Grind turns notifications off if they stop working, for example when the server fails a security check. Turn them on again to repeat the setup.
 
 ### Signed by you {#ios-signed-by-you}
 

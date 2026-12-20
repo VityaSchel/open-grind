@@ -1,5 +1,4 @@
 import { unregisterPushToken } from "#lib/api/settings/account.ts";
-import { setPreferences } from "#lib/app-data/preferences.svelte.ts";
 import {
 	currentFastSource,
 	deletePushToken,
@@ -8,9 +7,9 @@ import {
 	inFastMode,
 	mintPushToken,
 	relayStatus,
-	setNotificationsEnabled,
 	unregisterRelay,
 } from "./index";
+import { switchNotifications } from "./master-switch";
 
 export async function forgetPushRegistration(): Promise<void> {
 	switch (await currentFastSource().catch(() => null)) {
@@ -52,8 +51,7 @@ export async function forgetAddonRegistration(): Promise<void> {
 }
 
 export async function stopNotifications(): Promise<void> {
-	await setNotificationsEnabled(false);
-	await setPreferences({ notificationsEnabled: false });
+	await switchNotifications({ enabled: false });
 	await forgetPushRegistration();
 	await deletePushToken().catch(() => {});
 }

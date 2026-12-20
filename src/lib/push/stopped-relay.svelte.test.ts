@@ -108,6 +108,19 @@ describe("a push server that stopped working", () => {
 		expect(module.notificationSettings.relayConsentOpen).toBe(true);
 	});
 
+	it("turns notifications back on when agreed after they were turned off", async () => {
+		const { module, setUp } = await stoppedRelayToast();
+		preferences.stored.notificationsEnabled = false;
+
+		setUp();
+		await settled();
+		expect(module.notificationSettings.enabled).toBe(false);
+		await module.agreeToRelay();
+
+		expect(module.notificationSettings.enabled).toBe(true);
+		expect(module.notificationSettings.delivery).toBe("relay");
+	});
+
 	it("leaves the consent closed when the notification settings do not open", async () => {
 		appState.page.url = new URL("http://localhost/chat/42");
 		navigation.goto.mockRejectedValue(new Error("navigation aborted"));

@@ -62,6 +62,10 @@ export function offersSlowMode(): boolean {
 	}
 }
 
+export function deliversOnlyThroughRelay(): boolean {
+	return offersDeliveryModes() && !offersSlowMode();
+}
+
 export function busy(): boolean {
 	return (
 		notificationState.phase !== "idle" ||
@@ -71,6 +75,7 @@ export function busy(): boolean {
 }
 
 export function currentDelivery(): DeliveryOption | null {
+	if (deliversOnlyThroughRelay()) return "relay";
 	return notificationState.mode === "slow"
 		? "slow"
 		: notificationState.fastSource;

@@ -34,9 +34,11 @@ import {
 	setFastSource,
 	setMode,
 } from "./index";
+import { switchNotifications } from "./master-switch";
 import {
 	busy,
 	currentDelivery,
+	deliversOnlyThroughRelay,
 	notificationSettings,
 	notificationState,
 } from "./notification-state.svelte";
@@ -154,6 +156,7 @@ export async function fallBackToSlow({
 
 export async function stopBrokenRelay(): Promise<void> {
 	if (!(await resetBrokenRelay())) return;
+	await turnOffWithoutFallback();
 	toast.error(t(pushFailures.relayStopped), {
 		id: RELAY_STOPPED_TOAST_ID,
 		action: {
@@ -163,15 +166,11 @@ export async function stopBrokenRelay(): Promise<void> {
 	});
 }
 
-export async function maintainRelayDelivery({
-	followBreaks,
-}: {
-	followBreaks: boolean;
-}): Promise<void> {
+export async function maintainRelayDelivery(): Promise<void> {
 	const status = await maintainRelay().catch(() => null);
 	if (status === null) return;
 	if (status.stopped !== null) await reportStoppedRelay(status.stopped);
-	else if (followBreaks) await followRelayBreak(status);
+	else if (currentDelivery() === "relay") await followRelayBreak(status);
 }
 
 export async function recoverRelay(error: unknown): Promise<boolean> {
@@ -212,8 +211,18 @@ export function relaySetupReached(stage: RelaySetupStage): void {
 		notificationState.relaySetupStage = stage;
 }
 
+export async function chooseRelay(): Promise<void> {
+	const status = await relayStatus().catch(() => null);
+	if (status?.paired && !status.broken) {
+		await turnOnRelay({ setUp: false });
+		return;
+	}
+	if (status?.broken) await resetBrokenRelay();
+	notificationState.relayConsentOpen = true;
+}
+
 function setUpRelayAgain(): void {
-	if (busy() || !notificationSettings.enabled) return;
+	if (busy()) return;
 	notificationState.relayConsentOpen = true;
 	if (page.url.pathname === NOTIFICATION_SETTINGS_PATH) return;
 	void goto(NOTIFICATION_SETTINGS_PATH)
@@ -283,16 +292,6 @@ async function enableAddon(): Promise<void> {
 	}
 }
 
-async function chooseRelay(): Promise<void> {
-	const status = await relayStatus().catch(() => null);
-	if (status?.paired && !status.broken) {
-		await turnOnRelay({ setUp: false });
-		return;
-	}
-	if (status?.broken) await resetBrokenRelay();
-	notificationState.relayConsentOpen = true;
-}
-
 async function turnOnRelay({ setUp }: { setUp: boolean }): Promise<boolean> {
 	notificationState.enabling = "relay";
 	relaySetupCancelled = false;
@@ -309,8 +308,11 @@ async function turnOnRelay({ setUp }: { setUp: boolean }): Promise<boolean> {
 		await setMode("fast");
 		notificationState.mode = "fast";
 		if (retiresAddon) await retireAddonToken();
+		if (!notificationSettings.enabled)
+			await switchNotifications({ enabled: true });
 		return true;
 	} catch (error) {
+		await turnOffWithoutFallback();
 		if (relayGone(error)) await stopBrokenRelay();
 		else reportRelayFailure(error);
 		return false;
@@ -323,6 +325,7 @@ async function turnOnRelay({ setUp }: { setUp: boolean }): Promise<boolean> {
 async function reportStoppedRelay(stop: RelayStop): Promise<void> {
 	notificationState.mode = await currentMode().catch(() => "slow" as const);
 	await readFastSource();
+	await turnOffWithoutFallback();
 	switch (stop) {
 		case "unverified":
 			toast.error(t(pushFailures.relayStoppedUnverified), {
@@ -361,7 +364,18 @@ async function followRelayBreak({
 }
 
 async function enrollRelayAgain(): Promise<void> {
-	if (await resetBrokenRelay()) await turnOnRelay({ setUp: true });
+	if ((await resetBrokenRelay()) && notificationSettings.enabled)
+		await turnOnRelay({ setUp: true });
+}
+
+async function turnOffWithoutFallback(): Promise<void> {
+	if (!deliversOnlyThroughRelay()) return;
+	await switchNotifications({ enabled: false }).catch((error: unknown) => {
+		console.error(
+			"Failed to turn notifications off after they stopped",
+			error,
+		);
+	});
 }
 
 async function abandonRelaySetup(): Promise<false> {

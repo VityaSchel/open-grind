@@ -1,12 +1,10 @@
 import { showErrorToast } from "#lib/api/error-toast.ts";
 import { registerPushToken } from "#lib/api/settings/account.ts";
-import {
-	getPreferences,
-	setPreferences,
-} from "#lib/app-data/preferences.svelte.ts";
+import { getPreferences } from "#lib/app-data/preferences.svelte.ts";
 import { t } from "#lib/i18n/index.ts";
 import { addonGone } from "./delivery-dead";
 import {
+	chooseRelay,
 	dismissRelayConsent,
 	fallBackToSlow,
 	freshPushToken,
@@ -31,7 +29,13 @@ import {
 	setMode,
 	setNotificationsEnabled,
 } from "./index";
-import { busy, notificationState } from "./notification-state.svelte";
+import { switchNotifications } from "./master-switch";
+import {
+	busy,
+	currentDelivery,
+	deliversOnlyThroughRelay,
+	notificationState,
+} from "./notification-state.svelte";
 import { stopNotifications } from "./teardown";
 
 let reconciling: Promise<void> | null = null;
@@ -77,9 +81,8 @@ async function reconcile(): Promise<void> {
 	}
 	await setNotificationsEnabled(stored).catch(() => {});
 	if (!stored) return;
-	if (notificationState.mode === "fast") await checkFastDelivery();
-	else if (fastModeOptions().includes("relay"))
-		await maintainRelayDelivery({ followBreaks: false });
+	if (currentDelivery() === "addon") await checkAddonDelivery();
+	else if (fastModeOptions().includes("relay")) await maintainRelayDelivery();
 }
 
 async function readDelivery(): Promise<void> {
@@ -114,19 +117,10 @@ async function dropUnconfiguredFastMode(): Promise<void> {
 	notificationState.mode = "slow";
 }
 
-async function checkFastDelivery(): Promise<void> {
-	switch (notificationState.fastSource) {
-		case "addon":
-			await addonReady().catch(async (error: unknown) => {
-				if (addonGone(error)) await fallBackToSlow({ error });
-			});
-			return;
-		case "relay":
-			await maintainRelayDelivery({ followBreaks: true });
-			return;
-		case null:
-			return;
-	}
+async function checkAddonDelivery(): Promise<void> {
+	await addonReady().catch(async (error: unknown) => {
+		if (addonGone(error)) await fallBackToSlow({ error });
+	});
 }
 
 async function turnNotificationsOn(): Promise<void> {
@@ -153,8 +147,11 @@ async function turningOn(steps: () => Promise<void>): Promise<void> {
 }
 
 async function armNotifications(): Promise<void> {
-	await setNotificationsEnabled(true);
-	await setPreferences({ notificationsEnabled: true });
+	if (deliversOnlyThroughRelay()) {
+		await chooseRelay();
+		return;
+	}
+	await switchNotifications({ enabled: true });
 	if (!(await inFastMode())) return;
 	switch (await readFastSource()) {
 		case "addon":

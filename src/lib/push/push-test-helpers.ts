@@ -1,5 +1,6 @@
 import { vi } from "vitest";
 
+import { runningOn } from "#lib/test/platform.ts";
 import type {
 	FastSource,
 	NotificationPermission,
@@ -261,6 +262,7 @@ export async function inFast(source: FastSource = "addon") {
 
 export function resetPushMocks(): void {
 	vi.clearAllMocks();
+	runningOn("android");
 	order.length = 0;
 	installListeners.clear();
 	stored.notificationsEnabled = true;

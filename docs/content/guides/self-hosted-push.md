@@ -134,7 +134,7 @@ With your own developer account:
 
 1. Go to **App Settings → Notifications**
 2. Turn on "Enable notifications" and allow notifications
-3. Choose "push.example.org", read what your server processes and tap "Agree and continue"
+3. Read what your server processes and tap "Agree and continue"
 4. Wait for the setup to finish, up to a few minutes
 
 ## Keep it running
