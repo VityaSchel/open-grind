@@ -5,6 +5,7 @@
 	import RefreshAnnouncements from "#lib/components/feedback/refresh/RefreshAnnouncements.svelte";
 	import { trackScreenSnapshots } from "#lib/components/navigation/stack/screen-snapshots.svelte.ts";
 	import ScreenStack from "#lib/components/navigation/stack/ScreenStack.svelte";
+	import ChildSafetyBar from "#lib/components/report/ChildSafetyBar.svelte";
 	import MediaDropOverlay from "#lib/components/shared/MediaDropOverlay.svelte";
 	import { restoreStrandedLocation } from "#lib/entitlements/honduras-hold.ts";
 	import { reopenAfterDisguiseRestart } from "#lib/platform/disguise.svelte.ts";
@@ -44,5 +45,6 @@
 	{@render children()}
 </ScreenStack>
 <CommandCenter />
+<ChildSafetyBar />
 <MediaDropOverlay />
 <RefreshAnnouncements />

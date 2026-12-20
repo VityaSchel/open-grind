@@ -2,9 +2,6 @@
 	import { version } from "$app/env";
 	import { page } from "$app/state";
 
-	import { childSafetyReportShown } from "#lib/components/report/child-safety.ts";
-	import ChildSafetyGuide from "#lib/components/report/ChildSafetyGuide.svelte";
-	import ChildSafetyReportButton from "#lib/components/report/ChildSafetyReportButton.svelte";
 	import PageTitle from "#lib/components/shared/PageTitle.svelte";
 	import { t } from "#lib/i18n/index.ts";
 	import { scrollsToTopOnStatusBarTap } from "#lib/platform/status-bar-tap.ts";
@@ -30,8 +27,6 @@
 		"discussion",
 	];
 
-	let childSafetyGuideOpen = $state(false);
-
 	const links = new RovingFocusState({
 		keys: () => LINK_KEYS,
 		orientation: "both",
@@ -53,12 +48,6 @@
 				class="m-auto flex w-full max-w-120 flex-col gap-3"
 				{@attach links.container}
 			>
-				{#if childSafetyReportShown()}
-					<ChildSafetyReportButton
-						onclick={() => (childSafetyGuideOpen = true)}
-					/>
-					<ChildSafetyGuide bind:open={childSafetyGuideOpen} />
-				{/if}
 				<ProfileLink
 					id={data.ourProfileId}
 					{@attach links.item("profile")}

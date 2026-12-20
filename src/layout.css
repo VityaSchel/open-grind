@@ -243,6 +243,7 @@ body {
 	-webkit-user-select: none;
 	-webkit-touch-callout: none;
 	--nav-height: 4rem;
+	--child-safety-bar-height: 4.5rem;
 	--slider-thumb-size: 1.5rem;
 	--selection-bar-height: 4.75rem;
 	--content-pb: calc(var(--nav-height) + var(--safe-area-bottom));
@@ -255,6 +256,11 @@ body {
 	text-rendering: geometricPrecision;
 	image-rendering: optimizeQuality;
 	shape-rendering: geometricPrecision;
+}
+
+:root[data-child-safety-bar],
+:root[data-child-safety-bar] body {
+	--nav-height: calc(4rem + var(--child-safety-bar-height));
 }
 
 :root[data-keyboard-shrinks-page],
