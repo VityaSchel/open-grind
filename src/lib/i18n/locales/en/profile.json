@@ -190,7 +190,8 @@
 		},
 		"reply": {
 			"sent": "Message sent"
-		}
+		},
+		"locked": "This profile is too far away for a free Grindr account"
 	},
 	"backButton": {
 		"a11y": {

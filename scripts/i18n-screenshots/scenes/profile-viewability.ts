@@ -9,6 +9,7 @@ import {
 	BLOCKED_BY_US_ID,
 	chooseProfileAction,
 	FAVORITE_ID,
+	inActivePane,
 	openProfile,
 	OTHER_ID,
 	profileActionToast,
@@ -74,6 +75,28 @@ export const blockedByThem: Scene = {
 					page,
 					profileId: OTHER_ID,
 					ready: page.getByRole("link", { name: "report an issue" }),
+				}),
+		},
+	],
+};
+
+const LOCKED_ID = 100026;
+
+export const lockedProfile: Scene = {
+	platform: "phone",
+	demo: { profiles: { [LOCKED_ID]: { profileType: "PARTIAL", medias: [] } } },
+	views: [
+		{
+			id: "profile/locked",
+			drive: (page) =>
+				openProfile({
+					page,
+					profileId: LOCKED_ID,
+					ready: inActivePane({
+						page,
+						name: "Learn more",
+						role: "link",
+					}),
 				}),
 		},
 	],

@@ -195,6 +195,7 @@ import {
 	blockedByThem,
 	blockedByUs,
 	hiddenProfile,
+	lockedProfile,
 	viewabilityFailures,
 } from "./profile-viewability";
 import {
@@ -465,6 +466,7 @@ export const scenes: Scene[] = [
 	tapFailure,
 	blockedByUs,
 	blockedByThem,
+	lockedProfile,
 	hiddenProfile,
 	viewabilityFailures,
 	favoriteFailures,

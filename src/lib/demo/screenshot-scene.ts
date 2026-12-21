@@ -30,6 +30,8 @@ export type MethodFault = { command: string } & (
 );
 
 export type DemoProfilePatch = {
+	profileType?: string | null;
+	medias?: [];
 	isNew?: boolean;
 	isVisiting?: boolean;
 	onlineUntil?: number | null;

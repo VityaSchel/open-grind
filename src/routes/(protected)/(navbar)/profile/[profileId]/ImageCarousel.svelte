@@ -1,4 +1,5 @@
 <script lang="ts">
+	import LockIcon from "phosphor-svelte/lib/LockIcon";
 	import { untrack } from "svelte";
 	import z from "zod";
 	import type PhotoSwipeLightbox from "photoswipe/lightbox";
@@ -6,6 +7,9 @@
 	import { matureContentCovered } from "#lib/components/mature-content/mature-content.ts";
 	import UserSilhouette from "#lib/components/profile/UserSilhouette.svelte";
 	import PageIndicator from "#lib/components/shared/PageIndicator.svelte";
+	import { buttonVariants } from "#lib/components/ui/button/index.ts";
+	import Link from "#lib/components/ui/link/Link.svelte";
+	import { DISTANT_PROFILES_GUIDE } from "#lib/grid/distant-profiles-guide.ts";
 	import { formatDate, formatInteger } from "#lib/i18n/format.ts";
 	import { followLocale, t } from "#lib/i18n/index.ts";
 	import { profileMediaUrl } from "#lib/util/media.ts";
@@ -28,6 +32,7 @@
 	let {
 		medias,
 		own = false,
+		locked = false,
 		onreply,
 	}: {
 		medias: {
@@ -36,6 +41,7 @@
 			createdAt: number | null;
 		}[];
 		own?: boolean;
+		locked?: boolean;
 		onreply?: (reply: { imageHash: string; text: string }) => void;
 	} = $props();
 
@@ -217,6 +223,24 @@
 			position={scrollPosition}
 			class="absolute top-1/2 right-2 -translate-y-1/2"
 		/>
+	{:else if locked}
+		<div
+			data-slot="image-carousel-locked"
+			class="absolute flex size-full flex-col items-center justify-center gap-3 bg-neutral-700 p-8 text-center font-medium text-balance text-neutral-100"
+		>
+			<LockIcon
+				weight="fill"
+				class="aspect-square h-auto w-1/6"
+				aria-hidden="true"
+			/>
+			<p>{t("profile.imageCarousel.locked")}</p>
+			<Link
+				href={DISTANT_PROFILES_GUIDE}
+				class={buttonVariants({ variant: "secondary" })}
+			>
+				{t("common.actions.learnMore")}
+			</Link>
+		</div>
 	{:else}
 		<div class="absolute size-full bg-neutral-700">
 			<UserSilhouette

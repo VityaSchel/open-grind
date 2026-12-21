@@ -159,6 +159,7 @@
 						<ImageCarousel
 							{medias}
 							own={ourProfile}
+							locked={profile?.profileType === "PARTIAL"}
 							onreply={profile && !ourProfile && active
 								? (reply) => {
 										if (active && !leaving)

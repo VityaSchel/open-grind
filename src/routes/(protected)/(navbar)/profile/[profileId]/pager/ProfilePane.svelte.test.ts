@@ -205,6 +205,37 @@ describe("ProfilePane failures", () => {
 	});
 });
 
+describe("ProfilePane locked profile", () => {
+	const LOCKED_LABEL =
+		"This profile is too far away for a free Grindr account";
+
+	function photoRow(section: HTMLElement): HTMLElement {
+		return section.querySelector<HTMLElement>(PHOTO_ROW)!;
+	}
+
+	it("explains in place of the photos why Grindr returns the profile only in part", async () => {
+		getProfileMock.mockResolvedValue({
+			...fullProfile({ profileId: PROFILE_ID }),
+			profileType: "PARTIAL",
+		});
+		const { section } = renderPane({ active: true, row: gridRow() });
+		await flush();
+
+		expect(within(photoRow(section)).getByText(LOCKED_LABEL)).toBeTruthy();
+		expect(photoSources(section)).toEqual([]);
+	});
+
+	it("keeps the silhouette for a full profile without photos", async () => {
+		getProfileMock.mockResolvedValue(
+			fullProfile({ profileId: PROFILE_ID }),
+		);
+		const { section } = renderPane({ active: true, row: gridRow() });
+		await flush();
+
+		expect(within(photoRow(section)).queryByText(LOCKED_LABEL)).toBeNull();
+	});
+});
+
 describe("ProfilePane loading", () => {
 	it("keeps the row photo element when the full profile loads over it", async () => {
 		let settle: (profile: Profile) => void = () => {};

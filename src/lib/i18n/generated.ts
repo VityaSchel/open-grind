@@ -829,6 +829,7 @@ export interface Messages {
 	"profile.hivStatus.positiveUndetectable": undefined;
 	"profile.hivStatus.preferToDiscuss": undefined;
 	"profile.imageCarousel.a11y.photo": { position: string; total: string };
+	"profile.imageCarousel.locked": undefined;
 	"profile.imageCarousel.reply.sent": undefined;
 	"profile.item.a11y.profileLink": { name: string };
 	"profile.lookingFor.afterLabel.chat": undefined;

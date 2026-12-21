@@ -19,7 +19,7 @@ export function inActivePane({
 }: {
 	page: Page;
 	name: string;
-	role?: "button" | "switch";
+	role?: "button" | "link" | "switch";
 }): Locator {
 	return page.locator(ACTIVE_PANE).getByRole(role, { name });
 }

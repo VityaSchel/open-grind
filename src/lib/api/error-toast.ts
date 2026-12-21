@@ -2,11 +2,9 @@ import { toast } from "svelte-sonner";
 
 import { ApiError, ProfileOutOfReachError } from "#lib/api/api-error.ts";
 import { promptCopyError } from "#lib/api/error-copy.ts";
+import { DISTANT_PROFILES_GUIDE } from "#lib/grid/distant-profiles-guide.ts";
 import { t } from "#lib/i18n/index.ts";
 import { openExternalLink } from "#lib/platform/link-opener.ts";
-
-const DISTANT_PROFILES_GUIDE =
-	"https://opengrind.org/guides/bypasses#distant-profiles";
 
 function isSessionGone({ kind }: ApiError): boolean {
 	return kind === "SessionCleared" || kind === "NotSignedIn";

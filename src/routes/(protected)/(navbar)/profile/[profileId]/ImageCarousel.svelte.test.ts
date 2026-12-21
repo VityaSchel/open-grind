@@ -23,6 +23,7 @@ vi.mock(
 	}),
 );
 
+import { DISTANT_PROFILES_GUIDE } from "#lib/grid/distant-profiles-guide.ts";
 import { PSEUDO_MESSAGE } from "#lib/i18n/fixtures/pseudo-message.ts";
 import { setLocale, SOURCE_LOCALE } from "#lib/i18n/index.ts";
 import { runningOn } from "#lib/test/platform.ts";
@@ -102,6 +103,33 @@ describe("ImageCarousel", () => {
 			["1", "2"],
 			["2", "2"],
 		]);
+	});
+
+	it("explains a locked profile's missing photos with a link to the guide", () => {
+		render(ImageCarousel, { props: { medias: [], locked: true } });
+
+		expect(
+			screen.getByText(
+				"This profile is too far away for a free Grindr account",
+			),
+		).toBeTruthy();
+		expect(
+			screen
+				.getByRole("link", { name: "Learn more" })
+				.getAttribute("href"),
+		).toBe(DISTANT_PROFILES_GUIDE);
+	});
+
+	it("shows the photos a locked profile still has", () => {
+		const { container } = render(ImageCarousel, {
+			props: { medias: MEDIAS, locked: true },
+		});
+
+		expect(photoLabels(container)).toEqual([
+			"Profile photo 1 of 2",
+			"Profile photo 2 of 2",
+		]);
+		expect(screen.queryByRole("link", { name: "Learn more" })).toBeNull();
 	});
 
 	it("waits for the viewer to open before sending a normalized reply", async () => {
