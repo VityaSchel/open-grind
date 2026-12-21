@@ -28,6 +28,11 @@
 	}: { composerHeight: number; lockHintShowing: boolean } = $props();
 
 	const conversationState = $derived(getConversationState()());
+	// Never pass this down as a custom property: messages inherit it, so every
+	// composer resize would restyle all of them.
+	const composerClearance = $derived(
+		`calc(${composerHeight}px + var(--spacing) * 3)`,
+	);
 
 	let container: HTMLDivElement | null = $state(null);
 	let refreshControl: DataRefreshControl | undefined = $state();
@@ -290,11 +295,11 @@
 <div class="relative flex min-h-0 max-w-full flex-1 flex-col">
 	<div
 		data-slot="messages-scroller"
-		class="flex min-h-0 max-w-full flex-1 scroll-pt-[calc(var(--chat-header-height)+--spacing(1))] scroll-pb-(--composer-clearance) flex-col gap-1 overflow-auto overscroll-contain p-2 pt-[calc(var(--chat-header-height)+--spacing(1))] pb-(--composer-clearance) *:first:mt-auto"
+		class="flex min-h-0 max-w-full flex-1 scroll-pt-[calc(var(--chat-header-height)+--spacing(1))] flex-col gap-1 overflow-auto overscroll-contain p-2 pt-[calc(var(--chat-header-height)+--spacing(1))] *:first:mt-auto"
 		bind:this={container}
 		style:overflow-anchor="none"
-		style:--composer-clearance="calc({composerHeight}px + var(--spacing) *
-		3)"
+		style:padding-bottom={composerClearance}
+		style:scroll-padding-bottom={composerClearance}
 		onscroll={onContainerScroll}
 		onscrollend={onContainerScrollEnd}
 		{@attach keyboardDragDismiss}
