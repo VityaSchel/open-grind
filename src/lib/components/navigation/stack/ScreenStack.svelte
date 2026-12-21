@@ -99,7 +99,7 @@
 		class={[
 			"pointer-events-none fixed inset-0 overflow-hidden",
 			{
-				invisible: !stack.revealed,
+				"invisible **:animate-none!": !stack.revealed,
 				"**:data-[slot=navbar]:invisible": !stack.covering,
 				"**:data-[slot=screen-ghost-navbar]:invisible":
 					currentNavBarRider() !== null,
