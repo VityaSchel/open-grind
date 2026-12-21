@@ -148,7 +148,10 @@
 			[{ color: recording, easing: EASE_OUT }, { color: idle }],
 			{ ...collapse, fill: "forwards" },
 		);
-		uncolor.onfinish = () => onExited();
+		uncolor.onfinish = () => {
+			uncolor.onfinish = null;
+			onExited();
+		};
 		if (prefersReducedMotion.current) return;
 		recorder.animate(
 			[

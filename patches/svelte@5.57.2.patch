@@ -1,0 +1,14 @@
+diff --git a/src/internal/client/dom/elements/transitions.js b/src/internal/client/dom/elements/transitions.js
+index f6d36d86de06838a5ed5404492b7ff1a9f33c0b8..eaca9327d0f625c3a4dac3156339cae9488aea1c 100644
+--- a/src/internal/client/dom/elements/transitions.js
++++ b/src/internal/client/dom/elements/transitions.js
+@@ -417,6 +417,9 @@
+ 		animation.onfinish = () => {
+ 			// remove dummy animation from the stack to prevent conflict with main animation
+ 			animation.cancel();
++			// WebKit never frees the animation, so drop what it holds
++			animation.onfinish = null;
++			animation.effect = null;
+ 
+ 			on_begin();
+ 

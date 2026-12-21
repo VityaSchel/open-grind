@@ -156,6 +156,9 @@ describe("applyPhotoSwipeRoundedCrops", () => {
 			expect.objectContaining({ fill: "both" }),
 		);
 		expect(image.cancel).not.toHaveBeenCalled();
+
+		handlers.destroy!();
+		expect(image.cancel).toHaveBeenCalledOnce();
 	});
 
 	it.each([

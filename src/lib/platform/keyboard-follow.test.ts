@@ -29,12 +29,13 @@ type Played = {
 	animation: FakeAnimation;
 };
 
-class FakeAnimation extends EventTarget {
+class FakeAnimation {
 	startTime: number | null = null;
+	onfinish: (() => void) | null = null;
 	cancel = vi.fn();
 
 	finish() {
-		this.dispatchEvent(new Event("finish"));
+		this.onfinish?.();
 	}
 }
 
@@ -249,6 +250,18 @@ describe("on ios", () => {
 		expect(animation.cancel).toHaveBeenCalledOnce();
 		expect(liftWhenCancelled).toBe(`${LIFT}px`);
 		expect(lifted(element)).toBe(`${LIFT}px`);
+	});
+
+	it("keeps no handler on a ride that ended or was replaced", async () => {
+		await follow(follower());
+		move(showing());
+		const replaced = last().animation;
+		move(hiding());
+		const ended = last().animation;
+		ended.finish();
+
+		expect(replaced.onfinish).toBeNull();
+		expect(ended.onfinish).toBeNull();
 	});
 
 	it("drops the layout and starts the ride down from the old place in one step", async () => {

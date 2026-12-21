@@ -135,6 +135,7 @@
 	},
 	"patchedDependencies": {
 		"vaul-svelte@1.0.0-next.7": "patches/vaul-svelte@1.0.0-next.7.patch",
+		"svelte@5.57.2": "patches/svelte@5.57.2.patch",
 		"@sveltejs/kit@3.1.1": "patches/@sveltejs%2Fkit@3.1.1.patch",
 		"svelte-sonner@1.2.1": "patches/svelte-sonner@1.2.1.patch",
 		"bits-ui@2.19.5": "patches/bits-ui@2.19.5.patch"

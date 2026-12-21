@@ -1,6 +1,8 @@
 import type PhotoSwipe from "photoswipe";
 import type PhotoSwipeLightbox from "photoswipe/lightbox";
 
+import { endAnimation } from "#lib/util/end-animation.ts";
+
 const UNCROPPED = "inset(0% 0% 0% 0% round 0% / 0%)";
 
 function percent(fraction: number): string {
@@ -14,33 +16,33 @@ function cornerRadius(element: HTMLElement | undefined): number {
 
 function animateCrop(
 	pswp: PhotoSwipe,
-	{ from, to, keep }: { from: string; to: string; keep: boolean },
-): void {
+	{ from, to }: { from: string; to: string },
+): Animation[] {
 	const duration = parseFloat(
 		pswp.element?.style.getPropertyValue("--pswp-transition-duration") ??
 			"",
 	);
-	if (!(duration > 0)) return;
+	if (!(duration > 0)) return [];
 	const slide = pswp.currSlide;
 	const targets = [slide?.getPlaceholderElement(), slide?.content.element];
-	for (const target of targets) {
-		if (!(target instanceof HTMLElement)) continue;
-		const animation = target.animate(
-			[{ clipPath: from, easing: pswp.options.easing }, { clipPath: to }],
-			{ duration, fill: "both" },
+	return targets
+		.filter((target) => target instanceof HTMLElement)
+		.map((target) =>
+			target.animate(
+				[
+					{ clipPath: from, easing: pswp.options.easing },
+					{ clipPath: to },
+				],
+				{ duration, fill: "both" },
+			),
 		);
-		if (!keep)
-			void animation.finished.then(
-				() => animation.cancel(),
-				() => {},
-			);
-	}
 }
 
 export function applyPhotoSwipeRoundedCrops(
 	lightbox: PhotoSwipeLightbox,
 ): void {
 	let crop: string | null = null;
+	let closing: Animation[] = [];
 	lightbox.addFilter("thumbBounds", (bounds, itemData) => {
 		crop = null;
 		const width = itemData.width ?? 0;
@@ -58,19 +60,23 @@ export function applyPhotoSwipeRoundedCrops(
 		return { x, y, w };
 	});
 	lightbox.on("openingAnimationStart", () => {
-		if (crop !== null && lightbox.pswp)
-			animateCrop(lightbox.pswp, {
-				from: crop,
-				to: UNCROPPED,
-				keep: false,
-			});
+		if (crop === null || !lightbox.pswp) return;
+		const opening = animateCrop(lightbox.pswp, {
+			from: crop,
+			to: UNCROPPED,
+		});
+		for (const animation of opening)
+			void animation.finished.then(
+				() => endAnimation(animation),
+				() => {},
+			);
 	});
 	lightbox.on("closingAnimationStart", () => {
 		if (crop !== null && lightbox.pswp)
-			animateCrop(lightbox.pswp, {
-				from: UNCROPPED,
-				to: crop,
-				keep: true,
-			});
+			closing = animateCrop(lightbox.pswp, { from: UNCROPPED, to: crop });
+	});
+	lightbox.on("destroy", () => {
+		closing.forEach(endAnimation);
+		closing = [];
 	});
 }

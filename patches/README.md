@@ -12,6 +12,12 @@ See [sveltejs/kit#15313](https://github.com/sveltejs/kit/issues/15313). Kit 3 so
 
 `patchedDependencies` is linked to exact version, and bun silently drops an entry that no longer resolves, so a SvelteKit version bump disables this patch. Regenerate it as described above, replace the old key, and confirm `bun.lock` still lists it.
 
+## `svelte`
+
+On WebKit, every conversation stayed in memory after it was closed. A transition first plays an empty animation for its delay and cancels it in that animation's `finish` handler. WebKit never frees that animation, and its handler reaches the component. The patch clears the handler and the effect after the cancel.
+
+Svelte 5.63.0 still leaves the handler. `src/lib/test/svelte-transition-patch.test.ts` fails if a version bump drops the patch.
+
 ## `vaul-svelte`
 
 Drawers bounced back into view during the close animation. A `pointerout` that ended a drag while the pointer was still captured and a `swipeAmount` of `0` read as absent.

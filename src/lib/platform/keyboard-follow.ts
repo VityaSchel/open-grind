@@ -3,6 +3,7 @@ import type { Attachment } from "svelte/attachments";
 
 import { currentPlatform } from "#lib/platform/os.ts";
 import { notePageFollowsSoftKeyboard } from "#lib/platform/soft-keyboard.svelte.ts";
+import { endAnimation } from "#lib/util/end-animation.ts";
 import { remeasureScreenChrome } from "#lib/util/screen-chrome.svelte.ts";
 import { typesText } from "#lib/util/text-entry.ts";
 
@@ -152,10 +153,7 @@ class KeyboardFollower {
 			{ duration: journey.duration, easing: "linear", fill: "both" },
 		);
 		animation.startTime = performance.now() - elapsed;
-		animation.addEventListener("finish", () => {
-			if (this.#animation === animation)
-				this.#land({ lift: target, journey });
-		});
+		animation.onfinish = () => this.#land({ lift: target, journey });
 		this.#animation = animation;
 	}
 
@@ -166,7 +164,7 @@ class KeyboardFollower {
 	}
 
 	#stopRide() {
-		this.#animation?.cancel();
+		if (this.#animation) endAnimation(this.#animation);
 		this.#animation = undefined;
 	}
 

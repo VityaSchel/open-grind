@@ -1,5 +1,7 @@
 import type { TransitionConfig } from "svelte/transition";
 
+import { endAnimation } from "./end-animation";
+
 export const EXPO_OUT = "cubic-bezier(0.16, 1, 0.3, 1)";
 export const CUBIC_OUT = "cubic-bezier(0.33, 1, 0.68, 1)";
 
@@ -42,7 +44,7 @@ export function appear(
 			direction === "in" && before === undefined
 				? away
 				: currentLook({ element, like: away });
-		before?.cancel();
+		if (before) endAnimation(before);
 		const ms = duration(direction);
 		const animation = element.animate(
 			[{ ...from, easing }, direction === "in" ? here : away],

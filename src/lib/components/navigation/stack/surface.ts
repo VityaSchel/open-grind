@@ -1,3 +1,4 @@
+import { endAnimation } from "#lib/util/end-animation.ts";
 import { paneFrame, type StackMotion } from "./motion";
 
 type PaneElements = {
@@ -99,7 +100,7 @@ export function paneSurface({
 				running.map((animation) => animation.finished),
 			).then(() => {
 				if (!canceled) apply(to);
-				for (const animation of running) animation.cancel();
+				running.forEach(endAnimation);
 				return !canceled;
 			});
 
@@ -108,12 +109,12 @@ export function paneSurface({
 				cancel: () => {
 					canceled = true;
 					const progress = reached();
-					for (const animation of running) animation.cancel();
+					running.forEach(endAnimation);
 					return progress;
 				},
 				detach: () => {
 					canceled = true;
-					for (const animation of followers) animation.cancel();
+					followers.forEach(endAnimation);
 					const effect = clock?.effect as
 						| KeyframeEffect
 						| null

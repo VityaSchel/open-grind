@@ -15,10 +15,10 @@ function paneAt(easedProgress: number | null) {
 			finish = resolve;
 		}),
 		cancel: vi.fn(),
-		effect: {
-			target: pane as Element | null,
-			getComputedTiming: () => timing,
-		},
+		effect: { target: pane, getComputedTiming: () => timing } as {
+			target: Element | null;
+			getComputedTiming: () => object;
+		} | null,
 	};
 	const animate = vi.fn(() => animation as unknown as Animation);
 	pane.animate = animate;
@@ -74,7 +74,7 @@ describe("paneSurface", () => {
 
 		const reached = running.detach();
 
-		expect(front.animation.effect.target).toBeNull();
+		expect(front.animation.effect?.target).toBeNull();
 		expect(front.animation.cancel).not.toHaveBeenCalled();
 		expect(back.animation.cancel).toHaveBeenCalledOnce();
 		expect(reached()).toBe(0.75);
@@ -99,6 +99,27 @@ describe("paneSurface", () => {
 		expect(await running.completed).toBe(false);
 		expect(front.pane.style.transform).toBe("");
 		expect(back.pane.style.transform).toBe("");
+	});
+
+	it("lets go of both panes once a settle finishes or stops, since WebKit keeps the animation", async () => {
+		const front = paneAt(0.25);
+		const back = paneAt(0.25);
+		const surface = surfaceOver({ front: front.pane, back: back.pane });
+		const settle = { from: 1, to: 0, duration: 540, easing: "linear" };
+
+		const finished = surface.animate(settle);
+		front.finish();
+		back.finish();
+		await finished.completed;
+		expect(front.animation.effect).toBeNull();
+		expect(back.animation.effect).toBeNull();
+
+		const stopped = { front: paneAt(0.25), back: paneAt(0.25) };
+		surfaceOver({ front: stopped.front.pane, back: stopped.back.pane })
+			.animate(settle)
+			.cancel();
+		expect(stopped.front.animation.effect).toBeNull();
+		expect(stopped.back.animation.effect).toBeNull();
 	});
 
 	it("applies an instant settle right away and reports its target", async () => {

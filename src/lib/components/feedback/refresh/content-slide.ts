@@ -1,5 +1,6 @@
 import { prefersReducedMotion, Tween } from "svelte/motion";
 
+import { endAnimation } from "#lib/util/end-animation.ts";
 import type { PullPosition } from "./scroll-chain";
 
 const CONTENT_SELECTOR = ":scope > [data-refresh-content]";
@@ -51,9 +52,7 @@ export function contentSlide({
 	}
 
 	function stop(): void {
-		if (!running) return;
-		running.onfinish = null;
-		running.cancel();
+		if (running) endAnimation(running);
 		running = undefined;
 	}
 
