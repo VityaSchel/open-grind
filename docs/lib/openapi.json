@@ -7692,7 +7692,10 @@
 						"description": "OK"
 					},
 					"400": {
-						"description": "Repeated requests result in `Invalid request` error and HTTP status 400."
+						"description": "`urn:gr:err:internal_error` when the body does not parse, such as a `tapType` of `\"x\"`."
+					},
+					"425": {
+						"description": "Empty body when the caller already tapped this profile in the last 24 hours, with any `tapType`. The 24 hours start at the last successful tap; refused requests do not restart them. [Get a profile by ID](/grindr-api/users/profiles#get-a-profile-by-id) returns `tapped` and `tapType` for the same 24 hours."
 					}
 				},
 				"summary": "Send a tap"
