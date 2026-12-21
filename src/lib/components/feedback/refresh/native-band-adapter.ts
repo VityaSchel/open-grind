@@ -21,6 +21,7 @@ export function attachNativeBandPull(
 ): () => void {
 	let ours = false;
 	const fingersOnList = new Set<number>();
+	let gesture = new AbortController();
 	let seenInBounds = false;
 	let pulling = false;
 	let frame: number | null = null;
@@ -31,6 +32,8 @@ export function attachNativeBandPull(
 	};
 
 	const reset = () => {
+		gesture.abort();
+		gesture = new AbortController();
 		ours = false;
 		fingersOnList.clear();
 		seenInBounds = false;
@@ -70,8 +73,20 @@ export function attachNativeBandPull(
 		frame ??= requestAnimationFrame(step);
 	};
 
-	const trackFingers = (touches: TouchList) => {
-		for (const touch of touches) fingersOnList.add(touch.identifier);
+	const trackFingers = ({ target, changedTouches }: TouchEvent) => {
+		for (const touch of changedTouches) fingersOnList.add(touch.identifier);
+		// A touch on a row the list has since removed ends on that row alone.
+		const untilReset = { ...FINGER_PHASE, signal: gesture.signal };
+		target?.addEventListener(
+			"touchend",
+			onTouchEnd as EventListener,
+			untilReset,
+		);
+		target?.addEventListener(
+			"touchcancel",
+			onTouchCancel as EventListener,
+			untilReset,
+		);
 	};
 
 	const anyFingerOnList = (touches: TouchList) =>
@@ -81,7 +96,7 @@ export function attachNativeBandPull(
 		const start = event.target;
 		const landedOnList = start instanceof Node && scroller.contains(start);
 		if (event.touches.length > 1) {
-			if (ours && landedOnList) trackFingers(event.changedTouches);
+			if (ours && landedOnList) trackFingers(event);
 			return;
 		}
 		if (pulling) model.cancel();
@@ -96,7 +111,7 @@ export function attachNativeBandPull(
 				honorNoPull: landedAtEdge,
 			});
 		if (!ours) return;
-		trackFingers(event.changedTouches);
+		trackFingers(event);
 		seenInBounds = overscrollPx() <= PAST_EDGE_PX;
 		followFrames();
 	};

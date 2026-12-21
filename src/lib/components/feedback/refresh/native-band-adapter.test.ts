@@ -264,6 +264,35 @@ describe("the native rubber band under a finger", () => {
 		h.detach();
 	});
 
+	it.each(["touchend", "touchcancel"] as const)(
+		"stops reading the band on a %s whose row left the list mid-scroll",
+		(type) => {
+			const h = harness();
+
+			h.touch();
+			h.bandTo(-900);
+			h.row.remove();
+			expect(vi.getTimerCount()).toBe(1);
+
+			h.row.dispatchEvent(touchEvent(type));
+			expect(vi.getTimerCount()).toBe(0);
+			h.detach();
+		},
+	);
+
+	it("refreshes once when the pulled row left the list before the lift", () => {
+		const h = harness();
+
+		h.touch();
+		h.bandTo(ARM_PX + 3);
+		h.row.remove();
+		h.lift();
+		h.lift();
+
+		expect(h.onTrigger).toHaveBeenCalledOnce();
+		h.detach();
+	});
+
 	it("cancels a pull whose touch is cancelled", () => {
 		const h = harness();
 
