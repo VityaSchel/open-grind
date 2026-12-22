@@ -36,7 +36,7 @@ Requires an iPhone with iOS 16.4 or later. There is no iPad build.
 </div>
 
 - AltStore PAL is the recommended official way to install Open Grind to iPhone
-- TestFlight builds expire 90 days after they're uploaded
+- TestFlight builds need the TestFlight app and expire 90 days after they're uploaded
 - Sideloaded builds expire every 7 days
 
 <details>
@@ -49,7 +49,7 @@ Requires an iPhone with iOS 16.4 or later. There is no iPad build.
 
 The IPA isn't signed by Apple, so iOS doesn't install it as is. Install it with [AltStore Classic](https://altstore.io), [SideStore](https://sidestore.io) or [Sideloadly](https://sideloadly.io), which sign it with your own Apple ID.
 
-- **With a free Apple ID**, refresh Open Grind in AltStore, SideStore or Sideloadly every 7 days, or it stops opening. With a paid Apple Developer account, it lasts a year.
+- **With a free Apple ID**, refresh Open Grind in AltStore, SideStore or Sideloadly every 7 days, or it stops opening. You can have at most 3 sideloaded apps at a time. With a paid Apple Developer account, it lasts a year.
 - **To verify the download**, follow [Reproducibility → iOS](https://git.opengrind.org/open-grind/open-grind/src/branch/main/REPRODUCIBILITY.md#ios).
 
 </details>
