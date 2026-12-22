@@ -564,6 +564,44 @@ async fn unregistering_deletes_the_grindr_tokens_and_keeps_the_pairing_retired()
 }
 
 #[tokio::test(start_paused = true)]
+async fn a_sign_out_the_app_quit_in_registers_the_token_again_at_the_next_launch(
+) {
+	let _lane = alone_in_the_grindr_lane().await;
+	let device = paired().await;
+	register(&device).await.unwrap();
+	unregister(&device).await.unwrap();
+
+	let relaunched = device.relaunched(OFFICIAL_SERVER);
+
+	assert!(status(&relaunched).await.paired);
+	assert!(!reach_ledger(&relaunched).retiring());
+	assert!(reach_ledger(&relaunched).registration_due());
+	register(&relaunched).await.unwrap();
+	assert!(!reach_ledger(&relaunched).registration_due());
+}
+
+#[tokio::test(start_paused = true)]
+async fn a_turn_off_the_app_quit_in_registers_nothing_at_the_next_launch() {
+	let _lane = alone_in_the_grindr_lane().await;
+	let device = paired().await;
+	register(&device).await.unwrap();
+	choose(
+		&device,
+		Choices {
+			notifications: false,
+			..choices(&device)
+		},
+	);
+	unregister(&device).await.unwrap();
+	let registered = device.registered();
+
+	let relaunched = device.relaunched(OFFICIAL_SERVER);
+	maintain(&relaunched, CheckTrigger::AppOpened).await;
+
+	assert_eq!(relaunched.registered(), registered);
+}
+
+#[tokio::test(start_paused = true)]
 async fn dropping_orphans_forgets_tokens_left_by_a_forgotten_pairing() {
 	let _lane = alone_in_the_grindr_lane().await;
 	let device = paired().await;
