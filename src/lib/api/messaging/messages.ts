@@ -137,7 +137,7 @@ export async function reactToMessage({
 	return await fetchRest("/v4/chat/message/reaction", {
 		method: "POST",
 		body: { conversationId, messageId, reactionType },
-	});
+	}).then((res) => res.assertOk());
 }
 
 export async function deleteMessageForMe({

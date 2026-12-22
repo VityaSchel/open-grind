@@ -409,8 +409,7 @@ describe("message API wrappers", () => {
 	});
 
 	it("posts reactions without parsing a response body", async () => {
-		const res = response();
-		fetchRestMock.mockResolvedValue(res);
+		fetchRestMock.mockResolvedValue(response());
 
 		await expect(
 			reactToMessage({
@@ -418,7 +417,7 @@ describe("message API wrappers", () => {
 				messageId: "msg-1",
 				reactionType: 1,
 			}),
-		).resolves.toBe(res);
+		).resolves.toBeUndefined();
 
 		expect(fetchRestMock).toHaveBeenCalledWith(
 			"/v4/chat/message/reaction",
@@ -431,6 +430,20 @@ describe("message API wrappers", () => {
 				},
 			},
 		);
+	});
+
+	it("throws when the server refuses a reaction", async () => {
+		fetchRestMock.mockResolvedValue(
+			response({ status: 500, assertOkErrorMessage: "Failed to react" }),
+		);
+
+		await expect(
+			reactToMessage({
+				conversationId: "conversation-1",
+				messageId: "msg-1",
+				reactionType: 1,
+			}),
+		).rejects.toThrow("Failed to react");
 	});
 
 	it("throws when delete requests return non-200 statuses", async () => {

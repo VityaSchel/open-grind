@@ -608,8 +608,8 @@ export class ConversationState {
 	}): Promise<void> {
 		const msg = this.messages.find((m) => m.messageId === messageId);
 		if (!msg) return;
-		const optimistic = { reactionType, profileId: this.ourProfileId };
-		msg.reactions.push(optimistic);
+		msg.reactions.push({ reactionType, profileId: this.ourProfileId });
+		const optimistic = msg.reactions.at(-1);
 		this.#syncCache();
 		try {
 			await reactToMessage({
@@ -618,8 +618,7 @@ export class ConversationState {
 				reactionType,
 			});
 		} catch (err) {
-			const idx = msg.reactions.findIndex((r) => r === optimistic);
-			if (idx !== -1) msg.reactions.splice(idx, 1);
+			msg.reactions = msg.reactions.filter((r) => r !== optimistic);
 			if (!this.#destroyed) this.#syncCache();
 			throw err;
 		}
