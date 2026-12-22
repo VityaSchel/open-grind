@@ -3,18 +3,16 @@ use std::sync::Arc;
 use grindr::{
 	GrindrClient, GrindrError, MediaFetcher, MediaRequest, MediaResponse,
 };
-use tauri::http::{header, Response, StatusCode};
+use tauri::http::{Response, StatusCode};
 use tauri::{AppHandle, Manager, Runtime};
 use tokio::sync::OwnedSemaphorePermit;
 
 use crate::state::AppState;
 
 use super::cache::CachedMedia;
-use super::response::{
-	bounded_range, deliver, deliverable_status, refused, Freshness,
-};
+use super::response::{deliver, deliverable_status, refused, Freshness};
 use super::target::host_of;
-use super::{MediaProxy, MAX_MEDIA_BYTES};
+use super::MediaProxy;
 
 pub enum FetchError {
 	Busy,
@@ -22,41 +20,7 @@ pub enum FetchError {
 	Upstream(GrindrError),
 }
 
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub enum Fallback {
-	Stream,
-	Window,
-	Refuse,
-}
-
-impl Fallback {
-	pub fn pick(
-		streaming_platform: bool,
-		error: &FetchError,
-		fetcher: MediaFetcher,
-	) -> Self {
-		let body_will_never_fit = matches!(error, FetchError::Oversized);
-		let transfer_broke = matches!(
-			error,
-			FetchError::Upstream(
-				GrindrError::Http(_) | GrindrError::Timeout(_)
-			)
-		);
-		let plays_from_windows = fetcher == MediaFetcher::MediaPlayer;
-
-		match (
-			streaming_platform,
-			body_will_never_fit,
-			transfer_broke && plays_from_windows,
-		) {
-			(true, true, _) => Self::Stream,
-			(false, true, _) | (false, _, true) => Self::Window,
-			_ => Self::Refuse,
-		}
-	}
-}
-
-pub fn detail_of(error: &FetchError) -> String {
+fn detail_of(error: &FetchError) -> String {
 	match error {
 		FetchError::Busy => "no client".to_owned(),
 		FetchError::Oversized => "media body exceeds its size limit".to_owned(),
@@ -91,23 +55,13 @@ pub async fn fetch<R: Runtime>(
 	app: &AppHandle<R>,
 	url: &str,
 	fetcher: MediaFetcher,
-	range: Option<&str>,
-) -> Result<MediaResponse, FetchError> {
-	fetch_at_most(app, url, fetcher, range, MAX_MEDIA_BYTES).await
-}
-
-pub async fn fetch_at_most<R: Runtime>(
-	app: &AppHandle<R>,
-	url: &str,
-	fetcher: MediaFetcher,
-	range: Option<&str>,
 	max_bytes: usize,
 ) -> Result<MediaResponse, FetchError> {
 	let (_permit, client) = admit(app).await?;
 	client
 		.fetch_media(MediaRequest {
 			url,
-			range,
+			range: None,
 			max_bytes,
 			fetcher,
 		})
@@ -189,121 +143,13 @@ pub fn deliver_upstream(
 		content_type: fetched.content_type,
 		body: fetched.body,
 	};
-	let mut response = deliver(&media, status, is_head, Freshness::Uncacheable);
-	for (name, value) in [
-		(header::CONTENT_RANGE, fetched.content_range),
-		(header::ACCEPT_RANGES, fetched.accept_ranges),
-	] {
-		if let Some(value) = value.as_deref().and_then(|v| v.parse().ok()) {
-			response.headers_mut().insert(name, value);
-		}
-	}
-	response
-}
-
-pub async fn serve_windowed<R: Runtime>(
-	app: &AppHandle<R>,
-	url: &str,
-	fetcher: MediaFetcher,
-	range: Option<&str>,
-	is_head: bool,
-) -> Response<Vec<u8>> {
-	let window = bounded_range(range.unwrap_or("bytes=0-"));
-	match fetch(app, url, fetcher, Some(&window)).await {
-		Ok(fetched) => deliver_upstream(fetched, is_head),
-		Err(error) => refusal(error, url),
-	}
+	deliver(&media, status, is_head, Freshness::Uncacheable)
 }
 
 #[cfg(test)]
 mod tests {
+	use super::super::MAX_MEDIA_BYTES;
 	use super::*;
-
-	#[test]
-	fn only_a_video_whose_deadline_ran_out_is_worth_windowing() {
-		for broke in [
-			GrindrError::Http("connection reset".to_owned()),
-			GrindrError::Timeout(grindr::TimeoutPhase::Receiving),
-		] {
-			let broke = FetchError::Upstream(broke);
-
-			assert_eq!(
-				Fallback::pick(false, &broke, MediaFetcher::MediaPlayer),
-				Fallback::Window
-			);
-			assert_eq!(
-				Fallback::pick(false, &broke, MediaFetcher::ImageLoader),
-				Fallback::Refuse
-			);
-		}
-	}
-
-	#[test]
-	fn a_timed_out_video_is_refused_where_the_webview_pulls_bodies() {
-		let timed_out = FetchError::Upstream(GrindrError::Http(
-			"operation timed out".to_owned(),
-		));
-
-		assert_eq!(
-			Fallback::pick(true, &timed_out, MediaFetcher::MediaPlayer),
-			Fallback::Refuse
-		);
-	}
-
-	#[test]
-	fn a_body_over_the_ceiling_is_streamed_where_the_webview_pulls_bodies() {
-		for fetcher in [MediaFetcher::MediaPlayer, MediaFetcher::ImageLoader] {
-			assert_eq!(
-				Fallback::pick(true, &FetchError::Oversized, fetcher),
-				Fallback::Stream
-			);
-		}
-	}
-
-	#[test]
-	fn a_body_over_the_ceiling_is_windowed_whatever_asked_for_it() {
-		for fetcher in [MediaFetcher::MediaPlayer, MediaFetcher::ImageLoader] {
-			assert_eq!(
-				Fallback::pick(false, &FetchError::Oversized, fetcher),
-				Fallback::Window
-			);
-		}
-	}
-
-	#[test]
-	fn a_failure_no_smaller_request_could_survive_is_never_windowed() {
-		let hopeless = [
-			FetchError::Busy,
-			FetchError::Upstream(GrindrError::Connect("offline".to_owned())),
-			FetchError::Upstream(GrindrError::SessionCleared),
-			FetchError::Upstream(GrindrError::InvalidRequest(
-				"bad url".to_owned(),
-			)),
-		];
-
-		for error in hopeless {
-			for streaming_platform in [false, true] {
-				assert_eq!(
-					Fallback::pick(
-						streaming_platform,
-						&error,
-						MediaFetcher::MediaPlayer
-					),
-					Fallback::Refuse
-				);
-			}
-		}
-	}
-
-	#[test]
-	fn a_fallback_detail_never_carries_the_signed_query() {
-		let detail = detail_of(&FetchError::Upstream(GrindrError::Http(
-			"error sending request for url (https://d3.cloudfront.net/a.mp4?Signature=SECRET): reset"
-				.to_owned(),
-		)));
-
-		assert!(!detail.contains("SECRET"), "{detail}");
-	}
 
 	#[test]
 	fn only_the_ceiling_error_itself_marks_a_file_oversized() {
@@ -393,21 +239,7 @@ mod tests {
 	}
 
 	#[test]
-	fn upstream_range_headers_ride_along_and_redirects_never_leave() {
-		let fetched = MediaResponse {
-			status: 206,
-			content_type: Some("video/mp4".to_owned()),
-			content_range: Some("bytes 0-1/2210039".to_owned()),
-			accept_ranges: Some("bytes".to_owned()),
-			body: grindr::Bytes::from_static(b"xy"),
-		};
-		let response = deliver_upstream(fetched, false);
-		assert_eq!(response.status(), StatusCode::PARTIAL_CONTENT);
-		assert_eq!(
-			response.headers().get(header::CONTENT_RANGE).unwrap(),
-			"bytes 0-1/2210039"
-		);
-
+	fn upstream_redirects_never_leave() {
 		let redirect = MediaResponse {
 			status: 302,
 			content_type: None,

@@ -10,7 +10,7 @@ use tokio::sync::Mutex;
 
 use super::cache::cache_key;
 use super::requested::Requested;
-use super::response::{refused, Freshness, RANGE_WINDOW_BYTES};
+use super::response::{refused, Freshness};
 use super::session::{
 	Failure, Opened, Opener, Piece, Session, OPENING_RELEASES_IDLE,
 };
@@ -22,6 +22,7 @@ use super::{MediaProxy, RETRIED_HEADERS_DEADLINE};
 const SESSIONS: usize = 4;
 const IDLE: Duration = Duration::from_secs(20);
 const OPEN_DEADLINE: Duration = RETRIED_HEADERS_DEADLINE;
+const RANGE_WINDOW_BYTES: u64 = 2 * 1024 * 1024;
 const WHOLE_ANSWERS_UP_TO: u64 = RANGE_WINDOW_BYTES;
 
 type Shared = Arc<Mutex<Session<Source>>>;

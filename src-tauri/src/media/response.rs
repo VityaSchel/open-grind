@@ -2,8 +2,6 @@ use tauri::http::{header, Response, StatusCode};
 
 use super::cache::CachedMedia;
 
-pub const RANGE_WINDOW_BYTES: u64 = 2 * 1024 * 1024;
-
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Freshness {
 	Immutable,
@@ -41,37 +39,6 @@ pub fn deliverable_status(status: u16) -> Option<StatusCode> {
 	StatusCode::from_u16(status)
 		.ok()
 		.filter(|status| !status.is_redirection())
-}
-
-/// Tauri responds in one buffered piece, so a span wider than the window —
-/// like the open-ended `bytes=N-` every player seeks with — would pull the
-/// whole file into memory.
-/// <https://github.com/tauri-apps/tauri/blob/tauri-v2.11.1/crates/tauri/src/app.rs#L2454>
-pub fn bounded_range(range: &str) -> String {
-	let Some(spec) = range.strip_prefix("bytes=") else {
-		return range.to_owned();
-	};
-	let Some((start, end)) = spec.split_once('-') else {
-		return range.to_owned();
-	};
-	if start.is_empty() {
-		return match end.parse::<u64>() {
-			Ok(suffix) if suffix > RANGE_WINDOW_BYTES => {
-				format!("bytes=-{RANGE_WINDOW_BYTES}")
-			}
-			_ => range.to_owned(),
-		};
-	}
-	let Ok(first) = start.parse::<u64>() else {
-		return range.to_owned();
-	};
-	let window_end = first.saturating_add(RANGE_WINDOW_BYTES - 1);
-	let last = match end.parse::<u64>() {
-		Ok(last) => last.min(window_end),
-		Err(_) if end.is_empty() => window_end,
-		Err(_) => return range.to_owned(),
-	};
-	format!("bytes={first}-{last}")
 }
 
 pub fn refused(status: StatusCode) -> Response<Vec<u8>> {
@@ -115,32 +82,6 @@ mod tests {
 		CachedMedia {
 			content_type: content_type.map(str::to_owned),
 			body: grindr::Bytes::from_static(b"1234567890"),
-		}
-	}
-
-	#[test]
-	fn an_open_ended_range_becomes_one_window() {
-		assert_eq!(bounded_range("bytes=0-"), "bytes=0-2097151");
-		assert_eq!(bounded_range("bytes=2097152-"), "bytes=2097152-4194303");
-	}
-
-	#[test]
-	fn a_span_wider_than_the_window_is_clamped() {
-		assert_eq!(bounded_range("bytes=0-999999999"), "bytes=0-2097151");
-		assert_eq!(bounded_range("bytes=-999999999"), "bytes=-2097152");
-	}
-
-	#[test]
-	fn every_range_the_window_already_covers_is_forwarded_as_written() {
-		for range in [
-			"bytes=0-1",
-			"bytes=100-199",
-			"bytes=-500",
-			"bytes=0-99,200-299",
-			"seconds=0-",
-			"nonsense",
-		] {
-			assert_eq!(bounded_range(range), range);
 		}
 	}
 
