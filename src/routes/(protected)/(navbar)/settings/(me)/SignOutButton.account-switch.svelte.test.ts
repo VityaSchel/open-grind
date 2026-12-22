@@ -516,6 +516,11 @@ describe("a sign-in over a session the app could not see", () => {
 			await import("../../../../auth/sign-in/google/GoogleSignInForm.svelte");
 		testing.render(GoogleSignInForm);
 
+		await fireEvent.click(
+			await screen.findByRole("button", {
+				name: "paste the OAuth token manually",
+			}),
+		);
 		await fireEvent.input(await screen.findByLabelText("Token"), {
 			target: { value: "google-token" },
 		});
