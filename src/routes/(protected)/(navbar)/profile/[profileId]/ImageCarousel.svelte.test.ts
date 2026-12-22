@@ -315,6 +315,34 @@ describe("ImageCarousel", () => {
 		expect(screen.queryByRole("dialog")).toBeNull();
 	});
 
+	it("pans a zoomed photo with the arrow keys before changing to the next one", async () => {
+		const opened = vi.spyOn(PhotoSwipeLightbox.prototype, "loadAndOpen");
+		const { getByRole } = render(ImageCarousel, {
+			props: { medias: MEDIAS },
+		});
+		await import("photoswipe/lightbox");
+		await new Promise((resolve) => setTimeout(resolve));
+		await fireEvent.click(
+			getByRole("link", { name: "Profile photo 1 of 2" }),
+		);
+		const lightbox = opened.mock.contexts.at(-1) as PhotoSwipeLightbox;
+		await vi.waitFor(() => expect(lightbox.pswp?.opener.isOpen).toBe(true));
+		const pswp = lightbox.pswp!;
+		const slide = pswp.currSlide!;
+		vi.spyOn(slide, "isPannable").mockReturnValue(true);
+		vi.spyOn(slide, "panTo").mockImplementation((x) => {
+			slide.pan.x = Math.max(-80, x);
+		});
+
+		await fireEvent.keyDown(document, { key: "ArrowRight" });
+		expect(slide.pan.x).toBe(-80);
+		expect(pswp.currIndex).toBe(0);
+
+		await fireEvent.keyDown(document, { key: "ArrowRight" });
+		expect(pswp.currIndex).toBe(1);
+		pswp.close();
+	});
+
 	it("replies with the displayed hash after an earlier photo failed", async () => {
 		const onreply = vi.fn();
 		const opened = vi.spyOn(PhotoSwipeLightbox.prototype, "loadAndOpen");

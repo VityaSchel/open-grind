@@ -24,6 +24,7 @@
 		CLOSE_SVG,
 		ZOOM_SVG,
 	} from "#lib/util/photoswipe/index.ts";
+	import { applyPhotoSwipePanKeys } from "#lib/util/photoswipe/pan-keys.ts";
 	import { applyProfilePhotoReply } from "#lib/util/photoswipe/profile-photo-reply.ts";
 	import { RovingFocusState } from "#lib/util/roving-focus-state.svelte.ts";
 	import { devicePixelHeight } from "./device-pixel-height";
@@ -95,6 +96,7 @@
 				});
 				applyPhotoSwipeErrorUi(lightbox);
 				applyPhotoSwipeLabels(lightbox);
+				applyPhotoSwipePanKeys(lightbox);
 				applyPhotoSwipeThumbDimensions(lightbox);
 				applyPhotoSwipeViewportSync(lightbox);
 				applyPhotoSwipeBackGesture(lightbox);
