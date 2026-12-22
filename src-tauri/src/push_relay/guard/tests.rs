@@ -56,13 +56,13 @@ fn changing(
 async fn an_answer_settles_the_call_it_belongs_to() {
 	let (_sender, sessions) = watch::channel(session(PROFILE));
 	for (call, status, expected) in [
-		(Call::Unregister, Some(204), Outcome::Done),
-		(Call::Unregister, Some(404), Outcome::Done),
-		(Call::Unregister, Some(500), Outcome::Retry),
-		(Call::Unregister, None, Outcome::Retry),
-		(Call::Register, Some(204), Outcome::Done),
-		(Call::Register, Some(404), Outcome::Retry),
-		(Call::Register, None, Outcome::Retry),
+		(TokenCall::Unregister, Some(204), Outcome::Done),
+		(TokenCall::Unregister, Some(404), Outcome::Done),
+		(TokenCall::Unregister, Some(500), Outcome::Retry),
+		(TokenCall::Unregister, None, Outcome::Retry),
+		(TokenCall::Register, Some(204), Outcome::Done),
+		(TokenCall::Register, Some(404), Outcome::Retry),
+		(TokenCall::Register, None, Outcome::Retry),
 	] {
 		assert_eq!(
 			settle(
@@ -83,7 +83,7 @@ async fn an_answer_settles_the_call_it_belongs_to() {
 async fn a_slow_delete_runs_to_its_end_so_a_session_refresh_is_never_cut() {
 	let (_sender, sessions) = watch::channel(session(PROFILE));
 	let outcome = settle(
-		Call::Unregister,
+		TokenCall::Unregister,
 		sessions,
 		PROFILE,
 		async {
@@ -103,7 +103,7 @@ async fn an_account_change_or_sign_out_cancels_a_delete_in_flight() {
 		let (cancelled, answered) = never_answered();
 		let started = tokio::time::Instant::now();
 		let outcome = settle(
-			Call::Unregister,
+			TokenCall::Unregister,
 			sessions,
 			PROFILE,
 			answered,
@@ -127,7 +127,7 @@ async fn a_delete_for_another_account_is_never_sent() {
 			Some(204)
 		};
 		let outcome = settle(
-			Call::Unregister,
+			TokenCall::Unregister,
 			sessions,
 			PROFILE,
 			answered,
@@ -143,7 +143,7 @@ async fn a_delete_for_another_account_is_never_sent() {
 async fn a_refreshed_session_of_the_same_account_does_not_cancel_a_delete() {
 	let (_sender, sessions) = changing(session(PROFILE));
 	let outcome = settle(
-		Call::Unregister,
+		TokenCall::Unregister,
 		sessions,
 		PROFILE,
 		async {
@@ -161,7 +161,7 @@ async fn a_client_that_went_away_does_not_cancel_a_delete() {
 	let (sender, sessions) = watch::channel(session(PROFILE));
 	drop(sender);
 	let outcome = settle(
-		Call::Unregister,
+		TokenCall::Unregister,
 		sessions,
 		PROFILE,
 		async {
@@ -204,7 +204,8 @@ async fn a_registration_that_lands_after_an_account_change_is_refused_and_withdr
 		let (sessions, answered) = registration_switching(session("43"), 201);
 		let (sent, withdraw) = recorded_withdrawal(withdrawal);
 		let outcome =
-			settle(Call::Register, sessions, PROFILE, answered, withdraw).await;
+			settle(TokenCall::Register, sessions, PROFILE, answered, withdraw)
+				.await;
 		assert_eq!(outcome, Outcome::Refused, "{withdrawal:?}");
 		assert!(sent.load(Ordering::SeqCst), "nothing was withdrawn");
 	}
@@ -214,9 +215,14 @@ async fn a_registration_that_lands_after_an_account_change_is_refused_and_withdr
 async fn a_registration_that_lands_after_a_sign_out_is_refused_with_nothing_to_withdraw_under(
 ) {
 	let (sessions, answered) = registration_switching(None, 201);
-	let outcome =
-		settle(Call::Register, sessions, PROFILE, answered, not_withdrawn())
-			.await;
+	let outcome = settle(
+		TokenCall::Register,
+		sessions,
+		PROFILE,
+		answered,
+		not_withdrawn(),
+	)
+	.await;
 	assert_eq!(outcome, Outcome::Refused);
 }
 
@@ -225,7 +231,7 @@ async fn a_registration_for_the_same_account_is_accepted_and_nothing_is_withdraw
 ) {
 	let (_sender, untouched) = watch::channel(session(PROFILE));
 	let outcome = settle(
-		Call::Register,
+		TokenCall::Register,
 		untouched,
 		PROFILE,
 		async { Some(201) },
@@ -235,7 +241,7 @@ async fn a_registration_for_the_same_account_is_accepted_and_nothing_is_withdraw
 	assert_eq!(outcome, Outcome::Done);
 	let (refreshed, answered) = registration_switching(session(PROFILE), 201);
 	let outcome = settle(
-		Call::Register,
+		TokenCall::Register,
 		refreshed,
 		PROFILE,
 		answered,
@@ -252,7 +258,7 @@ async fn a_registration_that_failed_after_an_account_change_withdraws_nothing()
 		let (sessions, answered) =
 			registration_switching(session("43"), status);
 		let outcome = settle(
-			Call::Register,
+			TokenCall::Register,
 			sessions,
 			PROFILE,
 			answered,
@@ -267,7 +273,7 @@ async fn a_registration_that_failed_after_an_account_change_withdraws_nothing()
 async fn a_delete_answered_after_an_account_change_is_refused() {
 	let (_sender, sessions) = changing(session("43"));
 	let outcome = settle(
-		Call::Unregister,
+		TokenCall::Unregister,
 		sessions,
 		PROFILE,
 		async {

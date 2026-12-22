@@ -2,22 +2,23 @@ use std::future::{pending, Future};
 
 use tokio::sync::watch;
 
-use super::{signed_in_as, Call, Outcome};
+use super::{signed_in_as, Outcome};
+use crate::api::push::token_calls::TokenCall;
 
 type Sessions = watch::Receiver<Option<grindr::Session>>;
 
 pub(super) async fn settle(
-	call: Call,
+	call: TokenCall,
 	sessions: Sessions,
 	profile_id: &str,
 	answered: impl Future<Output = Option<u16>>,
 	withdraw: impl Future<Output = Option<u16>>,
 ) -> Outcome {
 	match call {
-		Call::Register => {
+		TokenCall::Register => {
 			registered(sessions, profile_id, answered.await, withdraw).await
 		}
-		Call::Unregister => tokio::select! {
+		TokenCall::Unregister => tokio::select! {
 			biased;
 			() = account_left(sessions, profile_id) => Outcome::Refused,
 			status = answered => settled_by(call, status),
@@ -31,7 +32,7 @@ async fn registered(
 	status: Option<u16>,
 	withdraw: impl Future<Output = Option<u16>>,
 ) -> Outcome {
-	let outcome = settled_by(Call::Register, status);
+	let outcome = settled_by(TokenCall::Register, status);
 	let (still_ours, anyone) = {
 		let session = sessions.borrow();
 		(
@@ -43,25 +44,27 @@ async fn registered(
 		return outcome;
 	}
 	let withdrawn = anyone
-		&& withdraw.await.is_some_and(|status| {
-			Call::Unregister.settled_by(status) == Outcome::Done
-		});
+		&& withdraw
+			.await
+			.is_some_and(|status| TokenCall::Unregister.accepts(status));
 	tracing::warn!(
 		"[relay] a registration landed after the account changed; withdrawn: {withdrawn}"
 	);
 	Outcome::Refused
 }
 
-fn settled_by(call: Call, status: Option<u16>) -> Outcome {
-	let Some(status) = status else {
-		tracing::warn!("[relay] {call:?} did not reach Grindr");
-		return Outcome::Retry;
-	};
-	let outcome = call.settled_by(status);
-	if outcome != Outcome::Done {
-		tracing::warn!("[relay] {call:?} answered {status}");
+fn settled_by(call: TokenCall, status: Option<u16>) -> Outcome {
+	match status {
+		Some(status) if call.accepts(status) => Outcome::Done,
+		Some(status) => {
+			tracing::warn!("[relay] {call:?} answered {status}");
+			Outcome::Retry
+		}
+		None => {
+			tracing::warn!("[relay] {call:?} did not reach Grindr");
+			Outcome::Retry
+		}
 	}
-	outcome
 }
 
 async fn account_left(mut sessions: Sessions, profile_id: &str) {

@@ -83,6 +83,7 @@ uuid = { version = "1", features = ["v4"] }
 sha2 = "0.10"
 zeroize = { version = "1", features = ["derive"] }
 push-client = { path = "crates/push-client" }
+relay-protocol = { path = "crates/relay-protocol" }
 
 [target.'cfg(target_os = "macos")'.dependencies]
 apple-native-keyring-store = { version = "1.0.1", features = ["keychain", "protected"], optional = true }
@@ -106,11 +107,9 @@ objc2-core-audio-types = { version = "0.3", default-features = false, features =
 [target.'cfg(target_os = "ios")'.dependencies]
 apple-native-keyring-store = { version = "1.0.1", features = ["keychain", "protected"] }
 boring2 = "4.15.11"
-push-client = { path = "crates/push-client" }
 push-gate = { path = "crates/push-gate" }
 push-helper-link = { path = "crates/push-helper-link" }
 push-store = { path = "crates/push-store" }
-relay-protocol = { path = "crates/relay-protocol" }
 tao = { version = "0.35", default-features = false }
 objc2-foundation = { version = "0.3", default-features = false, features = ["std", "block2", "NSArray", "NSBundle", "NSCalendar", "NSDate", "NSDateFormatter", "NSDictionary", "NSError", "NSFormatter", "NSItemProvider", "NSLocale", "NSNotification", "NSObjCRuntime", "NSOperation", "NSProcessInfo", "NSProgress", "NSRunLoop", "NSString", "NSURL", "NSUserDefaults", "NSValue"] }
 objc2-avf-audio = { version = "0.3", default-features = false, features = ["std", "block2", "AVAudioSession", "AVAudioSessionRoute", "AVAudioSessionTypes"] }

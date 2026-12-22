@@ -1,13 +1,10 @@
 use std::future::Future;
 use std::time::Duration;
 
-use grindr::Method;
 use relay_protocol::{RelayAnswer, TokenRegistry};
-use serde::Serialize;
 use tokio::sync::oneshot;
 
-const REGISTER_PATH: &str = "/v3/gcm-push-tokens";
-const UNREGISTER_PATH: &str = "/v3/push-tokens/";
+use crate::api::push::token_calls::{TokenCall, TokenRequest};
 
 pub(in crate::api::push) trait Spawner:
 	Clone + Send + Sync + 'static
@@ -54,96 +51,6 @@ pub(in crate::api::push) trait GrindrCalls:
 	fn left(&self, profile_id: &str) -> impl Future<Output = ()> + Send;
 }
 
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub(in crate::api::push) enum TokenCall {
-	Register,
-	Unregister,
-}
-
-#[derive(Debug, Clone, PartialEq, Eq)]
-pub(in crate::api::push) struct TokenRequest {
-	pub(in crate::api::push) method: Method,
-	pub(in crate::api::push) path: String,
-	pub(in crate::api::push) body: Option<Registration>,
-}
-
-#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
-#[serde(rename_all = "camelCase")]
-pub(in crate::api::push) struct Registration {
-	vendor_provided_identifier: String,
-	token: String,
-}
-
-impl Registration {
-	fn of(token: &str) -> Option<Registration> {
-		let printable = token.bytes().all(|byte| (0x21..=0x7E).contains(&byte));
-		let (identifier, rest) = token.split_once(':')?;
-		(printable && !identifier.is_empty() && !rest.is_empty()).then(|| {
-			Registration {
-				vendor_provided_identifier: identifier.to_owned(),
-				token: token.to_owned(),
-			}
-		})
-	}
-}
-
-impl TokenCall {
-	pub(in crate::api::push) fn request(
-		self,
-		token: &str,
-	) -> Option<TokenRequest> {
-		match self {
-			TokenCall::Register => {
-				Registration::of(token).map(|registration| TokenRequest {
-					method: Method::POST,
-					path: REGISTER_PATH.to_owned(),
-					body: Some(registration),
-				})
-			}
-			TokenCall::Unregister => Some(TokenRequest {
-				method: Method::DELETE,
-				path: unregister_path(token),
-				body: None,
-			}),
-		}
-	}
-
-	pub(in crate::api::push) fn answer(self, status: u16) -> RelayAnswer {
-		let succeeded = (200..300).contains(&status);
-		let accepted = match self {
-			TokenCall::Register => succeeded,
-			TokenCall::Unregister => succeeded || status == 404,
-		};
-		if accepted {
-			RelayAnswer::Accepted
-		} else {
-			RelayAnswer::Retryable
-		}
-	}
-}
-
-fn unregister_path(token: &str) -> String {
-	let encoded: String = token
-		.bytes()
-		.map(|byte| match byte {
-			b'A'..=b'Z'
-			| b'a'..=b'z'
-			| b'0'..=b'9'
-			| b'-'
-			| b'_'
-			| b'.'
-			| b'!'
-			| b'~'
-			| b'*'
-			| b'\''
-			| b'('
-			| b')' => char::from(byte).to_string(),
-			_ => format!("%{byte:02X}"),
-		})
-		.collect();
-	format!("{UNREGISTER_PATH}{encoded}")
-}
-
 pub(in crate::api::push) struct Answering<C, P> {
 	pub(in crate::api::push) calls: C,
 	pub(in crate::api::push) spawner: P,
@@ -188,7 +95,15 @@ impl<C: GrindrCalls, P: Spawner> Answering<C, P> {
 				}
 			}
 		};
-		status.map_or(RelayAnswer::Retryable, |status| call.answer(status))
+		relay_answer(call, status)
+	}
+}
+
+fn relay_answer(call: TokenCall, status: Option<u16>) -> RelayAnswer {
+	if status.is_some_and(|status| call.accepts(status)) {
+		RelayAnswer::Accepted
+	} else {
+		RelayAnswer::Retryable
 	}
 }
 
@@ -198,9 +113,7 @@ async fn registered<C: GrindrCalls>(
 	profile_id: &str,
 	status: Option<u16>,
 ) -> RelayAnswer {
-	let answer = status.map_or(RelayAnswer::Retryable, |status| {
-		TokenCall::Register.answer(status)
-	});
+	let answer = relay_answer(TokenCall::Register, status);
 	if answer != RelayAnswer::Accepted {
 		return answer;
 	}

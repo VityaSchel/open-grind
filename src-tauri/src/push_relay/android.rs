@@ -4,7 +4,8 @@ use jni::sys::jint;
 use jni::JNIEnv;
 
 use super::guard::settle;
-use super::{Call, Lookup, Outcome};
+use super::{Lookup, Outcome};
+use crate::api::push::token_calls::TokenCall;
 use crate::state;
 use crate::storage::{self, AuthStorage, DeviceStorage, StorageBackend};
 
@@ -17,7 +18,7 @@ pub extern "system" fn Java_org_opengrind_push_RelayGrindr_nativeRegister<
 	token: JString<'local>,
 	profile_id: JString<'local>,
 ) -> jint {
-	answer(&mut env, Call::Register, &token, &profile_id)
+	answer(&mut env, TokenCall::Register, &token, &profile_id)
 }
 
 #[no_mangle]
@@ -29,12 +30,12 @@ pub extern "system" fn Java_org_opengrind_push_RelayGrindr_nativeUnregister<
 	token: JString<'local>,
 	profile_id: JString<'local>,
 ) -> jint {
-	answer(&mut env, Call::Unregister, &token, &profile_id)
+	answer(&mut env, TokenCall::Unregister, &token, &profile_id)
 }
 
 fn answer(
 	env: &mut JNIEnv,
-	call: Call,
+	call: TokenCall,
 	token: &JString,
 	profile_id: &JString,
 ) -> jint {
@@ -75,7 +76,7 @@ fn lookup() -> Lookup<GrindrClient> {
 	})
 }
 
-fn settled(call: Call, token: &str, profile_id: &str) -> Outcome {
+fn settled(call: TokenCall, token: &str, profile_id: &str) -> Outcome {
 	let client = match lookup().admitted(profile_id) {
 		Ok(client) => client,
 		Err(outcome) => return outcome,
@@ -85,7 +86,7 @@ fn settled(call: Call, token: &str, profile_id: &str) -> Outcome {
 
 async fn send(
 	client: &GrindrClient,
-	call: Call,
+	call: TokenCall,
 	token: &str,
 	profile_id: &str,
 ) -> Outcome {
@@ -99,7 +100,7 @@ async fn send(
 	}
 	let sessions = client.session_receiver();
 	let withdraw = async {
-		let planned = Call::Unregister.request(token)?;
+		let planned = TokenCall::Unregister.request(token)?;
 		client
 			.request(planned.method, &planned.path)
 			.send()
