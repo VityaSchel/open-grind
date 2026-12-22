@@ -1,6 +1,7 @@
 /* eslint max-lines: ["error", { "max": 606, "skipBlankLines": true, "skipComments": true }] -- Keep the fetch snapshot beside its reconciliation. */
 
 import { createContext } from "svelte";
+import { SvelteSet } from "svelte/reactivity";
 
 import { showErrorToast } from "#lib/api/error-toast.ts";
 import { markConversationAsRead } from "#lib/api/messaging/conversations.ts";
@@ -198,6 +199,7 @@ export class ConversationState {
 
 	#wsPromises: Promise<() => void>[] = [];
 	#deliveries = new Deliveries();
+	#removedIds = new SvelteSet<string>();
 
 	#destroyed = false;
 	#refreshRequestedSinceFetchStart = false;
@@ -237,7 +239,9 @@ export class ConversationState {
 
 			const { messages, fresh, changed } = mergeServerMessages({
 				local: this.messages,
-				server: result.messages,
+				server: result.messages.filter(
+					(m) => !this.#removedIds.has(m.messageId),
+				),
 				localIdsAtFetchStart,
 			});
 
@@ -533,38 +537,33 @@ export class ConversationState {
 		});
 	}
 
-	remove(messageId: string) {
-		const previewed =
-			previewedMessage(this.messages)?.messageId === messageId;
-
-		let revert = () => {};
+	remove(messageId: string): { revert: () => void } {
 		const index = this.messages.findIndex((m) => m.messageId === messageId);
 		const removed = this.messages[index];
-		if (removed) {
-			this.#deliveries.discard(messageId);
-			this.messages.splice(index, 1);
-			if (previewed) this.#updatePreview();
-			this.#syncCache();
-			const revertDeleteMessage = () => {
-				this.messages.splice(index, 0, removed);
-				if (previewed) this.#updatePreview(removed);
+		if (!removed) return { revert: () => {} };
+
+		const previewed =
+			previewedMessage(this.messages)?.messageId === messageId;
+		this.#deliveries.discard(messageId);
+		this.#removedIds.add(messageId);
+		this.messages.splice(index, 1);
+		if (previewed) this.#updatePreview();
+		this.#syncCache();
+		const conversation =
+			this.messages.length === 0
+				? this.#conversations.remove(this.conversationId)
+				: null;
+
+		return {
+			revert: () => {
+				conversation?.revert();
+				this.#removedIds.delete(messageId);
+				this.messages.push(removed);
+				this.#resortNewestFirst();
+				if (previewed) this.#updatePreview();
 				this.#syncCache();
-			};
-
-			const isOnly = this.messages.length === 0;
-			let revertDeleteConversation = () => {};
-			if (isOnly) {
-				({ revert: revertDeleteConversation } =
-					this.#conversations.remove(this.conversationId));
-			}
-
-			revert = () => {
-				revertDeleteConversation();
-				revertDeleteMessage();
-			};
-		}
-
-		return { revert };
+			},
+		};
 	}
 
 	reportRead({

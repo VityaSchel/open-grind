@@ -583,6 +583,9 @@ describe("ConversationState undoing a refused change", () => {
 	const a = { id: "a", at: 1000 };
 	const b = { id: "b", at: 2000 };
 	const c = { id: "c", at: 3000 };
+	const d = { id: "d", at: 4000 };
+	const idsOf = (state: ConversationState) =>
+		state.messages.map((m) => m.messageId);
 
 	async function opened() {
 		getConversationMock.mockResolvedValue(page(c, b, a));
@@ -604,5 +607,32 @@ describe("ConversationState undoing a refused change", () => {
 		).rejects.toThrow("offline");
 
 		expect(state.messages[1]?.reactions).toEqual([]);
+	});
+
+	it("puts a message back in its place after newer ones arrived", async () => {
+		const state = await opened();
+		const { revert } = state.remove("c");
+		getConversationMock.mockResolvedValue(page(d, b, a));
+		await state.refresh();
+
+		revert();
+
+		expect(idsOf(state)).toEqual(["d", "c", "b", "a"]);
+		expect(updatePreviewMock.mock.lastCall?.[0]).toMatchObject({
+			timestamp: d.at,
+		});
+	});
+
+	it("keeps a deleted message away from a refresh that still has it, until the delete fails", async () => {
+		const state = await opened();
+		const { revert } = state.remove("b");
+		await state.refresh();
+		expect(idsOf(state)).toEqual(["c", "a"]);
+
+		revert();
+		expect(idsOf(state)).toEqual(["c", "b", "a"]);
+
+		await state.refresh();
+		expect(idsOf(state)).toEqual(["c", "b", "a"]);
 	});
 });
