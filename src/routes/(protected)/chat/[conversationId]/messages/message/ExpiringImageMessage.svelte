@@ -1,5 +1,6 @@
 <script lang="ts">
 	import ImagesIcon from "phosphor-svelte/lib/ImagesIcon";
+	import { untrack } from "svelte";
 
 	import { showErrorToast } from "#lib/api/error-toast.ts";
 	import { getSingleMessage } from "#lib/api/messaging/messages.ts";
@@ -98,27 +99,34 @@
 		return image.url === null ? null : proxyMediaUrl(image.url);
 	}
 
+	async function loadImage(): Promise<LoadedImage | null> {
+		const url = ownUrl ?? (await fetchImageUrl());
+		if (url === null) return null;
+		return { url, size: await measureImage(url).catch(() => null) };
+	}
+
 	$effect(() => {
 		if (imageState.status !== "loading") return;
-		void (async () => {
-			try {
-				const url = ownUrl ?? (await fetchImageUrl());
-				if (url === null) {
-					imageState = { status: "expired" };
-					return;
-				}
-				const size = await measureImage(url).catch(() => null);
-				cachedImage = { url, size };
-				imageState = { status: "open", image: cachedImage };
-			} catch (error) {
+		const controller = new AbortController();
+		untrack(loadImage)
+			.then((image) => {
+				if (controller.signal.aborted) return;
+				cachedImage = image;
+				imageState =
+					image === null
+						? { status: "expired" }
+						: { status: "open", image };
+			})
+			.catch((error: unknown) => {
+				if (controller.signal.aborted) return;
 				console.error(error);
 				showErrorToast({
 					label: t("chat.message.expiringImage.errors.loadFailed"),
 					error,
 				});
 				imageState = { status: "idle" };
-			}
-		})();
+			});
+		return () => controller.abort();
 	});
 
 	$effect(() => {
