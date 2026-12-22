@@ -3,6 +3,7 @@ import { tmpdir } from "node:os";
 import path from "node:path";
 import { afterEach, describe, expect, it } from "vitest";
 
+import { IOS_PUSH_MANIFEST } from "./ios-push-strings";
 import { type FileText, planRename } from "./rename-plan";
 
 const UNCAPTURABLE = "scripts/i18n-screenshots/uncapturable.json";
@@ -44,6 +45,7 @@ function repo(uncapturable: object = {}): string {
 		[IOS_STRINGS]: json({
 			NSLocationWhenInUseUsageDescription: "common.actions.close",
 		}),
+		[IOS_PUSH_MANIFEST]: json({ push_close: "common.actions.close" }),
 		[UNCAPTURABLE]: json(uncapturable),
 		"src/routes/Page.svelte": `{t("common.actions.close")} {t("chat.unread", { count })}\n`,
 		"e2e/close.spec.ts": `await marker(page, "common.actions.close").click();\n`,
@@ -64,7 +66,7 @@ afterEach(() => {
 });
 
 describe("planRename", () => {
-	it("moves the key in every catalog and rewrites its uses in src, e2e, the screenshot scenes and the Android and desktop maps", () => {
+	it("moves the key in every catalog and rewrites its uses in src, e2e, the screenshot scenes and the maps of native texts", () => {
 		const plan = planRename({
 			root: repo(),
 			from: "common.actions.close",
@@ -89,6 +91,7 @@ describe("planRename", () => {
 			[IOS_STRINGS]: json({
 				NSLocationWhenInUseUsageDescription: "common.actions.dismiss",
 			}),
+			[IOS_PUSH_MANIFEST]: json({ push_close: "common.actions.dismiss" }),
 			"e2e/close.spec.ts": `await marker(page, "common.actions.dismiss").click();\n`,
 			"scripts/i18n-screenshots/scenes/close.ts": `export const keys = ["common.actions.dismiss"];\n`,
 			"src/routes/Page.svelte": `{t("common.actions.dismiss")} {t("chat.unread", { count })}\n`,
