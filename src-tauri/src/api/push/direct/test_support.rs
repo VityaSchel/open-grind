@@ -74,10 +74,6 @@ impl Preferences for SharedPreferences {
 		locked(&self.0).keys().cloned().collect()
 	}
 
-	fn contains(&self, key: &str) -> bool {
-		locked(&self.0).contains_key(key)
-	}
-
 	fn text(&self, key: &str) -> Option<String> {
 		match locked(&self.0).get(key)? {
 			Preference::Text(text) => Some(text.clone()),
@@ -85,23 +81,9 @@ impl Preferences for SharedPreferences {
 		}
 	}
 
-	fn number(&self, key: &str) -> Option<i64> {
-		match locked(&self.0).get(key)? {
-			Preference::Number(number) => Some(*number),
-			_ => None,
-		}
-	}
-
 	fn flag(&self, key: &str) -> Option<bool> {
 		match locked(&self.0).get(key)? {
 			Preference::Flag(flag) => Some(*flag),
-			_ => None,
-		}
-	}
-
-	fn list(&self, key: &str) -> Option<Vec<String>> {
-		match locked(&self.0).get(key)? {
-			Preference::List(list) => Some(list.clone()),
 			_ => None,
 		}
 	}

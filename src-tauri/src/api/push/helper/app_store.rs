@@ -33,23 +33,11 @@ impl Preferences for NoPreferences {
 		BTreeSet::new()
 	}
 
-	fn contains(&self, _key: &str) -> bool {
-		false
-	}
-
 	fn text(&self, _key: &str) -> Option<String> {
 		None
 	}
 
-	fn number(&self, _key: &str) -> Option<i64> {
-		None
-	}
-
 	fn flag(&self, _key: &str) -> Option<bool> {
-		None
-	}
-
-	fn list(&self, _key: &str) -> Option<Vec<String>> {
 		None
 	}
 

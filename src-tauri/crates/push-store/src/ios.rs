@@ -79,25 +79,12 @@ impl Preferences for Suite {
 		domain.allKeys().iter().map(|key| key.to_string()).collect()
 	}
 
-	fn contains(&self, key: &str) -> bool {
-		stored(key).is_some()
-	}
-
 	fn text(&self, key: &str) -> Option<String> {
 		Some(stored(key)?.downcast::<NSString>().ok()?.to_string())
 	}
 
-	fn number(&self, key: &str) -> Option<i64> {
-		Some(stored(key)?.downcast::<NSNumber>().ok()?.longLongValue())
-	}
-
 	fn flag(&self, key: &str) -> Option<bool> {
 		Some(stored(key)?.downcast::<NSNumber>().ok()?.boolValue())
-	}
-
-	fn list(&self, key: &str) -> Option<Vec<String>> {
-		let list = defaults()?.stringArrayForKey(&NSString::from_str(key))?;
-		Some(list.iter().map(|item| item.to_string()).collect())
 	}
 
 	fn put(&self, key: &str, value: Preference) {

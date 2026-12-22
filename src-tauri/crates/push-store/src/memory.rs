@@ -89,10 +89,6 @@ impl Preferences for MemoryPreferences {
 		self.values.borrow().keys().cloned().collect()
 	}
 
-	fn contains(&self, key: &str) -> bool {
-		self.values.borrow().contains_key(key)
-	}
-
 	fn text(&self, key: &str) -> Option<String> {
 		match self.value(key)? {
 			Preference::Text(text) => Some(text),
@@ -100,23 +96,9 @@ impl Preferences for MemoryPreferences {
 		}
 	}
 
-	fn number(&self, key: &str) -> Option<i64> {
-		match self.value(key)? {
-			Preference::Number(number) => Some(number),
-			_ => None,
-		}
-	}
-
 	fn flag(&self, key: &str) -> Option<bool> {
 		match self.value(key)? {
 			Preference::Flag(flag) => Some(flag),
-			_ => None,
-		}
-	}
-
-	fn list(&self, key: &str) -> Option<Vec<String>> {
-		match self.value(key)? {
-			Preference::List(list) => Some(list),
 			_ => None,
 		}
 	}

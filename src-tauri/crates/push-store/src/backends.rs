@@ -31,15 +31,9 @@ pub enum Preference {
 pub trait Preferences {
 	fn keys(&self) -> BTreeSet<String>;
 
-	fn contains(&self, key: &str) -> bool;
-
 	fn text(&self, key: &str) -> Option<String>;
 
-	fn number(&self, key: &str) -> Option<i64>;
-
 	fn flag(&self, key: &str) -> Option<bool>;
-
-	fn list(&self, key: &str) -> Option<Vec<String>>;
 
 	fn put(&self, key: &str, value: Preference);
 
@@ -65,24 +59,12 @@ impl<T: Preferences + ?Sized> Preferences for &T {
 		(**self).keys()
 	}
 
-	fn contains(&self, key: &str) -> bool {
-		(**self).contains(key)
-	}
-
 	fn text(&self, key: &str) -> Option<String> {
 		(**self).text(key)
 	}
 
-	fn number(&self, key: &str) -> Option<i64> {
-		(**self).number(key)
-	}
-
 	fn flag(&self, key: &str) -> Option<bool> {
 		(**self).flag(key)
-	}
-
-	fn list(&self, key: &str) -> Option<Vec<String>> {
-		(**self).list(key)
 	}
 
 	fn put(&self, key: &str, value: Preference) {

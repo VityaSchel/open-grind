@@ -170,7 +170,7 @@ impl Shelf {
 		if self.damaged.swap(false, Ordering::SeqCst) {
 			let mut values = locked(&self.values);
 			values.clear();
-			apply(&mut values, damaged_ledger_edits::<ShelfStore>(None, None));
+			apply(&mut values, damaged_ledger_edits());
 		}
 		Ok(())
 	}
