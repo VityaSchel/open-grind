@@ -542,11 +542,18 @@ async fn a_build_that_delivers_through_the_helper_answers_unsupported() {
 	let device = FakeDevice::new();
 	device.0.applicable.store(false, Ordering::SeqCst);
 
+	let unsupported = Err(PushError::UnsupportedPlatform);
+	assert_eq!(enable(&device, PROFILE).await, unsupported);
+	assert_eq!(register(&device).await, unsupported);
+	assert_eq!(unregister(&device).await, unsupported);
+	assert_eq!(forget(&device).await, unsupported);
+	assert_eq!(drop_orphans(&device).await, unsupported);
+	assert_eq!(set_category(&device, MESSAGES, false), unsupported);
+	assert_eq!(status(&device).await, RelayStatus::UNPAIRED);
 	assert_eq!(
-		enable(&device, PROFILE).await,
-		Err(PushError::UnsupportedPlatform)
+		maintain(&device, CheckTrigger::AppOpened).await,
+		RelayStatus::UNPAIRED
 	);
-	assert!(!status(&device).await.paired);
 }
 
 #[tokio::test(start_paused = true)]

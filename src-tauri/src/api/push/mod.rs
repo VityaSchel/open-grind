@@ -16,8 +16,6 @@ mod ios_backend;
 mod pins;
 #[cfg(any(target_os = "ios", test))]
 mod taps;
-#[cfg(target_os = "ios")]
-mod unsupported;
 
 #[cfg(target_os = "android")]
 use android as backend;
@@ -193,6 +191,14 @@ pub struct RelayStatus {
 	pub broken: Option<RelayBreak>,
 	#[serde(default)]
 	pub stopped: Option<RelayStop>,
+}
+
+impl RelayStatus {
+	pub const UNPAIRED: Self = Self {
+		paired: false,
+		broken: None,
+		stopped: None,
+	};
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize)]

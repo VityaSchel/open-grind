@@ -527,15 +527,7 @@ pub(super) async fn status<D: Device>(device: &D) -> RelayStatus {
 	let _held = device.hold().await;
 	match reach(device) {
 		Reach::Ready(relay) => relay_status(relay, None),
-		Reach::NotApplicable | Reach::Unavailable => unpaired(),
-	}
-}
-
-fn unpaired() -> RelayStatus {
-	RelayStatus {
-		paired: false,
-		broken: None,
-		stopped: None,
+		Reach::NotApplicable | Reach::Unavailable => RelayStatus::UNPAIRED,
 	}
 }
 
@@ -873,7 +865,7 @@ pub(super) async fn maintain<D: Device>(
 		return status_now(device);
 	};
 	let Reach::Ready(relay) = reach(device) else {
-		return unpaired();
+		return RelayStatus::UNPAIRED;
 	};
 	relay.kill_switch.retried(None);
 	check(relay, trigger).await;
@@ -887,7 +879,7 @@ pub(super) async fn maintain<D: Device>(
 fn status_now<D: Device>(device: &D) -> RelayStatus {
 	match reach(device) {
 		Reach::Ready(relay) => relay_status(relay, None),
-		Reach::NotApplicable | Reach::Unavailable => unpaired(),
+		Reach::NotApplicable | Reach::Unavailable => RelayStatus::UNPAIRED,
 	}
 }
 

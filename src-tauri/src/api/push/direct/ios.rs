@@ -547,12 +547,12 @@ pub async fn relay_drop_orphans(app: &AppHandle) -> Result<(), PushError> {
 	flow::drop_orphans(&of(app)).await
 }
 
-pub async fn relay_status(app: &AppHandle) -> RelayStatus {
-	flow::status(&of(app)).await
+pub async fn relay_status(app: &AppHandle) -> Result<RelayStatus, PushError> {
+	Ok(flow::status(&of(app)).await)
 }
 
-pub async fn relay_maintain(app: &AppHandle) -> RelayStatus {
-	flow::maintain(&of(app), CheckTrigger::AppOpened).await
+pub async fn relay_maintain(app: &AppHandle) -> Result<RelayStatus, PushError> {
+	Ok(flow::maintain(&of(app), CheckTrigger::AppOpened).await)
 }
 
 pub fn notifications_enabled(app: &AppHandle) -> bool {
@@ -612,12 +612,12 @@ pub fn categories(app: &AppHandle) -> Result<Vec<PushCategory>, PushError> {
 	flow::categories(&of(app))
 }
 
-pub fn set_category(
+pub async fn set_category(
 	app: &AppHandle,
-	category: &str,
+	category: String,
 	enabled: bool,
 ) -> Result<(), PushError> {
-	flow::set_category(&of(app), category, enabled)
+	flow::set_category(&of(app), &category, enabled)
 }
 
 fn permission_of(status: UNAuthorizationStatus) -> NotificationPermission {
