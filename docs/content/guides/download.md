@@ -32,17 +32,18 @@ Requires an iPhone with iOS 16.4 or later. There is no iPad build.
 
 <div class="vpbuttons-row">
     <VPButton href="https://altstore.io/source/git.opengrind.org/api/packages/open-grind/altstore/source.pal.json?app=org.opengrind.app" size="medium">Get it from AltStore PAL (EU, Brazil, Japan only)</VPButton>
-    <VPButton href="https://testflight.apple.com/join/UGpCX6BC" size="medium">Get it from TestFlight</VPButton>
+    <VPButton href="https://testflight.apple.com/join/UGpCX6BC" size="medium" theme="alt">Get it from TestFlight</VPButton>
 </div>
 
+- AltStore PAL is the recommended official way to install Open Grind to iPhone
 - TestFlight builds expire 90 days after they're uploaded
 - Sideloaded builds expire every 7 days
 
 <details>
-<summary>Sideload the IPA</summary>
+<summary>Sideload the IPA (advanced)</summary>
 
 <div class="vpbuttons-row">
-    <VPButton href="https://altstore.io/source/git.opengrind.org/api/packages/open-grind/altstore/source.json?app=org.opengrind.app" size="medium">Sideload with AltStore</VPButton>
+    <VPButton href="https://altstore.io/source/git.opengrind.org/api/packages/open-grind/altstore/source.json?app=org.opengrind.app" size="medium" theme="alt">Sideload with AltStore</VPButton>
     <VPButton href="https://git.opengrind.org/open-grind/open-grind/releases/download/v0.1.0-rc.2.1/open-grind-v0.1.0-rc.2.1-ios.ipa" size="medium" theme="alt">Download for iPhone (ipa)</VPButton>
 </div>
 
