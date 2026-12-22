@@ -9,7 +9,6 @@ import {
 	heldStrings,
 	IOS_INFO_PLIST,
 	IOS_MANIFEST,
-	iosDrift,
 	plistStringsFileOf,
 	renderPlistStrings,
 	withPlistStrings,
@@ -198,60 +197,10 @@ describe("the shipped Info.plist files", () => {
 	});
 });
 
-describe("iosDrift", () => {
-	const german = { file: plistStringsFileOf("de"), text: '"A" = "B";\n' };
-
+describe("plistStringsFileOf", () => {
 	it("names the file of each shipped language after its tag", () => {
 		expect(plistStringsFileOf("es-419")).toBe(
 			"src-tauri/gen/apple/Localizations/es-419.lproj/InfoPlist.strings",
 		);
-	});
-
-	it("writes a missing file and fails on it", () => {
-		const drift = iosDrift({
-			translated: [german],
-			existing: new Map(),
-			release: false,
-		});
-
-		expect(drift.writes).toEqual([german]);
-		expect(drift.errors).toEqual([`${german.file} is missing.`]);
-	});
-
-	it("only warns about a stale translation until a release", () => {
-		const existing = new Map([[german.file, '"A" = "Old";\n']]);
-
-		const everyday = iosDrift({
-			translated: [german],
-			existing,
-			release: false,
-		});
-		const release = iosDrift({
-			translated: [german],
-			existing,
-			release: true,
-		});
-
-		expect(everyday.errors).toEqual([]);
-		expect(everyday.warnings).toHaveLength(1);
-		expect(release.errors).toEqual([`${german.file} is out of date.`]);
-	});
-
-	it("deletes the file of a language that no longer ships", () => {
-		const french = plistStringsFileOf("fr");
-		const drift = iosDrift({
-			translated: [german],
-			existing: new Map([
-				[german.file, german.text],
-				[french, '"A" = "C";\n'],
-			]),
-			release: false,
-		});
-
-		expect(drift.writes).toEqual([]);
-		expect(drift.deletes).toEqual([french]);
-		expect(drift.errors).toEqual([
-			`${french} is for a language that shipped.json doesn’t list.`,
-		]);
 	});
 });

@@ -2,12 +2,8 @@ import { describe, expect, it } from "vitest";
 
 import {
 	checkDesktopManifest,
-	DESKTOP_STRINGS,
-	desktopDrift,
-	type DesktopStrings,
 	matchingData,
 	renderDesktopTexts,
-	renderJson,
 	renderMatcherCases,
 } from "./desktop-strings";
 import { sourceFile } from "./locale-files";
@@ -145,106 +141,6 @@ describe("renderDesktopTexts", () => {
 		).toEqual([
 			"ns.signIn.title: has a lone surrogate \\uD800, which the desktop app cannot read; retype the character",
 		]);
-	});
-});
-
-describe("desktopDrift", () => {
-	const current: DesktopStrings = {
-		matching: matchingData(["de", "en"]),
-		catalogs: {
-			de: { location_quit: "Beenden" },
-			en: { location_quit: "Quit" },
-		},
-	};
-	const drift = ({
-		existing,
-		release = false,
-	}: {
-		existing: DesktopStrings | string | undefined;
-		release?: boolean;
-	}) =>
-		desktopDrift({
-			rendered: current,
-			existing:
-				typeof existing === "object" ? renderJson(existing) : existing,
-			release,
-		});
-	const write = renderJson(current);
-	const outOfDate = `${DESKTOP_STRINGS} is out of date.`;
-
-	it("reports nothing when the file is current", () => {
-		expect(drift({ existing: current })).toEqual({
-			errors: [],
-			warnings: [],
-			write: undefined,
-		});
-	});
-
-	it("fails on a missing file", () => {
-		expect(drift({ existing: undefined })).toEqual({
-			errors: [`${DESKTOP_STRINGS} is missing.`],
-			warnings: [],
-			write,
-		});
-	});
-
-	it("fails on out-of-date English or matcher data", () => {
-		const english = {
-			...current,
-			catalogs: { ...current.catalogs, en: { location_quit: "Exit" } },
-		};
-		const matching = { ...current, matching: matchingData(["en"]) };
-		for (const existing of [english, matching, "not json"]) {
-			expect(drift({ existing })).toEqual({
-				errors: [outOfDate],
-				warnings: [],
-				write,
-			});
-		}
-	});
-
-	it("only warns about an out-of-date translation outside a release", () => {
-		const existing = {
-			...current,
-			catalogs: { ...current.catalogs, de: { location_quit: "Alt" } },
-		};
-		expect(drift({ existing })).toEqual({
-			errors: [],
-			warnings: [
-				`${DESKTOP_STRINGS}: de is out of date, so the desktop app shows older text; run \`bun run gen:i18n\` and commit the result before a release`,
-			],
-			write,
-		});
-		expect(drift({ existing, release: true })).toEqual({
-			errors: [`${DESKTOP_STRINGS}: de is out of date.`],
-			warnings: [],
-			write,
-		});
-	});
-
-	it("fails on a missing shipped language and on one that is not shipped", () => {
-		expect(
-			drift({
-				existing: {
-					...current,
-					catalogs: {
-						en: current.catalogs.en ?? {},
-						fr: { location_quit: "Quitter" },
-					},
-				},
-			}).errors,
-		).toEqual([
-			`${DESKTOP_STRINGS}: de is missing.`,
-			`${DESKTOP_STRINGS}: fr is for a language that shipped.json doesn’t list.`,
-		]);
-	});
-
-	it("fails on a file that only differs in its formatting", () => {
-		expect(drift({ existing: JSON.stringify(current) })).toEqual({
-			errors: [outOfDate],
-			warnings: [],
-			write,
-		});
 	});
 });
 

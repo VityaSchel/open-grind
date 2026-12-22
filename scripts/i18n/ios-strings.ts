@@ -6,15 +6,6 @@ import type { Message } from "./source-messages";
 
 export type IosManifest = ReadonlyMap<string, string>;
 
-export type IosFile = { file: string; text: string };
-
-export type IosDrift = {
-	errors: string[];
-	warnings: string[];
-	writes: IosFile[];
-	deletes: string[];
-};
-
 export const IOS_MANIFEST = "src/lib/i18n/ios-strings.json";
 
 export const IOS_INFO_PLIST = "src-tauri/Info.ios.plist";
@@ -149,44 +140,4 @@ export function withPlistStrings({
 		);
 	}
 	return { plist: result, errors };
-}
-
-export function iosDrift({
-	translated,
-	existing,
-	release,
-}: {
-	translated: readonly IosFile[];
-	existing: ReadonlyMap<string, string>;
-	release: boolean;
-}): IosDrift {
-	const drift: IosDrift = {
-		errors: [],
-		warnings: [],
-		writes: [],
-		deletes: [],
-	};
-	for (const output of translated) {
-		const current = existing.get(output.file);
-		if (current === output.text) continue;
-		drift.writes.push(output);
-		if (current === undefined) {
-			drift.errors.push(`${output.file} is missing.`);
-		} else if (release) {
-			drift.errors.push(`${output.file} is out of date.`);
-		} else {
-			drift.warnings.push(
-				`${output.file}: is out of date, so iOS shows older text; run \`bun run gen:i18n\` and commit the result before a release`,
-			);
-		}
-	}
-	const owned = new Set(translated.map(({ file }) => file));
-	for (const file of [...existing.keys()].sort()) {
-		if (owned.has(file)) continue;
-		drift.deletes.push(file);
-		drift.errors.push(
-			`${file} is for a language that shipped.json doesn’t list.`,
-		);
-	}
-	return drift;
 }

@@ -77,9 +77,3 @@ export function renderLocalizableStrings(texts: IosPushTexts): string {
 		.map(([name, text]) => `"${name}" = "${escapeStrings(text)}";\n`)
 		.join("");
 }
-
-export function renderNseStrings(
-	catalogs: Readonly<Record<string, IosPushTexts>>,
-): string {
-	return `${JSON.stringify({ catalogs }, null, "\t")}\n`;
-}

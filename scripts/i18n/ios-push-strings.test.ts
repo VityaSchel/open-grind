@@ -9,7 +9,6 @@ import {
 	localizableStringsFileOf,
 	NSE_STRINGS,
 	renderLocalizableStrings,
-	renderNseStrings,
 	renderPushTexts,
 } from "./ios-push-strings";
 import { sourceFile } from "./locale-files";
@@ -93,14 +92,6 @@ describe("renderLocalizableStrings", () => {
 		).toBe(
 			'"PUSH_FALLBACK" = "Say \\"hi\\"\\\\\\nthere";\n"push_someone" = "Someone";\n',
 		);
-	});
-});
-
-describe("renderNseStrings", () => {
-	it("nests every catalog under its locale", () => {
-		expect(
-			JSON.parse(renderNseStrings({ en: { push_someone: "Someone" } })),
-		).toEqual({ catalogs: { en: { push_someone: "Someone" } } });
 	});
 });
 
