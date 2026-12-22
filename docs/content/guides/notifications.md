@@ -91,7 +91,7 @@ To change the sound or previews, go to iOS Settings → Notifications.
 
 ### Signed by the project {#ios-signed-by-the-project}
 
-For builds signed by the project, such as the TestFlight beta:
+For builds signed by the project, such as those from AltStore PAL and TestFlight:
 
 1. Go to **App Settings → Notifications**
 2. Turn on "Enable notifications" and allow notifications

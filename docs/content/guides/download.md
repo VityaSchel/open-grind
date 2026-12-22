@@ -12,7 +12,7 @@ titleTemplate: ':title — free & open source Grindr client'
 # Download Open Grind
 
 > [!Warning] Never download Open Grind from unofficial sources.
-> The only official sources of Open Grind are https://git.opengrind.org/open-grind/open-grind/releases, [Google Play](https://play.google.com/store/apps/details?id=org.opengrind), [F-Droid](https://f-droid.org/packages/org.opengrind/) and the [TestFlight beta](#ios). All releases are [signed](https://git.opengrind.org/open-grind/open-grind/src/branch/main/KEYS.md) and [reproducible](https://git.opengrind.org/open-grind/open-grind/src/branch/main/REPRODUCIBILITY.md).
+> The only official sources of Open Grind are https://git.opengrind.org/open-grind/open-grind/releases, [Google Play](https://play.google.com/store/apps/details?id=org.opengrind), [F-Droid](https://f-droid.org/packages/org.opengrind/) and, for iPhone, [AltStore PAL and TestFlight](#ios). All releases are [signed](https://git.opengrind.org/open-grind/open-grind/src/branch/main/KEYS.md) and [reproducible](https://git.opengrind.org/open-grind/open-grind/src/branch/main/REPRODUCIBILITY.md).
 
 ## Android
 
@@ -31,7 +31,7 @@ titleTemplate: ':title — free & open source Grindr client'
 Requires an iPhone with iOS 16.4 or later. There is no iPad build.
 
 <div class="vpbuttons-row">
-    <!-- <VPButton href="https://altstore.io/source/git.opengrind.org/api/packages/open-grind/altstore/source.pal.json?app=org.opengrind.app" size="medium">Get it from AltStore PAL (EU, Brazil, Japan only)</VPButton> -->
+    <VPButton href="https://altstore.io/source/git.opengrind.org/api/packages/open-grind/altstore/source.pal.json?app=org.opengrind.app" size="medium">Get it from AltStore PAL (EU, Brazil, Japan only)</VPButton>
     <VPButton href="https://testflight.apple.com/join/UGpCX6BC" size="medium">Get it from TestFlight</VPButton>
 </div>
 
