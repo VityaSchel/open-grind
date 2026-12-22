@@ -844,8 +844,8 @@ textarea,
 	--bd-panel: blur(24px);
 	--bd-chip: blur(40px);
 	--photo-blur-pill: url(#photo-blur-pill-40);
-	--photo-blur-circle: url(#photo-blur-tile-6) url(#photo-blur-circle-40);
-	--photo-blur-circle-light: url(#photo-blur-tile-1) url(#photo-blur-circle-8);
+	--photo-blur-circle: url(#photo-blur-tile-2) blur(10cqw);
+	--photo-blur-circle-light: url(#photo-blur-tile-1) blur(8px);
 	--glass-controls-bg: rgba(0, 0, 0, 0.4);
 	--glass-controls-subdued-bg: rgba(0, 0, 0, 0.2);
 	--scrim: none;
@@ -856,7 +856,6 @@ textarea,
 	--bd-panel: blur(16px);
 	--bd-chip: blur(24px);
 	--photo-blur-pill: url(#photo-blur-pill-24);
-	--photo-blur-circle: url(#photo-blur-tile-6) url(#photo-blur-circle-24);
 	--bar-content-gap: 0.75rem;
 }
 

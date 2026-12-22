@@ -1,11 +1,6 @@
 <script lang="ts">
 	const PILL_DEVIATIONS = [24, 40];
-	const CIRCLE_FILTERS = [
-		{ deviation: 8, reach: 1 },
-		{ deviation: 24, reach: 6 },
-		{ deviation: 40, reach: 6 },
-	];
-	const TILE_REACHES = [...new Set(CIRCLE_FILTERS.map(({ reach }) => reach))];
+	const CIRCLE_TILE_REACHES = [1, 2];
 </script>
 
 <svg aria-hidden="true" class="pointer-events-none absolute size-0">
@@ -24,7 +19,7 @@
 			</feComponentTransfer>
 		</filter>
 	{/each}
-	{#each TILE_REACHES as reach (reach)}
+	{#each CIRCLE_TILE_REACHES as reach (reach)}
 		<filter
 			id="photo-blur-tile-{reach}"
 			x={-reach}
@@ -36,18 +31,6 @@
 		>
 			<feOffset x="0" y="0" width="1" height="1" result="box" />
 			<feTile in="box" />
-		</filter>
-	{/each}
-	{#each CIRCLE_FILTERS as { deviation, reach } (deviation)}
-		<filter
-			id="photo-blur-circle-{deviation}"
-			x={-reach}
-			y={-reach}
-			width={2 * reach + 1}
-			height={2 * reach + 1}
-			color-interpolation-filters="sRGB"
-		>
-			<feGaussianBlur stdDeviation={deviation} />
 		</filter>
 	{/each}
 </svg>
