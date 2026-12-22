@@ -104,9 +104,7 @@ export class ConversationState {
 		this.#releaseActive = conversations.setActive(conversationId);
 		void this.#initialLoad();
 
-		this.#unsubscribeReconcile = reconciler.subscribe(() =>
-			this.#reconcileMessages(),
-		);
+		this.#unsubscribeReconcile = reconciler.subscribe(() => this.refresh());
 
 		this.#wsPromises.push(
 			ws.on(
@@ -184,7 +182,7 @@ export class ConversationState {
 						)
 					)
 						return;
-					void this.#reconcileMessages();
+					void this.refresh();
 				},
 			),
 		);
@@ -192,7 +190,7 @@ export class ConversationState {
 			conversationId,
 			messages: () => this.messages,
 			commit: (messages) => this.#commitMessages(messages),
-			reconcile: () => this.#reconcileMessages(),
+			reconcile: () => this.refresh(),
 			paused: () => this.error !== null,
 		});
 	}
@@ -218,7 +216,7 @@ export class ConversationState {
 		this.#deliveries.discardFailed(this.messages);
 	}
 
-	async #reconcileMessages(): Promise<void> {
+	async refresh(): Promise<void> {
 		if (this.#destroyed) return;
 		if (this.loading || this.refreshing) {
 			this.#refreshRequestedSinceFetchStart = true;
@@ -237,15 +235,17 @@ export class ConversationState {
 			this.profile = result.profile;
 			this.error = null;
 
-			const { messages, fresh, changed } = mergeServerMessages({
-				local: this.messages,
-				server: result.messages.filter(
-					(m) => !this.#removedIds.has(m.messageId),
-				),
-				localIdsAtFetchStart,
-			});
+			const { messages, fresh, changed, restartsPaging } =
+				mergeServerMessages({
+					local: this.messages,
+					server: result.messages.filter(
+						(m) => !this.#removedIds.has(m.messageId),
+					),
+					localIdsAtFetchStart,
+				});
 
 			this.#advanceLastRead(result.lastReadTimestamp);
+			if (restartsPaging) this.pageKey = result.pageKey;
 
 			if (!changed) {
 				this.#syncCache();
@@ -292,10 +292,6 @@ export class ConversationState {
 		void this.refresh();
 	}
 
-	refresh(): Promise<void> {
-		return this.#reconcileMessages();
-	}
-
 	retry(): void {
 		if (this.#destroyed) return;
 		void this.#initialLoad();
@@ -313,7 +309,7 @@ export class ConversationState {
 			this.lastReadTimestamp = cached.lastReadTimestamp;
 			this.loading = false;
 			void this.#conversations.markRead(this.conversationId);
-			void this.#reconcileMessages();
+			void this.refresh();
 			return;
 		}
 		this.loading = true;
@@ -343,14 +339,19 @@ export class ConversationState {
 	async loadMore({
 		commit = (apply) => apply(),
 	}: { commit?: (apply: () => void) => void } = {}): Promise<void> {
-		if (this.loadingMore || this.pageKey === null) return;
+		const { pageKey } = this;
+		if (this.loadingMore || pageKey === null) return;
 		this.loadingMore = true;
 		try {
 			const result = await getConversation({
 				conversationId: this.conversationId,
-				pageKey: this.pageKey,
+				pageKey,
 			});
 			if (this.#destroyed) return;
+			if (this.pageKey !== pageKey) {
+				this.loadingMore = false;
+				return await this.loadMore({ commit });
+			}
 			commit(() => {
 				this.messages = removeDuplicateMessages([
 					...this.messages,

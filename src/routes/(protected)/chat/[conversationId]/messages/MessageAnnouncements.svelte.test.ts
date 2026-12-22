@@ -65,6 +65,10 @@ function openChat(messages: OptimisticMessage[]) {
 			state.messages = [...newest, ...state.messages];
 			await tick();
 		},
+		async startOver(...newest: OptimisticMessage[]) {
+			state.messages = newest;
+			await tick();
+		},
 		async loadOlder(...older: OptimisticMessage[]) {
 			state.messages = [...state.messages, ...older];
 			await tick();
@@ -103,6 +107,20 @@ describe("message announcements", () => {
 		]);
 
 		await vi.runAllTimersAsync();
+		expect(chat.spoken()).toEqual([]);
+	});
+
+	it("speaks missed messages that replace the whole list, not the history below", async () => {
+		const chat = openChat([message({ id: "old" })]);
+
+		await chat.startOver(
+			message({ id: "third" }),
+			message({ id: "second" }),
+		);
+		expect(chat.spoken()).toEqual(["Sam second", "Sam third"]);
+
+		await vi.runAllTimersAsync();
+		await chat.loadOlder(message({ id: "first" }), message({ id: "old" }));
 		expect(chat.spoken()).toEqual([]);
 	});
 

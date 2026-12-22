@@ -153,11 +153,15 @@ export function mergeServerMessages({
 	messages: OptimisticMessage[];
 	fresh: OptimisticMessage[];
 	changed: boolean;
+	restartsPaging: boolean;
 } {
 	const serverById = new Map(server.map((m) => [m.messageId, m] as const));
 	const messageIdsAtFetchStart = new Set(localIdsAtFetchStart);
-	const serverPageIsEmpty = server.length === 0;
-	const oldestServerTs = server.at(-1)?.timestamp ?? Number.POSITIVE_INFINITY;
+	const oldestOnPage = server.at(-1);
+	const pageReachesLocal = local.some(
+		(m) => m.status === "sent" && m.messageId === oldestOnPage?.messageId,
+	);
+	const oldestServerTs = oldestOnPage?.timestamp ?? Number.NEGATIVE_INFINITY;
 
 	const merged: OptimisticMessage[] = [];
 	const seenLocalIds = new Set<string>();
@@ -180,8 +184,9 @@ export function mergeServerMessages({
 			merged.push(merge.message);
 			if (merge.updated) updated++;
 		} else if (
-			!messageIdsAtFetchStart.has(message.messageId) ||
-			(!serverPageIsEmpty && message.timestamp < oldestServerTs)
+			message.timestamp < oldestServerTs
+				? pageReachesLocal
+				: !messageIdsAtFetchStart.has(message.messageId)
 		) {
 			merged.push(message);
 		} else {
@@ -204,6 +209,7 @@ export function mergeServerMessages({
 		messages: removeDuplicateMessages(merged),
 		fresh,
 		changed: fresh.length > 0 || dropped > 0 || updated > 0,
+		restartsPaging: oldestOnPage !== undefined && !pageReachesLocal,
 	};
 }
 

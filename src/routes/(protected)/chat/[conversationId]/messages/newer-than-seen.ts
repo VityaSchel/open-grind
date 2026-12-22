@@ -11,5 +11,6 @@ export function newerThanSeen<Message extends { messageId: string }>({
 	const boundary = messages.findIndex(({ messageId }) =>
 		seenMessageIds.has(messageId),
 	);
-	return boundary === -1 ? [] : messages.slice(0, boundary);
+	if (boundary === -1) return seenMessageIds.size === 0 ? [] : messages;
+	return messages.slice(0, boundary);
 }

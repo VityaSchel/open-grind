@@ -98,6 +98,47 @@ describe("mergeServerMessages", () => {
 		expect(result.changed).toBe(false);
 	});
 
+	it("drops the older messages when a page ends before reaching them", () => {
+		const pending: OptimisticMessage = {
+			...message("draft", 9000),
+			status: "pending",
+		};
+		const live = sent("live", 8000);
+
+		const result = mergeServerMessages({
+			local: [
+				pending,
+				live,
+				sent("b", 2000),
+				sent("a", 1000),
+				sent("paged-in-meanwhile", 500),
+			],
+			server: [message("d", 7000), message("c", 6000)],
+			localIdsAtFetchStart: ["draft", "b", "a"],
+		});
+
+		expect(result.messages.map((m) => m.messageId)).toEqual([
+			"draft",
+			"live",
+			"d",
+			"c",
+		]);
+		expect(result.restartsPaging).toBe(true);
+	});
+
+	it.each([
+		{ page: "reaches a known message", server: [message("b", 2000)] },
+		{ page: "is empty", server: [] },
+	])("keeps paging where it was when the page $page", ({ server }) => {
+		const result = mergeServerMessages({
+			local: [sent("b", 2000), sent("a", 1000)],
+			server,
+			localIdsAtFetchStart: ["b", "a"],
+		});
+
+		expect(result.restartsPaging).toBe(false);
+	});
+
 	it("hands back the same object for a message the server did not change", () => {
 		const kept = sent("a", 1000);
 
