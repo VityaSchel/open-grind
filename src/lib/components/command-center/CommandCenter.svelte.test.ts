@@ -7,7 +7,9 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { slot } from "#lib/i18n/fixtures/dom.ts";
 import { PSEUDO_MESSAGE } from "#lib/i18n/fixtures/pseudo-message.ts";
 import { setLocale, SOURCE_LOCALE } from "#lib/i18n/index.ts";
+import { runBackGestureHandlers } from "#lib/platform/back-gesture-event.svelte.ts";
 import { resetPlatform, runningOn } from "#lib/test/platform.ts";
+import { commandCenterState } from "./command-center-state.svelte";
 import {
 	enterQuery,
 	expectCommandGroup,
@@ -51,6 +53,17 @@ afterEach(async () => {
 });
 
 describe("CommandCenter", () => {
+	it("closes on Android Back and lets the next one through", async () => {
+		runningOn("android");
+		openCommandCenter();
+		await tick();
+
+		expect(runBackGestureHandlers()).toBe(true);
+		expect(commandCenterState.open).toBe(false);
+		await tick();
+		expect(runBackGestureHandlers()).toBe(false);
+	});
+
 	it("prompts for a command and suggests each prefix", () => {
 		openCommandCenter();
 
