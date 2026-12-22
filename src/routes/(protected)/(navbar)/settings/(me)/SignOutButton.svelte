@@ -7,7 +7,6 @@
 	import * as Item from "#lib/components/ui/item/index.ts";
 	import { Spinner } from "#lib/components/ui/spinner/index.ts";
 	import { t } from "#lib/i18n/index.ts";
-	import { dismissOnBackGesture } from "#lib/platform/back-gesture-event.svelte.ts";
 	import ButtonItemContent from "./ButtonItemContent.svelte";
 
 	let attributes: import("svelte/elements").HTMLAttributes<HTMLElement> =
@@ -15,15 +14,6 @@
 
 	let alertOpen = $state(false);
 	let signingOut = $state(false);
-
-	const escapeKeydownBehavior = $derived(signingOut ? "ignore" : "close");
-
-	dismissOnBackGesture({
-		active: () => alertOpen,
-		dismiss: () => {
-			if (!signingOut) alertOpen = false;
-		},
-	});
 
 	async function confirmSignOut() {
 		signingOut = true;
@@ -59,8 +49,8 @@
 		</ButtonItemContent>
 	{/snippet}
 </Item.Root>
-<AlertDialog.Root bind:open={alertOpen}>
-	<AlertDialog.Content {escapeKeydownBehavior}>
+<AlertDialog.Root bind:open={alertOpen} dismissible={!signingOut}>
+	<AlertDialog.Content>
 		<AlertDialog.Header>
 			<AlertDialog.Title
 				>{t("settings.me.signOut.title")}</AlertDialog.Title

@@ -1,14 +1,11 @@
 <script lang="ts">
 	import * as AlertDialog from "#lib/components/ui/alert-dialog/index.ts";
 	import { t } from "#lib/i18n/index.ts";
-	import { dismissOnBackGesture } from "#lib/platform/back-gesture-event.svelte.ts";
 
 	let {
 		open = $bindable(),
 		ondiscard,
 	}: { open: boolean; ondiscard: () => void } = $props();
-
-	dismissOnBackGesture({ active: () => open, dismiss: () => (open = false) });
 </script>
 
 <AlertDialog.Root bind:open>

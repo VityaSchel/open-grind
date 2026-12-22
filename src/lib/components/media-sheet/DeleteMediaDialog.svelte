@@ -1,7 +1,6 @@
 <script lang="ts" generics="Item">
 	import * as AlertDialog from "#lib/components/ui/alert-dialog/index.ts";
 	import { t } from "#lib/i18n/index.ts";
-	import { dismissOnBackGesture } from "#lib/platform/back-gesture-event.svelte.ts";
 
 	let {
 		target = $bindable(),
@@ -19,13 +18,6 @@
 		return latched;
 	});
 	const shownVideo = $derived(shown !== null && video(shown));
-
-	dismissOnBackGesture({
-		active: () => target !== null,
-		dismiss: () => {
-			target = null;
-		},
-	});
 </script>
 
 <AlertDialog.Root

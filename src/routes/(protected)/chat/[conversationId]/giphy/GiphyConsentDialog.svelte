@@ -2,7 +2,6 @@
 	import * as AlertDialog from "#lib/components/ui/alert-dialog/index.ts";
 	import { Spinner } from "#lib/components/ui/spinner/index.ts";
 	import { t } from "#lib/i18n/index.ts";
-	import { dismissOnBackGesture } from "#lib/platform/back-gesture-event.svelte.ts";
 	import { turnOnGiphy } from "./giphy-consent";
 	import GiphyConsentText from "./GiphyConsentText.svelte";
 
@@ -13,15 +12,6 @@
 
 	let busy = $state(false);
 
-	const escapeKeydownBehavior = $derived(busy ? "ignore" : "close");
-
-	dismissOnBackGesture({
-		active: () => open,
-		dismiss: () => {
-			if (!busy) open = false;
-		},
-	});
-
 	async function turnOn() {
 		busy = true;
 		const turnedOn = await turnOnGiphy();
@@ -30,12 +20,8 @@
 	}
 </script>
 
-<AlertDialog.Root bind:open>
-	<AlertDialog.Content
-		{escapeKeydownBehavior}
-		interactOutsideBehavior="ignore"
-		{onCloseAutoFocus}
-	>
+<AlertDialog.Root bind:open dismissible={!busy}>
+	<AlertDialog.Content {onCloseAutoFocus}>
 		<AlertDialog.Header>
 			<AlertDialog.Title
 				>{t("chat.giphy.consent.title")}</AlertDialog.Title

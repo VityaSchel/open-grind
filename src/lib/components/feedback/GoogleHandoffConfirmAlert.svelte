@@ -7,17 +7,11 @@
 	import { Button } from "#lib/components/ui/button/index.ts";
 	import { Spinner } from "#lib/components/ui/spinner/index.ts";
 	import { t } from "#lib/i18n/index.ts";
-	import { dismissOnBackGesture } from "#lib/platform/back-gesture-event.svelte.ts";
 
 	const switching = $derived(googleHandoffState.phase === "switchingAccount");
 	const open = $derived(
 		switching || googleHandoffState.phase === "confirmingSwitch",
 	);
-
-	dismissOnBackGesture({
-		active: () => open,
-		dismiss: () => answerAccountSwitch(false),
-	});
 </script>
 
 <AlertDialog.Root

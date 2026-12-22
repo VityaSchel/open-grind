@@ -2,7 +2,6 @@
 	import * as AlertDialog from "#lib/components/ui/alert-dialog/index.ts";
 	import { Spinner } from "#lib/components/ui/spinner/index.ts";
 	import { t } from "#lib/i18n/index.ts";
-	import { dismissOnBackGesture } from "#lib/platform/back-gesture-event.svelte.ts";
 	import type { RightNowPostState } from "../right-now-post-state.svelte";
 
 	let {
@@ -15,17 +14,6 @@
 		onjoined: () => void;
 	} = $props();
 
-	const escapeKeydownBehavior = $derived(
-		ownPost.joining ? "ignore" : "close",
-	);
-
-	dismissOnBackGesture({
-		active: () => open,
-		dismiss: () => {
-			if (!ownPost.joining) open = false;
-		},
-	});
-
 	async function join() {
 		if (ownPost.joining) return;
 		const joined = await ownPost.join();
@@ -34,8 +22,8 @@
 	}
 </script>
 
-<AlertDialog.Root bind:open>
-	<AlertDialog.Content {escapeKeydownBehavior}>
+<AlertDialog.Root bind:open dismissible={!ownPost.joining}>
+	<AlertDialog.Content>
 		<AlertDialog.Header>
 			<AlertDialog.Title>
 				{t("browse.rightNow.join.confirm.title")}

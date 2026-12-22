@@ -1,7 +1,6 @@
 <script lang="ts">
 	import * as AlertDialog from "#lib/components/ui/alert-dialog/index.ts";
 	import { t } from "#lib/i18n/index.ts";
-	import { dismissOnBackGesture } from "#lib/platform/back-gesture-event.svelte.ts";
 	import {
 		continueToAddon,
 		dismissAddonDialog,
@@ -11,11 +10,6 @@
 
 	let { onCloseAutoFocus }: { onCloseAutoFocus: (event: Event) => void } =
 		$props();
-
-	dismissOnBackGesture({
-		active: () => notificationSettings.addonDialog !== null,
-		dismiss: dismissAddonDialog,
-	});
 </script>
 
 <AlertDialog.Root

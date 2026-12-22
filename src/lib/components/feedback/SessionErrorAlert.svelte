@@ -30,7 +30,6 @@
 		t,
 		type Translate,
 	} from "#lib/i18n/index.ts";
-	import { dismissOnBackGesture } from "#lib/platform/back-gesture-event.svelte.ts";
 	import { ws } from "#lib/ws.svelte.ts";
 
 	type SessionErrorVariant = "rateLimited" | "refused" | "unreachable";
@@ -116,15 +115,6 @@
 
 	let running: false | "tryAgain" | "signOut" = $state(false);
 
-	const escapeKeydownBehavior = $derived(running ? "ignore" : "close");
-
-	dismissOnBackGesture({
-		active: () => sessionErrorState.open,
-		dismiss: () => {
-			if (!running) sessionRecovery.dismiss();
-		},
-	});
-
 	const copy = $derived(copyKeys[variants[sessionErrorState.kind]]);
 
 	const maxShownMessageChars = 300;
@@ -199,15 +189,15 @@
 </script>
 
 <AlertDialog.Root
-	bind:open={sessionErrorState.open}
-	onOpenChange={(open) => {
-		if (!open) sessionRecovery.dismiss();
-	}}
+	bind:open={
+		() => sessionErrorState.open,
+		(next) => {
+			if (!next) sessionRecovery.dismiss();
+		}
+	}
+	dismissible={running === false}
 >
-	<AlertDialog.Content
-		{escapeKeydownBehavior}
-		interactOutsideBehavior="ignore"
-	>
+	<AlertDialog.Content>
 		<AlertDialog.Header>
 			<AlertDialog.Title>{t(copy.title)}</AlertDialog.Title>
 			<AlertDialog.Description

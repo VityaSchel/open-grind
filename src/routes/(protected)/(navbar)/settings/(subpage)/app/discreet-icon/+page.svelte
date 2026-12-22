@@ -5,7 +5,6 @@
 	import * as AlertDialog from "#lib/components/ui/alert-dialog/index.ts";
 	import { Spinner } from "#lib/components/ui/spinner/index.ts";
 	import { t } from "#lib/i18n/index.ts";
-	import { dismissOnBackGesture } from "#lib/platform/back-gesture-event.svelte.ts";
 	import {
 		currentDisguise,
 		disguiseFailure,
@@ -42,8 +41,6 @@
 		restingKey: () => currentDisguise(),
 	});
 
-	const escapeKeydownBehavior = $derived(applying ? "ignore" : "close");
-
 	const hideNameTips = $derived.by((): string[] => {
 		switch (currentPlatform()) {
 			case "ios":
@@ -58,13 +55,6 @@
 			case "windows":
 				return [];
 		}
-	});
-
-	dismissOnBackGesture({
-		active: () => alertOpen,
-		dismiss: () => {
-			if (!applying) alertOpen = false;
-		},
 	});
 
 	function stillShown(): string {
@@ -217,8 +207,8 @@
 		{/each}
 	</div>
 </div>
-<AlertDialog.Root bind:open={alertOpen}>
-	<AlertDialog.Content {escapeKeydownBehavior}>
+<AlertDialog.Root bind:open={alertOpen} dismissible={!applying}>
+	<AlertDialog.Content>
 		<AlertDialog.Header>
 			<AlertDialog.Title>
 				{t("settings.app.discreetAppIcon.confirm.title")}

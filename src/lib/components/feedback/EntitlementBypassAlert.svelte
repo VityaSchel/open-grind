@@ -9,30 +9,18 @@
 	} from "#lib/entitlements/bypass.svelte.ts";
 	import { t } from "#lib/i18n/index.ts";
 	import Rich from "#lib/i18n/Rich.svelte";
-	import { dismissOnBackGesture } from "#lib/platform/back-gesture-event.svelte.ts";
-
-	const escapeKeydownBehavior = $derived(
-		entitlementBypassState.busy ? "ignore" : "close",
-	);
-
-	dismissOnBackGesture({
-		active: () => entitlementBypassState.open,
-		dismiss: () => {
-			if (!entitlementBypassState.busy) dismissEntitlementBypass();
-		},
-	});
 </script>
 
 <AlertDialog.Root
-	bind:open={entitlementBypassState.open}
-	onOpenChange={(open) => {
-		if (!open) dismissEntitlementBypass();
-	}}
+	bind:open={
+		() => entitlementBypassState.open,
+		(next) => {
+			if (!next) dismissEntitlementBypass();
+		}
+	}
+	dismissible={!entitlementBypassState.busy}
 >
-	<AlertDialog.Content
-		{escapeKeydownBehavior}
-		interactOutsideBehavior="ignore"
-	>
+	<AlertDialog.Content>
 		<AlertDialog.Header>
 			<AlertDialog.Title
 				>{t("feedback.entitlementBypass.title")}</AlertDialog.Title

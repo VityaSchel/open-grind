@@ -11,6 +11,7 @@
 	let {
 		overlay,
 		open,
+		dismissible,
 	}: {
 		overlay:
 			| "dialog"
@@ -22,6 +23,7 @@
 			| "dropdown menu"
 			| "inbox context menu";
 		open: boolean;
+		dismissible?: boolean;
 	} = $props();
 
 	const anchor = { getBoundingClientRect: () => new DOMRect(0, 0, 10, 10) };
@@ -36,7 +38,7 @@
 		<Dialog.Content>{@render probe()}</Dialog.Content>
 	</Dialog.Root>
 {:else if overlay === "alert dialog"}
-	<AlertDialog.Root {open}>
+	<AlertDialog.Root {open} {dismissible}>
 		<AlertDialog.Content>{@render probe()}</AlertDialog.Content>
 	</AlertDialog.Root>
 {:else if overlay === "drawer"}

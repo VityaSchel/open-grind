@@ -13,7 +13,6 @@
 	import { Spinner } from "#lib/components/ui/spinner/index.ts";
 	import { type MessageKey, t } from "#lib/i18n/index.ts";
 	import Rich from "#lib/i18n/Rich.svelte";
-	import { dismissOnBackGesture } from "#lib/platform/back-gesture-event.svelte.ts";
 
 	const copyKeys = {
 		cloudflare: {
@@ -32,15 +31,6 @@
 	>;
 
 	let submitting = $state(false);
-
-	const escapeKeydownBehavior = $derived(submitting ? "ignore" : "close");
-
-	dismissOnBackGesture({
-		active: () => requestBlockedAlertState.open,
-		dismiss: () => {
-			if (!submitting) requestBlockedAlertState.open = false;
-		},
-	});
 
 	const cloudflare = $derived(requestBlockedAlertState.kind === "cloudflare");
 
@@ -62,8 +52,11 @@
 	}
 </script>
 
-<AlertDialog.Root bind:open={requestBlockedAlertState.open}>
-	<AlertDialog.Content {escapeKeydownBehavior}>
+<AlertDialog.Root
+	bind:open={requestBlockedAlertState.open}
+	dismissible={!submitting}
+>
+	<AlertDialog.Content>
 		<AlertDialog.Header>
 			<AlertDialog.Title>{t(copy.title)}</AlertDialog.Title>
 			<AlertDialog.Description>

@@ -25,7 +25,6 @@
 	import { Spinner } from "#lib/components/ui/spinner/index.ts";
 	import { formatClockTime, formatDate } from "#lib/i18n/format.ts";
 	import { t } from "#lib/i18n/index.ts";
-	import { dismissOnBackGesture } from "#lib/platform/back-gesture-event.svelte.ts";
 	import { updatesSelfManaged } from "#lib/updates/capability.svelte.ts";
 	import { checkForUpdatesNow } from "#lib/updates/update-checks.ts";
 	import { now } from "#lib/util/clock.ts";
@@ -236,15 +235,6 @@
 
 	const dismissible = $derived(!signsOut && running === false);
 
-	const dismissBehavior = $derived(dismissible ? "close" : "ignore");
-
-	dismissOnBackGesture({
-		active: () => accountStatusState.open,
-		dismiss: () => {
-			if (dismissible) dismissAccountStatus();
-		},
-	});
-
 	function copyDetails() {
 		void copyToClipboard({
 			text: JSON.stringify(content.details, null, 2),
@@ -282,14 +272,12 @@
 	bind:open={
 		() => accountStatusState.open,
 		(next) => {
-			if (!next && dismissible) dismissAccountStatus();
+			if (!next) dismissAccountStatus();
 		}
 	}
+	{dismissible}
 >
-	<AlertDialog.Content
-		escapeKeydownBehavior={dismissBehavior}
-		interactOutsideBehavior={dismissBehavior}
-	>
+	<AlertDialog.Content interactOutsideBehavior="close">
 		<AlertDialog.Header>
 			<AlertDialog.Title>{content.title}</AlertDialog.Title>
 			<AlertDialog.Description>

@@ -35,7 +35,6 @@
 
 <script lang="ts">
 	import * as AlertDialog from "#lib/components/ui/alert-dialog/index.ts";
-	import { dismissOnBackGesture } from "#lib/platform/back-gesture-event.svelte.ts";
 	import SendMediaTile from "./SendMediaTile.svelte";
 
 	let { offer }: { offer: SendMediaOffer } = $props();
@@ -49,11 +48,6 @@
 	});
 	const single = $derived(shown.length === 1);
 	const previewing = $derived(items.some((item) => item.previewing));
-
-	dismissOnBackGesture({
-		active: () => items.length > 0,
-		dismiss: () => offer.cancel(),
-	});
 </script>
 
 <AlertDialog.Root
