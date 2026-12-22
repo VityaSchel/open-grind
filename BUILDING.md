@@ -318,7 +318,7 @@ APP_STORE_CONNECT_ISSUER=issuer-uuid \
   bun run package:ios -- --testflight --upload
 ```
 
-The key must be an App Store Connect team API key with the Admin role, at `~/.appstoreconnect/private_keys/AuthKey_<key ID>.p8`; Xcode uses it to create the distribution certificate and the profiles for the app and its notification service extension. The build writes `src-tauri/gen/apple/build/arm64/Open Grind.ipa`. `--upload` sends it to App Store Connect; without it, the script prints the upload command. Apple encrypts and re-signs TestFlight builds, so they don't reproduce.
+The key must be an App Store Connect team API key with the Admin role, at `~/.appstoreconnect/private_keys/AuthKey_<key ID>.p8`; Xcode uses it to create the distribution certificate and the profiles for the app and its notification service extension. The build writes `src-tauri/gen/apple/build/arm64/Open Grind.ipa`. `--upload` sends it to App Store Connect; without it, the script prints the upload command. With the project's bundle ID, `--upload` works only from an unchanged checkout of the release tag. Apple encrypts and re-signs TestFlight builds, so they don't reproduce.
 
 ### Verify iOS release
 

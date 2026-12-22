@@ -1,6 +1,7 @@
 import { $ } from "bun";
 
 import { verifyIpa } from "./ios/ipa";
+import { uploadBlocker } from "./ios/release-checkout";
 import { XCRUN } from "./lib/xcrun";
 
 const root = Bun.fileURLToPath(new URL("..", import.meta.url)).replace(
@@ -69,6 +70,24 @@ function buildEnvironment(): Record<string, string> {
 	);
 }
 
+async function officialUploadBlocker(): Promise<string | null> {
+	const { version } = await Bun.file(
+		`${root}/src-tauri/tauri.conf.json`,
+	).json();
+	const tag = `refs/tags/v${version}^{commit}`;
+	const [head, tagged, changes] = await Promise.all([
+		$`git -C ${root} rev-parse HEAD`.text(),
+		$`git -C ${root} rev-parse --verify --quiet ${tag}`.nothrow().text(),
+		$`git -C ${root} status --porcelain`.text(),
+	]);
+	return uploadBlocker({
+		version,
+		head: head.trim(),
+		tagged: tagged.trim() || null,
+		changes: changes.trimEnd(),
+	});
+}
+
 async function archiveWithEntitlements(): Promise<void> {
 	await $`rm -rf ${ARCHIVE}`;
 	await $`bun tauri ios build --no-sign --archive-only --ci`
@@ -104,6 +123,16 @@ if (identifier === OFFICIAL_BUNDLE_IDENTIFIER && customPush.length > 0) {
 		`${OFFICIAL_BUNDLE_IDENTIFIER} builds use push.opengrind.org; unset ${customPush.join(", ")}, or switch to your own team with scripts/ios-own-team.ts`,
 	);
 }
+const uploads = Bun.argv.includes("--upload");
+const blocker =
+	identifier === OFFICIAL_BUNDLE_IDENTIFIER
+		? await officialUploadBlocker()
+		: null;
+if (uploads && blocker !== null) {
+	fail(
+		`${OFFICIAL_BUNDLE_IDENTIFIER} uploads must be built from an unchanged checkout of the release tag, but ${blocker}`,
+	);
+}
 const key = await appStoreConnectKey();
 const bundleVersion: string = bundle.iOS.bundleVersion;
 
@@ -125,9 +154,11 @@ const uploadCommand = [
 	"--apiIssuer",
 	key.issuer,
 ];
-if (Bun.argv.includes("--upload")) {
+if (uploads) {
 	await $`${uploadCommand}`;
 	console.log("uploaded; TestFlight lists the build once processing ends");
+} else if (blocker !== null) {
+	console.log(`not for upload: ${blocker}`);
 } else {
 	console.log(`upload with --upload, or run:\n${uploadCommand.join(" ")}`);
 }
