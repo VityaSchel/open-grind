@@ -115,7 +115,7 @@ jobs:
         with:
           name: open-grind-unsigned-play-${{ matrix.provider }}
           path: out/
-          retention-days: 1
+          retention-days: 2
 
   compare:
     needs: build
