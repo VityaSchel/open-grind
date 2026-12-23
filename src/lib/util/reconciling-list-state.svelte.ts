@@ -85,7 +85,6 @@ export abstract class ReconcilingListState<TItem, TSnapshot, TKey = number> {
 	#landedSince(time: number): boolean {
 		return (
 			this.#unlisten === null &&
-			staysOnline() &&
 			!this.refreshFailed &&
 			this.#shownFrom >= time
 		);

@@ -155,7 +155,7 @@ describe("RightNowFeedState polling", () => {
 		expect(landedSince(startedAt + 1)).toBe(false);
 
 		preferences.stayOnline = false;
-		expect(landedSince(startedAt)).toBe(false);
+		expect(landedSince(startedAt)).toBe(true);
 		detach();
 	});
 

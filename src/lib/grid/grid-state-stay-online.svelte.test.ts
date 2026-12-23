@@ -151,10 +151,10 @@ describe("grid while Stay online is off", () => {
 		expect(getGridMock).not.toHaveBeenCalled();
 	});
 
-	it("never counts as landed, so a reconnect after a return still marks the grid for its next showing", async () => {
+	it("counts as landed too, so a reconnect after a return does not load it again on its next showing", async () => {
 		await gridState.refresh();
 
-		expect(gridState.landedSince(0)).toBe(false);
+		expect(gridState.landedSince(0)).toBe(true);
 	});
 
 	it("catches up once on showing a grid that missed a reconnect", async () => {

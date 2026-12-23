@@ -97,21 +97,24 @@ it("refreshes taps again but not the grid when the connection follows a return, 
 	const taps = new TapsState({ ourProfileId: 1 });
 	gridState.load("9q8yyk8ytpxr");
 	connect();
-	await pass(10 * SECOND_MS);
-	getGridMock.mockClear();
-	getReceivedTapsMock.mockClear();
 
-	setVisibility("hidden");
-	await pass(5 * SECOND_MS);
-	setVisibility("visible");
-	await pass(3 * SECOND_MS);
-	expect(getGridMock).toHaveBeenCalledOnce();
-	expect(getReceivedTapsMock).toHaveBeenCalledOnce();
+	for (const connectedAfterMs of [SECOND_MS, 3 * SECOND_MS]) {
+		await pass(10 * SECOND_MS);
+		getGridMock.mockClear();
+		getReceivedTapsMock.mockClear();
 
-	connect();
-	await pass(0);
-	expect(getGridMock).toHaveBeenCalledOnce();
-	expect(getReceivedTapsMock).toHaveBeenCalledTimes(2);
+		setVisibility("hidden");
+		await pass(5 * SECOND_MS);
+		setVisibility("visible");
+		await pass(connectedAfterMs);
+		expect(getGridMock).toHaveBeenCalledOnce();
+		expect(getReceivedTapsMock).toHaveBeenCalledOnce();
+
+		connect();
+		await pass(0);
+		expect(getGridMock).toHaveBeenCalledOnce();
+		expect(getReceivedTapsMock).toHaveBeenCalledTimes(2);
+	}
 
 	await pass(20 * SECOND_MS);
 	connect();

@@ -168,7 +168,6 @@ class GridState {
 
 	landedSince(time: number): boolean {
 		return (
-			staysOnline() &&
 			!this.refreshFailed &&
 			this.paging.failure === null &&
 			this.#shownFrom >= time

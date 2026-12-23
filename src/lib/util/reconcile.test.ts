@@ -332,14 +332,34 @@ describe("Reconciler causes", () => {
 		expect(order).toEqual(["round", "catch-up"]);
 	});
 
-	it("drops a reconnect that follows a return to the app", async () => {
+	it("runs the reconnect that completes a return however soon it comes, but only that one", async () => {
 		const { handler, onFoldedResume } = await subscribed();
 
 		await hideFor(SECOND_MS);
 		reconnect();
 		await flushMockSubscriptions();
+		await vi.advanceTimersByTimeAsync(SECOND_MS);
+		reconnect();
+		await flushMockSubscriptions();
 
-		expect(handler.mock.calls).toEqual([["resume"]]);
+		expect(handler.mock.calls).toEqual([["resume"], ["reconnect"]]);
+		expect(onFoldedResume).not.toHaveBeenCalled();
+	});
+
+	it("still refreshes a second return that comes soon after the first one's reconnect", async () => {
+		const { handler, onFoldedResume } = await subscribed();
+
+		await hideFor(SECOND_MS);
+		await vi.advanceTimersByTimeAsync(SECOND_MS);
+		reconnect();
+		await flushMockSubscriptions();
+		await hideFor(SECOND_MS);
+
+		expect(handler.mock.calls).toEqual([
+			["resume"],
+			["reconnect"],
+			["resume"],
+		]);
 		expect(onFoldedResume).not.toHaveBeenCalled();
 	});
 
@@ -356,7 +376,7 @@ describe("Reconciler causes", () => {
 
 describe("Reconciler on the reconnect that completes a return", () => {
 	beforeEach(() => {
-		vi.useFakeTimers();
+		vi.useFakeTimers({ now: MINUTE_MS });
 		runningOn("android");
 	});
 
@@ -387,7 +407,7 @@ describe("Reconciler on the reconnect that completes a return", () => {
 		await flushMockSubscriptions();
 	}
 
-	it.each([3, 58])(
+	it.each([1, 3, 58])(
 		"repeats only what has live events when the connection is back after %i s",
 		async (seconds) => {
 			const { handler, liveHandler } = await subscribed();
@@ -409,22 +429,34 @@ describe("Reconciler on the reconnect that completes a return", () => {
 		expect(handler.mock.calls).toEqual([["resume"], ["reconnect"]]);
 	});
 
-	it.each([
-		{ first: "skipped", ms: 3 * SECOND_MS },
-		{ first: "dropped for coming too soon", ms: SECOND_MS },
-	])(
-		"refreshes everything on the next connection loss, after a first reconnect $first",
-		async ({ ms }) => {
+	it.each([1, 3])(
+		"refreshes everything on the next connection loss, after a first reconnect at %i s",
+		async (seconds) => {
 			const { handler } = await subscribed();
 
 			await hideFor(SECOND_MS);
-			await reconnectAfter(ms);
+			await reconnectAfter(seconds * SECOND_MS);
 			expect(handler.mock.calls).toEqual([["resume"]]);
 
 			await reconnectAfter(5 * SECOND_MS);
 			expect(handler.mock.calls).toEqual([["resume"], ["reconnect"]]);
 		},
 	);
+
+	it("does not overtake a return that still waits for the home location", async () => {
+		const { handler, liveHandler } = await subscribed();
+		const backHome = Promise.withResolvers<void>();
+		awaitHomeLocationMock.mockReturnValueOnce(backHome.promise);
+
+		await hideFor(SECOND_MS);
+		await reconnectAfter(SECOND_MS);
+		expect(liveHandler).not.toHaveBeenCalled();
+
+		backHome.resolve();
+		await flushMockSubscriptions();
+		expect(handler.mock.calls).toEqual([["resume"]]);
+		expect(liveHandler.mock.calls).toEqual([["resume"], ["reconnect"]]);
+	});
 
 	it("refreshes everything on a connection that comes back once the app was left again", async () => {
 		const { handler } = await subscribed();
@@ -452,21 +484,24 @@ describe("Reconciler on the reconnect that completes a return", () => {
 		expect(handler.mock.calls).toEqual([["resume"], ["reconnect"]]);
 	});
 
-	it("repeats a refresh that failed on the return, though an earlier one landed", async () => {
-		const { handler } = await subscribed();
-		await hideFor(SECOND_MS);
-		await vi.advanceTimersByTimeAsync(10 * SECOND_MS);
-		handler.mockImplementationOnce(() => Promise.resolve());
+	it.each([1, 3])(
+		"repeats a refresh that failed on the return %i s earlier, though one before it landed",
+		async (seconds) => {
+			const { handler } = await subscribed();
+			await hideFor(SECOND_MS);
+			await vi.advanceTimersByTimeAsync(10 * SECOND_MS);
+			handler.mockImplementationOnce(() => Promise.resolve());
 
-		await hideFor(SECOND_MS);
-		await reconnectAfter(3 * SECOND_MS);
+			await hideFor(SECOND_MS);
+			await reconnectAfter(seconds * SECOND_MS);
 
-		expect(handler.mock.calls).toEqual([
-			["resume"],
-			["resume"],
-			["reconnect"],
-		]);
-	});
+			expect(handler.mock.calls).toEqual([
+				["resume"],
+				["resume"],
+				["reconnect"],
+			]);
+		},
+	);
 
 	it.each([
 		{ outcome: "lands", calls: [["resume"]] },

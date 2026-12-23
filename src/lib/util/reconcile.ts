@@ -107,6 +107,13 @@ class Reconciler {
 		const returnedAt =
 			cause === "reconnect" ? this.#takeRecentReturn({ now }) : null;
 		const throttled = now - this.#lastReconcileAt < THROTTLE_MS;
+		if (throttled && returnedAt !== null) {
+			await this.#dispatched;
+			await this.#run({
+				handlers: this.#refreshes({ cause, returnedAt }),
+			});
+			return;
+		}
 		const folded =
 			throttled && cause === "resume" && this.#lastCause !== "resume";
 		if (throttled && !folded) return;
@@ -129,12 +136,22 @@ class Reconciler {
 			markDispatched = () => resolve();
 		});
 		await this.#run({
-			handlers: [...this.#subscribers].map(
-				(subscriber) => () =>
-					this.#refresh({ subscriber, cause, returnedAt }),
-			),
+			handlers: this.#refreshes({ cause, returnedAt }),
 			onDispatch: markDispatched,
 		});
+	}
+
+	#refreshes({
+		cause,
+		returnedAt,
+	}: {
+		cause: ReconcileCause;
+		returnedAt: number | null;
+	}): (() => Promise<void>)[] {
+		return [...this.#subscribers].map(
+			(subscriber) => () =>
+				this.#refresh({ subscriber, cause, returnedAt }),
+		);
 	}
 
 	#takeRecentReturn({ now }: { now: number }): number | null {
