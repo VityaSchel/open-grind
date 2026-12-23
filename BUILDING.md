@@ -30,6 +30,7 @@ Pick your platform, then a method within it. Everything below the platform secti
         - [Verify iOS release](#verify-ios-release)
     - [Credential storage](#credential-storage)
     - [Reproducibility](#reproducibility)
+    - [Sign a release](#sign-a-release)
     - [Verify minisign signature](#verify-minisign-signature)
 
 ## Android
@@ -359,6 +360,36 @@ To sign iPhone builds with your own paid Apple developer account, run `bun scrip
 
 What is pinned, which builds reproduce, and how CI proves it: [REPRODUCIBILITY.md](./REPRODUCIBILITY.md).
 
+## Sign a release
+
+Releases are signed on the maintainer's Mac, never in CI. [ci/sign-release.sh](./ci/sign-release.sh) needs [Nix](https://nixos.org/download), `gpg` with the public key the tag is signed with, and a signed-in [GitHub CLI](https://cli.github.com).
+
+1. Run `build.yml` on the release commit with every artifact and every provider.
+2. When it passes, push the signed release tag. GitHub rebuilds every file from it.
+3. Download `open-grind-unsigned` from the `build.yml` run.
+4. Check out the tag. [Build the notarized macOS zip](#sign-and-notarize-macos-build), then [the IPA](#build-ios-sideload-ipa). The macOS build empties the folder they share.
+5. When GitHub's builds finish, sign:
+
+```bash
+ci/sign-release.sh v<version> /path/to/open-grind-unsigned.zip
+```
+
+The script asks for the minisign passphrase only if:
+
+- the tag is signed with the pinned key and names the version it builds
+- the macOS zip is signed by the Apple team in [KEYS.md](./KEYS.md), notarized and stapled
+- GitHub built the same 13 files, with the macOS zip compared after re-signing it ad-hoc
+
+It writes these files to `open-grind-v<version>` next to the zip:
+
+- every release file and its `.minisig`
+- `SHA256SUMS`, the hash of every release file and the commit they were built from, and `SHA256SUMS.minisig`
+- `notes.md`, the end of the release notes
+
+Attach all of them except `notes.md` to a draft release, end its notes with `notes.md`, then publish it.
+
+After its own builds finish, GitHub waits up to 5 hours for the published release, compares its files with those builds and attests them. If you publish later, re-run the failed jobs of its `Reproduce` run.
+
 ## Verify minisign signature
 
 Published artifacts are signed with [minisign](https://jedisct1.github.io/minisign/) signature. You can confirm the key and its provenance in [KEYS.md](./KEYS.md).
@@ -375,3 +406,12 @@ else
   exit 1
 fi
 ```
+
+Releases after v0.1.0-rc.2.1 also have a signed `SHA256SUMS`, which names the commit and the hash of every file. Download it and `SHA256SUMS.minisig` next to the files you want to check:
+
+```bash
+minisign -Vm SHA256SUMS -P RWReleaseOpenGrindurRQcmR+NovOaU5IEU3LM5l6TcXJvOGYw2m4O+ &&
+  sha256sum --ignore-missing -c SHA256SUMS
+```
+
+`sha256sum` prints `OK` next to every file that matches. It also warns about one improperly formatted line, the one that names the commit.

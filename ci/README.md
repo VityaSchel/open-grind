@@ -19,6 +19,8 @@ Self-hosted Forgejo runners on rented ephemeral VMs.
 | `publish-altstore.yml` | release                  | Publishes the sideload IPA to the Forgejo AltStore Classic registry                                                                                    |
 | `play.yml`             | release, manual          | Builds the Google Play app bundle on several providers, verifies reproducibility; a manual run without a tag is a test build                           |
 
+On the [GitHub mirror](https://github.com/open-grind/open-grind), `.github/workflows/reproduce.yml` rebuilds every release from its tag and attests the published files.
+
 ## Scripts
 
 | Script                     | Used by                                                                                                                |
@@ -31,6 +33,7 @@ Self-hosted Forgejo runners on rented ephemeral VMs.
 | `android-outputs.sh`       | Name the universal and per-ABI APKs and the AAB                                                                        |
 | `verify.ts`                | Every artifact, one copy per box in `BOXES`/`ARM_BOXES`; either may be empty                                           |
 | `sign.ts`                  | Sign. APK: apksigner and minisign; AAB: code transparency, then jarsigner with the Play upload key; the rest: minisign |
+| `sign-release.sh`          | Check a release against its tag, notarization and GitHub's builds, then sign it on the maintainer's Mac                |
 | `play-upload.sh`           | Upload a signed AAB, its release notes and the store listing to Google Play with fastlane                              |
 | `play-metadata.sh`         | Derive the Play store listing from `fastlane/metadata`: Play short description and a source code link                  |
 | `cache.ts`, `rust-env.sh`  | Check runner caches                                                                                                    |
