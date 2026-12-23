@@ -1,0 +1,311 @@
+name: Reproduce
+
+on:
+  push:
+    tags: ["v*"]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: reproduce-${{ github.ref }}
+
+defaults:
+  run:
+    shell: bash
+
+env:
+  TAG: ${{ github.ref_name }}
+  FORGE: https://git.opengrind.org/open-grind/open-grind
+  TZ: UTC
+  LC_ALL: C
+
+jobs:
+  source:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    outputs:
+      version: ${{ steps.version.outputs.version }}
+    env:
+      TAG_KEY: 036F7D224297D873A4FCE9DA299E9A450132A28C
+    steps:
+      - name: Fetch the source
+        run: |
+          git init --quiet source
+          git -C source fetch --quiet --depth 1 "$FORGE.git" "$GITHUB_REF:refs/source"
+          [ "$(git -C source rev-parse "refs/source^{commit}")" = "$GITHUB_SHA" ] || { echo "::error::$GITHUB_REF is another commit in this mirror"; exit 1; }
+          git -C source checkout --quiet "$GITHUB_SHA"
+
+      - name: Check the signed tag
+        if: github.ref_type == 'tag'
+        run: |
+          fail() { echo "::error::$1"; exit 1; }
+          curl --fail --silent --show-error --proto '=https' https://git.hloth.dev/hloth.gpg | gpg --batch --quiet --import
+          signature=$(git -C source verify-tag --raw refs/source 2>&1) || true
+          grep -q "^\[GNUPG:\] GOODSIG [0-9A-F]*${TAG_KEY: -16} " <<< "$signature" || fail "$TAG has no good signature"
+          grep -q "^\[GNUPG:\] VALIDSIG $TAG_KEY " <<< "$signature" || fail "$TAG is not signed with $TAG_KEY"
+          git -C source cat-file tag refs/source | sed '/^$/q' | grep -qx "tag $TAG" || fail "the signed tag behind $TAG has another name"
+
+      - name: Check the version
+        id: version
+        working-directory: source
+        env:
+          ALLOW_DEV: ${{ github.ref_type == 'branch' }}
+        run: |
+          sh ci/check-release-version.sh
+          version=$(jq --raw-output .version src-tauri/tauri.conf.json)
+          [ "$GITHUB_REF_TYPE" = branch ] || [ "v$version" = "$TAG" ] || { echo "::error::$TAG builds version $version"; exit 1; }
+          echo "version=$version" >> "$GITHUB_OUTPUT"
+
+  build:
+    name: build (${{ matrix.target }})
+    needs: source
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - target: android
+            runner: ubuntu-24.04
+            root: /work
+            build: nix run .#build-android
+            files: src-tauri/gen/android/app/build/outputs/apk/*/release/*-unsigned.apk
+          - target: linux-x86_64
+            runner: ubuntu-24.04
+            root: /work-linux
+            build: docker build --tag open-grind-linux ci/linux && docker run --rm --volume "$PWD:/work" open-grind-linux sh ci/linux/build.sh
+            files: src-tauri/target/release/bundle/*/open-grind-v*
+          - target: linux-arm64
+            runner: ubuntu-24.04-arm
+            root: /work-linux
+            build: docker build --tag open-grind-linux ci/linux && docker run --rm --volume "$PWD:/work" open-grind-linux sh ci/linux/build.sh
+            files: src-tauri/target/release/bundle/*/open-grind-v*
+          - target: windows-x86_64
+            runner: ubuntu-24.04
+            root: /work-windows
+            build: sh ci/windows/build.sh x64
+            files: src-tauri/target/*/release/bundle/nsis/open-grind-v*
+          - target: windows-arm64
+            runner: ubuntu-24.04
+            root: /work-windows
+            build: sh ci/windows/build.sh arm64
+            files: src-tauri/target/*/release/bundle/nsis/open-grind-v*
+          - target: macos
+            runner: macos-15
+            root: source
+            build: nix run .#build-macos
+            files: src-tauri/target/release/artifacts/open-grind-v*
+          - target: ios
+            runner: xcode-27
+            root: source
+            build: nix run .#build-ios
+            files: src-tauri/target/release/artifacts/open-grind-v*
+    runs-on: ${{ matrix.runner }}
+    timeout-minutes: 350
+    # The release builds run as root. sudo alone would load the runner image's variables from /etc/environment.
+    defaults:
+      run:
+        shell: >-
+          ${{ startsWith(matrix.runner, 'ubuntu') && format('sudo env -i
+          HOME=/root PATH=/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin
+          CI=true TZ=UTC LC_ALL=C FORGE={0} GITHUB_SHA={1} ROOT={2}
+          bash --noprofile --norc -eo pipefail {{0}}', env.FORGE, github.sha, matrix.root) || 'bash' }}
+    env:
+      ROOT: ${{ matrix.root }}
+    steps:
+      - name: Free up disk space
+        if: runner.os == 'Linux'
+        run: |
+          rm -rf /usr/share/dotnet /usr/local/lib/android /opt/ghc /usr/local/.ghcup /opt/hostedtoolcache/CodeQL
+          docker image prune --all --force
+          df -h /
+
+      - name: Fetch the source
+        run: |
+          git init --quiet "$ROOT"
+          git -C "$ROOT" fetch --quiet --depth 1 "$FORGE.git" "$GITHUB_SHA"
+          git -C "$ROOT" checkout --quiet "$GITHUB_SHA"
+          git -C "$ROOT" submodule --quiet update --init --recursive
+
+      - name: Install Nix
+        if: "!startsWith(matrix.target, 'linux')"
+        uses: cachix/install-nix-action@8aa03977d8d733052d78f4e008a241fd1dbf36b3 # v31.10.6
+
+      - name: Put Nix on root's PATH
+        if: runner.os == 'Linux' && !startsWith(matrix.target, 'linux')
+        run: ln -s /nix/var/nix/profiles/default/bin/nix /usr/local/bin/nix
+
+      - name: Select Xcode
+        if: matrix.target == 'ios'
+        run: sudo xcode-select --switch /Applications/Xcode_27.app/Contents/Developer
+
+      - name: Build
+        working-directory: ${{ matrix.root }}
+        run: ${{ matrix.build }}
+
+      - name: Collect the files
+        run: |
+          mkdir out
+          cp "$ROOT"/${{ matrix.files }} out/
+
+      - name: Keep them for the comparison
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: build-${{ matrix.target }}
+          path: out/
+          if-no-files-found: error
+          retention-days: 30
+
+  sums:
+    needs: [source, build]
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    outputs:
+      sums: ${{ steps.sums.outputs.sums }}
+    env:
+      VERSION: ${{ needs.source.outputs.version }}
+    steps:
+      - name: Download the builds
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          pattern: build-*
+          path: builds
+          merge-multiple: true
+
+      - name: List the checksums
+        id: sums
+        run: |
+          printf "open-grind-v$VERSION-%s\n" \
+            android-unsigned.apk \
+            android-{arm64-v8a,armeabi-v7a,x86,x86_64}-unsigned.apk \
+            linux-{arm64,x86_64}.{AppImage,deb} \
+            windows-{arm64,x86_64}.exe \
+            macos.zip \
+            ios.ipa | sort > expected
+          diff expected <(find builds -type f -printf '%P\n' | sort) || { echo "::error::the builds are not the 13 files of a release"; exit 1; }
+          (cd builds && sha256sum -- *) > SHA256SUMS
+          { echo "sums<<END"; cat SHA256SUMS; echo END; } >> "$GITHUB_OUTPUT"
+          { echo '```'; cat SHA256SUMS; echo '```'; } >> "$GITHUB_STEP_SUMMARY"
+
+      - name: Offer the checksums for signing
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: SHA256SUMS
+          path: SHA256SUMS
+          if-no-files-found: error
+
+  published:
+    if: github.ref_type == 'tag'
+    needs: sums
+    runs-on: ubuntu-24.04
+    timeout-minutes: 350
+    outputs:
+      sums: ${{ steps.signed.outputs.sums }}
+    env:
+      SUMS: ${{ needs.sums.outputs.sums }}
+      RELEASE_KEY: RWReleaseOpenGrindurRQcmR+NovOaU5IEU3LM5l6TcXJvOGYw2m4O+
+      APK_CERTIFICATE: 2805fdd8f0badb9424d3244c5e5b3473cef5b8798ec1117382e89eda45c3658c
+    steps:
+      - name: Install minisign and apksigcopier
+        run: |
+          sudo apt-get -qq update
+          sudo apt-get -qq install --yes minisign
+          python3 -m venv venv
+          venv/bin/pip install --quiet --require-hashes --only-binary :all: --requirement <(printf '%s\n' \
+            'apksigcopier==1.1.1 --hash=sha256:0834bb7d6f3607bb0994cf8cd2e26b8f0c9d481e13b75872e0fa9cec052e519b' \
+            'click==8.5.1 --hash=sha256:8bb5376d2006950386f8c6427613334a2acadc5f559cb80e638d00b4df957e37')
+
+      - name: Wait for the signed release
+        run: |
+          deadline=$((SECONDS + 5 * 3600))
+          until curl --fail --silent --location --proto '=https' --remote-name "$FORGE/releases/download/$TAG/SHA256SUMS.minisig"; do
+            [ "$SECONDS" -lt "$deadline" ] || { echo "::error::$TAG isn't published yet; re-run the failed jobs once it is"; exit 1; }
+            sleep 60
+          done
+
+      - name: Check the signed checksums
+        id: signed
+        run: |
+          fail() { echo "::error::$1"; exit 1; }
+          curl --fail --silent --show-error --location --proto '=https' --remote-name "$FORGE/releases/download/$TAG/SHA256SUMS"
+          minisign -V -P "$RELEASE_KEY" -m SHA256SUMS || fail "the checksums are not signed with the release key"
+          [ "$(tail -n 1 SHA256SUMS)" = "built $GITHUB_SHA" ] || fail "the signed checksums name another commit than $TAG"
+          head -n -1 SHA256SUMS > sums
+          diff <(cut -c 67- <<< "$SUMS" | sed 's/-unsigned\.apk$/.apk/' | sort) <(cut -c 67- sums | sort) || fail "the signed checksums list other files than this build"
+          { echo "sums<<END"; cat sums; echo END; } >> "$GITHUB_OUTPUT"
+
+      - name: Download the builds
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          pattern: build-*
+          path: builds
+          merge-multiple: true
+
+      - name: Compare the published files with this build
+        run: |
+          fail() { echo "::error::$1"; exit 1; }
+          apksigner=$(find "$ANDROID_HOME/build-tools" -name apksigner | sort --version-sort | tail -n 1)
+          mkdir published
+          while read -r _ file; do
+            curl --fail --silent --show-error --location --proto '=https' --output "published/$file" "$FORGE/releases/download/$TAG/$file"
+            case $file in
+            *.apk)
+              venv/bin/apksigcopier copy "published/$file" "builds/${file%.apk}-unsigned.apk" signed.apk || fail "$file has no signature to copy"
+              cmp signed.apk "published/$file" || fail "$file differs from this build"
+              certificate=$("$apksigner" verify --print-certs "published/$file" | sed -n 's/.*certificate SHA-256 digest: //p' | sort --unique) || fail "$file has no valid signature"
+              [ "$certificate" = "$APK_CERTIFICATE" ] || fail "$file is not signed with the release certificate"
+              ;;
+            *-macos.zip) echo "$file is compared on macOS" ;;
+            *) cmp "builds/$file" "published/$file" || fail "$file differs from this build" ;;
+            esac
+          done < sums
+          (cd published && sha256sum --check --strict ../sums)
+
+  published-macos:
+    needs: published
+    runs-on: macos-15
+    timeout-minutes: 60
+    env:
+      SUMS: ${{ needs.published.outputs.sums }}
+    steps:
+      - name: Fetch the source
+        run: |
+          git init --quiet source
+          git -C source fetch --quiet --depth 1 "$FORGE.git" "$GITHUB_SHA"
+          git -C source checkout --quiet "$GITHUB_SHA"
+
+      - name: Install Nix
+        uses: cachix/install-nix-action@8aa03977d8d733052d78f4e008a241fd1dbf36b3 # v31.10.6
+
+      - name: Download the build
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: build-macos
+          path: build
+
+      - name: Compare the published zip with this build
+        run: |
+          file=open-grind-$TAG-macos.zip
+          curl --fail --silent --show-error --location --proto '=https' --remote-name "$FORGE/releases/download/$TAG/$file"
+          grep -F "  $file" <<< "$SUMS" | shasum -a 256 --check --strict
+          (cd source && nix run .#build-macos -- --resign-ad-hoc "../$file")
+          cmp "source/src-tauri/target/release/ad-hoc/$file" "build/$file" || { echo "::error::$file differs from this build"; exit 1; }
+
+  attest:
+    if: github.ref_type == 'tag'
+    needs: [published, published-macos]
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    permissions:
+      id-token: write
+      attestations: write
+    steps:
+      - name: List the published files
+        env:
+          SUMS: ${{ needs.published.outputs.sums }}
+        run: echo "$SUMS" > sums
+
+      - name: Attest them
+        uses: actions/attest-build-provenance@4d101475d8b20a2381f78447822ac1eab6504dd8 # v4.2.2
+        with:
+          subject-checksums: sums
