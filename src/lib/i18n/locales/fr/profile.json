@@ -192,7 +192,8 @@
 		},
 		"reply": {
 			"sent": "Message envoyé"
-		}
+		},
+		"locked": "Ce profil est trop éloigné pour un compte Grindr gratuit"
 	},
 	"backButton": {
 		"a11y": {
