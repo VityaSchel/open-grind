@@ -2,6 +2,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import { runningOn } from "#lib/test/platform.ts";
 import { setVisibility } from "#lib/test/visibility.ts";
+import type { ReconcileHandler } from "./reconcile";
 
 const {
 	callMethodMock,
@@ -350,6 +351,176 @@ describe("Reconciler causes", () => {
 
 		expect(handler.mock.calls).toEqual([["resume"]]);
 		expect(onFoldedResume).not.toHaveBeenCalled();
+	});
+});
+
+describe("Reconciler on the reconnect that completes a return", () => {
+	beforeEach(() => {
+		vi.useFakeTimers();
+		runningOn("android");
+	});
+
+	afterEach(() => {
+		vi.useRealTimers();
+	});
+
+	async function subscribed() {
+		const reconciler = await freshReconciler();
+		const shown = { from: Date.now() - MINUTE_MS };
+		const lands = () => {
+			shown.from = Date.now();
+			return Promise.resolve();
+		};
+		const handler = vi.fn<ReconcileHandler>(lands);
+		const liveHandler = vi.fn<ReconcileHandler>();
+		reconciler.subscribe(handler, {
+			landedSince: (time) => shown.from >= time,
+		});
+		reconciler.subscribe(liveHandler);
+		reconnect();
+		return { shown, handler, liveHandler };
+	}
+
+	async function reconnectAfter(ms: number) {
+		await vi.advanceTimersByTimeAsync(ms);
+		reconnect();
+		await flushMockSubscriptions();
+	}
+
+	it.each([3, 58])(
+		"repeats only what has live events when the connection is back after %i s",
+		async (seconds) => {
+			const { handler, liveHandler } = await subscribed();
+
+			await hideFor(SECOND_MS);
+			await reconnectAfter(seconds * SECOND_MS);
+
+			expect(handler.mock.calls).toEqual([["resume"]]);
+			expect(liveHandler.mock.calls).toEqual([["resume"], ["reconnect"]]);
+		},
+	);
+
+	it("refreshes everything when the connection took over a minute", async () => {
+		const { handler } = await subscribed();
+
+		await hideFor(SECOND_MS);
+		await reconnectAfter(MINUTE_MS);
+
+		expect(handler.mock.calls).toEqual([["resume"], ["reconnect"]]);
+	});
+
+	it.each([
+		{ first: "skipped", ms: 3 * SECOND_MS },
+		{ first: "dropped for coming too soon", ms: SECOND_MS },
+	])(
+		"refreshes everything on the next connection loss, after a first reconnect $first",
+		async ({ ms }) => {
+			const { handler } = await subscribed();
+
+			await hideFor(SECOND_MS);
+			await reconnectAfter(ms);
+			expect(handler.mock.calls).toEqual([["resume"]]);
+
+			await reconnectAfter(5 * SECOND_MS);
+			expect(handler.mock.calls).toEqual([["resume"], ["reconnect"]]);
+		},
+	);
+
+	it("refreshes everything on a connection that comes back once the app was left again", async () => {
+		const { handler } = await subscribed();
+		await hideFor(SECOND_MS);
+		await vi.advanceTimersByTimeAsync(10 * SECOND_MS);
+
+		setVisibility("hidden");
+		await reconnectAfter(3 * SECOND_MS);
+		setVisibility("visible");
+		await flushMockSubscriptions();
+
+		expect(handler.mock.calls).toEqual([["resume"], ["reconnect"]]);
+	});
+
+	it("refreshes everything on the first connection loss after a return that came before any connection", async () => {
+		const reconciler = await freshReconciler();
+		const handler = vi.fn<ReconcileHandler>();
+		reconciler.subscribe(handler, { landedSince: () => true });
+
+		await hideFor(SECOND_MS);
+		await reconnectAfter(3 * SECOND_MS);
+		expect(handler.mock.calls).toEqual([["resume"]]);
+
+		await reconnectAfter(10 * SECOND_MS);
+		expect(handler.mock.calls).toEqual([["resume"], ["reconnect"]]);
+	});
+
+	it("repeats a refresh that failed on the return, though an earlier one landed", async () => {
+		const { handler } = await subscribed();
+		await hideFor(SECOND_MS);
+		await vi.advanceTimersByTimeAsync(10 * SECOND_MS);
+		handler.mockImplementationOnce(() => Promise.resolve());
+
+		await hideFor(SECOND_MS);
+		await reconnectAfter(3 * SECOND_MS);
+
+		expect(handler.mock.calls).toEqual([
+			["resume"],
+			["resume"],
+			["reconnect"],
+		]);
+	});
+
+	it.each([
+		{ outcome: "lands", calls: [["resume"]] },
+		{ outcome: "fails", calls: [["resume"], ["reconnect"]] },
+	])(
+		"waits for a refresh still running, which $outcome",
+		async ({ outcome, calls }) => {
+			const { shown, handler } = await subscribed();
+			const refresh = Promise.withResolvers<void>();
+			handler.mockImplementationOnce(() => refresh.promise);
+
+			await hideFor(SECOND_MS);
+			const returnedAt = Date.now();
+			await reconnectAfter(3 * SECOND_MS);
+			expect(handler).toHaveBeenCalledOnce();
+
+			if (outcome === "lands") {
+				shown.from = returnedAt;
+				refresh.resolve();
+			} else refresh.reject(new Error("offline"));
+			await flushMockSubscriptions();
+			expect(handler.mock.calls).toEqual(calls);
+		},
+	);
+
+	it("starts nothing for an account that signed out while it waited", async () => {
+		const { handler } = await subscribed();
+		const { clearAccountCaches } =
+			await import("#lib/api/account-caches.ts");
+		const refresh = Promise.withResolvers<void>();
+		handler.mockImplementationOnce(() => refresh.promise);
+
+		await hideFor(SECOND_MS);
+		await reconnectAfter(3 * SECOND_MS);
+		clearAccountCaches();
+		refresh.resolve();
+		await flushMockSubscriptions();
+
+		expect(handler.mock.calls).toEqual([["resume"]]);
+	});
+
+	it("refreshes what the return never reached because the session could not be checked", async () => {
+		const { handler } = await subscribed();
+		callMethodMock.mockRejectedValue(new Error("no answer"));
+		await hideFor(SECOND_MS);
+		callMethodMock.mockResolvedValue({
+			profileId: 1,
+			expiresAt: null,
+			stale: false,
+		});
+
+		await reconnectAfter(3 * SECOND_MS);
+
+		expect(handler.mock.calls).toEqual([["reconnect"]]);
 	});
 });
 

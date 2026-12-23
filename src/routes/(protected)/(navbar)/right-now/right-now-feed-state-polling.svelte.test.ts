@@ -7,6 +7,7 @@ const {
 	preferences,
 	stored,
 	reconcileHandlers,
+	reconcileOptions,
 	showErrorToastMock,
 } = vi.hoisted(() => ({
 	appLifecycle: { active: true },
@@ -14,6 +15,7 @@ const {
 	preferences: { stayOnline: true },
 	stored: { geohash: null as string | null },
 	reconcileHandlers: [] as ((cause?: string) => void | Promise<void>)[],
+	reconcileOptions: [] as { landedSince: (time: number) => boolean }[],
 	showErrorToastMock: vi.fn(),
 }));
 
@@ -53,8 +55,12 @@ vi.mock("#lib/push/opening-deeplink.ts", () => ({
 }));
 vi.mock("#lib/util/reconcile.ts", () => ({
 	reconciler: {
-		subscribe(handler: (cause?: string) => void | Promise<void>) {
+		subscribe(
+			handler: (cause?: string) => void | Promise<void>,
+			options: { landedSince: (time: number) => boolean },
+		) {
 			reconcileHandlers.push(handler);
+			reconcileOptions.push(options);
 			return () => {};
 		},
 	},
@@ -80,12 +86,15 @@ beforeEach(() => {
 	getRightNowFeedMock.mockResolvedValue(feed([post(1)]));
 	showErrorToastMock.mockReset();
 	reconcileHandlers.length = 0;
+	reconcileOptions.length = 0;
 });
 
 afterEach(() => {
 	destroyCreatedStates();
 	vi.restoreAllMocks();
 });
+
+type Feed = ReturnType<typeof createState>;
 
 describe("RightNowFeedState polling", () => {
 	const settle = () => vi.advanceTimersByTimeAsync(0);
@@ -124,6 +133,50 @@ describe("RightNowFeedState polling", () => {
 		expect(getRightNowFeedMock).toHaveBeenCalledOnce();
 		stop();
 	});
+
+	it("counts as landed from the start of the fetch it shows, not from a check for new posts", async () => {
+		const landedSince = (time: number) =>
+			reconcileOptions[0]?.landedSince(time);
+		const startedAt = Date.now();
+		getRightNowFeedMock.mockImplementationOnce(() => {
+			vi.setSystemTime(startedAt + SECOND);
+			return Promise.resolve(feed([post(1)]));
+		});
+		const state = createState();
+		expect(landedSince(startedAt)).toBe(false);
+		await settle();
+		expect(landedSince(startedAt)).toBe(true);
+		expect(landedSince(startedAt + 1)).toBe(false);
+
+		const detach = state.attachView();
+		state.followScroll(400);
+		await vi.advanceTimersByTimeAsync(2 * MINUTE + 15 * SECOND);
+		expect(getRightNowFeedMock).toHaveBeenCalledTimes(2);
+		expect(landedSince(startedAt + 1)).toBe(false);
+
+		preferences.stayOnline = false;
+		expect(landedSince(startedAt)).toBe(false);
+		detach();
+	});
+
+	it.each([
+		{ what: "refresh", again: () => void reconcileHandlers[0]?.() },
+		{ what: "new load", again: (state: Feed) => state.retry() },
+	])(
+		"no longer counts as landed once a later $what fails",
+		async ({ again }) => {
+			const startedAt = Date.now();
+			const state = createState();
+			await settle();
+			expect(reconcileOptions[0]?.landedSince(startedAt)).toBe(true);
+
+			getRightNowFeedMock.mockRejectedValueOnce(new Error("offline"));
+			again(state);
+			await settle();
+
+			expect(reconcileOptions[0]?.landedSince(startedAt)).toBe(false);
+		},
+	);
 
 	it("leaves a failed first load failed while an effect keeps the view attached", async () => {
 		getRightNowFeedMock.mockRejectedValueOnce(

@@ -19,6 +19,7 @@ export abstract class ReconcilingListState<TItem, TSnapshot, TKey = number> {
 	#attempted = false;
 	#loaded = false;
 	#stale = false;
+	#shownFrom = 0;
 	#destroyed = false;
 	#unsubscribeReconcile: (() => void) | null = null;
 	#unlisten: Promise<() => void> | null = null;
@@ -49,7 +50,10 @@ export abstract class ReconcilingListState<TItem, TSnapshot, TKey = number> {
 		else this.#stale = true;
 		this.#unsubscribeReconcile = reconciler.subscribe(
 			(cause) => this.refreshOrDefer({ attended: cause === "resume" }),
-			{ onFoldedResume: () => this.#catchUpOnResume() },
+			{
+				onFoldedResume: () => this.#catchUpOnResume(),
+				landedSince: (time) => this.#landedSince(time),
+			},
 		);
 		this.#unlisten = this.subscribeEvents();
 	}
@@ -76,6 +80,15 @@ export abstract class ReconcilingListState<TItem, TSnapshot, TKey = number> {
 			attached = false;
 			this.#attachedViews -= 1;
 		};
+	}
+
+	#landedSince(time: number): boolean {
+		return (
+			this.#unlisten === null &&
+			staysOnline() &&
+			!this.refreshFailed &&
+			this.#shownFrom >= time
+		);
 	}
 
 	#catchUpOnResume(): Promise<void> {
@@ -154,6 +167,7 @@ export abstract class ReconcilingListState<TItem, TSnapshot, TKey = number> {
 	async #hardLoad(): Promise<void> {
 		const hardLoad = this.#hardLoads.next();
 		this.#attempted = true;
+		this.#shownFrom = 0;
 		this.loading = true;
 		this.error = null;
 		try {
@@ -178,6 +192,7 @@ export abstract class ReconcilingListState<TItem, TSnapshot, TKey = number> {
 	async #replaceFromServer(): Promise<void> {
 		if (this.#destroyed) return;
 		const generation = this.#generation.next();
+		const startedAt = Date.now();
 		this.#refreshRequestedSinceFetchStart = false;
 		this.#stale = false;
 		const buffer: TItem[] = [];
@@ -190,6 +205,7 @@ export abstract class ReconcilingListState<TItem, TSnapshot, TKey = number> {
 				if (!covered.has(this.keyOf(item))) this.applyUpsert(item);
 			}
 			this.#loaded = true;
+			this.#shownFrom = startedAt;
 			this.error = null;
 		} catch (error) {
 			if (this.#superseded(generation)) return;
@@ -210,5 +226,5 @@ export abstract class ReconcilingListState<TItem, TSnapshot, TKey = number> {
 	): Set<TKey>;
 	protected abstract applyUpsert(item: TItem): void;
 	protected abstract keyOf(item: TItem): TKey;
-	protected abstract subscribeEvents(): Promise<() => void>;
+	protected abstract subscribeEvents(): Promise<() => void> | null;
 }

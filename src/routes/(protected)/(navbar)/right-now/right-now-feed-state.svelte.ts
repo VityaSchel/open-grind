@@ -201,8 +201,8 @@ export class RightNowFeedState extends ReconcilingListState<
 		return post.data.id;
 	}
 
-	protected subscribeEvents(): Promise<() => void> {
-		return Promise.resolve(() => {});
+	protected subscribeEvents(): null {
+		return null;
 	}
 
 	async #request({

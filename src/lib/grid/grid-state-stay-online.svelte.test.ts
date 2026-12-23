@@ -76,9 +76,9 @@ import { gridState } from "./grid-state.svelte";
 
 const GEOHASH = "9q8yyk8ytpxr";
 
-const page = (ids: number[]) => ({
+const page = (ids: number[], nextPage: number | null = null) => ({
 	items: ids.map((id) => ({ id, type: "lazy" })),
-	nextPage: null,
+	nextPage,
 });
 
 async function settle() {
@@ -149,6 +149,12 @@ describe("grid while Stay online is off", () => {
 		detach();
 
 		expect(getGridMock).not.toHaveBeenCalled();
+	});
+
+	it("never counts as landed, so a reconnect after a return still marks the grid for its next showing", async () => {
+		await gridState.refresh();
+
+		expect(gridState.landedSince(0)).toBe(false);
 	});
 
 	it("catches up once on showing a grid that missed a reconnect", async () => {
@@ -264,8 +270,43 @@ describe("grid loading in an effect", () => {
 });
 
 describe("grid while Stay online is on", () => {
-	it("refreshes once when a return lands right after a reconnect", async () => {
+	beforeEach(() => {
 		storedPreferences.stayOnline = true;
+	});
+
+	it("counts as landed from the start of the fetch it shows, until a refresh fails or it is emptied", async () => {
+		const clock = vi.spyOn(Date, "now").mockReturnValue(1_000);
+		const landing = Promise.withResolvers<ReturnType<typeof page>>();
+		getGridMock.mockReturnValueOnce(landing.promise);
+		const refreshing = gridState.refresh();
+		clock.mockReturnValue(5_000);
+		landing.resolve(page([2]));
+		await refreshing;
+		expect(gridState.landedSince(1_000)).toBe(true);
+		expect(gridState.landedSince(1_001)).toBe(false);
+
+		getGridMock.mockRejectedValueOnce(new Error("offline"));
+		await gridState.refresh({ automatic: true });
+		expect(gridState.landedSince(1_000)).toBe(false);
+
+		await gridState.refresh();
+		expect(gridState.landedSince(5_000)).toBe(true);
+		gridState.reset();
+		expect(gridState.landedSince(1_000)).toBe(false);
+		clock.mockRestore();
+	});
+
+	it("does not count as landed while a further page is missing, so a reconnect loads it", async () => {
+		getGridMock.mockResolvedValueOnce(page([2], 2));
+		await gridState.refresh();
+		expect(gridState.landedSince(0)).toBe(true);
+
+		getGridMock.mockRejectedValueOnce(new Error("offline"));
+		await gridState.paging.run();
+		expect(gridState.landedSince(0)).toBe(false);
+	});
+
+	it("refreshes once when a return lands right after a reconnect", async () => {
 		const detach = gridState.attachView();
 
 		await reconcileHandlers[0]?.("reconnect");

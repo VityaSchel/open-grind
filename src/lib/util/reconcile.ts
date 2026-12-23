@@ -1,3 +1,7 @@
+import {
+	accountEpoch,
+	isAccountEpochCurrent,
+} from "#lib/api/account-caches.ts";
 import { appLifecycle } from "#lib/api/app-lifecycle.svelte.ts";
 import { signedInProfileId } from "#lib/api/current-session.ts";
 import { awaitHomeLocation } from "#lib/entitlements/honduras-hold.ts";
@@ -6,6 +10,7 @@ import { ws } from "#lib/ws.svelte.ts";
 
 const THROTTLE_MS = 2000;
 const DESKTOP_LONG_ABSENCE_MS = 5 * 60 * 1000;
+const RETURN_RECONNECT_MS = 60 * 1000;
 
 export type ReconcileCause = "resume" | "reconnect" | "resync";
 
@@ -13,12 +18,22 @@ export type ReconcileHandler = (cause: ReconcileCause) => void | Promise<void>;
 
 type FoldedResumeHandler = () => void | Promise<void>;
 
+type ReconcileOptions = {
+	onFoldedResume?: FoldedResumeHandler;
+	landedSince?: (time: number) => boolean;
+};
+
+type Subscriber = ReconcileOptions & {
+	handler: ReconcileHandler;
+	resumed: Promise<unknown>;
+};
+
 class Reconciler {
-	#handlers = new Set<ReconcileHandler>();
-	#foldedResumeHandlers = new Set<FoldedResumeHandler>();
+	#subscribers = new Set<Subscriber>();
 	#dispatched: Promise<void> = Promise.resolve();
 	#lastReconcileAt = 0;
 	#lastCause: ReconcileCause | null = null;
+	#returnedAt: number | null = null;
 	#resyncTimer: ReturnType<typeof setTimeout> | null = null;
 	#hiddenAt: number | null = null;
 	#firstConnect = true;
@@ -27,6 +42,7 @@ class Reconciler {
 		ws.onConnected(() => {
 			if (this.#firstConnect) {
 				this.#firstConnect = false;
+				this.#returnedAt = null;
 				return;
 			}
 			void this.#trigger("reconnect");
@@ -46,6 +62,7 @@ class Reconciler {
 			document.addEventListener("visibilitychange", () => {
 				if (document.visibilityState === "hidden") {
 					this.#hiddenAt = Date.now();
+					this.#returnedAt = null;
 					return;
 				}
 				if (this.#hiddenAt === null) return;
@@ -62,14 +79,16 @@ class Reconciler {
 
 	subscribe(
 		handler: ReconcileHandler,
-		{ onFoldedResume }: { onFoldedResume?: FoldedResumeHandler } = {},
+		options: ReconcileOptions = {},
 	): () => void {
-		this.#handlers.add(handler);
-		if (onFoldedResume) this.#foldedResumeHandlers.add(onFoldedResume);
+		const subscriber: Subscriber = {
+			...options,
+			handler,
+			resumed: Promise.resolve(),
+		};
+		this.#subscribers.add(subscriber);
 		return () => {
-			this.#handlers.delete(handler);
-			if (onFoldedResume)
-				this.#foldedResumeHandlers.delete(onFoldedResume);
+			this.#subscribers.delete(subscriber);
 		};
 	}
 
@@ -85,6 +104,8 @@ class Reconciler {
 
 	async #trigger(cause: ReconcileCause): Promise<void> {
 		const now = Date.now();
+		const returnedAt =
+			cause === "reconnect" ? this.#takeRecentReturn({ now }) : null;
 		const throttled = now - this.#lastReconcileAt < THROTTLE_MS;
 		const folded =
 			throttled && cause === "resume" && this.#lastCause !== "resume";
@@ -92,20 +113,58 @@ class Reconciler {
 		this.#lastCause = cause;
 		if (folded) {
 			await this.#dispatched;
-			await this.#run({ handlers: [...this.#foldedResumeHandlers] });
+			await this.#run({
+				handlers: [...this.#subscribers].map(
+					({ onFoldedResume }) =>
+						() =>
+							onFoldedResume?.(),
+				),
+			});
 			return;
 		}
 		this.#lastReconcileAt = now;
+		if (cause === "resume") this.#returnedAt = now;
 		let markDispatched!: () => void;
 		this.#dispatched = new Promise((resolve) => {
 			markDispatched = () => resolve();
 		});
 		await this.#run({
-			handlers: [...this.#handlers].map(
-				(handler) => () => handler(cause),
+			handlers: [...this.#subscribers].map(
+				(subscriber) => () =>
+					this.#refresh({ subscriber, cause, returnedAt }),
 			),
 			onDispatch: markDispatched,
 		});
+	}
+
+	#takeRecentReturn({ now }: { now: number }): number | null {
+		const returnedAt = this.#returnedAt;
+		this.#returnedAt = null;
+		return returnedAt !== null && now - returnedAt < RETURN_RECONNECT_MS
+			? returnedAt
+			: null;
+	}
+
+	async #refresh({
+		subscriber,
+		cause,
+		returnedAt,
+	}: {
+		subscriber: Subscriber;
+		cause: ReconcileCause;
+		returnedAt: number | null;
+	}): Promise<void> {
+		const { handler, landedSince } = subscriber;
+		if (returnedAt !== null && landedSince) {
+			const epoch = accountEpoch();
+			await subscriber.resumed;
+			if (!isAccountEpochCurrent(epoch) || landedSince(returnedAt))
+				return;
+		}
+		const refreshing = Promise.resolve(handler(cause));
+		if (cause === "resume")
+			subscriber.resumed = refreshing.catch(() => undefined);
+		await refreshing;
 	}
 
 	async #run({
