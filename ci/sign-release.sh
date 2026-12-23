@@ -93,7 +93,7 @@ forge_run=$(curl -fsS "$api/actions/runs?workflow_id=build.yml&status=success&he
 	jq -r '[.workflow_runs[] | select(.event_payload | fromjson.inputs | .artifacts == "all" and .x86_64_providers == "all" and .arm64_providers == "all") | .html_url][0] // empty')
 [ -n "$forge_run" ] || fail "build.yml has no finished run of $commit with every artifact and provider"
 
-github_id=$(gh run list --repo "$mirror" --workflow reproduce.yml --branch "$tag" --commit "$commit" --json databaseId --jq '.[0].databaseId // empty')
+github_id=$(gh run list --repo "$mirror" --workflow reproduce.yml --branch "$tag" --commit "$commit" --json databaseId,conclusion --jq '[.[] | select(.conclusion != "cancelled")][0].databaseId // empty')
 [ -n "$github_id" ] || fail "GitHub hasn't built $tag"
 github_run=https://github.com/$mirror/actions/runs/$github_id
 gh run download "$github_id" --repo "$mirror" --name SHA256SUMS --dir "$work/github" || fail "$github_run offers no SHA256SUMS yet"

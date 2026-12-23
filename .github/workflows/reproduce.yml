@@ -10,6 +10,7 @@ permissions:
 
 concurrency:
   group: reproduce-${{ github.ref }}
+  cancel-in-progress: true
 
 defaults:
   run:
