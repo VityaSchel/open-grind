@@ -118,6 +118,14 @@ async function notarize(zip: string, credentials: string[]): Promise<void> {
 
 async function resignAdHoc(zip: string, into: string): Promise<void> {
 	const app = await unpack(zip);
+	const repacked = `${dirname(app)}/repacked.zip`;
+	await archive({ root: app, zip: repacked, stamp });
+	const { exitCode } = await $`cmp -s ${repacked} ${zip}`.nothrow();
+	if (exitCode !== 0) {
+		throw new Error(
+			`${zip} differs from a zip of only ${basename(app)} packed at this commit`,
+		);
+	}
 	await $`rm -f ${app}/Contents/CodeResources`;
 	await signAdHoc({
 		bundle: app,
