@@ -24,6 +24,12 @@ class AppLifecycle {
 		});
 	}
 
+	start(): void {
+		if (!isMobilePlatform()) return;
+		if (document.visibilityState === "hidden") this.active = false;
+		else void this.#tellNative({ active: true });
+	}
+
 	activate(): Promise<void> {
 		return this.#set(true);
 	}

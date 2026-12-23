@@ -1,5 +1,6 @@
 import type { ClientInit, HandleClientError } from "@sveltejs/kit/hooks";
 
+import { appLifecycle } from "#lib/api/app-lifecycle.svelte.ts";
 import { startLanguage } from "#lib/platform/app-language.ts";
 import { currentPlatform } from "#lib/platform/os.ts";
 import { startRegionalSettings } from "#lib/platform/regional-settings.ts";
@@ -14,6 +15,7 @@ export const init: ClientInit = async () => {
 	}
 	void cancelVoice(null).catch(console.error);
 	ws.connect();
+	appLifecycle.start();
 	await Promise.all([startRegionalSettings(), startLanguage()]);
 	switch (currentPlatform()) {
 		case "macos":

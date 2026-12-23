@@ -43,6 +43,43 @@ afterEach(async () => {
 	resetPlatform();
 });
 
+describe("a page that starts after an earlier one was cleared in the background", () => {
+	it.each(["ios", "android"] as const)(
+		"tells native on %s that the app is active again",
+		(platform) => {
+			runningOn(platform);
+
+			appLifecycle.start();
+
+			expect(toldNative()).toEqual([{ active: true }]);
+		},
+	);
+
+	it("waits until it is shown when it starts hidden", async () => {
+		runningOn("ios");
+		vi.spyOn(document, "visibilityState", "get").mockReturnValueOnce(
+			"hidden",
+		);
+
+		appLifecycle.start();
+		expect(appLifecycle.active).toBe(false);
+		expect(toldNative()).toEqual([]);
+
+		setVisibility("visible");
+		await settle();
+		expect(appLifecycle.active).toBe(true);
+		expect(toldNative()).toEqual([{ active: true }]);
+	});
+
+	it("tells native nothing on a desktop, where hiding never deactivates", () => {
+		runningOn("macos");
+
+		appLifecycle.start();
+
+		expect(toldNative()).toEqual([]);
+	});
+});
+
 describe("appLifecycle on iOS", () => {
 	it("lets iOS, and only iOS, suspend the app once it has deactivated", async () => {
 		runningOn("android");

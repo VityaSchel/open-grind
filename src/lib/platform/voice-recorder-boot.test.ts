@@ -40,6 +40,7 @@ it("every page discards recordings of earlier pages before anything else", async
 	await init();
 	expect(invokeMock.mock.calls).toEqual([
 		["voice_cancel", { attempt: null }],
+		["set_app_active", { active: true }],
 	]);
 	expect(invokedFirst).toBe(true);
 });
