@@ -42,7 +42,7 @@ shasum -a 256 src-tauri/gen/android/gradle/wrapper/gradle-wrapper.jar
 
 ## Rebuilds on GitHub
 
-GitHub rebuilds every release after v0.1.0-rc.2.1 from its signed tag in the [official mirror](https://github.com/open-grind/open-grind), macOS and iOS included. Releases are signed without this check. Once a release is published, GitHub compares the published files with its own builds and attests them only if they match.
+GitHub rebuilds every release after v0.1.0-rc.2.1 from its signed tag in the [official mirror](https://github.com/open-grind/open-grind), macOS and iOS included. Releases are signed without this check. Once a release is published, GitHub compares the published files with its own builds and attests them only if they match. The IPA is attested separately and can follow later, because GitHub often has no Mac with Xcode 27 free.
 
 Check the attestation of a downloaded file with the [GitHub CLI](https://cli.github.com):
 

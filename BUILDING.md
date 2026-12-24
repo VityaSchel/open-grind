@@ -396,7 +396,7 @@ It writes these files to `src-tauri/target/release/open-grind-v<version>`:
 
 Attach all of them except `notes.md` to a draft release, end its notes with `notes.md`, then publish it.
 
-GitHub has no part in signing. It rebuilds the tag on its own, waits up to 5 hours for the published release and attests the files if they match. If you publish later, or GitHub had no free machine, re-run the failed jobs of its `Reproduce` run.
+GitHub has no part in signing. It rebuilds the tag on its own, waits up to 5 hours for the published release and attests the files if they match. If you publish later, or GitHub had no free machine, re-run the failed jobs of its `Reproduce` run within 30 days of pushing the tag.
 
 No other machine checks the macOS and iOS files before you publish them. If GitHub finds a difference, copy the release notes and delete the release, but not its tag, so the app stops offering it. Remove it from the apt, Homebrew and AltStore repositories too. If the files turn out to be right, publish them again from `src-tauri/target/release/open-grind-v<version>`.
 
