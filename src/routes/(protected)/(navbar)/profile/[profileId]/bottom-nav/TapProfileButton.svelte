@@ -1,6 +1,8 @@
 <script lang="ts">
 	import DotsThreeIcon from "phosphor-svelte/lib/DotsThreeIcon";
+	import { toast } from "svelte-sonner";
 
+	import { httpStatusOf } from "#lib/api/api-error.ts";
 	import { showErrorToast } from "#lib/api/error-toast.ts";
 	import { sendTap } from "#lib/api/interest/taps.ts";
 	import TapIcon from "#lib/components/profile/TapIcon.svelte";
@@ -18,10 +20,12 @@
 		profileId,
 		tapType,
 		onTap,
+		onAlreadyTapped,
 	}: {
 		profileId: number;
 		tapType: TapType | null;
 		onTap: (tapType: TapType | null) => void;
+		onAlreadyTapped: () => void;
 	} = $props();
 
 	const hintId = $props.id();
@@ -57,6 +61,11 @@
 			});
 		} catch (error) {
 			console.error(error);
+			if (httpStatusOf(error) === 425) {
+				toast.error(t("profile.tap.errors.dailyLimit"));
+				onAlreadyTapped();
+				return;
+			}
 			showErrorToast({
 				label: t("profile.tap.errors.sendFailed"),
 				error,

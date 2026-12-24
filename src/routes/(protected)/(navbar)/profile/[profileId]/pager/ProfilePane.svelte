@@ -238,6 +238,7 @@
 				tapType={profile.tapType}
 				{active}
 				onTap={(tapType) => profileState.setTap(tapType)}
+				onAlreadyTapped={() => profileState.refresh()}
 			/>
 		{/if}
 	{/if}

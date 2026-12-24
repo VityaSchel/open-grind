@@ -3,17 +3,21 @@
 import { cleanup, fireEvent, render, screen } from "@testing-library/svelte";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
-const { playHapticMock, sendTapMock, showErrorToastMock } = vi.hoisted(() => ({
-	playHapticMock: vi.fn(),
-	sendTapMock: vi.fn(() => Promise.resolve({ isMutual: false })),
-	showErrorToastMock: vi.fn(),
-}));
+const { playHapticMock, sendTapMock, showErrorToastMock, toastErrorMock } =
+	vi.hoisted(() => ({
+		playHapticMock: vi.fn(),
+		sendTapMock: vi.fn(() => Promise.resolve({ isMutual: false })),
+		showErrorToastMock: vi.fn(),
+		toastErrorMock: vi.fn(),
+	}));
+vi.mock("svelte-sonner", () => ({ toast: { error: toastErrorMock } }));
 vi.mock("#lib/haptics.ts", () => ({ playHaptic: playHapticMock }));
 vi.mock("#lib/api/interest/taps.ts", () => ({ sendTap: sendTapMock }));
 vi.mock("#lib/api/error-toast.ts", () => ({
 	showErrorToast: showErrorToastMock,
 }));
 
+import { ApiError } from "#lib/api/api-error.ts";
 import { TapType } from "#lib/model/interest/taps.ts";
 import { contextMenuEvent } from "#lib/test/context-menu.ts";
 import { useHoldClock } from "#lib/test/long-press.ts";
@@ -22,9 +26,15 @@ import { pointerEvent } from "#lib/test/pointer.ts";
 import { LONG_PRESS_DURATION_MS } from "#lib/util/long-press.ts";
 import TapProfileButton from "./TapProfileButton.svelte";
 
-function renderButton() {
+function renderButton({
+	onTap = () => {},
+	onAlreadyTapped = () => {},
+}: {
+	onTap?: (tapType: TapType | null) => void;
+	onAlreadyTapped?: () => void;
+} = {}) {
 	const { getByRole } = render(TapProfileButton, {
-		props: { profileId: 2, tapType: null, onTap: () => {} },
+		props: { profileId: 2, tapType: null, onTap, onAlreadyTapped },
 	});
 	return getByRole("button", { name: "Send a Fire tap" });
 }
@@ -167,6 +177,7 @@ describe("tap labels", () => {
 		vi.restoreAllMocks();
 		sendTapMock.mockReset();
 		showErrorToastMock.mockReset();
+		toastErrorMock.mockReset();
 	});
 
 	it.each([
@@ -176,7 +187,12 @@ describe("tap labels", () => {
 		[TapType.Looking, "Demon tap sent"],
 	])("labels the button for tap type %s", (tapType, label) => {
 		const { getAllByRole } = render(TapProfileButton, {
-			props: { profileId: 2, tapType, onTap: () => {} },
+			props: {
+				profileId: 2,
+				tapType,
+				onTap: () => {},
+				onAlreadyTapped: () => {},
+			},
 		});
 
 		expect(getAllByRole("button")[0]!.getAttribute("aria-label")).toBe(
@@ -212,7 +228,12 @@ describe("tap labels", () => {
 
 	it("keeps a sent tap focusable without sending again or offering the menu", async () => {
 		const { getByRole, queryByRole } = render(TapProfileButton, {
-			props: { profileId: 2, tapType: TapType.Hot, onTap: () => {} },
+			props: {
+				profileId: 2,
+				tapType: TapType.Hot,
+				onTap: () => {},
+				onAlreadyTapped: () => {},
+			},
 		});
 		const button = getByRole("button", { name: "Fire tap sent" });
 
@@ -244,7 +265,9 @@ describe("tap labels", () => {
 	it("names the failure when a tap does not send", async () => {
 		vi.spyOn(console, "error").mockImplementation(() => {});
 		sendTapMock.mockRejectedValue(new Error("offline"));
-		const button = renderButton();
+		const onTap = vi.fn();
+		const onAlreadyTapped = vi.fn();
+		const button = renderButton({ onTap, onAlreadyTapped });
 
 		await fireEvent.click(button);
 
@@ -253,5 +276,32 @@ describe("tap labels", () => {
 				expect.objectContaining({ label: "Couldn’t send tap" }),
 			);
 		});
+		expect(onTap).toHaveBeenLastCalledWith(null);
+		expect(onAlreadyTapped).not.toHaveBeenCalled();
+	});
+
+	it("explains the daily limit and keeps the tap when Grindr answers 425", async () => {
+		vi.spyOn(console, "error").mockImplementation(() => {});
+		sendTapMock.mockRejectedValue(
+			new ApiError({
+				message: "Too Early",
+				request: { method: "POST", path: "/v2/taps/add" },
+				response: { status: 425, body: "" },
+			}),
+		);
+		const onTap = vi.fn();
+		const onAlreadyTapped = vi.fn();
+		const button = renderButton({ onTap, onAlreadyTapped });
+
+		await fireEvent.click(button);
+
+		await vi.waitFor(() => {
+			expect(onAlreadyTapped).toHaveBeenCalledOnce();
+		});
+		expect(toastErrorMock).toHaveBeenCalledExactlyOnceWith(
+			"You can tap each profile once every 24 hours",
+		);
+		expect(showErrorToastMock).not.toHaveBeenCalled();
+		expect(onTap).toHaveBeenCalledExactlyOnceWith(TapType.Hot);
 	});
 });

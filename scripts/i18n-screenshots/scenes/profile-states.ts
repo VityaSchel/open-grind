@@ -205,22 +205,34 @@ export const tapStates: Scene = {
 	],
 };
 
-export const tapFailure: Scene = {
-	platform: "phone",
-	demo: { restFaults: [failing({ method: "POST", path: "/v2/taps/add" })] },
-	views: [
-		{
-			id: "profile/tap-failed",
-			screen: "profile",
-			survivesLocaleSwitch: false,
-			drive: async (page) => {
-				await openProfile({ page, profileId: OTHER_ID });
-				await addingToast({
-					page,
-					action: () =>
-						press(inActivePane({ page, name: SEND_FIRE_TAP })),
-				});
+function refusedTap({ id, fault }: { id: string; fault: RestFault }): Scene {
+	return {
+		platform: "phone",
+		demo: { restFaults: [fault] },
+		views: [
+			{
+				id,
+				screen: "profile",
+				survivesLocaleSwitch: false,
+				drive: async (page) => {
+					await openProfile({ page, profileId: OTHER_ID });
+					await addingToast({
+						page,
+						action: () =>
+							press(inActivePane({ page, name: SEND_FIRE_TAP })),
+					});
+				},
 			},
-		},
-	],
-};
+		],
+	};
+}
+
+export const tapFailure = refusedTap({
+	id: "profile/tap-failed",
+	fault: failing({ method: "POST", path: "/v2/taps/add" }),
+});
+
+export const tapDailyLimit = refusedTap({
+	id: "profile/tap-daily-limit",
+	fault: { method: "POST", path: "/v2/taps/add", status: 425 },
+});

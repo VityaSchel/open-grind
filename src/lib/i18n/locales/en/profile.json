@@ -150,7 +150,8 @@
 			"otherTapsHint": "Shift+F10 or the next button offers the other taps"
 		},
 		"errors": {
-			"sendFailed": "Couldn’t send tap"
+			"sendFailed": "Couldn’t send tap",
+			"dailyLimit": "You can tap each profile once every 24 hours"
 		}
 	},
 	"onlineStatus": {

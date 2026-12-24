@@ -936,6 +936,7 @@ export interface Messages {
 	"profile.tap.a11y.sent.friendly": undefined;
 	"profile.tap.a11y.sent.hot": undefined;
 	"profile.tap.a11y.sent.looking": undefined;
+	"profile.tap.errors.dailyLimit": undefined;
 	"profile.tap.errors.sendFailed": undefined;
 	"profile.topNav.a11y.navigation": undefined;
 	"profile.topNav.actionsMenu.a11y.trigger": undefined;
