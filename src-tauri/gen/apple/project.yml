@@ -59,6 +59,7 @@ targets:
         EXCLUDED_ARCHS[sdk=iphoneos*]: x86_64
         COMPRESS_PNG_FILES: false
         STRIP_PNG_TEXT: false
+        OTHER_LDFLAGS: $(inherited) -Wl,-objc_stubs_small
         TARGETED_DEVICE_FAMILY: "1"
       groups: [app]
     dependencies:
