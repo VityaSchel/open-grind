@@ -133,6 +133,12 @@ Backport of [tauri#16220](https://github.com/tauri-apps/tauri/pull/16220). **Del
 
 Not a backport. **Keep it when the `app > androidHostname` hunks are deleted.**
 
+`tauri`'s iOS code takes the Swift package SwiftRs from GitHub in any 1.x version, so a new release would change the app without a change here.
+
+| File                           | Change                                                                  |
+| ------------------------------ | ----------------------------------------------------------------------- |
+| `mobile/ios-api/Package.swift` | Pin the commit of SwiftRs 1.0.9. **Check for a newer one when bumping.** |
+
 ## tauri-plugin-geolocation
 
 `play-services-location` put four proprietary Play Services AARs into the APK, and the plugin returned no fix at all without Play Services.

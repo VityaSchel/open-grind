@@ -304,6 +304,7 @@ fi
     | Checkout path and `CARGO_HOME`                    | remapped to `/open-grind` and `/cargo` by `nix/common.nix` and `nix/ios.nix` |
     | `Info.plist`                                      | rewritten with sorted keys and without `BuildMachineOSBuild`                 |
     | Mach-O `LC_UUID`                                  | recomputed from the stripped binary, also in the archive's dSYM              |
+    | SwiftRs, the Swift package Tauri uses             | commit in `src-tauri/patches/tauri@2.11.6.patch`                             |
     | Objective-C stubs                                 | `-objc_stubs_small` in `src-tauri/gen/apple/project.yml`                     |
     | Ad-hoc signature                                  | `flake.lock` (nixpkgs `rcodesign`)                                           |
     | Zip archive                                       | `flake.lock` (nixpkgs `zip`)                                                 |

@@ -9,6 +9,19 @@ index 2aab29e..dbc6a1b 100644
 +
 +[lints.rust]
 +warnings = { level = "allow", priority = -1 }
+diff --git a/mobile/ios-api/Package.swift b/mobile/ios-api/Package.swift
+index c7a7332..cd8cfe8 100644
+--- a/mobile/ios-api/Package.swift
++++ b/mobile/ios-api/Package.swift
+@@ -20,7 +20,7 @@ let package = Package(
+   ],
+   dependencies: [
+     // Dependencies declare other packages that this package depends on.
+-    .package(name: "SwiftRs", url: "https://github.com/Brendonovich/swift-rs", from: "1.0.0")
++    .package(name: "SwiftRs", url: "https://github.com/Brendonovich/swift-rs", .revision("207e4bfe5d36fdd0cc08f28d1849ff94ac7e24b8"))
+   ],
+   targets: [
+     // Targets are the basic building blocks of a package. A target can define a module or a test suite.
 diff --git a/src/manager/mod.rs b/src/manager/mod.rs
 index c07ae0f..7ebd841 100644
 --- a/src/manager/mod.rs
