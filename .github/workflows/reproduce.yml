@@ -188,13 +188,6 @@ jobs:
           { echo "sums<<END"; cat SHA256SUMS; echo END; } >> "$GITHUB_OUTPUT"
           { echo '```'; cat SHA256SUMS; echo '```'; } >> "$GITHUB_STEP_SUMMARY"
 
-      - name: Offer the checksums for signing
-        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
-        with:
-          name: SHA256SUMS
-          path: SHA256SUMS
-          if-no-files-found: error
-
   published:
     if: github.ref_type == 'tag'
     needs: sums

@@ -5,7 +5,7 @@ export LC_ALL=C
 readonly tag_key=036F7D224297D873A4FCE9DA299E9A450132A28C
 readonly forge=https://git.opengrind.org/open-grind/open-grind
 readonly api=https://git.opengrind.org/api/v1/repos/open-grind/open-grind
-readonly mirror=open-grind/open-grind
+readonly mirror=https://github.com/open-grind/open-grind
 
 export OPEN_GRIND_MINISIGN_KEY="${OPEN_GRIND_MINISIGN_KEY:-$HOME/.config/open-grind/RWReleaseOpenGrindurRQcmR+NovOaU5IEU3LM5l6TcXJvOGYw2m4O+/minisign.key}"
 export OPEN_GRIND_KEYSTORE_PROPERTIES="${OPEN_GRIND_KEYSTORE_PROPERTIES:-$HOME/.config/open-grind/keystore.properties}"
@@ -19,10 +19,10 @@ fail() {
 
 usage() {
 	cat >&2 <<EOF
-usage: ci/sign-release.sh <tag> <open-grind-unsigned.zip> [macos.zip] [ios.ipa] [-o outdir] [-p]
+usage: ci/sign-release.sh <tag> [-o outdir] [-p]
 
-  The macOS zip and the IPA default to src-tauri/target/release/artifacts,
-  outdir to open-grind-<tag> next to the unsigned zip.
+  Run ci/build-apple.sh <tag> first.
+  outdir defaults to src-tauri/target/release/open-grind-<tag>.
   -p lets minisign ask for the passphrase for every file instead of once.
 
   OPEN_GRIND_MINISIGN_KEY        $OPEN_GRIND_MINISIGN_KEY
@@ -32,7 +32,7 @@ EOF
 }
 
 arguments=("$0" "$@")
-files=()
+tag=""
 out=""
 prompt_each=0
 while [ $# -gt 0 ]; do
@@ -44,26 +44,23 @@ while [ $# -gt 0 ]; do
 		;;
 	-p) prompt_each=1 ;;
 	-*) usage ;;
-	*) files+=("$1") ;;
+	*)
+		[ -z "$tag" ] || usage
+		tag=$1
+		;;
 	esac
 	shift
 done
-[ "${#files[@]}" -ge 2 ] && [ "${#files[@]}" -le 4 ] || usage
+[ -n "$tag" ] || usage
 
-tag=${files[0]}
-bundle=${files[1]}
-macos=${files[2]:-$root/src-tauri/target/release/artifacts/open-grind-$tag-macos.zip}
-ipa=${files[3]:-$root/src-tauri/target/release/artifacts/open-grind-$tag-ios.ipa}
-for file in "$bundle" "$macos" "$ipa" "$OPEN_GRIND_MINISIGN_KEY" "$OPEN_GRIND_KEYSTORE_PROPERTIES"; do
+macos=$root/src-tauri/target/release/apple-$tag/open-grind-$tag-macos.zip
+ipa=$root/src-tauri/target/release/apple-$tag/open-grind-$tag-ios.ipa
+for file in "$macos" "$ipa" "$OPEN_GRIND_MINISIGN_KEY" "$OPEN_GRIND_KEYSTORE_PROPERTIES"; do
 	[ -f "$file" ] || fail "$file is missing"
 done
-[ "${macos##*/}" = "open-grind-$tag-macos.zip" ] || fail "$macos is not open-grind-$tag-macos.zip"
-[ "${ipa##*/}" = "open-grind-$tag-ios.ipa" ] || fail "$ipa is not open-grind-$tag-ios.ipa"
-[ -n "$out" ] || out=$(cd "$(dirname "$bundle")" && pwd)/open-grind-$tag
+[ -n "$out" ] || out=$root/src-tauri/target/release/open-grind-$tag
 [ ! -e "$out" ] || fail "$out already exists"
 [ -d "$(dirname "$out")" ] || fail "$(dirname "$out") is missing"
-ad_hoc=$root/src-tauri/target/release/ad-hoc/open-grind-$tag-macos.zip
-[ ! "$macos" -ef "$ad_hoc" ] || fail "checking $macos would overwrite it, move it to another folder"
 
 for tool in apksigcopier apksigner minisign; do
 	command -v "$tool" >/dev/null && continue
@@ -79,6 +76,7 @@ for status in "GOODSIG [0-9A-F]*${tag_key: -16}" "VALIDSIG $tag_key"; do
 	grep -q "^\[GNUPG:\] $status " <<<"$signature" || fail "$tag is not signed with $tag_key"
 done
 [ "$(git -C "$root" for-each-ref --format='%(tag)' "refs/tags/$tag")" = "$tag" ] || fail "the signed tag behind $tag has another name"
+[ "$(git ls-remote "$forge.git" "refs/tags/$tag" | cut -f 1)" = "$(git -C "$root" rev-parse "refs/tags/$tag")" ] || fail "the forge has no $tag or another one, push it first"
 commit=$(git -C "$root" rev-parse "refs/tags/$tag^{commit}")
 version=$(git -C "$root" show "$commit:src-tauri/tauri.conf.json" | jq -r .version)
 [ "v$version" = "$tag" ] || fail "tauri.conf.json is at $version, not $tag"
@@ -86,17 +84,45 @@ version=$(git -C "$root" show "$commit:src-tauri/tauri.conf.json" | jq -r .versi
 work=$(mktemp -d)
 trap 'rm -rf "$work"' EXIT
 mkdir "$work/builds" "$work/release"
-unzip -q "$bundle" -d "$work/builds"
-[ -f "$work/builds/open-grind-$tag-linux-x86_64.deb" ] || fail "$bundle is not a bundle of $tag"
+run=$(curl -fsS "$api/actions/runs?workflow_id=build.yml&status=success&head_sha=$commit" |
+	jq -c '[.workflow_runs[] | select(.event_payload | fromjson.inputs | .artifacts == "all" and .x86_64_providers == "all" and .arm64_providers == "all")][0] // empty')
+[ -n "$run" ] || fail "build.yml has no finished run of $commit with every artifact and provider"
+forge_run=$(jq -r .html_url <<<"$run")
+run_id=$(jq -r .id <<<"$run")
+bundle=$(curl -fsS "$api/actions/runs/$run_id/artifacts" | jq -r '.[] | select(.name == "open-grind-unsigned") | .archive_download_url')
+[ -n "$bundle" ] || fail "$forge_run offers no open-grind-unsigned"
+echo "── downloading the builds: $forge_run"
+curl -fsSL -o "$work/bundle.zip" "$bundle"
+unzip -q "$work/bundle.zip" -d "$work/builds"
+diff <(cd "$work/builds" && printf '%s\n' * | sort) <(printf "open-grind-$tag-%s\n" \
+	android-unsigned.apk android-{arm64-v8a,armeabi-v7a,x86,x86_64}-unsigned.apk \
+	linux-{arm64,x86_64}.{AppImage,deb} windows-{arm64,x86_64}.exe | sort) || fail "$forge_run built other files than a release has"
 
-forge_run=$(curl -fsS "$api/actions/runs?workflow_id=build.yml&status=success&head_sha=$commit" |
-	jq -r '[.workflow_runs[] | select(.event_payload | fromjson.inputs | .artifacts == "all" and .x86_64_providers == "all" and .arm64_providers == "all") | .html_url][0] // empty')
-[ -n "$forge_run" ] || fail "build.yml has no finished run of $commit with every artifact and provider"
-
-github_id=$(gh run list --repo "$mirror" --workflow reproduce.yml --branch "$tag" --commit "$commit" --json databaseId,conclusion --jq '[.[] | select(.conclusion != "cancelled")][0].databaseId // empty')
-[ -n "$github_id" ] || fail "GitHub hasn't built $tag"
-github_run=https://github.com/$mirror/actions/runs/$github_id
-gh run download "$github_id" --repo "$mirror" --name SHA256SUMS --dir "$work/github" || fail "$github_run offers no SHA256SUMS yet"
+(cd "$work/builds" && sha256sum -- * | sort) >"$work/bundle"
+jobs=$(curl -fsS "$api/actions/runs/$run_id/jobs?limit=50")
+logged_checksums() {
+	local name job
+	for name in "$@"; do
+		job=$(jq -r --arg name "$name" 'map(select(.name == $name and .status == "success")) | if length == 1 then .[0].id else empty end' <<<"$jobs")
+		[ -n "$job" ] || fail "$forge_run has no finished $name"
+		curl -fsS "$api/actions/jobs/$job/logs" | sed -nE "s/^[^ ]+ ([0-9a-f]{64}  open-grind-$tag-[^ ]+)$/\1/p" || fail "the log of $name can't be read"
+	done | sort
+}
+for provider in cherry vultr hetzner scaleway gcore; do
+	case "$provider" in
+	scaleway | gcore)
+		names=("build-linux-arm64 ($provider)")
+		built=$(grep -e -linux-arm64. "$work/bundle")
+		;;
+	*)
+		names=("build-"{android,linux,windows-x64,windows-arm64}" ($provider)")
+		built=$(grep -v -e -linux-arm64. "$work/bundle")
+		;;
+	esac
+	logged=$(logged_checksums "${names[@]}")
+	diff <(echo "$logged") <(echo "$built") || fail "$provider built other files"
+	echo "── $provider built the same files"
+done
 
 echo "── checking the notarization of ${macos##*/}"
 cp "$macos" "$work/"
@@ -105,12 +131,11 @@ epoch=$(git -C "$root" log -1 --no-show-signature --format=%ct "$commit")
 nix shell --option substituters https://cache.nixos.org/ "$nixpkgs"#{bun,rcodesign,zip,cctools} --command \
 	env TZ=UTC LANG=C SOURCE_DATE_EPOCH="$epoch" bun "$root/scripts/package-macos.ts" --resign-ad-hoc "$work/${macos##*/}" ||
 	fail "$macos is not a notarized release build"
-cp "$ad_hoc" "$ipa" "$work/builds/"
-
-(cd "$work/builds" && sha256sum -- *) >"$work/sums"
-diff "$work/sums" "$work/github/SHA256SUMS" || fail "GitHub built other files from $tag: $github_run"
-echo "GitHub built the same $(wc -l <"$work/sums" | tr -d ' ') files"
 mv "$work/${macos##*/}" "$work/builds/"
+
+cp "$ipa" "$work/builds/"
+built=$(TZ=UTC zipinfo -T "$work/builds/${ipa##*/}" | awk '$7 ~ /^[0-9]+[.][0-9]+$/ { print $7 }' | sort -u) || true
+[ "$built" = "$(jq -nr "$epoch + $epoch % 2 | strftime(\"%Y%m%d.%H%M%S\")")" ] || fail "$ipa is not built from $tag"
 
 with_passphrase() {
 	if [ "$prompt_each" -eq 1 ]; then
@@ -184,7 +209,7 @@ minisign -Vm SHA256SUMS -P $release_key &&
 
 </details>
 
-> Builds were independently [reproduced]($forge/src/branch/main/REPRODUCIBILITY.md) by: [Cherry Servers, Vultr, Hetzner, Scaleway and Gcore]($forge_run) (Android, Linux and Windows), [GitHub Actions]($github_run) (all platforms, [provenance attestation](https://github.com/$mirror/attestations)).
+> Builds were independently [reproduced]($forge/src/branch/main/REPRODUCIBILITY.md) by: [Cherry Servers, Vultr, Hetzner, Scaleway and Gcore]($forge_run) (Android, Linux and Windows). [GitHub Actions]($mirror/actions/workflows/reproduce.yml?query=branch%3A$tag) rebuilds every platform on its own and [attests]($mirror/attestations) the files if they match.
 NOTES
 
 mv "$release" "$out"

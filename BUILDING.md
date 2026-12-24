@@ -362,25 +362,33 @@ What is pinned, which builds reproduce, and how CI proves it: [REPRODUCIBILITY.m
 
 ## Sign a release
 
-Releases are signed on the maintainer's Mac, never in CI. [ci/sign-release.sh](./ci/sign-release.sh) needs [Nix](https://nixos.org/download), `gpg` with the public key the tag is signed with, and a signed-in [GitHub CLI](https://cli.github.com).
+Releases are signed on the maintainer's Mac, never in CI. [ci/sign-release.sh](./ci/sign-release.sh) needs [Nix](https://nixos.org/download) and `gpg` with the public key the tag is signed with.
 
 1. Run `build.yml` on the release commit with every artifact and every provider.
-2. When it passes, push the signed release tag. GitHub rebuilds every file from it.
-3. Download `open-grind-unsigned` from the `build.yml` run.
-4. Check out the tag. [Build the notarized macOS zip](#sign-and-notarize-macos-build), then [the IPA](#build-ios-sideload-ipa). The macOS build empties the folder they share.
-5. When GitHub's builds finish, sign:
+2. When it passes, push the signed release tag.
+3. Build the macOS zip and the IPA with the [variables that sign and notarize](#sign-and-notarize-macos-build). [ci/build-apple.sh](./ci/build-apple.sh) builds from a fresh clone of the tag and passes on no other variables:
 
 ```bash
-ci/sign-release.sh v<version> /path/to/open-grind-unsigned.zip
+MACOS_SIGN_IDENTITY="Developer ID Application: Name (TEAMID)" \
+MACOS_NOTARY_KEY_ID=KEYID \
+MACOS_NOTARY_ISSUER=issuer-uuid \
+  ci/build-apple.sh v<version>
 ```
 
-The script asks for the minisign passphrase only if:
+4. Sign:
 
-- the tag is signed with the pinned key and names the version it builds
+```bash
+ci/sign-release.sh v<version>
+```
+
+`sign-release.sh` downloads the files of the `build.yml` run. It asks for the minisign passphrase only if:
+
+- the tag is signed with the pinned key, names the version it builds and is on the forge
+- the checksums in every provider's own build logs match the downloaded files
 - the macOS zip is signed by the Apple team in [KEYS.md](./KEYS.md), notarized and stapled
-- GitHub built the same 13 files, with the macOS zip compared after re-signing it ad-hoc
+- the macOS zip and the IPA carry the time of the tag's commit
 
-It writes these files to `open-grind-v<version>` next to the zip:
+It writes these files to `src-tauri/target/release/open-grind-v<version>`:
 
 - every release file and its `.minisig`
 - `SHA256SUMS`, the hash of every release file and the commit they were built from, and `SHA256SUMS.minisig`
@@ -388,7 +396,9 @@ It writes these files to `open-grind-v<version>` next to the zip:
 
 Attach all of them except `notes.md` to a draft release, end its notes with `notes.md`, then publish it.
 
-After its own builds finish, GitHub waits up to 5 hours for the published release, compares its files with those builds and attests them. If you publish later, re-run the failed jobs of its `Reproduce` run.
+GitHub has no part in signing. It rebuilds the tag on its own, waits up to 5 hours for the published release and attests the files if they match. If you publish later, or GitHub had no free machine, re-run the failed jobs of its `Reproduce` run.
+
+No other machine checks the macOS and iOS files before you publish them. If GitHub finds a difference, copy the release notes and delete the release, but not its tag, so the app stops offering it. Remove it from the apt, Homebrew and AltStore repositories too. If the files turn out to be right, publish them again from `src-tauri/target/release/open-grind-v<version>`.
 
 ## Verify minisign signature
 
