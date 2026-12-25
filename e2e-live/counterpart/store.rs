@@ -41,7 +41,7 @@ struct Store {
 #[derive(Deserialize)]
 struct StoredAccount {
 	device: DeviceInfo,
-	session: Credentials,
+	credentials: Credentials,
 }
 
 fn store_path() -> Result<PathBuf, StoreError> {
@@ -62,13 +62,13 @@ pub fn client_for(profile_id: u64) -> Result<GrindrClient, StoreError> {
 		.accounts
 		.into_iter()
 		.find(|account| {
-			account.session.profile_id.as_deref() == Some(wanted.as_str())
+			account.credentials.profile_id.as_deref() == Some(wanted.as_str())
 		})
 		.ok_or(StoreError::AccountMissing(profile_id))?;
 	GrindrClient::new(
 		account.device,
 		Some(Session {
-			credentials: account.session,
+			credentials: account.credentials,
 			token: None,
 		}),
 	)
