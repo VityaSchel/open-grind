@@ -16,7 +16,9 @@ String, required in each command.
 
 Used to identify responses to concurrent requests.
 
-**It's imperative that you use a different ref for each request, as responses seem to be cached/requests skipped.** Does not have any limits on length or disallowed characters. `null` values are not allowed as input. Any other value is coerced into string.
+**Use a different ref for each request.** A `chat.v1.message.send` that repeats a ref gets the first response again, even when that was a refusal that no longer applies. It never sends the message twice, so repeat the ref only to retry a command that got no response. `POST /v4/chat/message/send` ignores refs and sends the message each time.
+
+Does not have any limits on length or disallowed characters. `null` values are not allowed as input. Any other value is coerced into string.
 
 ## WebSocket command response
 

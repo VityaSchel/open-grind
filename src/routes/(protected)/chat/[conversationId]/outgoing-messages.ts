@@ -1,4 +1,4 @@
-import { ProfileOutOfReachError } from "#lib/api/api-error.ts";
+import { httpStatusOf, ProfileOutOfReachError } from "#lib/api/api-error.ts";
 import { appLifecycle } from "#lib/api/app-lifecycle.svelte.ts";
 import { showErrorToast } from "#lib/api/error-toast.ts";
 import { errorUrn } from "#lib/api/error-urn.ts";
@@ -17,6 +17,7 @@ import type { OptimisticMessage } from "./merge-messages";
 
 export type MessageDelivery = {
 	tempId: string;
+	ref: string;
 	draft: MessageDraft;
 	replyToMessageId?: string;
 };
@@ -46,16 +47,39 @@ export function pendingMessage({
 	};
 }
 
-export function sendBeforeSuspending({
-	message: outbound,
+async function sendWithRef({
+	delivery,
 	...request
-}: Parameters<typeof sendMessage>[0]): ReturnType<typeof sendMessage> {
+}: Omit<Parameters<typeof sendMessage>[0], "ref"> & {
+	delivery: MessageDelivery;
+}): ReturnType<typeof sendMessage> {
+	try {
+		return await sendMessage({ ...request, ref: delivery.ref });
+	} catch (error) {
+		const refused = httpStatusOf(error) !== null;
+		if (refused) delivery.ref = crypto.randomUUID();
+		throw error;
+	}
+}
+
+export function sendBeforeSuspending({
+	toUserId,
+	delivery,
+}: {
+	toUserId: number;
+	delivery: MessageDelivery;
+}): ReturnType<typeof sendMessage> {
+	const {
+		draft: { outbound },
+		replyToMessageId,
+	} = delivery;
 	const send = async () => {
 		const message =
 			typeof outbound === "function" ? await outbound() : outbound;
 		return await reachingProfile({
-			profileId: request.toUserId,
-			request: () => sendMessage({ ...request, message }),
+			profileId: toUserId,
+			request: () =>
+				sendWithRef({ delivery, toUserId, message, replyToMessageId }),
 		});
 	};
 	const sending = send();

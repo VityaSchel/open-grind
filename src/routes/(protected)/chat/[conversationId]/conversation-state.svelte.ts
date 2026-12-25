@@ -409,6 +409,7 @@ export class ConversationState {
 			void this.#deliverMessage(
 				this.#deliveries.track({
 					tempId: optimistic.messageId,
+					ref: crypto.randomUUID(),
 					draft,
 					replyToMessageId: replyToMessage?.messageId,
 				}),
@@ -437,11 +438,8 @@ export class ConversationState {
 		});
 	}
 
-	async #attemptSend({
-		tempId,
-		draft: { outbound },
-		replyToMessageId,
-	}: MessageDelivery): Promise<void> {
+	async #attemptSend(delivery: MessageDelivery): Promise<void> {
+		const { tempId } = delivery;
 		if (this.#destroyed) return;
 		const findOptimistic = () =>
 			this.messages.find((m) => m.messageId === tempId);
@@ -452,9 +450,7 @@ export class ConversationState {
 		try {
 			const sent = await sendBeforeSuspending({
 				toUserId: this.profile!.profileId,
-				message: outbound,
-				replyToMessageId,
-				ref: tempId.replace(/^pending-/, ""),
+				delivery,
 			});
 			this.#deliveries.delivered(tempId);
 			if (this.#destroyed) return;

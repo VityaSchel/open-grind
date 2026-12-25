@@ -3,12 +3,16 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 const {
 	getConversationMock,
 	sendMessageMock,
+	reachingProfileMock,
 	offerBypassMock,
 	reportRefusedMock,
 	showErrorToastMock,
 } = vi.hoisted(() => ({
 	getConversationMock: vi.fn(),
 	sendMessageMock: vi.fn(),
+	reachingProfileMock: vi.fn(
+		({ request }: { request: () => Promise<unknown> }) => request(),
+	),
 	offerBypassMock:
 		vi.fn<(request: { reason: string }) => Promise<LocationLease | null>>(),
 	reportRefusedMock: vi.fn<(error: unknown) => void>(),
@@ -34,6 +38,9 @@ vi.mock("#lib/api/messaging/messages.ts", async (importOriginal) => ({
 	>()),
 	reactToMessage: vi.fn(),
 	sendMessage: sendMessageMock,
+}));
+vi.mock("#lib/grid/profile-reach.ts", () => ({
+	reachingProfile: reachingProfileMock,
 }));
 vi.mock("#lib/util/reconcile.ts", () => ({
 	reconciler: { subscribe: () => vi.fn() },
@@ -153,6 +160,11 @@ function pendingOffer() {
 	};
 }
 
+const sentMessages = () =>
+	(sendMessageMock.mock.calls as [{ ref: string }][]).map(
+		([message]) => message,
+	);
+
 async function failPhotoPastAllowance() {
 	sendMessageMock.mockRejectedValueOnce(entitlementLimit());
 	const state = create();
@@ -223,6 +235,30 @@ describe("ConversationState send failures", () => {
 		expect(showErrorToastMock).toHaveBeenCalledTimes(2);
 	});
 
+	it("tries a distant profile again under a new ref once it is unlocked", async () => {
+		sendMessageMock
+			.mockRejectedValueOnce(
+				rejectionWithBody({
+					status: 403,
+					body: { type: "urn:gr:err:unauthorized_action" },
+				}),
+			)
+			.mockResolvedValueOnce(serverCopy);
+		reachingProfileMock.mockImplementationOnce(({ request }) =>
+			request().catch(() => request()),
+		);
+
+		const state = create();
+		await flush();
+		state.send([outbound("Text", { text: "a" })]);
+		await flush();
+
+		const [refused, resent] = sentMessages();
+		expect(sendMessageMock).toHaveBeenCalledTimes(2);
+		expect(resent?.ref).not.toBe(refused?.ref);
+		expect(state.messages[0]?.status).toBe("sent");
+	});
+
 	it("offers the bypass once per photo when the day's allowance is used up", async () => {
 		sendMessageMock.mockRejectedValue(entitlementLimit());
 
@@ -241,7 +277,7 @@ describe("ConversationState send failures", () => {
 		]);
 	});
 
-	it("resends the identical message once the lease arrives and marks the bubble sent with the server id", async () => {
+	it("resends the message under a new ref once the lease arrives and marks the bubble sent with the server id", async () => {
 		const offer = pendingOffer();
 		const state = await failPhotoPastAllowance();
 		sendMessageMock.mockResolvedValue(serverCopy);
@@ -249,10 +285,10 @@ describe("ConversationState send failures", () => {
 		offer.accept();
 		await flush();
 
+		const [refused, resent] = sentMessages();
 		expect(sendMessageMock).toHaveBeenCalledTimes(2);
-		expect(sendMessageMock.mock.calls[1]).toStrictEqual(
-			sendMessageMock.mock.calls[0],
-		);
+		expect(resent).toStrictEqual({ ...refused, ref: resent?.ref });
+		expect(resent?.ref).not.toBe(refused?.ref);
 		expect(state.messages[0]?.messageId).toBe("server-1");
 		expect(state.messages[0]?.status).toBe("sent");
 	});
