@@ -607,6 +607,7 @@ pub(super) async fn enable<D: Device>(
 	)
 	.await
 	.map_err(Failure::reason)?;
+	taken_stop(relay);
 	if let Some(previous) = previous {
 		relay.ledger.queue_unenroll(&previous.record()).ok();
 	}
@@ -856,16 +857,13 @@ pub(super) async fn drop_orphans<D: Device>(
 		.map_err(|Unwritten| PushError::Failed)
 }
 
-pub(super) async fn maintain<D: Device>(
-	device: &D,
-	trigger: CheckTrigger,
-) -> RelayStatus {
+pub(super) async fn maintain<D: Device>(device: &D, trigger: CheckTrigger) {
 	let _held = device.hold().await;
 	let Some(_flow) = flow_lock(device).await else {
-		return status_now(device);
+		return;
 	};
 	let Reach::Ready(relay) = reach(device) else {
-		return RelayStatus::UNPAIRED;
+		return;
 	};
 	relay.kill_switch.retried(None);
 	check(relay, trigger).await;
@@ -873,12 +871,13 @@ pub(super) async fn maintain<D: Device>(
 	tokens_settled(relay).await;
 	write_settings(relay);
 	schedule_refresh(relay);
-	relay_status(relay, taken_stop(relay))
 }
 
-fn status_now<D: Device>(device: &D) -> RelayStatus {
+pub(super) async fn maintain_for_app<D: Device>(device: &D) -> RelayStatus {
+	let _held = device.hold().await;
+	maintain(device, CheckTrigger::AppOpened).await;
 	match reach(device) {
-		Reach::Ready(relay) => relay_status(relay, None),
+		Reach::Ready(relay) => relay_status(relay, taken_stop(relay)),
 		Reach::NotApplicable | Reach::Unavailable => RelayStatus::UNPAIRED,
 	}
 }

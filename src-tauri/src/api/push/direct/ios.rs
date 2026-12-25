@@ -552,7 +552,7 @@ pub async fn relay_status(app: &AppHandle) -> Result<RelayStatus, PushError> {
 }
 
 pub async fn relay_maintain(app: &AppHandle) -> Result<RelayStatus, PushError> {
-	Ok(flow::maintain(&of(app), CheckTrigger::AppOpened).await)
+	Ok(flow::maintain_for_app(&of(app)).await)
 }
 
 pub fn notifications_enabled(app: &AppHandle) -> bool {

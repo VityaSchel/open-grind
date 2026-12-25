@@ -148,7 +148,7 @@ async fn a_paired_phone_stops_on_an_unapproved_image_or_a_failed_check_and_delet
 		locked(&device.script().lookups)
 			.push_back(answered(Err(ServerError::Verification(failure)), None));
 
-		let status = maintain(&device, CheckTrigger::AppOpened).await;
+		let status = maintain_for_app(&device).await;
 		tokio::time::sleep(Duration::from_secs(1)).await;
 
 		assert_eq!(status.stopped, Some(stop), "{failure:?}");
@@ -161,6 +161,55 @@ async fn a_paired_phone_stops_on_an_unapproved_image_or_a_failed_check_and_delet
 		assert!(!device.store().settings().enabled, "{failure:?}");
 		assert_eq!(device.choices().fast_source, None, "{failure:?}");
 	}
+}
+
+async fn stopped_as_unverified_by_a_background_check() -> FakeDevice {
+	let device = paired().await;
+	locked(&device.script().lookups).push_back(answered(
+		Err(ServerError::Verification(VerificationFailure::KeysBinding)),
+		None,
+	));
+	refreshed(&device).await;
+	assert!(!status(&device).await.paired);
+	device
+}
+
+#[tokio::test(start_paused = true)]
+async fn a_stop_found_while_the_app_was_not_asking_keeps_its_reason_for_the_app(
+) {
+	let _lane = alone_in_the_grindr_lane().await;
+	let device = stopped_as_unverified_by_a_background_check().await;
+	maintain(&device, CheckTrigger::AppOpened).await;
+
+	let stopped = maintain_for_app(&device).await.stopped;
+
+	assert_eq!(stopped, Some(RelayStop::Unverified));
+	assert_eq!(maintain_for_app(&device).await.stopped, None);
+}
+
+#[tokio::test(start_paused = true)]
+async fn an_update_to_another_push_server_keeps_its_notice_until_the_app_asks()
+{
+	let _lane = alone_in_the_grindr_lane().await;
+	let updated = paired().await.relaunched(CUSTOM_SERVER);
+	maintain(&updated, CheckTrigger::AppOpened).await;
+
+	let stopped = maintain_for_app(&updated).await.stopped;
+
+	assert_eq!(stopped, Some(RelayStop::ServerChanged));
+}
+
+#[tokio::test(start_paused = true)]
+async fn a_new_setup_drops_the_stop_of_the_pairing_before_it() {
+	let _lane = alone_in_the_grindr_lane().await;
+	let device = stopped_as_unverified_by_a_background_check().await;
+	locked(&device.script().keys).push_back(Ok(first_boot()));
+	enable(&device, PROFILE).await.unwrap();
+
+	let status = maintain_for_app(&device).await;
+
+	assert!(status.paired);
+	assert_eq!(status.stopped, None);
 }
 
 #[tokio::test(start_paused = true)]
@@ -550,10 +599,7 @@ async fn a_build_that_delivers_through_the_helper_answers_unsupported() {
 	assert_eq!(drop_orphans(&device).await, unsupported);
 	assert_eq!(set_category(&device, MESSAGES, false), unsupported);
 	assert_eq!(status(&device).await, RelayStatus::UNPAIRED);
-	assert_eq!(
-		maintain(&device, CheckTrigger::AppOpened).await,
-		RelayStatus::UNPAIRED
-	);
+	assert_eq!(maintain_for_app(&device).await, RelayStatus::UNPAIRED);
 }
 
 #[tokio::test(start_paused = true)]
@@ -649,7 +695,7 @@ async fn an_update_to_another_push_server_stops_fast_mode_sends_the_new_server_n
 		.unwrap();
 	let updated = device.relaunched(CUSTOM_SERVER);
 
-	let status = maintain(&updated, CheckTrigger::AppOpened).await;
+	let status = maintain_for_app(&updated).await;
 	tokio::time::sleep(Duration::from_secs(1)).await;
 
 	assert_eq!(status.stopped, Some(RelayStop::ServerChanged));
@@ -660,12 +706,9 @@ async fn an_update_to_another_push_server_stops_fast_mode_sends_the_new_server_n
 	assert!(locked(&updated.script().unenrolled).is_empty());
 	assert!(reach_ledger(&updated).orphaned_records().is_empty());
 	assert!(!updated.store().settings().enabled);
+	assert_eq!(maintain_for_app(&updated).await.stopped, None);
 	assert_eq!(
-		maintain(&updated, CheckTrigger::AppOpened).await.stopped,
-		None
-	);
-	assert_eq!(
-		maintain(&updated.relaunched(CUSTOM_SERVER), CheckTrigger::AppOpened)
+		maintain_for_app(&updated.relaunched(CUSTOM_SERVER))
 			.await
 			.stopped,
 		None
@@ -719,7 +762,7 @@ async fn an_image_without_the_stable_label_pauses_deleting_the_grindr_token_and_
 	locked(&device.script().lookups)
 		.push_back(answered(Err(ServerError::Paused), None));
 
-	let status = maintain(&device, CheckTrigger::AppOpened).await;
+	let status = maintain_for_app(&device).await;
 
 	let ledger = reach_ledger(&device);
 	assert!(ledger.paused());
@@ -769,10 +812,7 @@ async fn a_setup_against_an_image_without_the_stable_label_fails_at_once_without
 	);
 	assert_eq!(locked(&device.script().enrolled).len(), 1);
 	assert!(matches!(device.store().ua_keys(KeySlot::Setup), Ok(None)));
-	assert_eq!(
-		maintain(&device, CheckTrigger::AppOpened).await.stopped,
-		None
-	);
+	assert_eq!(maintain_for_app(&device).await.stopped, None);
 }
 
 #[tokio::test(start_paused = true)]
