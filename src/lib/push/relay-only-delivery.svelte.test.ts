@@ -287,6 +287,20 @@ describe("notifications that stopped with no other delivery method left", () => 
 	});
 });
 
+it("says why they stopped before a new setup and leaves the working notifications on", async () => {
+	delivering();
+	push.maintainRelay.mockResolvedValue({ ...paired, stopped: "unverified" });
+	const module = await freshModule();
+
+	await module.reconcileNotifications();
+
+	expect(hintToast().label).toBe(failureLabels.relayStoppedUnverified);
+	expect(sonner.toast.error).toHaveBeenCalledOnce();
+	expect(module.notificationSettings.enabled).toBe(true);
+	expect(push.setNotificationsEnabled).not.toHaveBeenCalledWith(false);
+	expect(push.forgetRelay).not.toHaveBeenCalled();
+});
+
 it("leaves working notifications on", async () => {
 	delivering();
 	const module = await freshModule();

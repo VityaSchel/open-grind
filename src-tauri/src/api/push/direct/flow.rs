@@ -607,7 +607,6 @@ pub(super) async fn enable<D: Device>(
 	)
 	.await
 	.map_err(Failure::reason)?;
-	taken_stop(relay);
 	if let Some(previous) = previous {
 		relay.ledger.queue_unenroll(&previous.record()).ok();
 	}

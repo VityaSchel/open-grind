@@ -169,7 +169,8 @@ export async function stopBrokenRelay(): Promise<void> {
 export async function maintainRelayDelivery(): Promise<void> {
 	const status = await maintainRelay().catch(() => null);
 	if (status === null) return;
-	if (status.stopped !== null) await reportStoppedRelay(status.stopped);
+	const { paired, stopped } = status;
+	if (stopped !== null) await reportStoppedRelay({ stopped, paired });
 	else if (currentDelivery() === "relay") await followRelayBreak(status);
 }
 
@@ -322,11 +323,17 @@ async function turnOnRelay({ setUp }: { setUp: boolean }): Promise<boolean> {
 	}
 }
 
-async function reportStoppedRelay(stop: RelayStop): Promise<void> {
+async function reportStoppedRelay({
+	stopped,
+	paired,
+}: {
+	stopped: RelayStop;
+	paired: boolean;
+}): Promise<void> {
 	notificationState.mode = await currentMode().catch(() => "slow" as const);
 	await readFastSource();
-	await turnOffWithoutFallback();
-	switch (stop) {
+	if (!paired) await turnOffWithoutFallback();
+	switch (stopped) {
 		case "unverified":
 			toast.error(t(pushFailures.relayStoppedUnverified), {
 				id: RELAY_STOPPED_TOAST_ID,

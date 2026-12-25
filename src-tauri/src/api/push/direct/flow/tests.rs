@@ -200,7 +200,7 @@ async fn an_update_to_another_push_server_keeps_its_notice_until_the_app_asks()
 }
 
 #[tokio::test(start_paused = true)]
-async fn a_new_setup_drops_the_stop_of_the_pairing_before_it() {
+async fn a_stop_not_yet_told_outlives_a_new_setup_and_is_told_once() {
 	let _lane = alone_in_the_grindr_lane().await;
 	let device = stopped_as_unverified_by_a_background_check().await;
 	locked(&device.script().keys).push_back(Ok(first_boot()));
@@ -209,7 +209,8 @@ async fn a_new_setup_drops_the_stop_of_the_pairing_before_it() {
 	let status = maintain_for_app(&device).await;
 
 	assert!(status.paired);
-	assert_eq!(status.stopped, None);
+	assert_eq!(status.stopped, Some(RelayStop::Unverified));
+	assert_eq!(maintain_for_app(&device).await.stopped, None);
 }
 
 #[tokio::test(start_paused = true)]
